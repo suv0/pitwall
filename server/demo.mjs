@@ -1,0 +1,219 @@
+// Demo mode: a made-up but realistic state for screenshots, videos and trying the panel without a brain.
+// Everything here is fake (repo, people, numbers). Times are relative to when the server started, so the
+// page always looks "live". Actions change only this in-memory state; nothing is written to disk.
+
+export const UI = {
+  title: "Pitwall",
+  tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC",
+  links: { pr: "https://github.com/octo-org/{repo}/pull/{n}", issue: "https://github.com/octo-org/{repo}/issues/{n}", defaultRepo: "storefront" },
+  tokenHint: "claude setup-token   # sign in as {email}, then save the token for the {key} account",
+};
+
+const T0 = Date.now();
+const MIN = 60_000, H = 60 * MIN, D = 24 * H;
+const iso = (ms) => new Date(ms).toISOString();
+const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+// Small seeded random numbers, so the history is the same on every refresh.
+let seed = 20261128;
+const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+
+const TITLES = [
+  "Checkout: keep the cart when the session expires", "Orders table: add CSV export", "Search: debounce the filter box",
+  "Fix the flaky payment webhook test", "Invoices: show the tax line per country", "Product page: lazy-load the gallery",
+  "Auth: refresh tokens before they expire", "Dashboard: weekly revenue chart", "Emails: plain-text fallback for receipts",
+  "Settings: let admins rename a store", "Images: serve AVIF where supported", "API: rate limit the public search route",
+];
+const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text fallback for receipts", 421: "Images: serve AVIF where supported", 433: "Search: debounce the filter box" };
+
+// ---- history: 30 days of reviews, builder jobs and activity rows ---------------------------------
+const verdicts = [], builds = [], history = [];
+for (let d = 29; d >= 0; d--) {
+  const day = T0 - d * D, quiet = new Date(day).getUTCDay() % 6 === 0; // calmer weekends
+  const nRev = quiet ? 1 + Math.floor(rnd() * 2) : 3 + Math.floor(rnd() * 5);
+  for (let i = 0; i < nRev; i++) {
+    const t = day - Math.floor(rnd() * 20 * H), n = 1100 + Math.floor(rnd() * 100), r = rnd();
+    const event = r < 0.55 ? "APPROVE" : r < 0.85 ? "REQUEST_CHANGES" : "COMMENT";
+    const repo = rnd() < 0.85 ? "storefront" : "docs";
+    if (t > T0) continue;
+    verdicts.push({ repo, n, event, t: iso(t) });
+    history.push({ t: iso(t - 24 * MIN), src: "reviews", text: `PR ${n}: review started (${pick(["light", "standard", "critical"])} lane, ${pick(["opus", "sonnet"])})` });
+    history.push({ t: iso(t), src: "reviews", text: `PR ${n}: posted ${event === "APPROVE" ? "an approval" : event === "REQUEST_CHANGES" ? "changes asked" : "a comment"}` });
+  }
+  const nJob = quiet ? Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 3);
+  for (let i = 0; i < nJob; i++) {
+    const t = day - Math.floor(rnd() * 20 * H), r = rnd(), target = 380 + Math.floor(rnd() * 50);
+    if (t > T0) continue;
+    const kind = r < 0.6 ? "build" : r < 0.85 ? "fix" : "merge";
+    const failed = rnd() < 0.18, minutes = kind === "merge" ? 3 + Math.floor(rnd() * 5) : 18 + Math.floor(rnd() * 30);
+    const tgt = kind === "build" ? target : 1100 + Math.floor(rnd() * 100);
+    builds.push({ t: iso(t), kind, target: tgt, outcome: failed ? "failed" : kind === "build" ? "opened" : kind === "fix" ? "pushed" : "merged", note: failed ? pick(["tests failed twice", "the model gave up after 3 tries", "merge conflict with main"]) : kind === "build" ? `draft PR ${1100 + Math.floor(rnd() * 100)}` : "", minutes });
+    history.push({ t: iso(t), src: "builder", text: `${kind} ${tgt} ended: ${failed ? "failed" : "ok"} after ${minutes} min` });
+  }
+  if (rnd() < 0.5) history.push({ t: iso(day - Math.floor(rnd() * 20 * H)), src: "autopilot", text: pick(["meter: read limits, primary week 41%, review week 28%", "base: refreshed in 3 min", "docker: engine answered again after a restart", "watcher: back-off retry worked on the second try"]) });
+}
+// A recent, visible stretch so "today" never looks empty.
+history.push(
+  { t: iso(T0 - 50 * MIN), src: "builder", text: "build 409 ended: failed after 2 min (third failure, waiting for you)" },
+  { t: iso(T0 - 31 * MIN), src: "autopilot", text: "base: refresh failed (network), retrying with a clean copy" },
+  { t: iso(T0 - 23 * MIN), src: "builder", text: "build 418 started on the primary account (opus)" },
+  { t: iso(T0 - 14 * MIN), src: "reviews", text: "PR 1203: review started (standard lane, opus)" },
+  { t: iso(T0 - 6 * MIN), src: "reviews", text: "PR 1207: review started (critical lane, fable)" },
+);
+for (const m of [170, 110, 50]) builds.push({ t: iso(T0 - m * MIN), kind: "build", target: 409, outcome: "failed", note: "the account's login has expired", minutes: 2 });
+builds.push({ t: iso(T0 - 2 * H - 40 * MIN), kind: "merge", target: 1192, outcome: "merged", note: "", minutes: 4 });
+verdicts.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+
+// Usage readings every 30 min for 7 days: a saw-tooth that resets once a week.
+const weekStart = T0 - 4.3 * D;
+const usageHistory = [];
+for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
+  const into = (t - (t < weekStart ? weekStart - 7 * D : weekStart)) / (7 * D);
+  usageHistory.push({ at: iso(t), primary: { week: Math.min(0.97, into * 0.95 + rnd() * 0.004), five: rnd() * 0.5 }, review: { week: Math.min(0.97, into * 0.62 + rnd() * 0.004), five: rnd() * 0.4 }, codex: Math.min(0.97, into * 0.5 + rnd() * 0.004), orLeft: 5 - into * 2.4 });
+}
+
+// ---- live state ----------------------------------------------------------------------------------
+const W = {
+  control: { reviews: "on", builder: "on", base: "on", docker: "on" },
+  settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
+  prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
+  reviews: [
+    { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
+    { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
+  ],
+  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }],
+  job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
+  queue: [],
+  needs: [
+    { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
+      actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }] },
+    { key: "base", severity: "high", owner: "auto", text: "The review base failed to refresh.", status: "Fixing itself: retrying with a clean copy (try 2 of 3). Reviews use the last good base meanwhile.", since: T0 - 31 * MIN,
+      actions: [{ label: "Show log", log: "fix:base-refresh.log" }] },
+    { key: "pr-1188", severity: "medium", owner: "waiting", text: "PR 1188 has waited 2 days for a teammate's review.", status: "Waiting on a reviewer. Nothing for the builder to do until then.", since: T0 - 2 * D - 3 * H,
+      actions: [{ label: "Open PR", url: "https://github.com/octo-org/storefront/pull/1188" }] },
+  ],
+  usageAt: T0 - 12 * MIN,
+  baseStatus: "building",
+  mine: [], // the visitor's own clicks, shown under "Your actions"
+};
+const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D, five: T0 + 2.4 * H };
+
+export function state() {
+  const now = Date.now(), last = usageHistory.at(-1);
+  const prs = [
+    ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
+    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, status: "waiting", lane: "light" })),
+  ];
+  const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1 } : null;
+  const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
+  const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
+  return {
+    control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue },
+    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
+    watcher: { state: W.control.reviews, prs },
+    builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
+    builderDetail: {
+      job,
+      openPrs: [
+        { n: 1188, issue: 402, title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "a teammate's review" },
+        { n: 1196, issue: 411, title: "Dashboard: weekly revenue chart", decision: "APPROVED", held: null, wait: "CI on the latest push" },
+      ],
+    },
+    base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
+    docker: "up",
+    stack: { missing: [], unhealthy: [] },
+    watch: { alive: true, lastRunMin: 1 },
+    ci: { blocked: false },
+    usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
+    accounts: [
+      acc("primary", "builder@example.com", "builder", last.primary.week, 0.31, job ? [`${job.kind} ${job.target}`] : []),
+      acc("review", "reviews@example.com", "reviews", last.review.week, 0.44, W.reviews.map((r) => `review ${r.n}`)),
+    ],
+    routing: {
+      prefs: W.prefs, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
+      picks: [
+        { text: `build → primary account (primary week ${Math.round(last.primary.week * 100)}%, still under its cap)`, model: W.settings["builder.model"] },
+        { text: "review → review account (reviews stay on the review account)", model: W.settings["review.model"] },
+        { text: "merge → primary account (short job, cheapest model)", model: W.settings["builder.mergeModel"] },
+      ],
+      isDefault: JSON.stringify(W.prefs) === JSON.stringify({ primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } }),
+    },
+    settings: W.settings,
+    modelChoices: ["fable", "opus", "sonnet", "haiku"],
+    phone: { state: "ok", url: "http://my-pc", port: 80 },
+    needsYou: W.needs.map(({ key, since, ...n }) => ({ ...n, since: iso(since) })),
+    extra: {
+      verdicts, builds,
+      usageHistory: usageHistory.filter((r) => Date.parse(r.at) > now - 8 * D),
+      activity: activity(2),
+      keeper: { state: "Ready", lastResult: "0", lastRun: hhmm(now - 3 * MIN), nextRun: hhmm(now + 2 * MIN) },
+    },
+  };
+}
+
+export function activity(days) {
+  const since = Date.now() - days * D;
+  return [...history, ...W.mine].filter((r) => Date.parse(r.t) >= since).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 3000);
+}
+
+const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
+export function act(verb, args) {
+  const [a, b] = args;
+  if (["pause", "resume", "stop"].includes(verb)) {
+    const parts = a === "all" ? ["reviews", "builder", "base", "docker"] : [a];
+    for (const p of parts) W.control[p] = verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused";
+    if (verb === "stop" && (a === "all" || a === "builder") && W.job) { builds.unshift({ t: iso(Date.now()), kind: W.job.kind, target: W.job.target, outcome: "stopped", note: "stopped from the panel", minutes: Math.round((Date.now() - W.job.start) / MIN) }); W.job = null; }
+    if (verb === "stop" && (a === "all" || a === "reviews")) W.reviews = [];
+    note(`${verb} ${a}`);
+    return { ok: true, output: `${a === "all" ? "Everything" : a[0].toUpperCase() + a.slice(1)} is now ${verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped"}. (demo)` };
+  }
+  if (verb === "build") {
+    W.needs = W.needs.filter((n) => n.key !== `build-${a}`);
+    if (!W.job) W.job = { kind: "build", target: Number(a), title: ISSUES[a] ?? "Issue " + a, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
+    else if (!W.queue.includes(Number(a))) W.queue.push(Number(a));
+    note(`build ${a}`);
+    return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };
+  }
+  if (verb === "review") {
+    if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES) });
+    note(`review ${a}`);
+    return { ok: true, output: `PR ${a} is queued for review. (demo)` };
+  }
+  if (verb === "set") {
+    const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);
+    if (m) (W.prefs[m[1]] ??= {})[m[2]] = m[2] === "mode" ? b : Number(b);
+    else W.settings[a] = /^\d+$/.test(b) ? Number(b) : b;
+    note(`set ${a} ${b}`);
+    return { ok: true, output: `${a} = ${b} (demo)` };
+  }
+  if (verb === "meter") { W.usageAt = Date.now(); note("meter"); return { ok: true, output: "Limits read just now. (demo)" }; }
+  if (verb === "fix") { note(`fix ${a}`); return { ok: true, output: "Docker is already up; nothing to fix. (demo)" }; }
+  return { ok: false, output: "not allowed in the demo" };
+}
+
+export function log(kind, id) {
+  const ago = (m) => hhmm(Date.now() - m * MIN);
+  if (kind === "run" || kind === "review") {
+    const what = kind === "run" ? `issue ${String(id).replace(/^run-/, "")}` : `PR ${id}`;
+    return { name: kind === "run" ? `${id}/run.log` : `review-${id}.log`, lines: [
+      `▶ started (${kind === "run" ? "opus" : "fable"})`,
+      `» Reading ${what} and the linked spec.`,
+      "  → Bash: git fetch origin main && git log --oneline -5",
+      "  → Read: src/checkout/cart.ts",
+      "  → Grep: sessionExpired",
+      "» The cart is cleared in two places; only one of them checks the session first.",
+      "  → Edit: src/checkout/cart.ts",
+      "  → Bash: npm test -- cart.spec.ts",
+      "  ✗ 1 failing: keeps items after a refresh (expected 2, got 0)",
+      "» The test seeds the cart before login; fixing the order in the test helper.",
+      "  → Edit: src/checkout/cart.spec.ts",
+      "  → Bash: npm test -- cart.spec.ts",
+      "» 14 passing. Running the typecheck next.",
+    ] };
+  }
+  if (kind === "fix") return { name: id, lines: [`${ago(31)} base refresh: fetch failed (connection reset)`, `${ago(30)} retry 1: same error`, `${ago(26)} removing the cached copy and cloning again`, `${ago(3)} clone 64% (1.2 GB of 1.9 GB)`] };
+  if (kind === "builder") return { name: "builder.log", lines: activity(2).filter((r) => r.src === "builder").reverse().map((r) => `${r.t} ${r.text}`) };
+  if (kind === "watcher") return { name: "watcher.log", lines: activity(2).filter((r) => r.src === "reviews").reverse().map((r) => `${r.t} ${r.text}`) };
+  return { error: "no such log" };
+}

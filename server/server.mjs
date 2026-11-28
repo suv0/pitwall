@@ -1,0 +1,354 @@
+// Control panel server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
+// A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
+// `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
+// `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
+import http from "node:http";
+import { execFile, execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, openSync, readSync, closeSync } from "node:fs";
+import { join, basename } from "node:path";
+import { pathToFileURL } from "node:url";
+import { homedir, tmpdir } from "node:os";
+import { startDoor } from "./door.mjs";
+
+const DEMO = process.argv.includes("--demo") || (process.env.PITWALL_DEMO ?? process.env.ALLCHRONO_CONTROL_DEMO) === "1";
+// The demo never touches disk: these stand-ins make every write below a no-op.
+const writeFileSync = DEMO ? () => {} : writeFileSyncReal;
+const appendFileSync = DEMO ? () => {} : appendFileSyncReal;
+
+// Code lives in this repo; runtime data (port.txt, door.json, history) and config.json live in DATA.
+const CODE = import.meta.dirname;
+const DATA = process.env.PITWALL_DATA || process.env.ALLCHRONO_CONTROL_DATA || (DEMO ? join(tmpdir(), "control-panel-demo") : join(homedir(), ".claude", "control-panel"));
+const CFG = (() => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } })();
+const C = join(homedir(), ".claude");
+const P = CFG.paths ?? {};
+const AP = P.autopilot ?? join(C, "autopilot");
+const WATCHER = P.watcher ?? join(C, "pr-autoreview");
+const BUILDER = P.builder ?? join(C, "issue-builder");
+const RUNS = P.buildRuns ?? join(homedir(), "work", "autobuild-runs");
+const REVIEW_RUNS = P.reviewRuns ?? join(homedir(), "work", "autoreview-runs");
+// Optional helper that hides console windows of child processes on Windows.
+{ const hw = join(C, "bin", "hide-windows.mjs"); if (!DEMO && existsSync(hw)) await import(pathToFileURL(hw).href); }
+const node = process.execPath;
+const argPort = (() => { const i = process.argv.indexOf("--port"); return i > 0 ? Number(process.argv[i + 1]) || null : null; })();
+const BASE_PORT = argPort ?? (DEMO ? 47810 : CFG.port ?? 47800);
+// The brain: a command that prints the state JSON with --json and accepts the whitelisted verbs.
+const BRAIN = Array.isArray(CFG.brain) && CFG.brain.length ? CFG.brain.map(String) : [node, join(AP, "ap.mjs")];
+const BRAIN_DEFAULT = !Array.isArray(CFG.brain);
+// What the page shows: title, links and time zone. Defaults are neutral; personal values go in config.json.
+const UI = {
+  title: "Control panel",
+  tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC",
+  links: { pr: null, issue: null, defaultRepo: "" }, // "https://github.com/{owner}/{repo}/pull/{n}" style templates
+  tokenHint: null, // optional command shown when a login has expired; {dir} {email} {key} are filled in
+  ...(CFG.ui ?? {}),
+};
+UI.links = { pr: null, issue: null, defaultRepo: "", ...(CFG.ui?.links ?? {}) };
+const demo = DEMO ? await import("./demo.mjs") : null;
+if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
+const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
+const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
+
+const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
+// Reads only the last maxBytes of a file, so a log that grows for months costs the same as a new one.
+const tailLines = (f, n, maxBytes = 400_000) => {
+  let fd;
+  try {
+    const size = statSync(f).size, len = Math.min(size, maxBytes), buf = Buffer.alloc(len);
+    fd = openSync(f, "r"); readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString("utf8").split("\n");
+    if (len < size) lines.shift(); // first line is cut in the middle
+    return lines.map((l) => l.replace(/\r$/, "")).filter(Boolean).slice(-n);
+  } catch { return []; } finally { if (fd !== undefined) closeSync(fd); }
+};
+
+// ---- state: ap.mjs --json plus extras, refreshed in the background ---------------------------
+let cache = { at: 0, data: null, error: null };
+let inflight = null;
+const sub = new Set();
+
+function runAp(args, timeout = 90_000) {
+  return new Promise((resolve) => {
+    execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", timeout, windowsHide: true, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
+      resolve({ ok: !err, output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
+    });
+  });
+}
+
+// The watch keeper is a scheduled task; its last run and result say whether it is alive.
+let keeperCache = { at: 0, v: null };
+function keeper() {
+  return new Promise((resolve) => {
+    if (!KEEPER_TASK || process.platform !== "win32") return resolve(null);
+    if (Date.now() - keeperCache.at < 60_000) return resolve(keeperCache.v);
+    execFile("schtasks", ["/query", "/tn", KEEPER_TASK, "/fo", "csv", "/v"], { encoding: "utf8", timeout: 15_000, windowsHide: true }, (err, out) => {
+      let v = { state: "unknown", note: "could not read the task" };
+      if (!err) {
+        const rows = out.trim().split(/\r?\n/).map((l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((x) => x.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"')));
+        const h = rows[0] ?? [], r = rows[1] ?? [];
+        const col = (name) => r[h.indexOf(name)];
+        const last = Date.parse(String(col("Last Run Time") ?? "").replace(/(\d+)\/(\d+)\/(\d+),?/, "$3-$1-$2")) || null; // locale dependent, best effort
+        v = { state: col("Status") ?? "?", lastResult: col("Last Result") ?? "?", lastRun: col("Last Run Time") ?? "?", lastMs: last, nextRun: col("Next Run Time") ?? "?" };
+      }
+      keeperCache = { at: Date.now(), v };
+      resolve(v);
+    });
+  });
+}
+
+// Activity: autopilot events (alerts, actions, settings, meter), the watcher log and the builder log, newest first.
+// days: how far back; the live payload carries 2 days, the Show older button asks /api/activity for more.
+function activity(days = 2, max = 250) {
+  const rows = [], big = days > 2 ? 10 : 1, since = Date.now() - days * 864e5;
+  for (const l of tailLines(join(AP, "events.jsonl"), 400 * big * 4, 400_000 * big)) {
+    try { const e = JSON.parse(l); if (["alert", "action", "set", "meter", "fail"].includes(e.kind)) rows.push({ t: e.t, src: ["action", "set"].includes(e.kind) ? "actions" : "autopilot", text: `${e.part}: ${e.msg}` }); } catch {}
+  }
+  for (const l of tailLines(join(WATCHER, "watcher.log"), 500 * big * 4, 400_000 * big)) {
+    const m = /^(\S+Z) (.*)$/.exec(l);
+    if (!m || /^base: fresh|^triage for/.test(m[2])) continue;
+    rows.push({ t: m[1], src: "reviews", text: m[2].slice(0, 260) });
+  }
+  for (const l of tailLines(join(BUILDER, "builder.log"), 200 * big * 4, 400_000 * big)) {
+    const m = /^(\S+Z) (.*)$/.exec(l);
+    if (m) rows.push({ t: m[1], src: "builder", text: m[2].slice(0, 260) });
+  }
+  return rows.filter((r) => Date.parse(r.t) >= since).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, max);
+}
+
+
+// ---- v2 extras: daily stats, usage history, first-seen times for Needs you --------------------
+const HIST = join(DATA, "usage-history.jsonl");
+const bdDay = (ms) => new Date(ms + UI.tzOffsetHours * 3600e3).toISOString().slice(0, 10); // a day in the panel's time zone
+let verdictCache = { at: 0, v: [] };
+function allVerdicts() {
+  if (Date.now() - verdictCache.at < 60_000) return verdictCache.v;
+  const out = [];
+  try {
+    for (const d of readdirSync(REVIEW_RUNS)) {
+      const m = /^allchrono-(monorepo|docs|infrastructure)-(\d+)$/.exec(d);
+      if (!m) continue;
+      const f = join(REVIEW_RUNS, d, `send-${m[2]}.json`);
+      if (!existsSync(f)) continue;
+      out.push({ repo: m[1], n: Number(m[2]), event: readJson(f, {}).event ?? "?", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
+    }
+  } catch {}
+  verdictCache = { at: Date.now(), v: out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t)) };
+  return verdictCache.v;
+}
+function builds() {
+  const out = [];
+  for (const l of tailLines(join(BUILDER, "builder.log"), 3000, 2_000_000)) {
+    const m = /^(\S+Z) (build|fix|merge|finish) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+    if (m) out.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]) });
+  }
+  return out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+}
+function stats(vs, bs) {
+  const days = [];
+  for (let i = 13; i >= 0; i--) days.push(bdDay(Date.now() - i * 864e5));
+  const row = Object.fromEntries(days.map((d) => [d, { approve: 0, changes: 0, comment: 0, ok: 0, failed: 0 }]));
+  for (const v of vs) { const r = row[bdDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
+  for (const b of bs) { const r = row[bdDay(Date.parse(b.t))]; if (r) r[b.outcome === "failed" || b.outcome === "error" || b.outcome === "timeout" ? "failed" : "ok"]++; }
+  return days.map((d) => ({ day: d, ...row[d] }));
+}
+let lastHist = (() => { const l = tailLines(HIST, 1)[0]; try { return JSON.parse(l).at; } catch { return null; } })();
+function recordUsage(ap) {
+  const at = ap?.usage?.at;
+  if (!at || at === lastHist) return;
+  const acc = Object.fromEntries((ap.accounts ?? []).map((a) => [a.key, a.usageError ? null : { week: a.week, five: a.fiveHour }]));
+  const row = { at, primary: acc.primary ?? null, review: acc.review ?? null, codex: ap.usage.codex?.week ?? null, orLeft: ap.usage.openrouter?.remainingUsd ?? null };
+  try {
+    appendFileSync(HIST, JSON.stringify(row) + "\n"); lastHist = at;
+    if (statSync(HIST).size > 600_000) { // about 90 days at one reading per 30 min: keep the last 90 days
+      const keep = readFileSync(HIST, "utf8").split("\n").filter((l) => { try { return Date.parse(JSON.parse(l).at) > Date.now() - 90 * 864e5; } catch { return false; } });
+      writeFileSync(HIST, keep.join("\n") + "\n");
+    }
+  } catch {}
+}
+const usageHistory = () => tailLines(HIST, 2000).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && Date.parse(r.at) > Date.now() - 8 * 864e5);
+const SEEN = join(DATA, "needs-seen.json");
+function stampNeeds(list) {
+  const seen = readJson(SEEN, {}), now = new Date().toISOString(), keep = {};
+  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seen[k] ?? now; return { ...n, since: keep[k] }; });
+  try { writeFileSync(SEEN, JSON.stringify(keep)); } catch {}
+  return out;
+}
+
+async function build() {
+  let ap = null, r = { output: "" };
+  if (DEMO) ap = demo.state();
+  else { r = await runAp(["--json"], 120_000); try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ } }
+  if (ap) {
+    const k = DEMO ? null : await keeper();
+    if (!DEMO) recordUsage(ap);
+    const own = ap.extra ?? {}; // a brain may send its own verdicts, builds, stats, activity and usage history
+    const vs = own.verdicts ?? allVerdicts(), bs = own.builds ?? builds();
+    const extra = { verdicts: vs.slice(0, 40), builds: bs.slice(0, 40), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k,
+      at: new Date().toISOString(), port: PORT };
+    cache = { at: Date.now(), data: { ...ap, needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
+  }
+  else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
+  for (const res of sub) { try { res.write(`data: ${JSON.stringify(payload())}\n\n`); } catch {} }
+}
+const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
+function refresh() { return (inflight ??= build().finally(() => { inflight = null; })); }
+async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, 5000)); } }
+
+// ---- actions ------------------------------------------------------------------------------------
+const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel", "builder.model", "builder.mergeModel",
+  "route.primary.mode", "route.primary.weekCap", "route.primary.fiveCap", "route.review.mode", "route.review.weekCap", "route.review.fiveCap", "route.codex.weekCap",
+  ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
+function argsFor(verb, args) {
+  const a = (Array.isArray(args) ? args : []).map(String);
+  if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
+  if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
+  if (["review", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
+  if (verb === "meter") return a.length === 0 ? a : null; // ap.mjs refuses a second read within 5 minutes
+  if (verb === "set") return a.length === 2 && SET_KEYS.has(a[0]) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
+  return null;
+}
+
+// ---- logs: only from known folders ------------------------------------------------------------
+function logFile(kind, id) {
+  if (kind === "builder") return join(BUILDER, "builder.log");
+  if (kind === "watcher") return join(WATCHER, "watcher.log");
+  if (kind === "events") return join(AP, "events.jsonl");
+  if (kind === "fix" && /^[\w.-]+\.log$/.test(id) && !id.includes("..")) return join(AP, "fixes", id);
+  if (kind === "run" && /^[\w.-]+$/.test(id) && !id.includes("..")) return join(RUNS, id, "run.log");
+  if (kind === "review" && /^\d{1,6}$/.test(id)) {
+    const dir = join(WATCHER, "runs");
+    const files = readdirSync(dir).filter((f) => new RegExp(`-(monorepo|docs|infrastructure)-${id}\\.log$`).test(f)).sort();
+    return files.length ? join(dir, files.at(-1)) : null;
+  }
+  return null;
+}
+
+// Review and build logs are Claude's stream-json: turn each event into one plain line.
+function readableLog(lines) {
+  const out = [];
+  for (const l of lines) {
+    let e; try { e = JSON.parse(l); } catch { out.push(l); continue; }
+    if (e.type === "system") { if (e.subtype === "init") out.push(`▶ started (${e.model ?? "model ?"})`); continue; }
+    if (e.type === "result") { out.push(`■ finished: ${e.subtype ?? ""}${e.duration_ms ? " after " + Math.round(e.duration_ms / 60000) + " min" : ""}`); if (e.result) out.push("  " + String(e.result).replace(/\s+/g, " ")); continue; }
+    for (const c of e.message?.content ?? []) {
+      if (c.type === "text" && c.text?.trim()) out.push((e.type === "assistant" ? "» " : "  ") + c.text.trim().replace(/\s+/g, " "));
+      else if (c.type === "tool_use") { const i = c.input ?? {}; out.push(`  → ${c.name}: ${String(i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? JSON.stringify(i)).replace(/\s+/g, " ").slice(0, 200)}`); }
+      else if (c.type === "tool_result" && c.is_error) out.push(`  ✗ ${String(typeof c.content === "string" ? c.content : JSON.stringify(c.content)).replace(/\s+/g, " ").slice(0, 240)}`);
+    }
+  }
+  return out;
+}
+
+// ---- http -------------------------------------------------------------------------------------
+let PORT = BASE_PORT;
+const PAGE = join(CODE, "index.html");
+// Phone access (optional, config.json "phone"): the panel also listens on this PC's Tailscale address and
+// asks `tailscale whois` who the caller is. Only the owner's own (untagged) devices get in; anyone else on
+// the tailnet gets 403. Traffic on the tailnet is already encrypted by WireGuard.
+const PH = CFG.phone ?? {};
+const TS_IP = DEMO ? null : PH.tailscaleIp ?? null; // no phone door without it, and never in the demo
+const TS_NAMES = new Set([TS_IP, ...(PH.hostNames ?? [])].filter(Boolean));
+const OWNER = String(PH.ownerLogin ?? "").toLowerCase();
+const TS_EXE = PH.tailscaleExe ?? "C:\\Program Files\\Tailscale\\tailscale.exe";
+const whoCache = new Map(); // ip -> { ok, at }
+function ownerDevice(ip) {
+  const hit = whoCache.get(ip);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.ok;
+  let ok = false;
+  try {
+    const w = JSON.parse(execFileSync(TS_EXE, ["whois", "--json", ip], { encoding: "utf8", timeout: 5000, windowsHide: true }));
+    ok = String(w?.UserProfile?.LoginName ?? "").toLowerCase() === OWNER && !(w?.Node?.Tags?.length);
+  } catch {}
+  whoCache.set(ip, { ok, at: Date.now() });
+  return ok;
+}
+const viaTailnet = (req) => req.socket.localAddress === TS_IP;
+const hostOnly = (h) => String(h ?? "").replace(/:\d+$/, "");
+const hostOk = (req) => viaTailnet(req)
+  ? TS_NAMES.has(hostOnly(req.headers.host)) && ownerDevice(String(req.socket.remoteAddress ?? "").replace(/^::ffff:/, ""))
+  : req.headers.host === `127.0.0.1:${PORT}`;
+const originOk = (req) => viaTailnet(req) ? req.headers.origin === `http://${req.headers.host}` : req.headers.origin === `http://127.0.0.1:${PORT}`;
+const send = (res, code, body, type = "application/json") => { res.writeHead(code, { "content-type": type + "; charset=utf-8", "cache-control": "no-store" }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (!hostOk(req)) return send(res, 403, { error: "bad host" });
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    if (req.method === "GET" && url.pathname === "/") return send(res, 200, readFileSync(PAGE, "utf8"), "text/html");
+    if (req.method === "GET" && url.pathname === "/api/ping") return send(res, 200, { ok: true, port: PORT });
+    if (req.method === "GET" && url.pathname === "/api/state") { if (!cache.data) await refresh(); return send(res, 200, payload()); }
+    if (req.method === "GET" && url.pathname === "/api/events") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(`data: ${JSON.stringify(payload())}\n\n`);
+      sub.add(res);
+      const ping = setInterval(() => { try { res.write(": keep\n\n"); } catch {} }, 15_000);
+      req.on("close", () => { sub.delete(res); clearInterval(ping); });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/activity") {
+      const days = Math.min(30, Math.max(1, Number(url.searchParams.get("days")) || 7));
+      if (DEMO) return send(res, 200, { days, rows: demo.activity(days) });
+      const own = cache.data?.extra?.activityAll; // brain-supplied history, if any
+      return send(res, 200, { days, rows: own ? own.filter((r) => Date.parse(r.t) >= Date.now() - days * 864e5) : activity(days, 3000) });
+    }
+    if (req.method === "GET" && url.pathname === "/api/log") {
+      const kind = url.searchParams.get("kind") ?? "", id = url.searchParams.get("id") ?? "";
+      if (DEMO) return send(res, 200, demo.log(kind, id));
+      let f = null; try { f = logFile(kind, id); } catch {}
+      if (!f && !BRAIN_DEFAULT && /^[a-z][\w-]{0,19}$/i.test(kind) && /^[\w.-]{0,80}$/.test(id)) { // a custom brain may print its own logs
+        const r = await runAp(["log", kind, id], 30_000);
+        try { const j = JSON.parse(r.output); return send(res, 200, { name: String(j.name ?? kind), lines: (j.lines ?? []).map(String).slice(-400) }); } catch {}
+      }
+      if (!f) return send(res, 404, { error: "no such log" });
+      const raw = tailLines(f, kind === "run" || kind === "review" ? 600 : 200, 3_000_000);
+      const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
+      return send(res, 200, { name: basename(f), lines });
+    }
+    if (req.method === "POST" && url.pathname === "/api/do") {
+      if (!originOk(req)) return send(res, 403, { error: "bad origin" });
+      if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
+      let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
+      const args = argsFor(String(body.verb), body.args);
+      if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
+      if (DEMO) { // change the made-up state, then push a fresh payload a moment later (the page ignores pushes older than the click)
+        const r = demo.act(String(body.verb), args);
+        setTimeout(() => refresh().catch(() => {}), 300);
+        return send(res, 200, r);
+      }
+      const r = await runAp([String(body.verb), ...args], 330_000);
+      (inflight ? inflight.then(() => refresh()) : refresh()).catch(() => {}); // a fresh read that starts after the change
+      return send(res, 200, r);
+    }
+    send(res, 404, { error: "not found" });
+  } catch (e) { send(res, 500, { error: String(e.message ?? e).slice(0, 200) }); }
+});
+
+// One server only: if the port in port.txt already answers, this copy has nothing to do.
+async function alreadyRunning() {
+  const p = Number(readFileSync(join(DATA, "port.txt"), "utf8").trim());
+  if (!p) return false;
+  try { const r = await fetch(`http://127.0.0.1:${p}/api/ping`, { signal: AbortSignal.timeout(2000) }); return (await r.json()).ok === true; } catch { return false; }
+}
+if (!DEMO && existsSync(join(DATA, "port.txt")) && await alreadyRunning()) process.exit(0);
+
+function listen(port) {
+  PORT = port;
+  server.once("error", (e) => { if (e.code === "EADDRINUSE" && port < BASE_PORT + 20) listen(port + 1); else { console.error(e); process.exit(1); } });
+  server.listen(port, "127.0.0.1", () => {
+    if (DEMO) console.log(`demo panel: http://127.0.0.1:${port}`);
+    else writeFileSync(join(DATA, "port.txt"), String(port));
+    loop(); if (!DEMO) listenTailnet();
+  });
+}
+listen(BASE_PORT);
+
+// Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
+// The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.
+let phoneDoor = { state: TS_IP && !DEMO ? "starting" : "off", url: null, port: null, holder: null, why: TS_IP ? null : "no phone settings in config.json", at: new Date().toISOString() };
+function saveDoor(d) { phoneDoor = d; try { writeFileSync(join(DATA, "door.json"), JSON.stringify(d)); } catch {} }
+function listenTailnet() {
+  if (!TS_IP || !OWNER) return saveDoor(phoneDoor);
+  startDoor({ ip: TS_IP, name: PH.name ?? [...TS_NAMES].find((n) => !/^\d/.test(n)) ?? TS_IP, handler: server.listeners("request")[0], onChange: saveDoor });
+  setInterval(() => saveDoor({ ...phoneDoor, at: new Date().toISOString() }), 5 * 60_000); // heartbeat: ap.mjs ignores an old file
+}

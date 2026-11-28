@@ -1,0 +1,143 @@
+# The brain contract
+
+The panel shows a state and runs a few commands. It doesn't decide anything itself. A **brain** is the program that knows your automation: it prints the state and carries out the commands. Anything that can print JSON can be a brain: a Node or Python script, a shell script, a wrapper around your CI.
+
+Set it in `config.json`:
+
+```json
+{ "brain": ["node", "C:/path/to/my-brain.mjs"] }
+```
+
+Without `brain`, the panel runs `node ~/.claude/autopilot/ap.mjs` (the author's own setup). Every brain call gets the environment variable `AP_FROM=panel`, so the brain can tell panel calls apart from its own.
+
+## Two kinds of call
+
+| Call | When | What the brain does |
+| --- | --- | --- |
+| `<brain> --json` | every 5 seconds | Print one JSON object (the state) on stdout and exit 0. |
+| `<brain> <verb> <args...>` | when someone presses a button | Do it, print one short line for the toast, exit 0 (done) or non-zero (refused). |
+
+Keep `--json` fast: cache anything slow (API calls, `gh`, disk scans) for a minute or so. The panel waits at most 120 seconds. If the output isn't valid JSON, the panel keeps the last good state and marks it as old.
+
+## Verbs
+
+The server checks every call against this list before it runs anything. A brain doesn't have to support every verb: it can refuse one with a non-zero exit and a reason.
+
+| Verb | Arguments | Meaning |
+| --- | --- | --- |
+| `pause` | `reviews`, `builder`, `base`, `docker` or `all` | Finish what's running, start nothing new. |
+| `resume` | same | Back to normal. |
+| `stop` | `reviews`, `builder`, `base` or `all` | End what's running now. The page asks first. |
+| `review` | a PR number | Review this PR next. |
+| `build` | an issue number | Build this issue next. |
+| `fix` | `docker` | Run the brain's own repair for that part. |
+| `meter` | none | Read usage limits again now. |
+| `set` | key, value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, plus any listed in `config.json` `setKeys`. Values are 1–24 letters, digits, dots, dashes or underscores. |
+| `log` | kind, id | Only for a custom brain, and optional: print `{"name": "...", "lines": ["..."]}` for a log the page asks for. |
+
+## The state
+
+Every field is optional. A section without its data stays empty or hidden, so start small and add fields as you go. The fields below are the ones the page reads.
+
+### Parts and their switches
+
+```json
+"control": {
+  "reviews": { "state": "on", "since": "2026-11-28T09:00:00Z" },
+  "builder": { "state": "paused" },
+  "base":    { "state": "on" },
+  "docker":  { "state": "on" }
+}
+```
+
+`state` is `on`, `paused` or `stopped`. Report only the parts you have. The top buttons (Resume all, Pause all, Stop all) and the switches work on the parts present, and the Builder page hides the base and Docker cards when those parts are missing.
+
+### Needs you
+
+The cards at the top of the Overview, one per thing a person may act on.
+
+```json
+"needsYou": [{
+  "severity": "high",
+  "owner": "you",
+  "text": "Issue 409 failed 3 builds and is waiting.",
+  "status": "The builder stopped retrying after 3 failures.",
+  "since": "2026-11-28T08:10:00Z",
+  "link": "https://github.com/owner/repo/issues/409",
+  "actions": [
+    { "label": "Build again now", "verb": "build", "args": ["409"] },
+    { "label": "Open issue", "url": "https://github.com/owner/repo/issues/409" },
+    { "label": "Show log", "log": "fix:repair.log" },
+    { "label": "See activity", "go": "activity", "filter": "builder" }
+  ]
+}]
+```
+
+- `severity`: `high` gives a red bar, anything else amber.
+- `owner`: who is on it. `auto` shows "Fixing itself", `waiting` shows "Waiting on someone", `you` shows "Needs you".
+- `since`: optional. Without it, the server stamps the time it first saw the card (kept in `needs-seen.json`).
+- `actions`: optional. Each one runs a verb, opens a URL, opens a log, or goes to a page.
+
+### Health chips
+
+```json
+"health": [{ "name": "GitHub", "color": "g", "text": "ok" }]
+```
+
+`color` is `g` (green), `a` (amber) or `r` (red). When `health` is missing, the page builds the author's own chips from `docker`, `stack`, `base`, `watch`, `ci` and `phone`, showing only the chips whose data is present.
+
+### Running work
+
+```json
+"reviews": { "headline": "Reviewing 2 PRs side by side · 1 waiting", "checkedMin": 1, "held": 0 },
+"watcher": { "prs": [
+  { "n": 1203, "repo": "storefront", "title": "...", "status": "active", "step": "reading the diff",
+    "lane": "standard", "elapsed": 14, "typical": 25, "by": "15:10", "over": false }
+] },
+"builder": { "eligible": 2, "checkedMin": 2, "buildFirst": [409], "pausedUntil": null },
+"builderDetail": {
+  "job": { "kind": "build", "target": 418, "title": "...", "step": "running tests", "elapsed": 23, "quietMin": 1, "runDir": "run-418" },
+  "openPrs": [{ "n": 1196, "issue": 411, "title": "...", "decision": "APPROVED", "wait": "CI on the latest push", "held": null }]
+}
+```
+
+`status: "active"` items get a progress bar (`elapsed` against `typical`). A `job` is the builder's one running job. `quietMin` of 20 or more shows a "may be stuck" warning.
+
+### Accounts, limits and settings (optional)
+
+`accounts` (`key`, `email`, `role`, `doingNow`, `login`, `fiveHour`, `week`, `fiveResets`, `weekResets`), `usage` (`at`, `codex`, `openrouter`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
+
+### History (`extra`)
+
+A brain can send its own history. Otherwise the server reads the author's log folders (`paths` in `config.json`), which a new setup doesn't have.
+
+```json
+"extra": {
+  "verdicts": [{ "t": "2026-11-28T08:00:00Z", "repo": "storefront", "n": 1190, "event": "APPROVE" }],
+  "builds":   [{ "t": "...", "kind": "build", "target": 409, "outcome": "failed", "note": "tests failed", "minutes": 12,
+                 "label": "run 123", "url": "https://..." }],
+  "activity": [{ "t": "...", "src": "reviews", "text": "PR 1190: posted an approval" }],
+  "activityAll": [],
+  "usageHistory": [{ "at": "...", "primary": { "week": 0.4 }, "review": { "week": 0.3 }, "codex": 0.2 }],
+  "stats": []
+}
+```
+
+- `event`: `APPROVE`, `REQUEST_CHANGES` or `COMMENT`.
+- `builds.outcome`: `failed`, `error` or `timeout` count as failed. Anything else counts as finished. `label` and `url` replace the default "issue N" or "PR N" link.
+- `activity`: the last 2 days. `src` is `reviews`, `builder`, `autopilot` or `actions` (the page shows `actions` as "you"). Put up to 30 days in `activityAll` and the "Show the last 7/30 days" button uses it.
+- `stats`: 14 daily rows of `{ day, approve, changes, comment, ok, failed }`. Leave it out and the server works them out from `verdicts` and `builds`.
+
+## Example
+
+[`examples/minimal-brain.mjs`](../examples/minimal-brain.mjs) is about 100 lines. It watches one GitHub repository with `gh`:
+
+- Failing checks become "Needs you" cards.
+- PRs waiting for review more than two days become "Waiting on someone" cards.
+- CI runs fill the builder chart and table.
+- `pause`, `resume` and `stop` switch its two parts.
+
+```powershell
+$env:BRAIN_REPO = "cli/cli"
+node examples/minimal-brain.mjs --json
+```

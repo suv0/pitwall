@@ -1,0 +1,7 @@
+# build output
+app/target/
+app/node_modules/
+*.log
+# personal settings and runtime data never go in the repo
+config.json
+app/gen/
