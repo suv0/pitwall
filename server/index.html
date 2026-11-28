@@ -489,17 +489,21 @@ function optimistic(verb, args) {
   }
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
-const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, meter: () => "Reading the limits (up to a minute)…" };
+const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…" };
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   sent.set(key, Date.now());
-  optimistic(verb, args); pendingN++; render();
   if (verb !== "set") toast((ACT_TEXT[verb] ?? (() => `Sending: ${verb} ${args.join(" ")}…`))(args)); // at once, before the brain answers
-  queue = queue.then(async () => {
+  const post = async () => {
     try { const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json(); if (j.ok === false) sent.delete(key); toast((j.ok === false ? "Not done: " : "Done: ") + (j.output ?? j.error ?? "")); }
     catch (e) { sent.delete(key); toast("Failed: " + e.message); }
-    pendingN--; settledAt = Date.now(); render();
-  });
+  };
+  // Only switches and settings change what the page shows, so only they hold back live updates while they save.
+  // Reading the limits, asking for a review or a build run on their own: the page keeps updating meanwhile
+  // (2026-11-28: a 4-minute limits reading froze the whole page on "saving…").
+  if (!["set", "pause", "resume", "stop"].includes(verb)) { render(); return post().then(() => { if (verb === "meter") sent.delete(key); render(); }); }
+  optimistic(verb, args); pendingN++; render();
+  queue = queue.then(async () => { await post(); pendingN--; settledAt = Date.now(); render(); });
   return queue;
 }
 function confirmStop(part) {
@@ -534,7 +538,7 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.go) { if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
   if (t.dataset.days) { const d = +t.dataset.days; if (d > 2) { t.disabled = true; t.textContent = "Loading…"; try { olderRows = (await (await fetch(`/api/activity?days=${d}`)).json()).rows; } catch { return toast("Could not load older activity."); } } actDays = d; return render(); }
   if (t.dataset.set2) { const i = t.dataset.set2.lastIndexOf(":"); return act("set", [t.dataset.set2.slice(0, i), t.dataset.set2.slice(i + 1)]); }
-  if (t.dataset.meter) { t.disabled = true; t.textContent = "Reading (up to a minute)…"; await act("meter", []); t.disabled = false; t.textContent = "Read limits now"; return; }
+  if (t.dataset.meter) { t.disabled = true; t.textContent = "Reading (1 to 3 min)…"; await act("meter", []); t.disabled = false; t.textContent = "Read limits now"; return; }
   if (t.dataset.f) { filter = t.dataset.f; return render(); }
   if (t.dataset.log) {
     ev.preventDefault(); const [kind, id] = t.dataset.log.split(":");
