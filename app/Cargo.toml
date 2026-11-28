@@ -1,6 +1,6 @@
 [package]
-name = "allchrono-control"
-version = "2.0.0"
+name = "pitwall"
+version = "2.1.0"
 edition = "2021"
 
 [build-dependencies]

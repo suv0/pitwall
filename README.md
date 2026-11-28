@@ -73,7 +73,7 @@ cd app; npm install; npx tauri build
 
 A release build takes 10 to 25 minutes because of LTO. `cargo build` is quicker for trying changes. Keep the server running with the scheduled task in `scripts/install-task.ps1`.
 
-The app still carries the author's names: the product name and identifier, the tray texts and the data folder it reads `port.txt` from (`~/.claude/control-panel`). Change them in `app/tauri.conf.json` and `app/src/main.rs` before building your own.
+The installer is per-user (no admin) and adds a Start menu entry, a desktop shortcut and start at logon: `app/target/release/bundle/nsis/Pitwall_<version>_x64-setup.exe /S`. The app finds the server through `port.txt` in the data folder (`~/.claude/control-panel`).
 
 ## Security model
 

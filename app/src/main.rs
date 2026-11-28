@@ -1,4 +1,4 @@
-// AllChrono Control desktop app (Tauri, 2026-11-28). A window and a tray icon around the panel page served
+// Pitwall desktop app (Tauri, 2026-11-28). A window and a tray icon around the panel page served
 // by ../server.mjs on 127.0.0.1. The server stays the one source (the phone uses it too); this app never
 // writes config. Actions go through the server's /api/do, which only runs whitelisted ap.mjs verbs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -80,7 +80,7 @@ fn open(app: &AppHandle, page: Option<&str>) {
     let url = format!("{}/{}", base(), page.map(|p| format!("#{p}")).unwrap_or_default());
     let app2 = app.clone();
     let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse().unwrap()))
-        .title("AllChrono Control").inner_size(1440.0, 960.0).min_inner_size(420.0, 500.0)
+        .title("Pitwall").inner_size(1440.0, 960.0).min_inner_size(420.0, 500.0)
         .initialization_script(INIT)
         .on_navigation(move |u| {
             let s = u.as_str();
@@ -120,7 +120,7 @@ fn build_menu(app: &AppHandle, v: Option<&Value>) -> tauri::Result<Menu<tauri::W
         }
     }
     m.append(&PredefinedMenuItem::separator(app)?)?;
-    m.append(&MenuItem::with_id(app, "open", "Open AllChrono Control", true, None::<&str>)?)?;
+    m.append(&MenuItem::with_id(app, "open", "Open Pitwall", true, None::<&str>)?)?;
     let go = Submenu::with_id(app, "go", "Go to", true)?;
     for (p, l) in PAGES { go.append(&MenuItem::with_id(app, format!("p:{p}"), l, true, None::<&str>)?)?; }
     m.append(&go)?;
@@ -151,18 +151,18 @@ fn poll(app: &AppHandle) {
             let level = if needs.iter().any(|n| n["severity"] == "high") { "bad" } else if !needs.is_empty() { "warn" } else { "ok" };
             let keys: HashSet<String> = needs.iter().map(need_key).collect();
             let fresh: Vec<&Value> = { let st = STATE.lock().unwrap(); match &st.seen { Some(seen) => needs.iter().filter(|n| !seen.contains(&need_key(n))).collect(), None => vec![] } };
-            for n in fresh { toast(app, if n["severity"] == "high" { "AllChrono: something broke" } else { "AllChrono needs you" }, &short(&s(&n["text"]), 240), false); }
+            for n in fresh { toast(app, if n["severity"] == "high" { "Pitwall: something broke" } else { "Pitwall: needs you" }, &short(&s(&n["text"]), 240), false); }
             { let mut st = STATE.lock().unwrap(); st.seen = Some(keys); st.level = level; }
             let _ = tray.set_icon(Some(tray_img(level)));
             let (nl, lines) = status_lines(v);
-            let tip = format!("AllChrono Control\n{}\n{}\n{}", if nl.is_empty() { "All fine".to_string() } else { format!("{} need you", nl.len()) }, lines[0], lines[1]);
+            let tip = format!("Pitwall\n{}\n{}\n{}", if nl.is_empty() { "All fine".to_string() } else { format!("{} need you", nl.len()) }, lines[0], lines[1]);
             let _ = tray.set_tooltip(Some(short(&tip, 127)));
-            if let Some(w) = app.get_webview_window("main") { let _ = w.set_title(&if nl.is_empty() { "AllChrono Control".to_string() } else { format!("AllChrono Control ({} need you)", nl.len()) }); }
+            if let Some(w) = app.get_webview_window("main") { let _ = w.set_title(&if nl.is_empty() { "Pitwall".to_string() } else { format!("Pitwall ({} need you)", nl.len()) }); }
         }
         Err(_) => {
             STATE.lock().unwrap().level = "off";
             let _ = tray.set_icon(Some(tray_img("off")));
-            let _ = tray.set_tooltip(Some("AllChrono Control: server not answering"));
+            let _ = tray.set_tooltip(Some("Pitwall: server not answering"));
             ensure_server();
         }
     }
@@ -172,7 +172,7 @@ fn poll(app: &AppHandle) {
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => open_async(app, None),
-        "test" => toast(app, "AllChrono Control", "Test notification: toasts work. You get one whenever something new needs you.", true),
+        "test" => toast(app, "Pitwall", "Test notification: toasts work. You get one whenever something new needs you.", true),
         "quit" => app.exit(0),
         "notify" => { let mut st = STATE.lock().unwrap(); st.notify = !st.notify; save_prefs(app, st.notify); }
         "autostart" => { let a = app.autolaunch(); let _ = if a.is_enabled().unwrap_or(false) { a.disable() } else { a.enable() }; }
@@ -208,7 +208,7 @@ fn main() {
             STATE.lock().unwrap().notify = p["notify"].as_bool().unwrap_or(true);
             if p["autostartSet"].as_bool() != Some(true) { let _ = h.autolaunch().enable(); save_prefs(&h, STATE.lock().unwrap().notify); }
             TrayIconBuilder::with_id("main")
-                .icon(tray_img("off")).tooltip("AllChrono Control")
+                .icon(tray_img("off")).tooltip("Pitwall")
                 .menu(&build_menu(&h, None)?).show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| on_menu(app, ev.id().as_ref()))
                 .on_tray_icon_event(|tray, ev| {
@@ -229,6 +229,6 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("could not start AllChrono Control")
+        .expect("could not start Pitwall")
         .run(|_app, ev| { if let tauri::RunEvent::ExitRequested { api, code, .. } = ev { if code.is_none() { api.prevent_exit(); } } });
 }

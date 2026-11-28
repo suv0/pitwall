@@ -301,7 +301,10 @@ function overview(x) {
   const nl = S.needsYou ?? [];
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
-  const btn = (a) => a.verb ? `<button class="${a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}">${esc(a.label)}</button>`
+  // A card button pressed in the last 3 minutes stays visibly "sent" until the brain's state catches up.
+  const btn = (a) => a.verb ? (Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
+      ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
+      : `<button class="${a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}">${esc(a.label)}</button>`)
     : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? `<a class="btn" href="${esc(a.url)}" target="_blank">${esc(a.label)} ↗</a>` : "";
@@ -485,11 +488,16 @@ function optimistic(verb, args) {
     for (const p of parts) if (S.control?.[p]) S.control[p].state = verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused";
   }
 }
+const sent = new Map(); // "verb:args" -> when it was pressed
+const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, meter: () => "Reading the limits (up to a minute)…" };
 function act(verb, args) {
+  const key = `${verb}:${args.join(",")}`;
+  sent.set(key, Date.now());
   optimistic(verb, args); pendingN++; render();
+  if (verb !== "set") toast((ACT_TEXT[verb] ?? (() => `Sending: ${verb} ${args.join(" ")}…`))(args)); // at once, before the brain answers
   queue = queue.then(async () => {
-    try { const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json(); toast((j.ok === false ? "Not done: " : "") + (j.output ?? j.error ?? "Done")); }
-    catch (e) { toast("Failed: " + e.message); }
+    try { const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json(); if (j.ok === false) sent.delete(key); toast((j.ok === false ? "Not done: " : "Done: ") + (j.output ?? j.error ?? "")); }
+    catch (e) { sent.delete(key); toast("Failed: " + e.message); }
     pendingN--; settledAt = Date.now(); render();
   });
   return queue;
