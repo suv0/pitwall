@@ -225,7 +225,7 @@ function when(x) { // "today 15:47", "yesterday 19:14", "25 Nov 17:31"
 function dayName(k) { const d = new Date(k + "T00:00:00Z"), t = dayKey(Date.now()), y = dayKey(Date.now() - 864e5); const l = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; return k === t ? "Today · " + l : k === y ? "Yesterday · " + l : l; }
 const ago = (m) => m == null ? "?" : m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 const repoOf = (r) => String(r ?? "").replace(UI.links?.stripPrefix ?? "", "") || UI.links?.defaultRepo || "";
-const linkTo = (tpl, repo, n) => tpl ? tpl.replace(/{(w+)}/g, (_, k) => String(k === "n" ? +n : k === "repo" ? repoOf(repo) : "").replace(/[^w./-]/g, "")) : null;
+const linkTo = (tpl, repo, n) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(k === "n" ? +n : k === "repo" ? repoOf(repo) : "").replace(/[^\w./-]/g, "")) : null;
 const lk = (url, text) => url ? `<a href="${esc(url)}" target="_blank">${text}</a>` : text;
 const prL = (n, repo) => lk(linkTo(UI.links?.pr, repo, n), `PR ${+n}`);
 const isL = (n, repo) => lk(linkTo(UI.links?.issue, repo, n), `issue ${+n}`);
