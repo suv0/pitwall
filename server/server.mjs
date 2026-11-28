@@ -1,4 +1,4 @@
-// Control panel server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
+// Pitwall server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
 // A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
@@ -36,7 +36,7 @@ const BRAIN = Array.isArray(CFG.brain) && CFG.brain.length ? CFG.brain.map(Strin
 const BRAIN_DEFAULT = !Array.isArray(CFG.brain);
 // What the page shows: title, links and time zone. Defaults are neutral; personal values go in config.json.
 const UI = {
-  title: "Control panel",
+  title: "Pitwall",
   tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC",
   links: { pr: null, issue: null, defaultRepo: "" }, // "https://github.com/{owner}/{repo}/pull/{n}" style templates
   tokenHint: null, // optional command shown when a login has expired; {dir} {email} {key} are filled in

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Control panel</title>
+<title>Pitwall</title>
 <style>
 /* v2 (2026-11-28): left menu + one page at a time. Overview = what needs me + what is running. */
 :root{--bg:#0d1014;--panel:#141920;--raise:#1b222a;--line:#262e38;--fg:#e6ebf0;--dim:#8d99a7;--accent:#6aa7ff;--ok:#3fb27f;--warn:#e3a33b;--bad:#ef5f5f;--info:#8f7cf6;
@@ -129,7 +129,7 @@ dialog::backdrop{background:#000b}
 <body>
 <div class="app">
 <nav aria-label="Pages">
-  <div class="brand"><span class="lamp" id="lamp"></span><span id="brandName">Control panel</span></div>
+  <div class="brand"><span class="lamp" id="lamp"></span><span id="brandName">Pitwall</span></div>
   <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Overview<span class="cnt" id="navNeeds" hidden></span></a>
   <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Reviews</a>
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Builder</a>
@@ -206,7 +206,7 @@ dialog::backdrop{background:#000b}
 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
-let UI = { title: "Control panel", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
+let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
 const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings" };
 let S = null, filter = "all", actDays = 2, olderRows = null;
 const $ = (id) => document.getElementById(id);
