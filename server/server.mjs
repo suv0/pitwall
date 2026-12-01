@@ -70,9 +70,14 @@ const sub = new Set();
 
 function runAp(args, timeout = 90_000) {
   return new Promise((resolve) => {
-    execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", timeout, windowsHide: true, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
+    // 2026-12-02: a plain execFile timeout ends only the brain's node.exe and leaves the gh/docker/node it started alive.
+    // The timer kills the whole tree instead.
+    let timer = null;
+    const child = execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", windowsHide: true, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
+      clearTimeout(timer);
       resolve({ ok: !err, output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
+    timer = setTimeout(() => { try { execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {}); } catch {} }, timeout);
   });
 }
 
@@ -193,7 +198,7 @@ async function build() {
 }
 const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
 function refresh() { return (inflight ??= build().finally(() => { inflight = null; })); }
-async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, 5000)); } }
+async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, 10_000)); } } // 10 s (was 5 s, 2 Dec: fewer short-lived processes; actions still refresh at once)
 
 // ---- actions ------------------------------------------------------------------------------------
 const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel", "builder.model", "builder.mergeModel",
