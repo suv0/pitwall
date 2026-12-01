@@ -321,7 +321,9 @@ function overview(x) {
   const kok = k && /^(0|267009|267011)$/.test(String(k.lastResult)) && k.state !== "Disabled";
   if (k) h.push(["Watch keeper", !k || k.state === "unknown" ? "a" : kok ? "g" : "r", !k || k.state === "unknown" ? "unknown" : kok ? "ok" : "last run failed"]);
   if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : "not running"]);
-  if (S.ci !== undefined) h.push(["GitHub CI", S.ci == null ? "a" : S.ci.blocked ? "r" : "g", S.ci == null ? "unknown" : S.ci.blocked ? "blocked" : "ok"]);
+  // The brain names its CI and may give its own colour and words (Jenkins, GitLab, ...); a brain that only
+  // sends { blocked } keeps the GitHub Actions wording.
+  if (S.ci !== undefined) h.push([S.ci?.label ?? "GitHub CI", S.ci == null ? "a" : S.ci.color ?? (S.ci.blocked ? "r" : "g"), S.ci == null ? "unknown" : S.ci.text ?? (S.ci.blocked ? "blocked" : "ok")]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
   $("health").innerHTML = h.map(([n, c, t]) => `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}</span></span>`).join("");

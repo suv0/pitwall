@@ -124,7 +124,7 @@ export function state() {
     docker: "up",
     stack: { missing: [], unhealthy: [] },
     watch: { alive: true, lastRunMin: 1 },
-    ci: { blocked: false },
+    ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
     accounts: [
       acc("primary", "builder@example.com", "builder", last.primary.week, 0.31, job ? [`${job.kind} ${job.target}`] : []),

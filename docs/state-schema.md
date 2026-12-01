@@ -86,6 +86,8 @@ The cards at the top of the Overview, one per thing a person may act on.
 
 `color` is `g` (green), `a` (amber) or `r` (red). When `health` is missing, the page builds the author's own chips from `docker`, `stack`, `base`, `watch`, `ci` and `phone`, showing only the chips whose data is present.
 
+The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "text": "main red (3)", "blocked": false }` and the chip shows your CI's name, colour and words. A brain that sends only `{ "blocked": true }` gets the GitHub Actions wording ("GitHub CI", blocked or ok). `blocked` means the CI is not running jobs at all, and it also colours the "Builder PRs waiting" number red.
+
 ### Running work
 
 ```json
