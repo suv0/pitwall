@@ -26,6 +26,8 @@ const WATCHER = P.watcher ?? join(C, "pr-autoreview");
 const BUILDER = P.builder ?? join(C, "issue-builder");
 const RUNS = P.buildRuns ?? join(homedir(), "work", "autobuild-runs");
 const REVIEW_RUNS = P.reviewRuns ?? join(homedir(), "work", "autoreview-runs");
+// Review run folders look like <repo>-<number>; group 1 is the repo name, group 2 the PR number.
+const REVIEW_RUN_RE = (() => { try { return new RegExp(P.reviewRunPattern || "^(.+)-([0-9]+)$"); } catch { return /^(.+)-([0-9]+)$/; } })();
 // Optional helper that hides console windows of child processes on Windows.
 { const hw = join(C, "bin", "hide-windows.mjs"); if (!DEMO && existsSync(hw)) await import(pathToFileURL(hw).href); }
 const node = process.execPath;
@@ -124,7 +126,7 @@ function allVerdicts() {
   const out = [];
   try {
     for (const d of readdirSync(REVIEW_RUNS)) {
-      const m = /^allchrono-(monorepo|docs|infrastructure)-(\d+)$/.exec(d);
+      const m = REVIEW_RUN_RE.exec(d);
       if (!m) continue;
       const f = join(REVIEW_RUNS, d, `send-${m[2]}.json`);
       if (!existsSync(f)) continue;

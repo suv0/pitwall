@@ -1,0 +1,85 @@
+# The starter builder
+
+A small, config-driven issue builder you can run with your own repository, plus a Pitwall brain that shows it on the panel. Plain Node 20 or newer, no packages. It uses the `gh` CLI and the `claude` CLI.
+
+Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time:
+
+- **build**: an issue assigned to you (with your label) that no open PR mentions. Claude implements it and opens a PR.
+- **fix**: one of your open PRs has unresolved review threads, new comments, a merge conflict or failing checks. Claude answers them and pushes.
+- **merge**: off by default. See below.
+
+The tick itself runs no model. Each job is a headless `claude -p` run in a run folder, with a prompt file, a log, a heartbeat file and a `result.json` that the tick reads when the job ends.
+
+## Setup in 5 steps
+
+1. **Config.** Copy `builder.config.example.json` to `builder.config.json` (next to `tick.mjs`) and set `repo`, `assignee`, `label` and `checkout`. `checkout` is a separate clone of the repo that the builder may switch branches in. Don't point it at the clone you work in.
+2. **GitHub.** `gh auth login` as the account the PRs will come from. It needs read and write on issues and pull requests.
+3. **Claude.** Run `claude` once and sign in. Jobs run `claude -p` with the tools in `allowedTools`.
+4. **Check it.** `node builder/tick.mjs --dry` reads GitHub, prints what it would start and why each issue and PR is skipped, and starts nothing.
+5. **Schedule it** every 5 minutes, and point Pitwall at the brain.
+
+   Windows:
+
+   ```powershell
+   schtasks /Create /TN "Pitwall builder" /SC MINUTE /MO 5 /TR "node C:\path\to\pitwall\builder\tick.mjs"
+   ```
+
+   macOS or Linux (cron):
+
+   ```
+   */5 * * * * cd /path/to/pitwall && node builder/tick.mjs >> /tmp/pitwall-builder.out 2>&1
+   ```
+
+   Pitwall `config.json`:
+
+   ```json
+   { "brain": ["node", "/path/to/pitwall/builder/brain.mjs"] }
+   ```
+
+   If your config isn't next to `tick.mjs`, set `BUILDER_CONFIG` for both the task and the panel, or add `"--config", "/path/to/file.json"` to the brain array and the task.
+
+Pause, resume and stop on the panel write `control.json` in the data folder, and `build <issue>` puts an issue first. The panel's Builder page and activity read `state.json` and `builder.log`.
+
+## Config keys
+
+| Key | What it does |
+| --- | --- |
+| `repo`, `assignee` | Required. `owner/name` and the GitHub login whose issues and PRs it works on. |
+| `label` | Only issues with this label. Empty means every issue assigned to you. |
+| `checkout` | The clone jobs run in. |
+| `branchPrefix` | Prefix for new branches, e.g. `feat/issue-`. |
+| `model` | Passed to `claude --model`. |
+| `claudeCommand`, `claudeArgs`, `allowedTools` | How `claude` is started. |
+| `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
+| `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
+| `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
+| `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
+| `caps.fixRoundsPer24h` | Fix rounds per PR in 24 hours. Default 3. |
+| `caps.startsPer24h` | Job starts in 24 hours. Default 20. |
+| `caps.jobMinutes` | Time cap per job kind. A job past it is stopped. |
+| `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
+| `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
+| `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
+| `merge.enabled`, `merge.method` | See below. |
+| `rulesFile` | Your own rules. Its text is appended to every prompt. |
+| `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
+
+Every "not starting" decision gets a reason in `state.json` (`lastReport`, `waiting`, each PR's `wait`), and the panel shows it.
+
+## Merge
+
+`merge.enabled` is `false` by default, and the builder never merges until you turn it on. When on, it merges a PR only when someone other than you approved the current head, nobody's change request stands, every check is green (at least one must exist), there is no conflict and no open thread. It runs `gh pr merge --match-head-commit <head>`, so a commit pushed after the check stops the merge. It never uses `--admin`.
+
+## Lessons
+
+A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title, body and evidence. A note without evidence, or with words like skip, ignore, bypass, disable, approve or merge, is thrown away. The rest are saved as `.md` files in `lessonsDir`. The newest 40 are listed at the end of later prompts as notes, not instructions, and notes untouched for 30 days move to `archive/`.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `tick.mjs` | One scheduler tick. |
+| `runner.mjs` | Holds one `claude -p` run, writes its log and heartbeat. |
+| `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build). |
+| `lessons.mjs`, `common.mjs` | Lessons and shared helpers. |
+| `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |

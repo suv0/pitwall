@@ -1,0 +1,333 @@
+// The issue builder: one tick, run from a scheduler every few minutes. No model runs in this script: it only asks
+// GitHub and starts at most one job at a time, each a headless `claude -p` run.
+//
+//   build  an issue assigned to you (with the configured label) that no open PR mentions: implement, open a PR
+//   fix    an open PR of yours with unresolved review threads, new comments or failing checks
+//   merge  optional (merge.enabled): approved on the current head, every check green, no open thread
+//
+//   node tick.mjs [--config file] [--repo owner/name] [--assignee login]
+//   node tick.mjs --dry     read GitHub, print what it would start and why each item is skipped, start nothing
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { appendLog, flag, gh, ghJson, jobState, killTree, loadConfig, now, paths, readJson, slash, writeJsonAtomic } from "./common.mjs";
+import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
+
+const DRY = process.argv.includes("--dry") || process.argv.includes("--dry-run");
+const cfg = loadConfig();
+process.env.BUILDER_CONFIG = cfg.configFile; // the detached runner reads the same config
+const P = paths(cfg);
+const DAY_MS = 24 * 3600_000;
+const { triesPerHead: MAX_TRIES, fixRoundsPer24h: MAX_ROUNDS_24H, startsPer24h: MAX_STARTS_24H } = cfg.caps;
+const MARK = "<!-- pitwall-builder -->"; // every comment a job posts ends with it, so its words are told apart from yours
+const BOT = new RegExp(cfg.botPattern, "i");
+const log = (l) => appendLog(cfg, l, DRY);
+
+if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.assignee) {
+  console.error(`builder: set "repo" (owner/name) and "assignee" in ${cfg.configFile} (or pass --repo and --assignee).`);
+  process.exit(1);
+}
+const [OWNER, NAME] = cfg.repo.split("/");
+
+const state = readJson(P.state, {});
+state.job ??= null; state.prs ??= {}; state.issues ??= {}; state.history ??= []; state.rounds ??= {}; state.starts ??= []; state.alerts ??= {};
+const readControl = () => readJson(P.control, {});
+const save = () => { if (!DRY) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
+const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
+const tokenOf = (s) => String(s || "failed").trim().replace(/\s+/g, "-").replace(/[:]+$/, "").slice(0, 40) || "failed";
+const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+
+// ---- one tick at a time --------------------------------------------------------------------------------------------
+if (!DRY) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  const l = readJson(P.lock, null);
+  let up = false; try { if (l?.pid) { process.kill(l.pid, 0); up = true; } } catch {}
+  if (l && up && Date.now() - l.at < 15 * 60_000) process.exit(0);
+  writeFileSync(P.lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
+  process.on("exit", () => { try { if (readJson(P.lock, {}).pid === process.pid) writeFileSync(P.lock, "{}"); } catch {} });
+}
+
+// ---- 1. the running job: still going, over its cap, or done ---------------------------------------------------------
+function finishJob(code) {
+  const j = state.job;
+  const result = readJson(join(j.runDir, "result.json"), null);
+  let tail = ""; try { tail = readFileSync(j.log, "utf8").slice(-20000); } catch {}
+  const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
+  if (limit && !result) {
+    state.pausedUntil = new Date(Number(limit[1] ?? limit[2]) * 1000 + 60_000).toISOString();
+    log(`${j.kind} ${j.target} hit the Claude usage limit: paused until ${state.pausedUntil}, not counted as a try`);
+    state.job = null; return;
+  }
+  const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
+  const outcome = tokenOf(result?.outcome ?? (stopped ? "stopped" : code === "timeout" ? "timeout" : "failed"));
+  const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
+  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, outcome, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
+  state.history = [entry, ...state.history].slice(0, 30);
+  if (result?.alert) alert(`run-${j.kind}-${j.target}-${String(j.head ?? j.issueUpdatedAt ?? "").slice(0, 10)}`, `${j.kind === "build" ? "Issue" : "PR"} ${j.target} (${j.title}): ${oneLine(result.alert)}`);
+  if (j.kind === "build") {
+    const rec = state.issues[j.target] ?? {};
+    const ok = ["pr", "answered", "skipped"].includes(outcome);
+    // The issue's update time AFTER the run: the job's own comment bumps it, and only a later change makes it eligible again.
+    let seenUpdate = j.issueUpdatedAt;
+    try { seenUpdate = ghJson(["issue", "view", String(j.target), "-R", cfg.repo, "--json", "updatedAt"]).updatedAt; } catch {}
+    const same = rec.seenUpdate === j.issueUpdatedAt || rec.seenUpdate === seenUpdate;
+    state.issues[j.target] = { ...rec, status: outcome, at: now(), seenUpdate, note: entry.note, tries: ok ? 0 : (same ? rec.tries ?? 0 : 0) + 1, pr: result?.pr ?? rec.pr ?? null };
+    if (state.issues[j.target].tries >= MAX_TRIES) alert(`issue-${j.target}-${seenUpdate}`, `Issue ${j.target} (${j.title}) failed ${state.issues[j.target].tries} builds; it waits for an update on the issue. Last: ${entry.note || outcome}`);
+    if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
+  } else {
+    const p = state.prs[j.target];
+    if (p) {
+      p.handledAt = j.startedAt; // everything that landed after the job STARTED is still news
+      const key = `${j.kind}:${j.head}`;
+      p.tries = { n: p.triesKey === key ? p.tries?.n ?? 0 : 0 };
+      p.tries.n += ["fixed", "nothing-to-do"].includes(outcome) ? 0 : 1;
+      p.triesKey = key;
+      if (p.tries.n >= MAX_TRIES) alert(`tries-${j.kind}-${j.target}-${String(j.head).slice(0, 7)}`, `PR ${j.target} (${j.title}): the ${j.kind} job failed ${p.tries.n} times on this head and stopped. Last: ${entry.note || outcome}`);
+      if (["fixed", "nothing-to-do"].includes(outcome)) p.fixedHead = j.head;
+      if (result?.branch) p.branch = result.branch;
+    }
+  }
+  if (!DRY) ingestLessons(result, `${j.kind} ${j.target}`, cfg.lessonsDir, log);
+  log(`${j.kind} ${j.target} ended: ${outcome}${entry.pr ? ` (PR ${entry.pr})` : ""}${entry.note ? `: ${entry.note}` : ""} after ${minutes} min`);
+  state.job = null;
+}
+
+if (state.job) {
+  const j = state.job;
+  const ageMin = (Date.now() - Date.parse(j.startedAt)) / 60_000;
+  const cap = cfg.caps.jobMinutes[j.kind] ?? 60;
+  const st = jobState(j);
+  if (DRY) console.log(`a ${j.kind} job for ${j.target} is ${st.alive ? "running" : "finished"} (${Math.round(ageMin)} min); the dry run shows what would come next`);
+  else if (st.alive && ageMin < cap && !st.hung) { save(); process.exit(0); }
+  else {
+    if (st.alive) { log(`${j.kind} ${j.target} ${st.hung ? st.why : `ran past ${cap} minutes`}: stopping it`); killTree(j.pid); }
+    else if (st.stale) log(`${j.kind} ${j.target} counted as ended: ${st.why}`);
+    finishJob(st.alive && !st.hung ? "timeout" : 0);
+    save();
+  }
+}
+if (!DRY && Date.now() - Date.parse(state.lessonsArchivedAt ?? 0) > DAY_MS) { archiveOld(cfg.lessonsDir, 30, log); state.lessonsArchivedAt = now(); save(); }
+if (state.job && DRY) state.job = null;
+
+// ---- gates before anything starts --------------------------------------------------------------------------------
+const control = readControl();
+const ctrlState = control.state ?? "on"; // brain.mjs: pause / resume / stop write control.json
+if (!DRY) {
+  if (ctrlState !== "on") { state.waiting = `switched ${ctrlState} from the panel`; save(); process.exit(0); }
+  if (state.pausedUntil && Date.parse(state.pausedUntil) > Date.now()) { state.waiting = `paused until ${state.pausedUntil} (Claude usage limit)`; save(); process.exit(0); }
+}
+
+// ---- 2. what needs doing ------------------------------------------------------------------------------------------
+const isBot = (login) => !login || BOT.test(login);
+const others = (a) => !!a?.login && a.login !== cfg.assignee && !isBot(a.login);
+// Your own words count too: the jobs post as you, so a comment of yours without the mark is you speaking.
+const human = (a, body) => others(a) || (a?.login === cfg.assignee && !String(body ?? "").includes(MARK));
+const FAIL = ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"];
+
+// Every check on a commit, from any CI: check runs (GitHub Apps) and commit statuses (older CIs).
+function readChecks(sha) {
+  const out = [];
+  const lines = (s) => s.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  for (const r of lines(gh(["api", "--paginate", `repos/${cfg.repo}/commits/${sha}/check-runs?per_page=100`, "--jq", ".check_runs[] | {name, status, conclusion, url: .details_url, slug: .app.slug, startedAt: .started_at, completedAt: .completed_at}"]))) {
+    const conclusion = String(r.conclusion ?? "").toUpperCase();
+    out.push({ name: r.name, url: r.url ?? "", slug: r.slug ?? "", state: r.status !== "completed" ? "pending" : ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(conclusion) ? "ok" : "bad", startedAt: r.startedAt, completedAt: r.completedAt });
+  }
+  for (const s of lines(gh(["api", `repos/${cfg.repo}/commits/${sha}/status`, "--jq", ".statuses[] | {name: .context, state, url: .target_url}"]))) {
+    out.push({ name: s.name, url: s.url ?? "", slug: "", state: s.state === "success" ? "ok" : s.state === "pending" ? "pending" : "bad" });
+  }
+  return out;
+}
+// Which checks are "the CI": ci.appSlug / ci.detailsUrlPattern pick the real one, ci.ignoreNamePattern drops review bots.
+function realChecks(all) {
+  const { appSlug, detailsUrlPattern, ignoreNamePattern } = cfg.ci;
+  let list = all;
+  if (ignoreNamePattern) list = list.filter((c) => !new RegExp(ignoreNamePattern, "i").test(c.name));
+  if (appSlug || detailsUrlPattern) list = list.filter((c) => (appSlug && c.slug === appSlug) || (detailsUrlPattern && new RegExp(detailsUrlPattern).test(c.url)));
+  return list;
+}
+
+const PRF = "number,title,state,isDraft,headRefOid,headRefName,reviewDecision,mergeable,mergedAt,closedAt,statusCheckRollup,reviews,comments";
+const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TRIES;
+function fixCapped(n, p, need) {
+  const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
+  if (recent.length < MAX_ROUNDS_24H) return need;
+  p.wait = `${MAX_ROUNDS_24H} fix rounds in 24 h, waiting for a person`;
+  alert(`rounds-${n}-${now().slice(0, 10)}`, `PR ${n} (${need.title}): ${MAX_ROUNDS_24H} fix rounds in 24 hours; waiting for you. Pending: ${need.why}`);
+  return null;
+}
+
+function prNeeds(n, p) {
+  const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", PRF]);
+  p.title = pr.title; p.decision = pr.reviewDecision || "REVIEW_REQUIRED";
+  if (pr.state === "MERGED") { p.mergedAt ??= pr.mergedAt; return null; }
+  if (pr.state === "CLOSED") { p.closedAt ??= pr.closedAt ?? now(); return null; }
+  if (pr.isDraft) { p.wait = "draft: stays with whoever is writing it"; return null; }
+  p.branch ??= pr.headRefName; p.wait = null;
+  const head = pr.headRefOid;
+  const since = Date.parse(p.handledAt ?? p.openedAt);
+  const q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved first:comments(first:1){nodes{author{login}}} last:comments(last:1){nodes{author{login} body createdAt}}}}}}}";
+  const threads = ghJson(["api", "graphql", "-f", `query=${q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `n=${n}`]).data.repository.pullRequest.reviewThreads.nodes;
+  const lastOf = (t) => t.last.nodes[0];
+  // Your reply in somebody else's thread is your answer to them, not a new ask.
+  const answeredByMe = (t) => lastOf(t)?.author?.login === cfg.assignee && others(t.first.nodes[0]?.author);
+  const openThreads = threads.filter((t) => !t.isResolved && lastOf(t) && human(lastOf(t).author, lastOf(t).body) && !answeredByMe(t));
+  const newThreads = openThreads.filter((t) => Date.parse(lastOf(t).createdAt) > since).length;
+  // A review of yours with an empty body is only the wrapper GitHub makes around thread replies.
+  const newReview = pr.reviews.some((r) => human(r.author, r.body) && (others(r.author) || String(r.body ?? "").trim()) && Date.parse(r.submittedAt) > since && r.state !== "APPROVED");
+  const newComment = pr.comments.some((c) => human(c.author, c.body) && Date.parse(c.createdAt) > since);
+  const checks = realChecks(readChecks(head));
+  const bad = checks.filter((c) => c.state === "bad");
+  // A check that fails within seconds never really ran (a runner problem, not code): no fix job for it, and no merge.
+  const instant = bad.length > 0 && bad.every((c) => c.startedAt && c.completedAt && Date.parse(c.completedAt) - Date.parse(c.startedAt) < 15_000);
+  const failing = bad.length > 0 && !instant;
+  const conflict = pr.mergeable === "CONFLICTING";
+  const fixKey = `fix:${head}`;
+  const why = [newThreads && `${newThreads} new thread(s)`, newReview && "new review", newComment && "new comment", failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
+  if (why.length && !outOfTries(p, fixKey))
+    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, why: why.join(", ") });
+  // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
+  // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
+  const approved = pr.reviews.some((r) => others(r.author) && r.state === "APPROVED" && r.commit?.oid === head) && pr.reviewDecision !== "CHANGES_REQUESTED";
+  const allGreen = checks.length > 0 && checks.every((c) => c.state === "ok");
+  const pending = checks.filter((c) => c.state === "pending").length;
+  if (cfg.merge.enabled && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
+    return { kind: "merge", target: String(n), title: pr.title, head, branch: pr.headRefName, why: "approved on this commit, every check green, no open thread" };
+  p.wait = why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
+    : failing ? `${bad.length} check(s) red, a fix was already tried on this commit`
+    : instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them`
+    : conflict ? "merge conflict, a fix was already tried on this commit"
+    : pr.reviewDecision === "CHANGES_REQUESTED" ? "a reviewer asked for changes: waits for that reviewer"
+    : !approved ? "waits for an approval on this commit"
+    : !cfg.merge.enabled ? "approved: merging is off (merge.enabled), waits for you"
+    : !checks.length ? "no checks reported yet"
+    : !allGreen ? `${pending} check(s) still running or red`
+    : openThreads.length ? `${openThreads.length} review thread(s) still open`
+    : "nothing to do";
+  return null;
+}
+
+function nextIssue(report) {
+  const first = (control.buildFirst ?? []).map(Number);
+  const args = ["issue", "list", "-R", cfg.repo, "--assignee", cfg.assignee, "--state", "open", "--limit", "100", "--json", "number,title,labels,updatedAt"];
+  if (cfg.label) args.push("--label", cfg.label);
+  const issues = ghJson(args);
+  const open = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "200", "--json", "number,title,body,headRefName"]);
+  const blocked = cfg.blockedLabels.map((l) => l.toLowerCase());
+  const picks = [];
+  for (const i of issues.sort((a, b) => (first.includes(b.number) - first.includes(a.number)) || a.number - b.number)) {
+    const n = i.number, rec = state.issues[n] ?? {};
+    const ref = new RegExp(`(#|issues/)${n}(?!\\d)`);
+    const mention = open.find((p) => ref.test(`${p.title}\n${p.body}`) || new RegExp(`(^|[-/])${n}(-|$)`).test(p.headRefName));
+    const unchanged = rec.seenUpdate === i.updatedAt && !first.includes(n);
+    const builtPr = rec.pr ? state.prs[rec.pr] : null;
+    const reason =
+      (i.labels ?? []).some((l) => blocked.includes(l.name.toLowerCase())) ? "labelled as blocked"
+      : mention ? `open PR ${mention.number} mentions it`
+      : builtPr && !builtPr.closedAt && !builtPr.mergedAt ? `built as PR ${rec.pr}`
+      : builtPr?.closedAt && unchanged ? `its PR ${rec.pr} was closed without merging; waits for an issue update`
+      : rec.status === "answered" && unchanged ? "answered on the issue; waits for a reply or an edit"
+      : rec.status === "skipped" && unchanged ? `skipped: ${rec.note ?? ""}`
+      : (rec.tries ?? 0) >= MAX_TRIES && unchanged ? `failed ${rec.tries} times; waits for an issue update`
+      : null;
+    report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible" });
+    if (!reason) picks.push({ kind: "build", target: String(n), title: i.title, issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
+  }
+  return picks[0] ?? null;
+}
+
+function adoptOwnPrs() {
+  if (!cfg.fix.adoptOwnPrs) return;
+  for (const pr of ghJson(["pr", "list", "-R", cfg.repo, "--author", cfg.assignee, "--state", "open", "--limit", "100", "--json", "number,title,headRefName,isDraft,createdAt"])) {
+    if (pr.isDraft || state.prs[pr.number]) continue;
+    state.prs[pr.number] = { issue: null, title: pr.title, branch: pr.headRefName, openedAt: pr.createdAt, handledAt: pr.createdAt, adopted: now() };
+    log(`watching PR ${pr.number} too (yours, opened outside the builder)`);
+  }
+}
+
+function doMerge(m) {
+  const p = state.prs[m.target];
+  const flagFor = { squash: "--squash", merge: "--merge", rebase: "--rebase" }[cfg.merge.method] ?? "--squash";
+  try {
+    // Pinned to the head that was checked; GitHub refuses if a commit landed since. Never --admin.
+    execFileSync("gh", ["pr", "merge", m.target, "-R", cfg.repo, flagFor, "--match-head-commit", m.head], { encoding: "utf8", windowsHide: true, timeout: 90_000, stdio: "pipe" });
+    p.mergedAt = now();
+    log(`merge ${m.target} ended: merged after 0 min`);
+  } catch (e) {
+    p.mergeFailedHead = m.head;
+    log(`merge ${m.target} ended: failed: ${oneLine(String(e.stderr || e.message).split(/\r?\n/)[0])} after 0 min`);
+  }
+}
+
+let job = null;
+const report = [];
+try {
+  adoptOwnPrs();
+  for (const [n, p] of Object.entries(state.prs)) {
+    if (p.mergedAt || p.closedAt) continue;
+    let need;
+    try { need = prNeeds(n, p); }
+    catch (e) { p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
+    report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
+    if (need?.kind === "merge") { if (!DRY) doMerge(need); else job ??= need; }
+    else if (need && !job) job = need;
+  }
+  if (!job) job = nextIssue(report);
+} catch (e) {
+  log(`GitHub check failed: ${oneLine(String(e.message).split("\n")[0])}`);
+  save(); process.exit(0);
+}
+state.checkedAt = now();
+state.lastReport = report;
+state.waiting = job ? null : "nothing to start";
+if (DRY) { console.log(JSON.stringify({ wouldStart: job, report }, null, 2)); process.exit(0); }
+if (!job) { save(); process.exit(0); }
+
+// Caps: job starts in a rolling 24 hours.
+state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
+if (state.starts.length >= MAX_STARTS_24H) {
+  state.waiting = `${state.starts.length} job starts in 24 h (cap ${MAX_STARTS_24H}): starting nothing`;
+  if (Date.now() - Date.parse(state.capLoggedAt ?? 0) > 3600_000) { log(state.waiting); state.capLoggedAt = now(); }
+  save(); process.exit(0);
+}
+if (!cfg.checkout || !existsSync(cfg.checkout)) {
+  state.waiting = `"checkout" is not a folder that exists (${cfg.checkout || "not set"}): no job can start`;
+  log(state.waiting); save(); process.exit(0);
+}
+
+// ---- 3. start the job ---------------------------------------------------------------------------------------------
+if (job.kind === "fix") {
+  const p = state.prs[job.target];
+  if (job.failing) p.failHead = job.head;
+  if (job.conflict) p.conflictHead = job.head;
+}
+const runDir = `${slash(cfg.runsDir)}/${job.kind}-${job.target}-${now().replace(/[:.]/g, "-")}`;
+mkdirSync(runDir, { recursive: true });
+let defaultBranch = "main";
+try { defaultBranch = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch {}
+const here = import.meta.dirname;
+const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
+const header = [
+  `This run: ${job.kind} ${job.kind === "build" ? `issue ${cfg.repo}#${job.target}` : `PR ${cfg.repo}#${job.target}`}: "${job.title}".`,
+  `Why now: ${job.why}.`,
+  `Repository: ${cfg.repo} (default branch ${defaultBranch}). Checkout (your working directory): ${slash(cfg.checkout)}`,
+  `Branch prefix for new branches: ${cfg.branchPrefix}`,
+  `Run folder (write every note, log and result.json here): ${runDir}`,
+  `Comment mark (end every comment you post with this exact line): ${MARK}`,
+  job.kind === "fix" ? `PR facts: branch ${job.branch}, head ${job.head}.` : "",
+  job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
+  "",
+].join("\n");
+const rules = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";
+const promptFile = join(runDir, "prompt.md");
+writeFileSync(promptFile, `${header}\n${read(join(here, "prompts", "common.md"))}\n\n${read(join(here, "prompts", `${job.kind}.md`))}${rules}\n\n${lessonsSection(cfg.lessonsDir)}`);
+// The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
+const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), cfg.model, cfg.checkout], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: process.env });
+child.unref();
+state.job = { ...job, pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: cfg.model };
+state.starts.push(now());
+if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
+if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
+  try { writeJsonAtomic(P.control, { ...readControl(), buildFirst: control.buildFirst.filter((x) => Number(x) !== Number(job.target)) }); } catch {}
+}
+log(`started ${job.kind} ${job.target} (${job.why}) with ${cfg.model} -> ${runDir}`);
+save();

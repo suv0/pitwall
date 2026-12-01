@@ -1,0 +1,21 @@
+{
+  "repo": "your-org/your-repo",
+  "assignee": "your-github-login",
+  "label": "builder",
+  "checkout": "~/work/your-repo-builder",
+  "branchPrefix": "feat/issue-",
+  "model": "sonnet",
+  "dataDir": "~/.pitwall-builder",
+  "lessonsDir": "~/.pitwall-builder/lessons",
+  "rulesFile": "~/.pitwall-builder/my-rules.md",
+  "blockedLabels": ["blocked"],
+  "caps": {
+    "triesPerHead": 2,
+    "fixRoundsPer24h": 3,
+    "startsPer24h": 20,
+    "jobMinutes": { "build": 90, "fix": 45 }
+  },
+  "fix": { "adoptOwnPrs": false },
+  "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "" },
+  "merge": { "enabled": false, "method": "squash" }
+}

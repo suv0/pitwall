@@ -45,6 +45,10 @@ node examples/minimal-brain.mjs --json
 
 Then point the panel at it in `config.json` (next section) and start `node server/server.mjs`.
 
+## Use it with your own repo
+
+The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder (it builds issues into PRs and answers review comments and failing checks) that uses `gh` and the `claude` CLI, with a `brain.mjs` that feeds the panel. Setup is five steps, and `node builder/tick.mjs --dry` shows what it would do without starting anything.
+
 ## Config
 
 `config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. [`config.example.json`](config.example.json) has every key.
@@ -61,7 +65,7 @@ Then point the panel at it in `config.json` (next section) and start `node serve
 | `setKeys` | More setting keys the `set` verb may change, on top of the built-in ones. |
 | `keeperTask` | Name of a Windows scheduled task whose last result shows as a health chip. |
 | `phone` | Phone access over Tailscale (see Security model). Leave it out to turn phone access off. |
-| `paths` | The author's own log folders, read when the brain doesn't send its own history. |
+| `paths` | Log folders, read when the brain doesn't send its own history. `paths.reviewRunPattern` is a regex for review run folder names (group 1 the repo, group 2 the PR number; default `^(.+)-([0-9]+)$`). |
 
 ## Build the desktop app
 
@@ -92,6 +96,7 @@ The installer is per-user (no admin) and adds a Start menu entry, a desktop shor
 | `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
 | `server/door.mjs` | The phone door on the Tailscale address. |
+| `builder/` | The starter issue builder and its brain ([README](builder/README.md)). |
 | `examples/minimal-brain.mjs` | A small working brain (GitHub PRs and CI through `gh`). |
 | `docs/state-schema.md` | The brain contract. |
 | `app/` | The Tauri 2 desktop shell. |

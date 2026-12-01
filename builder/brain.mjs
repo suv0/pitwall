@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// A Pitwall brain for the issue builder (contract: ../docs/state-schema.md). It reads the builder's own files
+// (state.json, builder.log, control.json) and never calls GitHub, so --json is fast.
+//
+//   node builder/brain.mjs --json
+//   node builder/brain.mjs pause|resume|stop builder|all
+//   node builder/brain.mjs build <issue number>
+//
+// Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
+// Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, writeJsonAtomic } from "./common.mjs";
+
+const cfg = loadConfig();
+const P = paths(cfg);
+const [verb, arg] = process.argv.slice(2).filter((a) => !a.startsWith("--config") && !a.startsWith("--repo") && !a.startsWith("--assignee"));
+const control = readJson(P.control, {});
+const state = readJson(P.state, {});
+const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
+const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.control, c); };
+
+// ---- verbs --------------------------------------------------------------------------------------------------------
+if (verb && verb !== "--json") {
+  if (["pause", "resume", "stop"].includes(verb)) {
+    if (arg !== "builder" && arg !== "all") say(false, `this brain has only the builder part, not "${arg}"`);
+    const next = verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped";
+    const c = { ...control, state: next, since: now() };
+    if (verb === "stop") {
+      c.stoppedAt = now();
+      const j = state.job;
+      if (j?.pid && pidUp(j.pid)) killTree(j.pid);
+    }
+    saveControl(c);
+    appendLog(cfg, `panel: ${verb} builder`);
+    say(true, verb === "stop" ? "Builder stopped; the running job was ended." : verb === "pause" ? "Builder paused: the running job finishes, nothing new starts." : "Builder is back on.");
+  }
+  if (verb === "build") {
+    const n = Number(arg);
+    if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
+    saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
+    appendLog(cfg, `panel: build ${n} next`);
+    say(true, `Issue ${n} goes first on the next tick.`);
+  }
+  if (verb === "meter") say(true, "This brain has no usage meters.");
+  say(false, `${verb} is not supported by this brain`);
+}
+
+// ---- state --------------------------------------------------------------------------------------------------------
+const min = (t) => (t ? Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60_000)) : null);
+const issueUrl = (n) => `https://github.com/${cfg.repo}/issues/${n}`;
+const prUrl = (n) => `https://github.com/${cfg.repo}/pull/${n}`;
+
+function tailLines(file, maxBytes = 400_000) {
+  try {
+    const size = statSync(file).size;
+    const buf = readFileSync(file, "utf8");
+    return (size > maxBytes ? buf.slice(-maxBytes) : buf).split(/\r?\n/).filter(Boolean);
+  } catch { return []; }
+}
+// What the running job is doing: the last tool call or sentence in its run.log (stream-json).
+function step(j) {
+  const lines = tailLines(j.log, 60_000).reverse();
+  for (const l of lines) {
+    try {
+      const m = JSON.parse(l);
+      if (m.type !== "assistant") continue;
+      for (const part of [...(m.message?.content ?? [])].reverse()) {
+        if (part.type === "tool_use") return `${part.name}${part.input?.command ? `: ${String(part.input.command).slice(0, 80)}` : part.input?.file_path ? `: ${part.input.file_path}` : ""}`;
+        if (part.type === "text" && part.text?.trim()) return part.text.trim().replace(/\s+/g, " ").slice(0, 100);
+      }
+    } catch {}
+  }
+  return "starting";
+}
+
+// builder.log: "<ISO> <kind> <n> ended: <outcome>[ (PR n)][: note][ after <m> min]" is one finished job.
+const logLines = tailLines(P.log, 2_000_000);
+const builds = [], activity = [];
+for (const l of logLines) {
+  const m = /^(\S+Z) (build|fix|merge|finish) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+  if (m) {
+    const pr = /^ \(PR (\d+)\)/.exec(m[5]);
+    builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });
+  }
+  const t = /^(\S+Z) (.*)$/.exec(l);
+  if (t && Date.parse(t[1]) > Date.now() - 2 * 864e5) activity.push({ t: t[1], src: "builder", text: t[2].slice(0, 200) });
+}
+builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+activity.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+
+const running = state.job?.pid && existsSync(state.job.log ?? "") && pidUp(state.job.pid) ? state.job : null;
+const heartbeat = running ? readJson(`${running.runDir}/heartbeat.json`, null) : null;
+const ctl = control.state ?? "on";
+const report = state.lastReport ?? [];
+const eligible = report.filter((r) => r.pick).length;
+const openPrs = Object.entries(state.prs ?? {}).filter(([, p]) => !p.mergedAt && !p.closedAt).map(([n, p]) => ({ n: Number(n), issue: p.issue, title: p.title ?? `PR ${n}`, decision: p.decision ?? "REVIEW_REQUIRED", wait: p.wait ?? null, held: null }));
+
+const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now() - Date.parse(a.at) < 2 * 864e5).map(([k, a]) => ({
+  severity: "high", owner: "you", text: a.text, status: "The builder stopped on this and waits for you.", since: a.at,
+  actions: (/(?:issue|run-build)-(\d+)/.exec(k) ? [{ label: "Open issue", url: issueUrl(/(\d+)/.exec(k)[1]) }] : (/-(\d+)-/.exec(k) ? [{ label: "Open PR", url: prUrl(/-(\d+)-/.exec(k)[1]) }] : [])),
+}));
+const checkedMin = min(state.checkedAt);
+const configProblem = !cfg.repo || !cfg.assignee;
+if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
+
+const out = {
+  control: { builder: { state: ctl, since: control.since ?? null } },
+  builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
+  builderDetail: {
+    job: running ? { kind: running.kind, target: running.target, title: running.title, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir } : null,
+    openPrs,
+  },
+  health: [
+    { name: "Builder tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },
+    { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
+  ],
+  needsYou,
+  extra: { builds: builds.slice(0, 300), activity },
+};
+console.log(JSON.stringify(out));
