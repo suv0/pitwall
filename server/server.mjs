@@ -205,6 +205,11 @@ function argsFor(verb, args) {
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
+  if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
+    if (a.length !== 1) return null;
+    const t = a[0].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").trim();
+    return t && t.length <= 500 ? [t] : null;
+  }
   if (verb === "meter") return a.length === 0 ? a : null; // ap.mjs refuses a second read within 5 minutes
   if (verb === "set") return a.length === 2 && SET_KEYS.has(a[0]) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
   return null;

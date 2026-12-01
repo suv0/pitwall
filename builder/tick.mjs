@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendLog, flag, gh, ghJson, jobState, killTree, loadConfig, now, paths, readJson, slash, writeJsonAtomic } from "./common.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
+import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 
 const DRY = process.argv.includes("--dry") || process.argv.includes("--dry-run");
 const cfg = loadConfig();
@@ -30,7 +31,7 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.assignee) {
 const [OWNER, NAME] = cfg.repo.split("/");
 
 const state = readJson(P.state, {});
-state.job ??= null; state.prs ??= {}; state.issues ??= {}; state.history ??= []; state.rounds ??= {}; state.starts ??= []; state.alerts ??= {};
+state.job ??= null; state.retry ??= {}; state.prs ??= {}; state.issues ??= {}; state.history ??= []; state.rounds ??= {}; state.starts ??= []; state.alerts ??= {};
 const readControl = () => readJson(P.control, {});
 const save = () => { if (!DRY) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
@@ -48,6 +49,20 @@ if (!DRY) {
 }
 
 // ---- 1. the running job: still going, over its cap, or done ---------------------------------------------------------
+// Retry back-off per job target: a retryable end (a limit, Docker or the network down, a runner that died silently, a time cap
+// with a draft pushed, or a job that set "retry" in result.json) uses no try and waits 15, 30, 60 minutes.
+const backoffFor = (kind, target) => { const r = state.retry[kind + ":" + target]; return r && Date.parse(r.until) > Date.now() ? r : null; };
+// A retryable end takes back what the start marked, so the same news is handled again.
+function undoStart(j) {
+  const p = state.prs[j.target];
+  if (j.kind !== "fix" || !p) return;
+  if (j.failing && p.failHead === j.head) delete p.failHead;
+  if (j.conflict && p.conflictHead === j.head) delete p.conflictHead;
+  const r = state.rounds[j.target] ?? [];
+  const i = r.map((x) => x.head).lastIndexOf(j.head);
+  if (i >= 0) r.splice(i, 1);
+}
+
 function finishJob(code) {
   const j = state.job;
   const result = readJson(join(j.runDir, "result.json"), null);
@@ -55,13 +70,24 @@ function finishJob(code) {
   const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
   if (limit && !result) {
     state.pausedUntil = new Date(Number(limit[1] ?? limit[2]) * 1000 + 60_000).toISOString();
-    log(`${j.kind} ${j.target} hit the Claude usage limit: paused until ${state.pausedUntil}, not counted as a try`);
+    log(`${j.kind} ${j.target} hit the Claude usage limit: paused until ${state.pausedUntil}, not counted as a try [retryable: Claude usage limit]`);
+    undoStart(j);
     state.job = null; return;
   }
   const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
   const outcome = tokenOf(result?.outcome ?? (stopped ? "stopped" : code === "timeout" ? "timeout" : "failed"));
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
-  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, outcome, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
+  // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.
+  const end = classifyEnd({ result, tail, code, kind: j.kind, hadPr: !!result?.pr, stopped });
+  let cls = end?.cls ?? null, reason = end?.reason ?? null, retryMin = 0;
+  const rkey = j.kind + ":" + j.target;
+  if (cls === "retryable") {
+    const n = (state.retry[rkey]?.n ?? 0) + 1;
+    if (n > MAX_RETRYABLE_IN_ROW) { cls = "final"; reason = reason + "; " + MAX_RETRYABLE_IN_ROW + " retryable ends in a row"; delete state.retry[rkey]; }
+    else { retryMin = backoffMin(n); state.retry[rkey] = { n, until: new Date(Date.now() + retryMin * 60_000).toISOString(), reason }; }
+  } else delete state.retry[rkey];
+  const retry = cls === "retryable";
+  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
   state.history = [entry, ...state.history].slice(0, 30);
   if (result?.alert) alert(`run-${j.kind}-${j.target}-${String(j.head ?? j.issueUpdatedAt ?? "").slice(0, 10)}`, `${j.kind === "build" ? "Issue" : "PR"} ${j.target} (${j.title}): ${oneLine(result.alert)}`);
   if (j.kind === "build") {
@@ -71,12 +97,15 @@ function finishJob(code) {
     let seenUpdate = j.issueUpdatedAt;
     try { seenUpdate = ghJson(["issue", "view", String(j.target), "-R", cfg.repo, "--json", "updatedAt"]).updatedAt; } catch {}
     const same = rec.seenUpdate === j.issueUpdatedAt || rec.seenUpdate === seenUpdate;
-    state.issues[j.target] = { ...rec, status: outcome, at: now(), seenUpdate, note: entry.note, tries: ok ? 0 : (same ? rec.tries ?? 0 : 0) + 1, pr: result?.pr ?? rec.pr ?? null };
-    if (state.issues[j.target].tries >= MAX_TRIES) alert(`issue-${j.target}-${seenUpdate}`, `Issue ${j.target} (${j.title}) failed ${state.issues[j.target].tries} builds; it waits for an update on the issue. Last: ${entry.note || outcome}`);
+    state.issues[j.target] = retry
+      ? { ...rec, status: "retry", at: now(), note: entry.note || reason, pr: result?.pr ?? rec.pr ?? null }
+      : { ...rec, status: outcome, at: now(), seenUpdate, note: entry.note, tries: ok ? 0 : (same ? rec.tries ?? 0 : 0) + 1, pr: result?.pr ?? rec.pr ?? null };
+    if (!retry && state.issues[j.target].tries >= MAX_TRIES) alert(`issue-${j.target}-${seenUpdate}`, `Issue ${j.target} (${j.title}) failed ${state.issues[j.target].tries} builds; it waits for an update on the issue. Last: ${entry.note || outcome}`);
     if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
   } else {
     const p = state.prs[j.target];
-    if (p) {
+    if (retry) undoStart(j);
+    if (p && !retry) {
       p.handledAt = j.startedAt; // everything that landed after the job STARTED is still news
       const key = `${j.kind}:${j.head}`;
       p.tries = { n: p.triesKey === key ? p.tries?.n ?? 0 : 0 };
@@ -88,7 +117,7 @@ function finishJob(code) {
     }
   }
   if (!DRY) ingestLessons(result, `${j.kind} ${j.target}`, cfg.lessonsDir, log);
-  log(`${j.kind} ${j.target} ended: ${outcome}${entry.pr ? ` (PR ${entry.pr})` : ""}${entry.note ? `: ${entry.note}` : ""} after ${minutes} min`);
+  log(`${j.kind} ${j.target} ended: ${outcome}${entry.pr ? ` (PR ${entry.pr})` : ""}${entry.note ? `: ${entry.note}` : ""}${cls ? ` [${cls}: ${reason}${retry ? `, no try used, retry in ${retryMin} min` : ""}]` : ""} after ${minutes} min`);
   state.job = null;
 }
 
@@ -222,6 +251,7 @@ function nextIssue(report) {
     const builtPr = rec.pr ? state.prs[rec.pr] : null;
     const reason =
       (i.labels ?? []).some((l) => blocked.includes(l.name.toLowerCase())) ? "labelled as blocked"
+      : backoffFor("build", n) && !first.includes(n) ? "retry back-off after a retryable end (" + backoffFor("build", n).reason + "); waits until " + backoffFor("build", n).until
       : mention ? `open PR ${mention.number} mentions it`
       : builtPr && !builtPr.closedAt && !builtPr.mergedAt ? `built as PR ${rec.pr}`
       : builtPr?.closedAt && unchanged ? `its PR ${rec.pr} was closed without merging; waits for an issue update`
@@ -267,6 +297,8 @@ try {
     let need;
     try { need = prNeeds(n, p); }
     catch (e) { p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
+    const bo = need && backoffFor(need.kind, need.target);
+    if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
     if (need?.kind === "merge") { if (!DRY) doMerge(need); else job ??= need; }
     else if (need && !job) job = need;
@@ -317,9 +349,18 @@ const header = [
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
   "",
 ].join("\n");
-const rules = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";
+const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";
 const promptFile = join(runDir, "prompt.md");
-writeFileSync(promptFile, `${header}\n${read(join(here, "prompts", "common.md"))}\n\n${read(join(here, "prompts", `${job.kind}.md`))}${rules}\n\n${lessonsSection(cfg.lessonsDir)}`);
+// Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
+// the per-job header last under "## This job". The receipt records what this job was given.
+const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")), lessons = lessonsSection(cfg.lessonsDir);
+const assembled = assemblePrompt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header });
+writeFileSync(promptFile, assembled.text);
+try {
+  let head = job.head ?? null;
+  if (!head) try { head = execFileSync("git", ["-C", cfg.checkout, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true, timeout: 20_000 }).trim(); } catch {}
+  writeJsonAtomic(join(runDir, "receipt.json"), buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: cfg.model, account: null, slot: slash(cfg.checkout), head, runDir }));
+} catch (e) { log("receipt not written: " + oneLine(String(e.message).split(/\r?\n/)[0])); }
 // The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
 const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), cfg.model, cfg.checkout], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: process.env });
 child.unref();

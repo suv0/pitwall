@@ -5,10 +5,11 @@
 //   node builder/brain.mjs --json
 //   node builder/brain.mjs pause|resume|stop builder|all
 //   node builder/brain.mjs build <issue number>
+//   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -40,6 +41,20 @@ if (verb && verb !== "--json") {
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
     appendLog(cfg, `panel: build ${n} next`);
     say(true, `Issue ${n} goes first on the next tick.`);
+  }
+  if (verb === "note") {
+    const text = process.argv.slice(3).filter((a) => !a.startsWith("--config") && !a.startsWith("--repo") && !a.startsWith("--assignee")).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
+    if (!text) say(false, "note needs some text");
+    if (text.length > 500) say(false, `the note is ${text.length} characters; the limit is 500`);
+    const j = state.job;
+    if (!j?.runDir || !j.pid || !pidUp(j.pid)) say(false, "No job is running, so there is nobody to read a note. Try again while one runs.");
+    appendFileSync(`${j.runDir}/steer.md`, `## ${now()} (note from the owner)
+
+${text}
+
+`);
+    appendLog(cfg, `panel: note to ${j.kind} ${j.target}`);
+    say(true, `Note sent to the ${j.kind} job for ${j.target}. It reads it between steps.`);
   }
   if (verb === "meter") say(true, "This brain has no usage meters.");
   say(false, `${verb} is not supported by this brain`);
@@ -103,11 +118,20 @@ const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
 
+// What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
+const extras = (dir) => {
+  const o = {};
+  const r = readJson(`${dir}/receipt.json`, null);
+  if (r) o.receipt = { chars: r.totalChars ?? null, lessons: (r.lessons ?? []).length, parts: r.parts ?? null, model: r.model ?? null };
+  try { o.notes = (readFileSync(`${dir}/steer.md`, "utf8").match(/^## /gm) ?? []).length; } catch { o.notes = 0; }
+  return o;
+};
+
 const out = {
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {
-    job: running ? { kind: running.kind, target: running.target, title: running.title, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir } : null,
+    job: running ? { kind: running.kind, target: running.target, title: running.title, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
     openPrs,
   },
   health: [

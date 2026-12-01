@@ -187,6 +187,7 @@ export function act(verb, args) {
     note(`set ${a} ${b}`);
     return { ok: true, output: `${a} = ${b} (demo)` };
   }
+  if (verb === "note") { if (!W.job) return { ok: false, output: "No builder job is running, so there is nobody to read a note. (demo)" }; note("note"); return { ok: true, output: `Note sent to the build job for ${W.job.target}. (demo)` }; }
   if (verb === "meter") { W.usageAt = Date.now(); note("meter"); return { ok: true, output: "Limits read just now. (demo)" }; }
   if (verb === "fix") { note(`fix ${a}`); return { ok: true, output: "Docker is already up; nothing to fix. (demo)" }; }
   return { ok: false, output: "not allowed in the demo" };

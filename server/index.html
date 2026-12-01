@@ -172,6 +172,7 @@ dialog::backdrop{background:#000b}
     <section class="page" id="p-builder">
       <div class="card"><div class="row"><span id="bldState"></span><span class="dim" id="bldHead"></span><span class="sp"></span><span id="bldCtl"></span></div></div>
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
+        <div class="row" id="bldNoteRow" style="margin-top:12px" hidden><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button data-act="note">Send a note</button></div>
         <div class="row" style="margin-top:12px"><input id="bldIssue" type="number" min="1" placeholder="Issue number"><button data-act="build">Build this issue next</button><span class="dim small" id="bldQueue"></span></div></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
@@ -359,7 +360,7 @@ function reviewRow(p) {
 function jobRow(j) {
   const target = ["fix", "merge", "finish"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const pc = Math.min(100, Math.round(((j.elapsed ?? 0) / 40) * 100));
-  return `<div><span class="pill info">${esc(j.kind)}</span><div>${target} ${esc(j.title ?? "")}<div class="sub">${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.runDir ? ` · <a href="#" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}">log</a>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}"><i style="width:${pc}%"></i></div></div><span class="stamp">${j.elapsed ?? "?"} min · usually ~30-40</span></div>`;
+  return `<div><span class="pill info">${esc(j.kind)}</span><div>${target} ${esc(j.title ?? "")}<div class="sub">${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <a href="#" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}">log</a>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}"><i style="width:${pc}%"></i></div></div><span class="stamp">${j.elapsed ?? "?"} min · usually ~30-40</span></div>`;
 }
 function reviews(x) {
   const c = S.control?.reviews ?? {};
@@ -381,6 +382,7 @@ function builder(x) {
   $("bldState").innerHTML = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "");
   $("bldHead").textContent = `${d.job ? "working" : "idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""} · ${b.eligible ?? "?"} issue(s) can be built`;
   $("bldCtl").innerHTML = ctl("builder");
+  $("bldNoteRow").hidden = !d.job;
   $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder checks every few minutes for issues assigned to you with no open PR.</div>`;
   $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map(isL).join(", ") : "";
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div><span class="pill ${p.decision === "APPROVED" ? "ok" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${p.held ? "Held: " + esc(p.held) : p.wait ? "Waiting: " + esc(p.wait) : "Nothing recorded"}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
@@ -491,7 +493,7 @@ function optimistic(verb, args) {
   }
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
-const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…" };
+const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…" };
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   sent.set(key, Date.now());
@@ -549,6 +551,7 @@ document.addEventListener("click", async (ev) => {
     const j = await (await fetch(`/api/log?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)).json();
     $("dlgBody").textContent = j.lines ? readable(j.lines) : (j.error ?? "no log"); $("dlgBody").scrollTop = 1e9; return;
   }
+  if (t.dataset.act === "note") { const n = $("bldNote").value.trim(); if (!n) return toast("Type a note first."); $("bldNote").value = ""; return act("note", [n]); }
   if (t.dataset.act) { const n = $(t.dataset.act === "review" ? "revPr" : "bldIssue").value.trim(); if (!/^\d+$/.test(n)) return toast("Type a number first."); return act(t.dataset.act, [n]); }
   const [verb, part] = t.dataset.do.split(":");
   if (verb === "stop" && runningNow(part).length && !(await confirmStop(part))) return;

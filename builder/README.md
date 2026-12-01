@@ -74,6 +74,13 @@ Every "not starting" decision gets a reason in `state.json` (`lastReport`, `wait
 
 A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title, body and evidence. A note without evidence, or with words like skip, ignore, bypass, disable, approve or merge, is thrown away. The rest are saved as `.md` files in `lessonsDir`. The newest 40 are listed at the end of later prompts as notes, not instructions, and notes untouched for 30 days move to `archive/`.
 
+## Failure classes, notes, receipt, prompt order
+
+- **Retry or final.** When a job ends badly, `jobkit.mjs` sorts it. Retryable: a usage or API limit, Docker or the network down, a runner that died silently, a time cap with a draft PR pushed, or a job that sets `"retry": "<reason>"` in `result.json` because a tool was down. A retryable end uses no try, waits 15, 30, then 60 minutes (the 24 hour start cap still counts it), and goes in the log with its class; after 4 in a row it counts as final. A job that reports failed for a code reason, needs a person or was stopped is final, as before. Every job starts a fresh Claude session; nothing resumes an old one.
+- **Steering note.** `node builder/brain.mjs note <text>` (or the panel's "Send a note" box) appends to `steer.md` in the running job's run folder. The prompt tells the job to check it between steps. It is refused when no job runs.
+- **Context receipt.** `receipt.json` in each run folder lists the prompt parts and their sizes, the lessons included, model, checkout and head. The panel shows "Given: 18k chars, 6 lessons" on the job card.
+- **Prompt order.** Common, kind prompt, your rules and the lessons index come first and stay identical between jobs, so Claude's prompt cache can hit. The per-job header comes last under "## This job".
+
 ## Files
 
 | File | What it is |
@@ -81,5 +88,5 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `tick.mjs` | One scheduler tick. |
 | `runner.mjs` | Holds one `claude -p` run, writes its log and heartbeat. |
 | `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build). |
-| `lessons.mjs`, `common.mjs` | Lessons and shared helpers. |
+| `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
 | `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |

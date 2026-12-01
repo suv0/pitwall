@@ -31,6 +31,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `review` | a PR number | Review this PR next. |
 | `build` | an issue number | Build this issue next. |
 | `fix` | `docker` | Run the brain's own repair for that part. |
+| `note` | one free-text argument, up to 500 characters (the server turns control characters into spaces) | Send a steering note to the running builder job. The brain appends it to a file in the job's run folder, which the job reads between steps. Only works while a job runs: otherwise refuse with a non-zero exit and a reason. |
 | `meter` | none | Read usage limits again now. |
 | `set` | key, value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, plus any listed in `config.json` `setKeys`. Values are 1–24 letters, digits, dots, dashes or underscores. |
 | `log` | kind, id | Only for a custom brain, and optional: print `{"name": "...", "lines": ["..."]}` for a log the page asks for. |
@@ -98,12 +99,13 @@ The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "t
 ] },
 "builder": { "eligible": 2, "checkedMin": 2, "buildFirst": [409], "pausedUntil": null },
 "builderDetail": {
-  "job": { "kind": "build", "target": 418, "title": "...", "step": "running tests", "elapsed": 23, "quietMin": 1, "runDir": "run-418" },
+  "job": { "kind": "build", "target": 418, "title": "...", "step": "running tests", "elapsed": 23, "quietMin": 1, "runDir": "run-418",
+    "receipt": { "chars": 18000, "lessons": 6 }, "notes": 0 },
   "openPrs": [{ "n": 1196, "issue": 411, "title": "...", "decision": "APPROVED", "wait": "CI on the latest push", "held": null }]
 }
 ```
 
-`status: "active"` items get a progress bar (`elapsed` against `typical`). A `job` is the builder's one running job. `quietMin` of 20 or more shows a "may be stuck" warning.
+`status: "active"` items get a progress bar (`elapsed` against `typical`). A `job` is the builder's one running job. `quietMin` of 20 or more shows a "may be stuck" warning. Optional `receipt` (`chars`, `lessons`: what the job was given) shows as "Given: 18k chars, 6 lessons", and `notes` counts the steering notes sent to it.
 
 ### Accounts, limits and settings (optional)
 
