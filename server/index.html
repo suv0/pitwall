@@ -451,11 +451,13 @@ function overview(x) {
   // The brain names its CI and may give its own colour and words (Jenkins, GitLab, ...); a brain that only
   // sends { blocked } keeps the GitHub Actions wording.
   if (S.ci !== undefined) h.push([S.ci?.label ?? "GitHub CI", S.ci == null ? "a" : S.ci.color ?? (S.ci.blocked ? "r" : "g"), S.ci == null ? "unknown" : S.ci.text ?? (S.ci.blocked ? "blocked" : "ok")]);
+  // The brain's production build of the main branch (2026-12-03): up, rebuilding, or down, with its commit.
+  if (S.latest) h.push(["Latest build", S.latest.building ? "a" : S.latest.up ? "g" : "r", S.latest.building ? "rebuilding" : S.latest.up ? (S.latest.sha ? S.latest.sha.slice(0, 7) : "up") : "down", S.latest.up ? S.latest.url : null]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
   // Problems first; when every check is fine they fold into one line (open state survives the refresh).
   const rank = { r: 0, a: 1 }, sorted = [...h].sort((p, q) => (rank[p[1]] ?? 2) - (rank[q[1]] ?? 2));
-  const chips = `<div class="chips">${sorted.map(([n, c, t]) => `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}</span></span>`).join("")}</div>`;
+  const chips = `<div class="chips">${sorted.map(([n, c, t, url]) => /^https?:\/\//.test(url ?? "") ? `<a class="chip" href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}</span></span>`).join("")}</div>`;
   const wasOpen = $("health").querySelector("details")?.open;
   $("health").innerHTML = !h.length ? `<div class="empty">No health checks reported.</div>`
     : h.every((c) => c[1] === "g") ? `<details class="hz"${wasOpen ? " open" : ""}><summary class="chip">${dot("g")}All ${h.length} checks OK<span class="t"></span></summary>${chips}</details>`
