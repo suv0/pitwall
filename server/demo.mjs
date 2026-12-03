@@ -74,7 +74,7 @@ for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
 }
 
 // ---- live state ----------------------------------------------------------------------------------
-const W = {
+const W = { rules: {},
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
@@ -98,6 +98,24 @@ const W = {
   mine: [], // the visitor's own clicks, shown under "Your actions"
 };
 const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D, five: T0 + 2.4 * H };
+
+// Settings the demo brain offers (the real brain sends its own catalog): section, label, one line of help, a control.
+const RULES = [
+  ["builder.starts24h", "Builder", "Job starts in 24 h", "Most jobs the builder may start in 24 hours.", "num", 0, 0, 500, "jobs", "no limit"],
+  ["builder.fixRounds24h", "Builder", "Fix rounds per PR in 24 h", "Fix rounds one PR may get in 24 hours before it waits for you.", "num", 3, 0, 50, "rounds", "no limit"],
+  ["builder.waitForReviewsMin", "Builder", "Wait for running reviews", "A build or fix waits this long for running reviews to finish.", "num", 45, 0, 240, "min", "start at once"],
+  ["builder.idleDraftHours", "Builder", "Finish untouched drafts after", "An untouched draft PR is finished and opened for review after this long.", "num", 2, 0, 72, "hours"],
+  ["builder.skipBlockedIssues", "Builder", "Skip issues labelled Blocked", "Off builds Blocked issues too.", "bool", true],
+  ["builder.capMin.build", "Builder time limits", "Time cap for a build", "A build job is stopped after this long.", "num", 100, 5, 600, "min"],
+  ["builder.capMin.fix", "Builder time limits", "Time cap for a fix", "A fix job is stopped after this long.", "num", 50, 5, 600, "min"],
+  ["review.oneWhileBuilderBusy", "Reviews", "One review while the builder builds", "Run only one review while the builder is building or fixing.", "bool", true],
+  ["review.checkEveryMin", "Reviews", "Look for new PRs every", "How often the reviewer checks GitHub while nothing is running.", "num", 5, 1, 60, "min"],
+  ["review.criticalMinLines", "Reviews", "Smallest change for a critical review", "Changes under money, login, migrations or infra get the long critical review only from this many changed code lines.", "num", 0, 0, 5000, "lines", "any size"],
+  ["review.finishPopup", "Reviews", "Pop-up when a review ends", "A small window with a sound each time a review finishes.", "bool", true],
+  ["usage.lightAt", "Usage limits", "Usage that turns light mode on", "Account usage that turns light mode on (fewer jobs).", "num", 80, 50, 100, "%"],
+  ["usage.pauseAt", "Usage limits", "Usage that pauses the part", "Account usage that pauses the builder or reviews.", "num", 95, 50, 100, "%"],
+].map(([key, section, label, help, type, dflt, min, max, unit, zeroMeans]) => ({ id: key.replace(/\./g, "-"), key, section, label, help, type, default: dflt, min, max, unit, zeroMeans }));
+const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
   const now = Date.now(), last = usageHistory.at(-1);
@@ -140,6 +158,8 @@ export function state() {
       isDefault: JSON.stringify(W.prefs) === JSON.stringify({ primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } }),
     },
     settings: W.settings,
+    rules: { catalog: RULES, values: W.rules },
+    authors: AUTHORS,
     modelChoices: ["fable", "opus", "sonnet", "haiku"],
     phone: { state: "ok", url: "http://my-pc", port: 80 },
     needsYou: W.needs.map(({ key, since, ...n }) => ({ ...n, since: iso(since) })),
@@ -179,6 +199,16 @@ export function act(verb, args) {
     if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES) });
     note(`review ${a}`);
     return { ok: true, output: `PR ${a} is queued for review. (demo)` };
+  }
+  if (verb === "set" && a.startsWith("rule.")) {
+    const r = RULES.find((x) => x.key === a.slice(5)); if (!r) return { ok: false, output: "unknown setting (demo)" };
+    W.rules[r.key] = r.type === "bool" ? b === "true" : Number(b); note(`set ${r.label} ${b}`);
+    return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : b}. (demo)` };
+  }
+  if (verb === "review-stop") {
+    const n = Number(a), was = W.reviews.some((r) => r.n === n);
+    W.reviews = W.reviews.filter((r) => r.n !== n); W.waiting = W.waiting.filter((r) => r.n !== n); note(`review-stop ${a}`);
+    return { ok: true, output: `${was ? "Stopped" : "Skipped"} the review of PR ${a} until its next push. (demo)` };
   }
   if (verb === "set") {
     const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);

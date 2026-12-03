@@ -6,8 +6,18 @@ Like an F1 pit wall: the agents drive, the panel watches the live data, and I ra
 
 It's built for my own setup, so the recording below runs in demo mode on made-up data. The panel itself decides nothing: a **brain** command prints the state as JSON and carries out a few whitelisted verbs, so you can point it at your own automation (see [Write your own brain](#write-your-own-brain)).
 
-<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, pressing Build again now, the Builder page, lowering a weekly cap on Accounts, and loading older Activity" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, stopping one running review, the Builder page, and changing two settings" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
+
+What it does:
+
+- **Needs you first.** Only things a person can act on, each with who is on it (fixing itself, waiting on someone, needs you) and one safe button. When every health check is fine they fold into one line.
+- **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
+- **See who and why.** Every PR and issue shows who opened it, each waiting PR says what happens to it next, and a daily job limit shows when the next job can start.
+- **Change how the agents work.** Settings lists the brain's own rules as plain settings (time limits, retries, how many reviews run at once, usage levels, pop-ups), each a number or an On/Off switch that the agents read on their next check.
+- **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels.
+
+<p align="center"><img src="docs/settings.png" alt="Settings page in demo mode: groups of settings, each with a label, one line of help and a number box or an On/Off switch" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
 
 <p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and Windows shows a notification when something breaks, and a button press sends a whitelisted command back" width="900"></p>
 
@@ -28,7 +38,7 @@ Demo mode serves a made-up but realistic state: needs-you cards, a running revie
 A brain is any command that:
 
 1. prints the state as one JSON object when called with `--json` (every 5 seconds, so cache slow calls), and
-2. carries out `pause`, `resume`, `stop`, `review`, `build`, `fix`, `meter` or `set` with checked arguments, printing one line for the toast.
+2. carries out `pause`, `resume`, `stop`, `review`, `review-stop`, `build`, `fix`, `note`, `meter` or `set` with checked arguments, printing one line for the toast.
 
 Every field is optional. Start with a few cards and chips, then add more. The full contract is in [docs/state-schema.md](docs/state-schema.md).
 

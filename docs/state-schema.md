@@ -29,11 +29,12 @@ The server checks every call against this list before it runs anything. A brain 
 | `resume` | same | Back to normal. |
 | `stop` | `reviews`, `builder`, `base` or `all` | End what's running now. The page asks first. |
 | `review` | a PR number | Review this PR next. |
+| `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
 | `build` | an issue number | Build this issue next. |
 | `fix` | `docker` | Run the brain's own repair for that part. |
 | `note` | one free-text argument, up to 500 characters (the server turns control characters into spaces) | Send a steering note to the running builder job. The brain appends it to a file in the job's run folder, which the job reads between steps. Only works while a job runs: otherwise refuse with a non-zero exit and a reason. |
 | `meter` | none | Read usage limits again now. |
-| `set` | key, value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, plus any listed in `config.json` `setKeys`. Values are 1–24 letters, digits, dots, dashes or underscores. |
+| `set` | key, value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, any listed in `config.json` `setKeys`, and `rule.<key>` for the brain's own settings (see Settings below; the brain checks the value against its catalog). Values are 1–24 letters, digits, dots, dashes or underscores. |
 | `log` | kind, id | Only for a custom brain, and optional: print `{"name": "...", "lines": ["..."]}` for a log the page asks for. |
 
 ## The state
@@ -110,6 +111,30 @@ The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "t
 ### Accounts, limits and settings (optional)
 
 `accounts` (`key`, `email`, `role`, `doingNow`, `login`, `fiveHour`, `week`, `fiveResets`, `weekResets`), `usage` (`at`, `codex`, `openrouter`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
+
+### Settings the brain offers (optional)
+
+```json
+"rules": {
+  "catalog": [
+    { "key": "builder.capMin.fix", "section": "Builder time limits", "label": "Time cap for a fix",
+      "help": "A fix job is stopped after this long.", "type": "num", "default": 50, "min": 5, "max": 600, "unit": "min" },
+    { "key": "review.finishPopup", "section": "Reviews", "label": "Pop-up when a review ends",
+      "help": "A small window with a sound each time a review finishes.", "type": "bool", "default": true }
+  ],
+  "values": { "builder.capMin.fix": 40 }
+}
+```
+
+Each catalog entry with a `key` and a `section` becomes a row on the Settings page, grouped by `section`: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`). `values` holds what was changed; a missing value shows the `default` and a changed one offers "Reset". A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
+
+### Who opened what (optional)
+
+```json
+"authors": { "me": "octocat", "pr": { "1203": "alice" }, "issue": { "409": "octocat" } }
+```
+
+Every PR and issue link then shows its author, or "you" for `me`. `builder.capped` (`{ "starts": 20, "max": 20, "freesAt": "10:26 pm" }`) marks a builder that hit a daily job limit: the Builder page says when the next job can start, and each waiting PR says what happens to it next.
 
 ### History (`extra`)
 
