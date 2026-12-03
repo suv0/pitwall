@@ -216,7 +216,13 @@ function argsFor(verb, args) {
     return t && t.length <= 500 ? [t] : null;
   }
   if (verb === "meter") return a.length === 0 ? a : null; // ap.mjs refuses a second read within 5 minutes
-  if (verb === "set") return a.length === 2 && SET_KEYS.has(a[0]) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
+  // rule.* keys are the brain's rules catalog (Pitwall Settings > Rules); the brain checks each against its catalog.
+  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) || /^rule\.[\w.]{1,60}$/.test(a[0])) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
+  if (verb === "rule-decide") { // [rule id, keep|change|remove|clear, optional note of 1 to 500 characters]
+    if (a.length < 2 || a.length > 3 || !/^[a-z0-9-]{1,60}$/.test(a[0]) || !["keep", "change", "remove", "clear"].includes(a[1])) return null;
+    const t = (a[2] ?? "").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").trim().slice(0, 500);
+    return t ? [a[0], a[1], t] : [a[0], a[1]];
+  }
   return null;
 }
 
