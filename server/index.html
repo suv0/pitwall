@@ -384,7 +384,7 @@ function builder(x) {
   $("bldCtl").innerHTML = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
   $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder checks every few minutes for issues assigned to you with no open PR.</div>`;
-  $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map(isL).join(", ") : "";
+  $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div><span class="pill ${p.decision === "APPROVED" ? "ok" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${p.held ? "Held: " + esc(p.held) : p.wait ? "Waiting: " + esc(p.wait) : "Nothing recorded"}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
