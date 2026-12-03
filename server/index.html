@@ -125,7 +125,9 @@ svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);fo
 .pill{display:inline-block;font:600 11.5px var(--sans);padding:2px 9px;border-radius:10px;white-space:nowrap}
 .pill::first-letter{text-transform:uppercase}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.info{background:var(--info-bg);color:var(--info)}.pill.mute{background:var(--raise);color:var(--dim)}
-.list>.item{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
+.by{display:inline-block;font-size:11.5px;color:var(--dim);background:var(--raise);border-radius:4px;padding:0 6px;margin-left:2px;vertical-align:1px}
+/* the pill column fits the longest status ("Changes requested") so it never runs into the title */
+.list>.item{display:grid;grid-template-columns:136px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
 .list>.item:first-child{border-top:0;padding-top:2px}
 .list>.item>.pill{justify-self:start}
 .list .sub{font-size:12px;color:var(--dim);margin-top:3px}
@@ -325,8 +327,10 @@ const ago = (m) => m == null ? "?" : m < 1 ? "just now" : m < 120 ? `${m} min ag
 const repoOf = (r) => String(r ?? "").replace(UI.links?.stripPrefix ?? "", "") || UI.links?.defaultRepo || "";
 const linkTo = (tpl, repo, n) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(k === "n" ? +n : k === "repo" ? repoOf(repo) : "").replace(/[^\w./-]/g, "")) : null;
 const lk = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : text;
-const prL = (n, repo) => lk(linkTo(UI.links?.pr, repo, n), `PR ${+n}`);
-const isL = (n, repo) => lk(linkTo(UI.links?.issue, repo, n), `issue ${+n}`);
+// Who opened it, when the brain sends authors ({ me, pr: { n: login }, issue: { n: login } }, default repo only).
+const au = (kind, n, repo) => { const l = repoOf(repo) === repoOf(null) ? S?.authors?.[kind]?.[+n] : null; return l ? ` <span class="by" title="Opened by ${esc(l)}">${l === S.authors.me ? "you" : esc(l)}</span>` : ""; };
+const prL = (n, repo) => lk(linkTo(UI.links?.pr, repo, n), `PR ${+n}`) + au("pr", n, repo);
+const isL = (n, repo) => lk(linkTo(UI.links?.issue, repo, n), `issue ${+n}`) + au("issue", n, repo);
 // A toast says what happened; a pause or resume can be undone from it.
 function toast(t, kind = "", undo = null) {
   const e = $("toast");
@@ -513,8 +517,9 @@ function builder(x) {
   let t = "", last = "";
   for (const r of x.builds ?? []) {
     const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
-    const bad = ["failed", "error", "timeout"].includes(r.outcome);
-    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(/^https:\/\//.test(r.url ?? "") ? r.url : null, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? `<div class="dim small" title="${esc(r.note)}">${esc(tidy(r.note).slice(0, 180))}</div>` : ""}</td><td><span class="pill ${bad ? "bad" : "ok"}">${esc(r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
+    const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do" };
+    const tone = bad ? "bad" : r.outcome === "held" ? "warn" : r.outcome === "nothing" ? "mute" : "ok";
+    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(/^https:\/\//.test(r.url ?? "") ? r.url : null, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? `<div class="dim small" title="${esc(r.note)}">${esc(tidy(r.note).slice(0, 180))}</div>` : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
   $("bldRecent").innerHTML = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
   $("baseState").innerHTML = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; $("baseCtl").innerHTML = ctl("base");
