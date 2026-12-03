@@ -170,23 +170,10 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 .src{font:600 11px var(--mono)}
 .src.reviews{color:var(--ok)}.src.builder{color:var(--info)}.src.autopilot{color:var(--warn)}.src.actions{color:var(--accent)}
 
-/* rules */
-.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,auto);gap:8px 20px;padding:14px 0;border-top:1px solid var(--line2)}
-.rgroup+.rule{border-top:0}
-.rule .q{font-weight:600}
-.rule .now{margin-top:3px}
-.rule .why,.rule .where{font-size:12px;color:var(--dim);margin-top:3px}
-.rule .where{font-family:var(--mono);font-size:11px;overflow-wrap:anywhere}
-.rule .ctrl{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
-.rule .ctrl .row{justify-content:flex-end}
-.rule .opts{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;align-items:center}
-.rule .opts button.sel{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
-.rule input.rnum{width:90px}
-.rule input.rnote{flex:1;min-width:160px}
-.rgroup{font:600 13px var(--sans);color:var(--accent);margin:22px 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-#ruleFilters{margin-bottom:4px}
-@media (max-width:820px){#ruleFilters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}#ruleFilters .fchip{flex:none}.rule{grid-template-columns:minmax(0,1fr)}.rule .ctrl{align-items:flex-start}.rule .ctrl .row{justify-content:flex-start}}
-/* settings */
+/* rules as settings rows */
+.set .rnum{width:84px;text-align:right}
+.set .sub button.small{margin-left:6px;padding:1px 8px;font-size:11.5px}
+/* settings *//* settings */
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line2)}.set:first-of-type{border-top:0}
 .set .sub{font-size:12px;color:var(--dim);margin-top:2px}
 .allstate{display:flex;gap:6px;flex-wrap:wrap}
@@ -309,9 +296,7 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
 
     <section class="page" id="p-settings">
       <div class="card" id="settings"></div>
-      <div class="card" id="rulesCard" hidden><div class="sh"><h2>Rules</h2><span class="note" id="rulesNote"></span></div>
-        <div class="filters" id="ruleFilters"></div>
-        <div id="rules"></div></div>
+      <div id="rules" style="display:flex;flex-direction:column;gap:24px"></div>
       <div class="card"><div class="sh"><h2>Where this runs</h2></div><div id="where" class="small"></div></div>
     </section>
   </div>
@@ -596,34 +581,21 @@ function activity(x) {
   $("act").innerHTML = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days.</td></tr>`;
   $("actMore").innerHTML = `<span class="dim small">Showing the last ${actDays} days.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
 }
-// Pitwall Settings > Rules (2026-12-03): every rule the bots follow, as a question with what happens now and why.
-// A rule with a key is a number or switch the bots read on their next check; every rule takes a decision
-// (keep, one of its options, or a note) that Claude applies when asked.
-let ruleArea = "todo";
+// Settings sections from the brain's rules catalog (2026-12-03, Shuvo: "like a settings page, we can change things
+// based on our need"). Each row: a label, one line of help, and a number or an On/Off switch the bots read live.
 function rulesPage() {
-  const R = S.rules; $("rulesCard").hidden = !R?.catalog?.length; if (!R?.catalog?.length) return;
+  const R = S.rules, cat = (R?.catalog ?? []).filter((r) => r.key && r.section);
+  if (!cat.length) { $("rules").innerHTML = ""; return; }
   if (document.activeElement?.closest?.("#rules")) return; // never redraw under a typing cursor
-  const cat = R.catalog, val = R.values ?? {}, dec = R.decisions ?? {};
-  const areas = [...new Set(cat.map((r) => r.area))];
-  const undecided = cat.filter((r) => !dec[r.id]).length, tunable = cat.filter((r) => r.key).length;
-  $("rulesNote").textContent = `${cat.length} rules · ${tunable} you can change here · ${cat.length - undecided} decided`;
-  const F = [["todo", `Not decided (${undecided})`], ["tune", `Change here (${tunable})`], ["all", "All"], ...areas.map((a) => [a, a])];
-  $("ruleFilters").innerHTML = F.map(([f, l]) => `<button class="fchip ${f === ruleArea ? "sel" : ""}" data-rarea="${esc(f)}" aria-pressed="${f === ruleArea}">${esc(l)}</button>`).join("");
-  const show = cat.filter((r) => ruleArea === "all" || (ruleArea === "todo" ? !dec[r.id] : ruleArea === "tune" ? r.key : r.area === ruleArea)).sort((p, q) => areas.indexOf(p.area) - areas.indexOf(q.area));
-  let html = "", last = "";
-  for (const r of show) {
-    if (r.area !== last) { html += `<div class="rgroup">${esc(r.area)}</div>`; last = r.area; }
-    const d = dec[r.id], v = r.key ? (val[r.key] ?? r.default) : null, id = esc(r.id);
-    const ctrl = !r.key ? "" : r.type === "bool"
-      ? `<span class="seg sw" role="group" aria-label="${esc(r.label ?? r.question)}"><button class="${v ? "sel on" : ""}" data-set2="rule.${esc(r.key)}:true" aria-pressed="${!!v}">On</button><button class="${!v ? "sel stopped" : ""}" data-set2="rule.${esc(r.key)}:false" aria-pressed="${!v}">Off</button></span><span class="small dim">default ${r.default ? "on" : "off"}</span>`
-      : `<span class="row"><label class="sr" for="r-${id}">${esc(r.label ?? r.question)}</label><input class="rnum" id="r-${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${esc(r.key)}"><span class="small dim">${esc(r.unit ?? "")}</span></span><span class="small dim">default ${esc(r.default)}${r.zeroMeans ? " · 0 = " + esc(r.zeroMeans) : ""}</span>`;
-    const opts = (r.options ?? []).map((o) => `<button class="small ${d?.note === o ? "sel" : ""}" data-decide="${id}" data-choice="change" data-onote="${esc(o)}">${esc(o)}</button>`).join("");
-    const mine = d && d.note && !(r.options ?? []).includes(d.note) ? d.note : "";
-    html += `<div class="rule" id="rule-${id}"><div><div class="q">${esc(r.question)}</div><div class="now">Now: ${esc(r.now)}</div><div class="why">Why: ${esc(r.why)}</div>${r.note ? `<div class="why">Watch out: ${esc(r.note)}</div>` : ""}<div class="where">${esc(r.where)}</div></div>
-      <div class="ctrl">${ctrl}${d ? `<span class="pill ${d.choice === "keep" ? "ok" : "warn"}" title="${esc(d.note ?? "")}">${d.choice === "keep" ? "Keep" : "Change"}${d.at ? " · " + when(d.at) : ""}</span>` : `<span class="pill mute">Not decided</span>`}</div>
-      <div class="opts"><button class="small ${d?.choice === "keep" ? "sel" : ""}" data-decide="${id}" data-choice="keep" data-onote="">Keep as is</button>${opts}<form class="row" style="flex:1;min-width:220px" onsubmit="return false"><label class="sr" for="n-${id}">What you want instead</label><input class="rnote" id="n-${id}" type="text" maxlength="500" placeholder="Or write what you want instead" value="${esc(mine)}"><button type="button" class="small" data-decide="${id}" data-choice="change" data-fromnote="1">Save</button>${d ? `<button type="button" class="small" data-decide="${id}" data-choice="clear">Undo</button>` : ""}</form></div></div>`;
-  }
-  $("rules").innerHTML = html || `<div class="empty">${ruleArea === "todo" ? "Every rule has a decision." : "No rule matches this filter."}</div>`;
+  const val = R.values ?? {}, sections = [...new Set(cat.map((r) => r.section))];
+  $("rules").innerHTML = sections.map((sec) => `<div class="card"><div class="sh"><h2>${esc(sec)}</h2></div>${cat.filter((r) => r.section === sec).map((r) => {
+    const v = val[r.key] ?? r.default, changed = v !== r.default, k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
+    const ctrl = r.type === "bool"
+      ? `<span class="seg sw" role="group" aria-label="${esc(r.label)}"><button class="${v ? "sel on" : ""}" data-set2="rule.${k}:true" aria-pressed="${!!v}">On</button><button class="${!v ? "sel stopped" : ""}" data-set2="rule.${k}:false" aria-pressed="${!v}">Off</button></span>`
+      : `<span class="row" style="flex-wrap:nowrap"><input class="rnum" id="${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${k}" aria-label="${esc(r.label)}"><span class="small dim" style="min-width:42px">${esc(r.unit ?? "")}</span></span>`;
+    const hint = r.type === "bool" ? "" : r.zeroMeans ? ` 0 means ${esc(r.zeroMeans)}.` : "";
+    return `<div class="set"><div><label for="${id}">${esc(r.label)}</label><div class="sub">${esc(r.help)}${hint}${changed ? ` <button class="small" data-set2="rule.${k}:${esc(r.default)}" title="Back to ${esc(r.default)}">Reset to ${r.type === "bool" ? (r.default ? "on" : "off") : esc(r.default)}</button>` : ""}</div></div>${ctrl}</div>`;
+  }).join("")}</div>`).join("");
 }
 function settings() {
   if (document.activeElement?.closest?.("#settings")) return;
@@ -734,14 +706,6 @@ function accept(next) { if (pendingN > 0) return; if (settledAt && Date.parse(ne
 async function poll() { try { accept(await (await fetch("/api/state")).json()); } catch {} }
 
 document.addEventListener("click", async (ev) => {
-  const rb = ev.target.closest("[data-rarea],[data-decide]");
-  if (rb?.dataset.rarea) { ruleArea = rb.dataset.rarea; return rulesPage(); }
-  if (rb?.dataset.decide) {
-    const id = rb.dataset.decide, ch = rb.dataset.choice, note = rb.dataset.fromnote ? $("n-" + id).value.trim() : rb.dataset.onote;
-    if (rb.dataset.fromnote && !note) { $("n-" + id).focus(); return toast("Write what you want for this rule first."); }
-    S.rules.decisions ??= {}; if (ch === "clear") delete S.rules.decisions[id]; else S.rules.decisions[id] = { choice: ch, note: note || null, at: new Date().toISOString() };
-    rb.blur(); rulesPage(); return act("rule-decide", note ? [id, ch, note] : [id, ch]);
-  }
   const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go]");
   if (!t) return;
   if (t.dataset.go) { if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
@@ -764,7 +728,7 @@ document.addEventListener("click", async (ev) => {
   act(verb, [part]);
 });
 // Enter in a number or note field presses its button.
-document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.matches?.("form input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act],button[data-fromnote]")?.click(); } });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk && /^\d{1,5}$/.test(ev.target.value)) { ev.target.blur(); act("set", ["rule." + rk, ev.target.value]); } });
 $("dlgClose").onclick = () => $("dlg").close();
 poll();
