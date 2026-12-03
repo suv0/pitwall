@@ -476,7 +476,7 @@ function overview(x) {
   let r = "";
   for (const p of (S.watcher?.prs ?? [])) r += reviewRow(p);
   const j = S.builderDetail?.job;
-  r += j ? jobRow(j) : `<div class="item"><span class="pill mute">builder</span><div>Idle${S.builder?.eligible ? `, ${S.builder.eligible} issue(s) can be built` : ", nothing to build"}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
+  r += j ? jobRow(j) : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${S.builder.eligible} issue(s) can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).length) r = `<div class="item"><span class="pill mute">reviews</span><div>Idle, nothing to review</div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   $("running").innerHTML = r;
 }
@@ -505,15 +505,23 @@ function reviews(x) {
   }
   $("verdicts").innerHTML = t || `<tr><td colspan="3" class="empty">No reviews posted yet.</td></tr>`;
 }
+// What the builder will do with one of its PRs, in words: "fix: new review" means a fix job answers that review next.
+function waitText(p, b) {
+  if (p.held) return "Held: " + esc(p.held);
+  if (!p.wait) return "Nothing recorded";
+  const m = /^(fix|merge|finish): (.+)$/.exec(p.wait), JOB = { fix: "a fix job answers it", merge: "a merge job merges it", finish: "a finish job readies it" };
+  if (!m) return "Waiting: " + esc(p.wait);
+  return `Next: ${JOB[m[1]]} (${esc(m[2])})${b.capped ? `, once the daily limit frees at ${esc(b.capped.freesAt)}` : ""}`;
+}
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
-  $("bldState").innerHTML = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "");
-  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""} · ${b.eligible ?? "?"} issue(s) can be built`;
+  $("bldState").innerHTML = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
+  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible ?? "?"} issue(s) can be built`;
   $("bldCtl").innerHTML = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
   $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
   $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
-  $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${p.held ? "Held: " + esc(p.held) : p.wait ? "Waiting: " + esc(p.wait) : "Nothing recorded"}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
+  $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
     const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
