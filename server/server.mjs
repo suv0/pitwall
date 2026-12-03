@@ -94,6 +94,7 @@ function runAp(args, timeout = 90_000) {
   });
 }
 
+let ladderCache = { at: 0, v: null };
 // The watch keeper is a scheduled task; its last run and result say whether it is alive.
 let keeperCache = { at: 0, v: null };
 function keeper() {
@@ -324,6 +325,15 @@ const server = http.createServer(async (req, res) => {
       if (DEMO) return send(res, 200, { days, rows: demo.activity(days) });
       const own = cache.data?.extra?.activityAll; // brain-supplied history, if any
       return send(res, 200, { days, rows: own ? own.filter((r) => Date.parse(r.t) >= Date.now() - days * 864e5) : activity(days, 3000) });
+    }
+    // Fallback ladder (2026-12-03): what the router would pick for each kind of job now. The brain's `ladder --json`, cached 30 s.
+    if (req.method === "GET" && url.pathname === "/api/ladder") {
+      if (DEMO) return send(res, 200, demo.ladder());
+      if (Date.now() - ladderCache.at > 30_000) {
+        const r = await runAp(["ladder", "--json"], 30_000);
+        try { ladderCache = { at: Date.now(), v: JSON.parse(r.output) }; } catch { if (!ladderCache.v) return send(res, 200, { error: r.noBrain ? "No brain is set." : "The brain gave no ladder." }); }
+      }
+      return send(res, 200, ladderCache.v);
     }
     if (req.method === "GET" && url.pathname === "/api/log") {
       const kind = url.searchParams.get("kind") ?? "", id = url.searchParams.get("id") ?? "";

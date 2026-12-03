@@ -270,3 +270,16 @@ export function log(kind, id) {
   if (kind === "watcher") return { name: "watcher.log", lines: activity(2).filter((r) => r.src === "reviews").reverse().map((r) => `${r.t} ${r.text}`) };
   return { error: "no such log" };
 }
+
+// Fallback ladder card: what each kind of job would use right now (made-up readings).
+export function ladder() {
+  const now = Date.now(), h = 3600e3;
+  const row = (kind, lane, rung, model, account, extra = {}) => ({ kind, lane, rung, model, account, hold: false, draftOnly: null, waitUntil: null, forecast: "forecast " + account + " 21% now + 3% running + 4% this job = 28%", ...extra });
+  return { at: new Date(now - 4 * 60e3).toISOString(),
+    accounts: [{ key: "primary", five: 0.21, fiveResets: now + 2 * h, week: 0.58, weekResets: now + 40 * h }, { key: "review", five: 0.97, fiveResets: now + 1 * h, week: 0.71, weekResets: now + 62 * h }],
+    codex: { week: 0.12, weekResets: now + 90 * h },
+    rows: [row("review", "words", 1, "sonnet", "primary"), row("review", "light", 1, "opus", "primary"), row("review", "screens", 2, "opus", "primary", { hold: true, forecast: "forecast primary 21% now + 3% running + 4% this job = 28%" }),
+      row("review", "critical", 3, "opus", "primary"), row("review", "design", 4, "fable", "review", { hold: true, draftOnly: "codex" }),
+      row("build", "words", 1, "opus", "primary"), row("build", "light", 1, "opus", "primary"), row("build", "critical", 5, "fable", "primary", { hold: true, waitUntil: now + 1 * h }),
+      row("fix", "words", 1, "sonnet", "primary"), row("fix", "light", 1, "opus", "primary"), row("fix", "critical", 1, "fable", "primary"), row("merge", null, 1, "sonnet", "primary")] };
+}
