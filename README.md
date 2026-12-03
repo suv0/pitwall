@@ -70,7 +70,7 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 
 ## Config
 
-`config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. [`config.example.json`](config.example.json) has every key.
+`config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. Setup adds `builder.config.json`, `setup.json` (the last dry run), `run-builder.cmd` on Windows, `builder-tick.out` and the builder's own `builder/` folder. [`config.example.json`](config.example.json) has every key.
 
 | Key | What it does |
 | --- | --- |
@@ -113,7 +113,7 @@ The installer is per-user (no admin) and adds a Start menu entry, a desktop shor
 | Path | What it is |
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
-| `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings. |
+| `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings, and Setup on first run. |
 | `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
 | `server/door.mjs` | The phone door on the Tailscale address. |
