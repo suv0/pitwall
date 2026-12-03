@@ -109,13 +109,16 @@ details.hz[open] .chips{margin-top:8px}
 .pgrp+.pgrp{margin-top:14px}
 .pgrp .gh{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:12px;color:var(--dim)}
 .pgrp .gh b{color:var(--fg);font-weight:600;font-size:12.5px}
-.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:7px}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}
 .ptile{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);color:var(--fg);min-width:0}
 a.ptile:hover{border-color:var(--accent);text-decoration:none}
 .ptile .n{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px}
 .ptile .n .port{margin-left:auto;font:500 12px var(--mono);color:var(--dim)}
 .ptile .w{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ptile.off{opacity:.55;background:transparent}
+.who{font-weight:600;color:var(--fg)}
+.qn{font:600 12px var(--mono);color:var(--dim);text-align:center}
+details.skips{margin-top:10px}details.skips summary{cursor:pointer;padding:6px 0}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
 
@@ -286,6 +289,7 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
+      <div class="card"><div class="sh"><h2>Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap"><summary class="small dim" id="bldSkipSum"></summary><div class="list" id="bldSkip"></div></details></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <div class="grid2">
@@ -506,15 +510,17 @@ function overview(x) {
   if (!(S.watcher?.prs ?? []).length) r = `<div class="item"><span class="pill mute">reviews</span><div>Idle, nothing to review</div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   $("running").innerHTML = r;
 }
+// Which model on which account runs a job (2026-12-03, Shuvo: "which account and model doing what").
+const runBy = (model, account) => [model ? model[0].toUpperCase() + model.slice(1) : null, account ? account + " account" : null].filter(Boolean).join(" on the ");
 function reviewRow(p) {
-  const rs = S.settings ?? {}, model = /critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"];
+  const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const pc = p.typical && p.elapsed != null ? Math.min(100, Math.round((p.elapsed / p.typical) * 100)) : null, act = p.status === "active";
-  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · ${esc(model ?? "?")} · <a href="#" data-log="review:${+p.n}">log</a></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span><button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
+  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · <b class="who">${esc(w || "?")}</b> · <a href="#" data-log="review:${+p.n}" data-who="${esc(w)}">log</a></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span><button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = ["fix", "merge", "finish"].includes(j.kind) ? prL(j.target) : isL(j.target);
-  const pc = Math.min(100, Math.round(((j.elapsed ?? 0) / 40) * 100));
-  return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div>${target} ${esc(j.title ?? "")}<div class="sub">${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <a href="#" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}">log</a>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Job progress"><i style="width:${pc}%"></i></div></div><div class="meta stamp">${j.elapsed ?? "?"} min · usually 30 to 40</div></div>`;
+  const pc = Math.min(100, Math.round(((j.elapsed ?? 0) / 40) * 100)), jw = runBy(j.model ?? j.receipt?.model, j.account);
+  return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div>${target} ${esc(j.title ?? "")}<div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <a href="#" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</a>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Job progress"><i style="width:${pc}%"></i></div></div><div class="meta stamp">${j.elapsed ?? "?"} min · usually 30 to 40</div></div>`;
 }
 function reviews(x) {
   const c = S.control?.reviews ?? {};
@@ -547,6 +553,16 @@ function builder(x) {
   $("bldNoteRow").hidden = !d.job;
   $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
   $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
+  // 2026-12-03 (Shuvo: "what is the next in line I can't see"): the builder's own order from its last check.
+  const q = d.queue ?? [], JOBW = { merge: "merge", fix: "fix", finish: "finish", build: "build" }, first = (b.buildFirst ?? []).map(String);
+  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
+  $("bldNext").innerHTML = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(JOBW[j.kind] ?? j.kind)}</span><div>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}<div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span></span></div>`).join("")
+    + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
+    || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
+  const sk = d.skipped ?? [], wasOpen = $("bldSkipWrap").open;
+  $("bldSkipWrap").hidden = !sk.length; $("bldSkipWrap").open = wasOpen;
+  $("bldSkipSum").textContent = `${sk.length} assigned issue(s) it won't build now, and why`;
+  $("bldSkip").innerHTML = sk.map((s) => `<div class="item"><span class="pill mute">skipped</span><div>${isL(s.issue)} ${esc(s.title ?? "")}<div class="sub">${esc(s.reason ?? "")}</div></div><span></span></div>`).join("");
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
@@ -559,6 +575,26 @@ function builder(x) {
   $("baseState").innerHTML = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; $("baseCtl").innerHTML = ctl("base");
   $("dockState").innerHTML = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; $("dockCtl").innerHTML = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
+}
+// OpenRouter (2026-12-03, Shuvo: "a control of which model and what amount of work goes to OpenRouter").
+// The brain sends routing.prefs.openrouter (the settings) and openrouter (models to pick, this week's runs). A brain
+// without them gets the old read-only card.
+function orCard(u, p, v) {
+  const head = `<div class="row"><h2>OpenRouter</h2><span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : "chores and drafts"}</span></div>`;
+  const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
+  if (!p || !v) return `<div class="card acct">${head}<div class="small dim">Chores and drafts only.</div>${left}</div>`;
+  const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg" role="group" aria-label="${label}">${["on", "off"].map((o) => `<button class="small ${p[k] === o ? "sel" : ""}" data-set2="route.openrouter.${k}:${o}" ${p[k] === o ? 'aria-pressed="true" disabled' : ""}>${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
+  const sel = (k, opts, label, sub) => `<div class="set"><div><label for="or-${k}">${label}</label><div class="sub">${sub}</div></div><select id="or-${k}" data-set="route.openrouter.${k}">${["auto", ...opts].map((o) => `<option value="${esc(o)}" ${p[k] === o ? "selected" : ""}>${o === "auto" ? "Auto (list order)" : esc(o)}</option>`).join("")}</select></div>`;
+  const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
+  const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
+  return `<div class="card acct">${head}<div class="small dim">Never gives a verdict. Off, or over the cap, means Claude does the job instead.</div>${left}
+    <div class="small dim">Last 7 days: ${w.runs ?? 0} run(s), $${(w.usd ?? 0).toFixed(2)} (chores ${w.chores?.runs ?? 0}, drafts ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
+    <div style="margin-top:8px">${capStep}</div>
+    ${tog("on", "Use OpenRouter", "Off sends every job to Claude.")}
+    ${tog("chores", "Chores", "Summaries, lists, sorting: the cheap models.")}
+    ${tog("drafts", "Drafts", "First drafts Claude checks: the mid models.")}
+    ${sel("cheapModel", v.models?.cheap ?? [], "Chores model", "Tried first; the others follow if it fails.")}
+    ${sel("midModel", v.models?.mid ?? [], "Drafts model", "Tried first; the others follow if it fails.")}</div>`;
 }
 function accounts(x) {
   const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};
@@ -582,7 +618,7 @@ function accounts(x) {
   const cxCap = pf.codex?.weekCap ?? 60;
   $("accts").innerHTML = u ? (S.accounts ?? []).map(acct).join("")
     + `<div class="card acct"><div class="row"><h2>Codex</h2><span class="pill mute">second looks</span></div><div class="small dim">Used on reviews while its week is under the cap. Critical work always gets it.</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div></div>`
-    + `<div class="card acct"><div class="row"><h2>OpenRouter</h2><span class="pill mute">chores</span></div><div class="small dim">Chores and drafts only, capped at $5 a week.</div><div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">left of $${u.openrouter?.limitUsd ?? "?"}</span></div><div class="small dim">This week: $${u.openrouter?.weekSpentUsd?.toFixed(2) ?? "?"} · checked ${u.openrouter?.checkedAt ? when(u.openrouter.checkedAt) : "?"}</div></div>`
+    + orCard(u, pf.openrouter, S.openrouter)
     : `<div class="empty">No reading yet. Press Read limits now.</div>`;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
@@ -737,7 +773,7 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.f) { filter = t.dataset.f; return render(); }
   if (t.dataset.log) {
     ev.preventDefault(); const [kind, id] = t.dataset.log.split(":");
-    $("dlgTitle").textContent = kind === "run" ? "Build log" : kind === "review" ? `Review log, PR ${id}` : kind[0].toUpperCase() + kind.slice(1) + " log";
+    $("dlgTitle").textContent = (kind === "run" ? "Build log" : kind === "review" ? `Review log, PR ${id}` : kind[0].toUpperCase() + kind.slice(1) + " log") + (t.dataset.who ? " · " + t.dataset.who : "");
     $("dlgBody").textContent = "Loading…"; $("dlg").showModal();
     try { const j = await (await fetch(`/api/log?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)).json(); $("dlgBody").textContent = j.lines ? readable(j.lines) : (j.error ?? "No log yet."); }
     catch { $("dlgBody").textContent = "Could not load the log."; }

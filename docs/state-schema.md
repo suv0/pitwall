@@ -98,6 +98,13 @@ The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "t
 
 A card on the Overview listing the apps and tools running on the machine, grouped by `group` in the order sent, each a link that opens in a new tab. `up` is `true` (green), `false` (red, "not running", not clickable) or `null` (amber, unknown). The first `note` in a group is shown beside its name. Without `places` the card is hidden.
 
+### Who runs a job, the builder's queue, OpenRouter (optional)
+
+- A running review (`watcher.prs[]`) and the builder's job (`builderDetail.job`) may carry `model` and `account`. The page shows them as "Fable on the review account" on the row and in the log's title.
+- `builderDetail.queue`: `[{ "kind": "merge|fix|finish|build", "target": "2341", "title": "...", "why": "..." }]` in the order the builder will start them. The Builder page shows the first 8 as "Next in line".
+- `builderDetail.skipped`: `[{ "issue": 490, "title": "...", "reason": "labelled Blocked" }]`, folded under the queue.
+- `routing.prefs.openrouter`: `{ "on", "chores", "drafts": "on|off", "weekCapUsd": 5, "cheapModel", "midModel": "auto|<model>" }` plus `openrouter`: `{ "models": { "cheap": [...], "mid": [...] }, "week": { "runs", "usd", "chores", "drafts" }, "lastRun" }`. With both, the OpenRouter card on Accounts gets its switches, cap and model pickers (`set route.openrouter.<field> <value>`; allow the keys with `setKeys` in config.json).
+
 ### Running work
 
 ```json
