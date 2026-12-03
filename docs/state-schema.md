@@ -90,6 +90,14 @@ The cards at the top of the Overview, one per thing a person may act on.
 
 The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "text": "main red (3)", "blocked": false }` and the chip shows your CI's name, colour and words. A brain that sends only `{ "blocked": true }` gets the GitHub Actions wording ("GitHub CI", blocked or ok). `blocked` means the CI is not running jobs at all, and it also colours the "Builder PRs waiting" number red.
 
+### Open the apps (optional)
+
+```json
+"places": [{ "group": "Dev mode", "name": "Web app", "port": 3000, "what": "reloads on save", "url": "http://localhost:3000", "up": true, "note": "branch feat/x" }]
+```
+
+A card on the Overview listing the apps and tools running on the machine, grouped by `group` in the order sent, each a link that opens in a new tab. `up` is `true` (green), `false` (red, "not running", not clickable) or `null` (amber, unknown). The first `note` in a group is shown beside its name. Without `places` the card is hidden.
+
 ### Running work
 
 ```json

@@ -162,6 +162,13 @@ export function state() {
     authors: AUTHORS,
     modelChoices: ["fable", "opus", "sonnet", "haiku"],
     phone: { state: "ok", url: "http://my-pc", port: 80 },
+    places: [
+      { group: "Dev mode", name: "Web app", port: 3000, what: "reloads on save", url: "http://localhost:3000", up: true, note: "branch feat/weekly-chart" },
+      { group: "Dev mode", name: "API", port: 4000, what: "health check", url: "http://localhost:4000/health", up: true },
+      { group: "Dev mode", name: "Admin", port: 3002, what: "admin portal", url: "http://localhost:3002", up: false },
+      { group: "Production build of main", name: "Web app", port: 8000, what: "what users will get", url: "http://localhost:8000", up: true, note: "commit 4f2a9c1" },
+      { group: "Production build of main", name: "API", port: 8400, what: "health check", url: "http://localhost:8400/health", up: true },
+    ],
     needsYou: W.needs.map(({ key, since, ...n }) => ({ ...n, since: iso(since) })),
     extra: {
       verdicts, builds,

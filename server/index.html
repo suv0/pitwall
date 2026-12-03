@@ -105,6 +105,17 @@ details.hz summary::-webkit-details-marker{display:none}
 details.hz summary .t::after{content:" · show all"}
 details.hz[open] summary .t::after{content:" · hide"}
 details.hz[open] .chips{margin-top:8px}
+/* places: what runs where */
+.pgrp+.pgrp{margin-top:14px}
+.pgrp .gh{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:12px;color:var(--dim)}
+.pgrp .gh b{color:var(--fg);font-weight:600;font-size:12.5px}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:7px}
+.ptile{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);color:var(--fg);min-width:0}
+a.ptile:hover{border-color:var(--accent);text-decoration:none}
+.ptile .n{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px}
+.ptile .n .port{margin-left:auto;font:500 12px var(--mono);color:var(--dim)}
+.ptile .w{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptile.off{opacity:.55;background:transparent}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
 
@@ -254,6 +265,7 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
     <section class="page" id="p-overview">
       <div><div class="sh"><h2>Needs you</h2><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div></div>
       <div><div class="sh"><h2>Health</h2></div><div id="health"></div></div>
+      <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">what runs where</span></div><div id="places"></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2></div><div class="list" id="running"></div></div>
       <div class="stats" id="kpis"></div>
       <div class="grid2">
@@ -462,6 +474,14 @@ function overview(x) {
   $("health").innerHTML = !h.length ? `<div class="empty">No health checks reported.</div>`
     : h.every((c) => c[1] === "g") ? `<details class="hz"${wasOpen ? " open" : ""}><summary class="chip">${dot("g")}All ${h.length} checks OK<span class="t"></span></summary>${chips}</details>`
     : chips;
+
+  // What runs where (2026-12-03): the brain lists each app with its link; a down one is shown but not clickable.
+  const pl = Array.isArray(S.places) ? S.places : [];
+  $("placesCard").hidden = !pl.length;
+  $("places").innerHTML = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note;
+    return `<div class="pgrp"><div class="gh"><b>${esc(g)}</b>${note ? `<span>${esc(note)}</span>` : ""}</div><div class="ptiles">${ps.map((p) => {
+      const ok = p.up !== false && /^https?:\/\//.test(p.url ?? ""), inner = `<span class="n">${dot(p.up === true ? "g" : p.up === false ? "r" : "a")}${esc(p.name)}<span class="port">${p.port != null ? ":" + esc(p.port) : ""}${ok ? " ↗" : ""}</span></span><span class="w">${esc(p.up === false ? "not running" : p.what ?? "")}</span>`;
+      return ok ? `<a class="ptile" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)}">${inner}</a>` : `<div class="ptile off" title="${esc(p.url ?? "")}">${inner}</div>`; }).join("")}</div></div>`; }).join("");
 
   const s7 = (x.stats ?? []).slice(-7), sum = (k) => s7.reduce((a, d) => a + d[k], 0);
   const rv = sum("approve") + sum("changes") + sum("comment"), bj = sum("ok") + sum("failed");
