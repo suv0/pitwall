@@ -5,3 +5,7 @@ app/node_modules/
 # personal settings and runtime data never go in the repo
 config.json
 app/gen/
+
+# builder settings and runtime data
+builder.config.json
+builder/data/

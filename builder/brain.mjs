@@ -14,7 +14,9 @@ import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, writeJson
 
 const cfg = loadConfig();
 const P = paths(cfg);
-const [verb, arg] = process.argv.slice(2).filter((a) => !a.startsWith("--config") && !a.startsWith("--repo") && !a.startsWith("--assignee"));
+// --config, --repo and --assignee take a value: drop both the flag and its value (or the --flag=value form).
+const REST = process.argv.slice(2).filter((a, i, all) => !/^--(config|repo|assignee)(=|$)/.test(a) && !/^--(config|repo|assignee)$/.test(all[i - 1] ?? ""));
+const [verb, arg] = REST;
 const control = readJson(P.control, {});
 const state = readJson(P.state, {});
 const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
@@ -43,7 +45,7 @@ if (verb && verb !== "--json") {
     say(true, `Issue ${n} goes first on the next tick.`);
   }
   if (verb === "note") {
-    const text = process.argv.slice(3).filter((a) => !a.startsWith("--config") && !a.startsWith("--repo") && !a.startsWith("--assignee")).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
+    const text = REST.slice(1).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     if (!text) say(false, "note needs some text");
     if (text.length > 500) say(false, `the note is ${text.length} characters; the limit is 500`);
     const j = state.job;

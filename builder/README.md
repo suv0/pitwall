@@ -10,7 +10,11 @@ Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts a
 
 The tick itself runs no model. Each job is a headless `claude -p` run in a run folder, with a prompt file, a log, a heartbeat file and a `result.json` that the tick reads when the job ends.
 
-## Setup in 5 steps
+## Setup
+
+The easy way: start Pitwall (`node server/server.mjs`) and follow its **Setup** page. It does the steps below with buttons and keeps the files in Pitwall's data folder. The manual steps are here if you'd rather run them yourself.
+
+### By hand, in 5 steps
 
 1. **Config.** Copy `builder.config.example.json` to `builder.config.json` (next to `tick.mjs`) and set `repo`, `assignee`, `label` and `checkout`. `checkout` is a separate clone of the repo that the builder may switch branches in. Don't point it at the clone you work in.
 2. **GitHub.** `gh auth login` as the account the PRs will come from. It needs read and write on issues and pull requests.

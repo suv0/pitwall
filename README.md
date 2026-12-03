@@ -57,7 +57,16 @@ Then point the panel at it in `config.json` (next section) and start `node serve
 
 ## Use it with your own repo
 
-The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder (it builds issues into PRs and answers review comments and failing checks) that uses `gh` and the `claude` CLI, with a `brain.mjs` that feeds the panel. Setup is five steps, and `node builder/tick.mjs --dry` shows what it would do without starting anything.
+The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder (it builds issues into PRs and answers review comments and failing checks) that uses `gh` and the `claude` CLI, with a `brain.mjs` that feeds the panel.
+
+Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. With no brain set, it opens on **Setup**, four steps with a button each:
+
+1. **Check the tools.** Node 20+, Git, `gh` signed in, `claude` signed in. Anything missing shows the command to run and a Check again button. Pitwall never signs in for you.
+2. **Your project.** Repository, your GitHub login (filled in from `gh`), label, model and a checkout folder. "Clone it for me" makes a fresh clone. Save checks the repo with GitHub and writes `builder.config.json` in the data folder.
+3. **Dry run.** Shows what the builder would pick up and why it skips the rest. It starts nothing.
+4. **Turn it on.** Creates a 5-minute schedule (a hidden Windows task, or a crontab line on macOS and Linux) and points the panel at the builder's brain. The normal panel appears.
+
+Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
 
 ## Config
 
@@ -65,7 +74,7 @@ The panel only shows state; the work is done by a **brain**. [`builder/`](builde
 
 | Key | What it does |
 | --- | --- |
-| `brain` | The brain command as an array, e.g. `["node", "C:/tools/my-brain.mjs"]`. Default: the author's `~/.claude/autopilot/ap.mjs`. |
+| `brain` | The brain command as an array, e.g. `["node", "C:/tools/my-brain.mjs"]`. Setup's Turn it on writes it for you. Without it the panel uses the author's `~/.claude/autopilot/ap.mjs` if that file exists, and shows Setup otherwise. |
 | `port` | First port to try (default 47800). The next free one is used if it's taken. |
 | `ui.title` | The name in the menu, window and tab. |
 | `ui.tzOffsetHours`, `ui.tzLabel`, `ui.tzName` | The fixed time zone used for every time on the page, e.g. `6`, `"BD"`, `"Bangladesh time"`. Default UTC. |
@@ -95,6 +104,7 @@ The installer is per-user (no admin) and adds a Start menu entry, a desktop shor
 - **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs listed above, and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
 - **No dangerous buttons.** There's no approve, merge or dismiss. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
+- **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its six steps (check, save, clone, dry, enable, disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
 - **Logs are read only from known folders,** by names that are checked first.
 - **Demo mode writes nothing,** starts no phone access and calls no outside tools.
 
@@ -104,6 +114,7 @@ The installer is per-user (no admin) and adds a Start menu entry, a desktop shor
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
 | `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings. |
+| `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
 | `server/door.mjs` | The phone door on the Tailscale address. |
 | `builder/` | The starter issue builder and its brain ([README](builder/README.md)). |

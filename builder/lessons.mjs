@@ -69,6 +69,7 @@ export function lessonsSection(dir) {
 // Lessons not updated for 30 days go to archive/ (the caller runs this at most once a day).
 export function archiveOld(dir, days = 30, log = () => {}) {
   let n = 0;
+  if (!existsSync(dir)) return 0; // a fresh install has no lessons yet
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
       const p = join(dir, f);

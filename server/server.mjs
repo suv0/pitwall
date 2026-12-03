@@ -18,7 +18,8 @@ const appendFileSync = DEMO ? () => {} : appendFileSyncReal;
 // Code lives in this repo; runtime data (port.txt, door.json, history) and config.json live in DATA.
 const CODE = import.meta.dirname;
 const DATA = process.env.PITWALL_DATA || process.env.ALLCHRONO_CONTROL_DATA || (DEMO ? join(tmpdir(), "control-panel-demo") : join(homedir(), ".claude", "control-panel"));
-const CFG = (() => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } })();
+const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
+const CFG = readConfig();
 const C = join(homedir(), ".claude");
 const P = CFG.paths ?? {};
 const AP = P.autopilot ?? join(C, "autopilot");
@@ -34,8 +35,17 @@ const node = process.execPath;
 const argPort = (() => { const i = process.argv.indexOf("--port"); return i > 0 ? Number(process.argv[i + 1]) || null : null; })();
 const BASE_PORT = argPort ?? (DEMO ? 47810 : CFG.port ?? 47800);
 // The brain: a command that prints the state JSON with --json and accepts the whitelisted verbs.
-const BRAIN = Array.isArray(CFG.brain) && CFG.brain.length ? CFG.brain.map(String) : [node, join(AP, "ap.mjs")];
-const BRAIN_DEFAULT = !Array.isArray(CFG.brain);
+// No "brain" in config.json: the author's own ap.mjs when it exists, else none, and the page shows Setup.
+// Setup can switch the brain while the server runs (setBrain).
+let BRAIN = null, BRAIN_DEFAULT = true;
+function setBrain(b) {
+  const own = join(AP, "ap.mjs");
+  BRAIN_DEFAULT = !(Array.isArray(b) && b.length);
+  BRAIN = !BRAIN_DEFAULT ? b.map(String) : existsSync(own) ? [node, own] : null;
+  CFG.brain = BRAIN_DEFAULT ? undefined : BRAIN;
+  brainFail = null; cache = { at: 0, data: null, error: null };
+}
+let brainFail = null; // why the brain could not start, while it has never given data
 // What the page shows: title, links and time zone. Defaults are neutral; personal values go in config.json.
 const UI = {
   title: "Pitwall",
@@ -46,6 +56,7 @@ const UI = {
 };
 UI.links = { pr: null, issue: null, defaultRepo: "", ...(CFG.ui?.links ?? {}) };
 const demo = DEMO ? await import("./demo.mjs") : null;
+const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
 const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
@@ -65,17 +76,19 @@ const tailLines = (f, n, maxBytes = 400_000) => {
 
 // ---- state: ap.mjs --json plus extras, refreshed in the background ---------------------------
 let cache = { at: 0, data: null, error: null };
+setBrain(CFG.brain);
 let inflight = null;
 const sub = new Set();
 
 function runAp(args, timeout = 90_000) {
   return new Promise((resolve) => {
+    if (!BRAIN) return resolve({ ok: false, noBrain: true, output: "No brain is set. Open Setup on this PC." });
     // 2026-12-02: a plain execFile timeout ends only the brain's node.exe and leaves the gh/docker/node it started alive.
     // The timer kills the whole tree instead.
     let timer = null;
     const child = execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", windowsHide: true, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
       clearTimeout(timer);
-      resolve({ ok: !err, output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
+      resolve({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
     timer = setTimeout(() => { try { execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {}); } catch {} }, timeout);
   });
@@ -183,7 +196,14 @@ function stampNeeds(list) {
 async function build() {
   let ap = null, r = { output: "" };
   if (DEMO) ap = demo.state();
-  else { r = await runAp(["--json"], 120_000); try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ } }
+  else {
+    r = await runAp(["--json"], 120_000); try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ }
+    // Setup replaces the panel only when there is no brain, or one that has never given data fails to start.
+    // A slow or failing brain that worked before keeps the last good panel with the "data is old" mark.
+    brainFail = ap ? null : r.noBrain ? "none" : !cache.data && (r.cantStart || r.ok) ? "fails" : null;
+    if (brainFail === "fails") brainFail = { reason: "fails", detail: r.output.slice(0, 400) };
+    else if (brainFail === "none") brainFail = { reason: "none" };
+  }
   if (ap) {
     const k = DEMO ? null : await keeper();
     if (!DEMO) recordUsage(ap);
@@ -196,7 +216,7 @@ async function build() {
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   for (const res of sub) { try { res.write(`data: ${JSON.stringify(payload())}\n\n`); } catch {} }
 }
-const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
+const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, setup: DEMO ? null : brainFail, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
 function refresh() { return (inflight ??= build().finally(() => { inflight = null; })); }
 async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, 10_000)); } } // 10 s (was 5 s, 2 Dec: fewer short-lived processes; actions still refresh at once)
 
@@ -317,6 +337,21 @@ const server = http.createServer(async (req, res) => {
       const raw = tailLines(f, kind === "run" || kind === "review" ? 600 : 200, 3_000_000);
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
       return send(res, 200, { name: basename(f), lines });
+    }
+    // Setup: only on this PC (never through the phone door), never in the demo.
+    if (url.pathname === "/api/setup") {
+      if (DEMO || !setup) return send(res, 404, { error: "no setup in the demo" });
+      if (viaTailnet(req) || !/^(::ffff:)?127.0.0.1$/.test(String(req.socket.remoteAddress ?? ""))) return send(res, 403, { error: "Setup works only on this PC. Open the panel at 127.0.0.1 there." });
+      if (req.method === "GET") return send(res, 200, await setup.status(url.searchParams.get("fresh") === "1"));
+      if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
+      if (!originOk(req)) return send(res, 403, { error: "bad origin" });
+      if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
+      let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 400, { error: "bad body" });
+      const pick = {}; for (const k of ["repo", "assignee", "label", "checkout", "model", "branchPrefix"]) if (typeof body[k] === "string") pick[k] = body[k].slice(0, 300);
+      const r = await setup.handle(String(body.step ?? ""), pick);
+      return send(res, r.code, r.body);
     }
     if (req.method === "POST" && url.pathname === "/api/do") {
       if (!originOk(req)) return send(res, 403, { error: "bad origin" });

@@ -233,6 +233,39 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
   #actTable col.c2{width:70px}
   #toast{left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom))}
 }
+/* setup (first run) */
+#p-setup{max-width:880px}
+.suintro h2{font-size:17px;margin-bottom:4px}.suintro p{margin:0}
+.sustep{display:flex;flex-direction:column;gap:12px}
+.suhead{display:flex;align-items:center;gap:10px}.suhead h2{font-size:15px;flex:1;min-width:0}
+.sunum{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font:600 13px var(--sans);background:var(--raise);border:1px solid var(--line);flex:none}
+.sunum.done{background:var(--ok-bg);color:var(--ok);border-color:oklch(0.76 0.14 155 / .45)}
+.sustep p{margin:0}
+.sutools{display:flex;flex-direction:column}
+.sutool{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line2)}.sutool:first-child{border-top:0;padding-top:0}
+.suname{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sufix{margin-top:6px;display:flex;flex-direction:column;gap:4px}
+code.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:12px var(--mono);overflow-wrap:anywhere;min-width:0}
+code.cmd.block{display:block;margin:6px 0}
+.suact{padding-top:2px}.suact>span{min-width:0;overflow-wrap:anywhere}.sustep .mono{overflow-wrap:anywhere}
+.sugrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.suwide{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;align-items:flex-start}.suwide .sufield{width:100%}
+.sufield{display:flex;flex-direction:column;gap:5px;min-width:0}.sufield label{font-weight:600;font-size:13px}
+.sufield input,.sufield select{width:100%;min-height:36px}
+.sufield.haserr input,.sufield.haserr select{border-color:var(--bad)}
+.suhelp{font-size:12px;color:var(--dim)}.suerr{font-size:12.5px;color:var(--bad)}
+.ok-t{color:var(--ok)}.bad-t{color:var(--bad)}.sumsg{font-size:13px}
+.suresult{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line2);padding-top:12px}
+.suresult pre.cmd{max-height:300px;overflow:auto}
+.sureps{display:flex;flex-direction:column}
+.surep{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1.1fr);gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line2)}.surep:first-child{border-top:0}
+.surep .pill{justify-self:start}
+body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode .ctl,body.setupmode #navNeeds{display:none!important}
+@media (max-width:820px){
+  .sugrid{grid-template-columns:1fr}
+  .surep{grid-template-columns:minmax(0,1fr)}
+  body.setupmode nav{display:none}body.setupmode main{padding-bottom:0}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -245,6 +278,7 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
   <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts and limits</span><span class="short">Limits</span></a>
   <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">Activity</span><span class="short">Activity</span></a>
+  <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
   <div class="sep"></div>
   <a href="#settings" data-p="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="full">Settings</span><span class="short">Settings</span></a>
   <div class="foot" id="foot"></div>
@@ -310,6 +344,8 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
 
+    <section class="page" id="p-setup"><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
+
     <section class="page" id="p-settings">
       <div class="card" id="settings"></div>
       <div id="rules" style="display:flex;flex-direction:column;gap:24px"></div>
@@ -325,7 +361,7 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings" };
+const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", setup: "Setup" };
 let S = null, filter = "all", actDays = 2, olderRows = null, offline = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -671,7 +707,7 @@ function settings() {
     + sel("builder.model", M, "Builder model: build and fix", "Used for building issues and fixing review threads")
     + sel("builder.mergeModel", M, "Builder model: merge", "Used for merge jobs");
   const ph = S.phone ?? {};
-  $("where").innerHTML = `<div class="set"><div>On this PC<div class="sub">http://127.0.0.1:${esc(S.extra?.port ?? 47800)}</div></div><span class="pill ok">on</span></div>`
+  $("where").innerHTML = (isLocal() && !S.demo ? `<div class="set"><div>Setup<div class="sub">Change the repository, run a dry run, or turn the starter builder on or off.</div></div><a class="btn" href="#setup">Open setup</a></div>` : "") + `<div class="set"><div>On this PC<div class="sub">http://127.0.0.1:${esc(S.extra?.port ?? 47800)}</div></div><span class="pill ok">on</span></div>`
     + `<div class="set"><div>On your phone (Tailscale, your devices only)<div class="sub">${esc(ph.url ?? "not listening")}${ph.why ? " · " + esc(ph.why) : ""}</div></div><span class="pill ${ph.state === "ok" ? "ok" : ph.state === "fallback" ? "warn" : "bad"}">${esc(ph.state ?? "?")}</span></div>`;
 }
 
@@ -679,6 +715,15 @@ function render() {
   if (!S) return;
   if (S.ui) { UI = S.ui; $("brandName").textContent = UI.title; $("verdictsNote").textContent = "newest first, " + (UI.tzName ?? UI.tzLabel); show(true); }
   $("demoPill").hidden = !S.demo;
+  const setupMode = !!S.setup;
+  document.body.classList.toggle("setupmode", setupMode);
+  $("navSetup").hidden = !setupMode && location.hash !== "#setup";
+  if (setupMode) {
+    if (location.hash !== "#setup") { location.hash = "#setup"; return; }
+    $("upd").textContent = "Not set up yet"; $("liveDot").className = "dot a";
+    if (!SU && !suLoading) loadSetup(false); else if (!SU) setupPage();
+    return;
+  }
   try { topControls(); } catch (e) { console.error(e); }
   const x = S.extra ?? {}, keep = { revPr: $("revPr").value, bldIssue: $("bldIssue").value };
   const at = hm(x.at ?? S.servedAt);
@@ -697,6 +742,7 @@ function show(keepScroll) {
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("on", s.id === "p-" + p));
   document.querySelectorAll("nav a").forEach((a) => { a.classList.toggle("cur", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("ptitle").textContent = PAGES[p]; document.title = `${PAGES[p]} · ${UI.title}`;
+  if (p === "setup") { $("navSetup").hidden = false; if (!keepScroll) setTimeout(() => loadSetup(false)); } // on arrival only (render calls show(true) on every push), after the script has run
   if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); }
 }
 addEventListener("hashchange", () => show()); show();
@@ -792,6 +838,106 @@ document.addEventListener("click", async (ev) => {
 // Enter in a number or note field presses its button.
 document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk && /^\d{1,5}$/.test(ev.target.value)) { ev.target.blur(); act("set", ["rule." + rk, ev.target.value]); } });
+
+// ---- Setup (first run): check tools, save the project, dry run, turn it on ----------------------------------------
+// Shown instead of the panel when no brain is set (or the one set has never started). Works only on 127.0.0.1.
+let SU = null, suBusy = null, suDraft = null, suErr = {}, suMsg = null, suLoading = false;
+const isLocal = () => ["127.0.0.1", "localhost"].includes(location.hostname);
+const SU_PILL = { ok: ["ok", "Done"], need: ["warn", "Needs you"], warn: ["warn", "Check this"], fail: ["bad", "Failed"], wait: ["mute", "Waiting"], old: ["warn", "Run it again"] };
+const suPill = (s) => { const [k, t] = SU_PILL[s] ?? SU_PILL.wait; return `<span class="pill ${k}">${t}</span>`; };
+async function loadSetup(fresh) {
+  if (!isLocal() || suLoading) return setupPage();
+  suLoading = true; if (fresh) { suBusy = "check"; setupPage(); }
+  try { const r = await fetch("/api/setup" + (fresh ? "?fresh=1" : "")); const j = await r.json(); SU = r.ok ? j : { error: j.error ?? "Setup did not answer." }; }
+  catch { SU = { error: "Could not reach the panel server. Check that it is running." }; }
+  suLoading = false; if (fresh) suBusy = null; setupPage();
+}
+function suForm() { const v = SU?.project?.values ?? {}; return { ...v, ...(suDraft ?? {}) }; }
+async function setupStep(step) {
+  if (suBusy) return;
+  suBusy = step; suMsg = null; setupPage();
+  try {
+    const r = await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step, ...(["save", "clone"].includes(step) ? suForm() : {}) }) });
+    const j = await r.json();
+    if (j.status) SU = j.status;
+    suErr = j.errors ?? {};
+    suMsg = { ok: j.ok !== false, text: j.output ?? j.error ?? "", step };
+    if (step === "save" && j.ok) suDraft = null;
+  } catch (e) { suMsg = { ok: false, text: "Failed: " + e.message + ". Check that the panel server is running.", step }; }
+  suBusy = null; setupPage();
+  if (step === "enable" && suMsg.ok) { toast("The builder is on. Opening the Builder page.", "ok"); setTimeout(() => { location.hash = "#builder"; poll(); }, 900); }
+  if (step === "clone" && suMsg.ok) return setupStep("save"); // a fresh clone is saved at once
+  if (step === "disable" && suMsg.ok) toast("The builder is off. Your settings are kept.", "ok");
+}
+function setupPage() {
+  const box = $("setup"); if (!box) return;
+  if (!isLocal()) { box.innerHTML = `<div class="card"><h2>Setup works only on the PC itself</h2><p class="dim">Open <span class="mono">http://127.0.0.1:${esc(S?.extra?.port ?? location.port)}</span> on the computer that runs Pitwall to set it up.</p></div>`; return; }
+  if (!SU) { box.innerHTML = `<div class="card dim">Checking this PC…</div>`; return; }
+  if (SU.error) { box.innerHTML = `<div class="card"><p class="bad-t">${esc(SU.error)}</p><button data-su="reload">Try again</button></div>`; return; }
+  const T = SU.tools, P = SU.project, D = SU.dry, SC = SU.schedule, f = suForm(), busy = (s) => suBusy === s, dis = suBusy ? "disabled" : "";
+  const short = String(f.repo ?? "").split("/")[1] ?? "";
+  const msg = (step) => suMsg?.step === step && suMsg.text ? `<p class="sumsg ${suMsg.ok ? "ok-t" : "bad-t"}" role="${suMsg.ok ? "status" : "alert"}">${esc(suMsg.text)}</p>` : "";
+  const err = (k) => suErr[k] ? `<span class="suerr" id="suerr-${k}">${esc(suErr[k])}</span>` : "";
+  const field = (k, label, help, input) => `<div class="sufield${suErr[k] ? " haserr" : ""}"><label for="su-${k}">${label}</label>${input}${err(k)}<span class="suhelp">${help}</span></div>`;
+  const inp = (k, ph) => `<input id="su-${k}" data-suf="${k}" value="${esc(f[k] ?? "")}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false"${suErr[k] ? ` aria-invalid="true" aria-describedby="suerr-${k}"` : ""}>`;
+  const sep = SU.platform === "win32" ? "\\" : "/";
+  const suggest = short ? `${P.suggest}${sep}${short}-builder` : "";
+  const projState = P.state, dryState = projState !== "ok" ? "wait" : D?.state ?? "need", onState = SU.on ? "ok" : dryState === "ok" ? "need" : "wait";
+  const step = (n, title, state, body) => `<section class="card sustep" aria-labelledby="sut-${n}"><div class="suhead"><span class="sunum${state === "ok" ? " done" : ""}" aria-hidden="true">${state === "ok" ? "✓" : n}</span><h2 id="sut-${n}">${title}</h2>${suPill(state)}</div>${body}</section>`;
+  // Links in the dry run go to the repo being set up, whatever the panel's own link settings say.
+  const ghL = (kind, n) => /^[\w.-]+\/[\w.-]+$/.test(f.repo ?? "") ? `<a href="https://github.com/${esc(f.repo)}/${kind === "pr" ? "pull" : "issues"}/${+n}" target="_blank" rel="noopener">${kind === "pr" ? "PR" : "issue"} ${+n}</a>` : `${kind === "pr" ? "PR" : "issue"} ${+n}`;
+
+  const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The brain in config.json did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix that command, or set up the starter builder below. Turning it on replaces the brain setting.</p></div></div>` : "";
+  const toolsBody = `<div class="sutools">${T.list.map((t) => `<div class="sutool"><div class="suname"><b>${esc(t.label)}</b><span class="dim small">${esc(t.detail)}</span>${t.fix ? `<div class="sufix"><span class="small dim">Run this in a terminal${t.fixNote ? `, ${esc(t.fixNote)}` : ""}:</span><div class="row"><code class="cmd">${esc(t.fix)}</code><button class="small" data-copy="${esc(t.fix)}">Copy</button></div></div>` : ""}</div>${suPill(t.state)}</div>`).join("")}</div>
+    <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Everything needed is here." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
+  const projBody = `<p class="dim small">Which repository the builder works on. It builds issues assigned to you and opens pull requests from your GitHub account.</p>
+    <div class="sugrid">
+      ${field("repo", "Repository", "owner/name, as in the GitHub address.", inp("repo", "octocat/hello-world"))}
+      ${field("assignee", "Your GitHub login", T.login ? `Filled in from gh (signed in as ${esc(T.login)}).` : "The account the issues are assigned to.", inp("assignee", "octocat"))}
+      ${field("label", "Label", "Only issues with this label get built. Empty means every issue assigned to you.", inp("label", "pitwall"))}
+      ${field("model", "Claude model", "Sonnet is the usual pick. Opus is slower and uses more of your limit.", `<select id="su-model" data-suf="model">${(SU.models ?? ["sonnet"]).map((m) => `<option value="${m}"${f.model === m ? " selected" : ""}>${m[0].toUpperCase() + m.slice(1)}${m === "sonnet" ? " (recommended)" : ""}</option>`).join("")}</select>`)}
+      <div class="suwide">${field("checkout", "Checkout folder", "A separate clone the builder may switch branches in. Not the folder you work in.", inp("checkout", suggest || (SU.platform === "win32" ? "C:\\work\\my-repo-builder" : "/home/you/work/my-repo-builder")))}
+        ${suggest && !f.checkout ? `<button class="small" data-su="suggest" data-val="${esc(suggest)}">Use ${esc(suggest)}</button>` : ""}</div>
+    </div>
+    <div class="row suact"><button class="primary" data-su="save" ${dis}>${busy("save") ? "Checking with GitHub…" : "Save"}</button><button data-su="clone" ${dis}>${busy("clone") ? "Cloning, this can take a few minutes…" : "Clone it for me"}</button><span class="small dim">${P.saved ? `Saved in <span class="mono">${esc(P.file)}</span>` : "Clone makes a fresh copy in the checkout folder."}</span></div>
+    ${msg("save")}${msg("clone")}${P.problems.length ? `<p class="bad-t small">${P.problems.map(esc).join(" ")}</p>` : ""}`;
+  const ws = D?.wouldStart, rep = D?.report ?? [];
+  const repRow = (r) => r.issue != null
+    ? `<div class="surep"><span class="pill ${r.pick ? "ok" : "mute"}">${r.pick ? "would build" : "skipped"}</span><span>${ghL("issue", r.issue)}${r.title ? ` · ${esc(r.title)}` : ""}</span><span class="dim small">${esc(r.reason)}</span></div>`
+    : `<div class="surep"><span class="pill info">PR</span><span>${ghL("pr", r.pr)}</span><span class="dim small">${esc(r.need)}</span></div>`;
+  const dryBody = `<p class="dim small">Reads GitHub and shows what the builder would pick up and why it skips the rest. It starts nothing and changes nothing.</p>
+    <div class="row suact"><button class="${dryState === "ok" ? "" : "primary"}" data-su="dry" ${dis || (projState !== "ok" ? "disabled" : "")}>${busy("dry") ? "Reading GitHub (up to a minute)…" : D ? "Run it again" : "Run the dry run"}</button>${projState !== "ok" ? `<span class="small dim">Save step 2 first.</span>` : D?.state === "old" ? `<span class="small dim">The project changed since the last run.</span>` : D ? `<span class="small dim">Last run ${esc(when(D.at))}</span>` : ""}</div>
+    ${msg("dry")}
+    ${D && D.state !== "old" ? (D.ok ? `<div class="suresult"><b>${ws ? `It would start: ${esc(ws.kind)} ${ghL(ws.kind === "build" ? "issue" : "pr", ws.target)}` : "Nothing to start right now."}</b>
+      ${!ws && !rep.some((r) => r.issue != null) ? `<p class="dim small">No open issue is assigned to ${esc(f.assignee)}${f.label ? ` with the label "${esc(f.label)}"` : ""}. Assign one${f.label ? " and add the label" : ""}, then run this again. You can also turn the builder on now; it waits until one comes.</p>` : ""}
+      <div class="sureps">${rep.map(repRow).join("")}</div></div>`
+      : `<div class="suresult"><b class="bad-t">${esc(D.why ?? "The dry run failed.")}</b><pre class="cmd">${esc((D.lines ?? []).join("\n") || "(no output)")}</pre></div>`) : ""}`;
+  const schedText = SC.kind === "schtasks" ? `Creates the Windows task <b>${esc(SC.name)}</b>. It runs every 5 minutes without opening a window${SC.exists ? ` (now: ${esc(SC.status ?? "set")})` : ""}.`
+    : `Adds this line to your crontab, so it runs every 5 minutes:</p><code class="cmd block">${esc(SC.line)}</code><p class="dim small">`;
+  const onBody = `<p class="dim small">${schedText} Then the panel shows the builder, where you can pause or stop it at any time.</p>
+    <div class="row suact">${SU.on ? `<a class="btn primary" href="#builder">Open the builder</a><button class="stop ghost" data-su="disable" ${dis}>${busy("disable") ? "Turning off…" : "Turn it off"}</button>`
+      : `<button class="primary" data-su="enable" ${dis || (dryState !== "ok" ? "disabled" : "")}>${busy("enable") ? "Turning on…" : "Turn it on"}</button>${dryState !== "ok" ? `<span class="small dim">Run the dry run first.</span>` : ""}${SC.exists || SU.brainOn ? `<button class="small ghost" data-su="disable" ${dis}>Remove the old schedule</button>` : ""}`}</div>
+    ${msg("enable")}${msg("disable")}`;
+  box.innerHTML = `<div class="suintro"><h2>Set up the issue builder</h2><p class="dim">Four steps, about 5 minutes. The builder takes GitHub issues assigned to you, has Claude build each one and opens a pull request. Nothing runs on its own until step 4.</p></div>
+    ${fails}
+    ${step(1, "Check the tools", T.ok ? "ok" : "need", toolsBody)}
+    ${step(2, "Your project", projState, projBody)}
+    ${step(3, "Dry run", dryState, dryBody)}
+    ${step(4, "Turn it on", onState, onBody)}`;
+}
+document.addEventListener("input", (ev) => { const k = ev.target.dataset?.suf; if (k) suDraft = { ...(suDraft ?? {}), [k]: ev.target.value }; });
+document.addEventListener("change", (ev) => { const k = ev.target.dataset?.suf; if (k) suDraft = { ...(suDraft ?? {}), [k]: ev.target.value }; });
+document.addEventListener("click", async (ev) => {
+  const c = ev.target.closest("[data-copy]");
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = "Copied"; setTimeout(() => { c.textContent = "Copy"; }, 1500); } catch { toast("Could not copy. Select the command and copy it by hand.", "bad"); } return; }
+  const t = ev.target.closest("[data-su]"); if (!t) return;
+  const s = t.dataset.su;
+  if (s === "reload") return loadSetup(false);
+  if (s === "check") return loadSetup(true);
+  if (s === "suggest") { suDraft = { ...(suDraft ?? {}), checkout: t.dataset.val }; return setupPage(); }
+  if (s === "disable" && !confirm("Turn the builder off? This removes the 5-minute schedule. A job that is running now finishes. Your settings are kept.")) return;
+  setupStep(s);
+});
 $("dlgClose").onclick = () => $("dlg").close();
 poll();
 const es = new EventSource("/api/events");
