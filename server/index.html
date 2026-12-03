@@ -355,7 +355,7 @@ function overview(x) {
 function reviewRow(p) {
   const rs = S.settings ?? {}, model = /critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"];
   const pc = p.typical && p.elapsed != null ? Math.min(100, Math.round((p.elapsed / p.typical) * 100)) : null;
-  return `<div><span class="pill ${p.status === "active" ? "ok" : "mute"}">${p.status === "active" ? "review" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · ${esc(model ?? "?")} · <a href="#" data-log="review:${+p.n}">log</a></div>${pc != null && p.status === "active" ? `<div class="prog ${p.over ? "over" : ""}"><i style="width:${pc}%"></i></div>` : ""}</div><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span></div>`;
+  return `<div><span class="pill ${p.status === "active" ? "ok" : "mute"}">${p.status === "active" ? "review" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · ${esc(model ?? "?")} · <a href="#" data-log="review:${+p.n}">log</a></div>${pc != null && p.status === "active" ? `<div class="prog ${p.over ? "over" : ""}"><i style="width:${pc}%"></i></div>` : ""}</div><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""} <button class="small" data-do="review-stop:${+p.n}" title="${p.status === "active" ? "Stop this review now" : "Skip this PR until its next push"}">${p.status === "active" ? "Stop" : "Skip"}</button></span></div>`;
 }
 function jobRow(j) {
   const target = ["fix", "merge", "finish"].includes(j.kind) ? prL(j.target) : isL(j.target);
@@ -493,7 +493,7 @@ function optimistic(verb, args) {
   }
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
-const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…" };
+const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…" };
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   sent.set(key, Date.now());
