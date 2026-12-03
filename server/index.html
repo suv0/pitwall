@@ -579,22 +579,26 @@ function builder(x) {
 // OpenRouter (2026-12-03, Shuvo: "a control of which model and what amount of work goes to OpenRouter").
 // The brain sends routing.prefs.openrouter (the settings) and openrouter (models to pick, this week's runs). A brain
 // without them gets the old read-only card.
+const OR_LABELS = { tag: "chores and drafts", intro: "Never gives a verdict. Off, or over the cap, means Claude does the job instead.", short: "Chores and drafts only.",
+  on: ["Use OpenRouter", "Off sends every job to Claude."], chores: ["Chores", "Summaries, lists, sorting: the cheap models."], drafts: ["Drafts", "First drafts Claude checks: the mid models."],
+  cheapModel: ["Chores model", "Tried first; the others follow if it fails."], midModel: ["Drafts model", "Tried first; the others follow if it fails."] };
 function orCard(u, p, v) {
-  const head = `<div class="row"><h2>OpenRouter</h2><span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : "chores and drafts"}</span></div>`;
+  const L = { ...OR_LABELS, ...(v?.labels ?? {}) }, lab = (k) => [esc(L[k]?.[0] ?? OR_LABELS[k][0]), esc(L[k]?.[1] ?? OR_LABELS[k][1])];
+  const head = `<div class="row"><h2>OpenRouter</h2><span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
   const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
-  if (!p || !v) return `<div class="card acct">${head}<div class="small dim">Chores and drafts only.</div>${left}</div>`;
+  if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
   const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg" role="group" aria-label="${label}">${["on", "off"].map((o) => `<button class="small ${p[k] === o ? "sel" : ""}" data-set2="route.openrouter.${k}:${o}" ${p[k] === o ? 'aria-pressed="true" disabled' : ""}>${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
   const sel = (k, opts, label, sub) => `<div class="set"><div><label for="or-${k}">${label}</label><div class="sub">${sub}</div></div><select id="or-${k}" data-set="route.openrouter.${k}">${["auto", ...opts].map((o) => `<option value="${esc(o)}" ${p[k] === o ? "selected" : ""}>${o === "auto" ? "Auto (list order)" : esc(o)}</option>`).join("")}</select></div>`;
   const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
   const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
-  return `<div class="card acct">${head}<div class="small dim">Never gives a verdict. Off, or over the cap, means Claude does the job instead.</div>${left}
-    <div class="small dim">Last 7 days: ${w.runs ?? 0} run(s), $${(w.usd ?? 0).toFixed(2)} (chores ${w.chores?.runs ?? 0}, drafts ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
+  return `<div class="card acct">${head}<div class="small dim">${esc(L.intro)}</div>${left}
+    <div class="small dim">Last 7 days: ${w.runs ?? 0} run(s), $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
     <div style="margin-top:8px">${capStep}</div>
-    ${tog("on", "Use OpenRouter", "Off sends every job to Claude.")}
-    ${tog("chores", "Chores", "Summaries, lists, sorting: the cheap models.")}
-    ${tog("drafts", "Drafts", "First drafts Claude checks: the mid models.")}
-    ${sel("cheapModel", v.models?.cheap ?? [], "Chores model", "Tried first; the others follow if it fails.")}
-    ${sel("midModel", v.models?.mid ?? [], "Drafts model", "Tried first; the others follow if it fails.")}</div>`;
+    ${tog("on", ...lab("on"))}
+    ${tog("chores", ...lab("chores"))}
+    ${tog("drafts", ...lab("drafts"))}
+    ${sel("cheapModel", v.models?.cheap ?? [], ...lab("cheapModel"))}
+    ${sel("midModel", v.models?.mid ?? [], ...lab("midModel"))}</div>`;
 }
 function accounts(x) {
   const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};

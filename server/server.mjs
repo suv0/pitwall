@@ -203,6 +203,7 @@ async function loop() { for (;;) { await refresh().catch(() => {}); await new Pr
 // ---- actions ------------------------------------------------------------------------------------
 const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel", "builder.model", "builder.mergeModel",
   "route.primary.mode", "route.primary.weekCap", "route.primary.fiveCap", "route.review.mode", "route.review.weekCap", "route.review.fiveCap", "route.codex.weekCap",
+  "route.openrouter.on", "route.openrouter.chores", "route.openrouter.drafts", "route.openrouter.weekCapUsd", "route.openrouter.cheapModel", "route.openrouter.midModel",
   ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
 function argsFor(verb, args) {
   const a = (Array.isArray(args) ? args : []).map(String);

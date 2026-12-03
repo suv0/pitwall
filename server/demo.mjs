@@ -78,6 +78,7 @@ const W = { rules: {},
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
+  openrouter: { on: "on", chores: "on", drafts: "on", weekCapUsd: 5, cheapModel: "auto", midModel: "auto" },
   reviews: [
     { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
@@ -120,10 +121,10 @@ const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 11
 export function state() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
-    ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
+    ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
     ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, status: "waiting", lane: "light" })),
   ];
-  const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1 } : null;
+  const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1, model: W.settings["builder.model"], account: "primary" } : null;
   const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
@@ -137,6 +138,13 @@ export function state() {
         { n: 1188, issue: 402, title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "a teammate's review" },
         { n: 1196, issue: 411, title: "Dashboard: weekly revenue chart", decision: "APPROVED", held: null, wait: "CI on the latest push" },
       ],
+      queue: [
+        { kind: "merge", target: "1196", title: "Dashboard: weekly revenue chart", why: "approved; merges once CI is green" },
+        { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", why: "a reviewer asked for changes" },
+        ...W.queue.map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? "", why: "you asked for it first" })),
+        ...[421, 433].filter((n) => !W.queue.includes(n)).map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? "", why: "assigned to you, no open PR" })),
+      ],
+      skipped: [{ issue: 409, title: ISSUES[409] ?? "", reason: "failed 3 builds; waits for you" }],
     },
     base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
     docker: "up",
@@ -149,13 +157,18 @@ export function state() {
       acc("review", "reviews@example.com", "reviews", last.review.week, 0.44, W.reviews.map((r) => `review ${r.n}`)),
     ],
     routing: {
-      prefs: W.prefs, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
+      prefs: { ...W.prefs, openrouter: W.openrouter }, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
       picks: [
         { text: `build → primary account (primary week ${Math.round(last.primary.week * 100)}%, still under its cap)`, model: W.settings["builder.model"] },
         { text: "review → review account (reviews stay on the review account)", model: W.settings["review.model"] },
         { text: "merge → primary account (short job, cheapest model)", model: W.settings["builder.mergeModel"] },
       ],
       isDefault: JSON.stringify(W.prefs) === JSON.stringify({ primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } }),
+    },
+    openrouter: {
+      models: { cheap: ["fast-small", "tiny-chat"], mid: ["mid-coder", "mid-general"] },
+      week: { runs: 14, usd: Math.round((5 - last.orLeft) * 100) / 100, chores: { runs: 11 }, drafts: { runs: 3 } },
+      lastRun: { at: iso(now - 38 * MIN), model: W.openrouter.cheapModel === "auto" ? "fast-small" : W.openrouter.cheapModel, ok: true },
     },
     settings: W.settings,
     rules: { catalog: RULES, values: W.rules },
@@ -218,8 +231,10 @@ export function act(verb, args) {
     return { ok: true, output: `${was ? "Stopped" : "Skipped"} the review of PR ${a} until its next push. (demo)` };
   }
   if (verb === "set") {
+    const o = /^route\.openrouter\.(on|chores|drafts|weekCapUsd|cheapModel|midModel)$/.exec(a);
     const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);
-    if (m) (W.prefs[m[1]] ??= {})[m[2]] = m[2] === "mode" ? b : Number(b);
+    if (o) W.openrouter[o[1]] = o[1] === "weekCapUsd" ? Number(b) : b;
+    else if (m) (W.prefs[m[1]] ??= {})[m[2]] = m[2] === "mode" ? b : Number(b);
     else W.settings[a] = /^\d+$/.test(b) ? Number(b) : b;
     note(`set ${a} ${b}`);
     return { ok: true, output: `${a} = ${b} (demo)` };
