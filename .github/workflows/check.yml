@@ -1,0 +1,46 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check every .mjs
+        run: |
+          find . -name node_modules -prune -o -name '*.mjs' -print | while read -r f; do
+            node --check "$f" || exit 1
+          done
+      - name: Demo server answers
+        run: |
+          node server/server.mjs --demo --port 47899 &
+          pid=$!
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:47899/api/state -o state.json && break; sleep 1; done
+          kill $pid
+          test -s state.json
+          node -e 'JSON.parse(require("fs").readFileSync("state.json","utf8"))'
+
+  app:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app -> target
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: cargo check
+        working-directory: app
+        run: cargo check --locked

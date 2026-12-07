@@ -5,6 +5,7 @@
 
 use serde_json::Value;
 use std::collections::HashSet;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -17,15 +18,27 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
+#[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
 const PAGES: [(&str, &str); 5] = [("overview", "Overview"), ("reviews", "Reviews"), ("builder", "Builder"), ("accounts", "Accounts and limits"), ("activity", "Activity")];
 // Links that open a new tab go through a normal navigation, which on_navigation sends to the browser.
 const INIT: &str = r#"document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[target=_blank]');if(a&&/^https?:/.test(a.href)){e.preventDefault();location.href=a.href;}},true);"#;
 
-struct St { seen: Option<HashSet<String>>, notify: bool, level: &'static str }
-static STATE: Mutex<St> = Mutex::new(St { seen: None, notify: true, level: "off" });
+struct St { seen: Option<HashSet<String>>, notify: bool, level: &'static str, node_missing: bool }
+static STATE: Mutex<St> = Mutex::new(St { seen: None, notify: true, level: "off", node_missing: false });
 
-fn panel_dir() -> PathBuf { PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join(".claude").join("control-panel") }
+// Home folder: USERPROFILE on Windows, HOME elsewhere.
+fn home_dir() -> PathBuf {
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    PathBuf::from(std::env::var(key).unwrap_or_default())
+}
+// The data folder the server uses: PITWALL_DATA (same name the server reads), else ~/.claude/control-panel.
+fn panel_dir() -> PathBuf {
+    match std::env::var("PITWALL_DATA") {
+        Ok(d) if !d.trim().is_empty() => PathBuf::from(d),
+        _ => home_dir().join(".claude").join("control-panel"),
+    }
+}
 fn base() -> String {
     let p = std::fs::read_to_string(panel_dir().join("port.txt")).ok().and_then(|s| s.trim().parse::<u16>().ok()).unwrap_or(47800);
     format!("http://127.0.0.1:{p}")
@@ -40,10 +53,50 @@ fn post(verb: &str, args: &[&str]) -> String {
         Err(e) => format!("Failed: {e}"),
     }
 }
-fn ensure_server() {
+// A Command that never flashes a console window on Windows.
+fn quiet(program: &std::ffi::OsStr) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    c.creation_flags(NO_WINDOW);
+    c
+}
+// Node 20.11+ is needed. A tray app started at login has a short PATH on macOS (no Homebrew), so also try the usual places.
+fn find_node() -> Option<PathBuf> {
+    let mut cands: Vec<PathBuf> = vec![PathBuf::from("node")];
+    if cfg!(target_os = "macos") { cands.extend(["/opt/homebrew/bin/node", "/usr/local/bin/node"].map(PathBuf::from)); }
+    if cfg!(target_os = "linux") { cands.extend(["/usr/bin/node", "/usr/local/bin/node"].map(PathBuf::from)); }
+    if cfg!(windows) { cands.push(PathBuf::from(r"C:\Program Files\nodejs\node.exe")); }
+    for c in cands {
+        let Ok(out) = quiet(c.as_os_str()).arg("--version").output() else { continue };
+        let v = String::from_utf8_lossy(&out.stdout);
+        let mut it = v.trim().trim_start_matches('v').split('.').map(|x| x.parse::<u32>().unwrap_or(0));
+        let (maj, min) = (it.next().unwrap_or(0), it.next().unwrap_or(0));
+        if maj > 20 || (maj == 20 && min >= 11) { return Some(c); }
+    }
+    None
+}
+// Where server.mjs lives: PITWALL_SERVER (a file, or a folder holding server.mjs), then server-path.txt in the
+// data folder (same content), then the copy bundled in the app's resources.
+fn find_server(app: &AppHandle) -> Option<PathBuf> {
+    let norm = |p: PathBuf| if p.is_dir() { p.join("server.mjs") } else { p };
+    let mut cands: Vec<PathBuf> = vec![];
+    if let Ok(v) = std::env::var("PITWALL_SERVER") { if !v.trim().is_empty() { cands.push(norm(PathBuf::from(v.trim()))); } }
+    if let Ok(t) = std::fs::read_to_string(panel_dir().join("server-path.txt")) { let t = t.trim(); if !t.is_empty() { cands.push(norm(PathBuf::from(t))); } }
+    if let Ok(r) = app.path().resource_dir() {
+        let r = PathBuf::from(r.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+        cands.push(r.join("server").join("server.mjs"));
+        cands.push(r.join("resources").join("server").join("server.mjs"));
+    }
+    cands.into_iter().find(|p| p.is_file())
+}
+fn ensure_server(app: &AppHandle) {
     if get("/api/ping").is_ok() { return; }
+    let Some(node) = find_node() else { STATE.lock().unwrap().node_missing = true; return };
+    STATE.lock().unwrap().node_missing = false;
+    let Some(script) = find_server(app) else { return };
     // server.mjs exits on its own if another copy already answers, so a spare start is harmless.
-    let _ = std::process::Command::new("node").arg("server.mjs").current_dir(panel_dir()).creation_flags(NO_WINDOW).spawn();
+    let _ = quiet(node.as_os_str()).arg(&script).current_dir(script.parent().unwrap_or(&panel_dir())).env("PITWALL_DATA", panel_dir()).spawn();
     for _ in 0..20 { std::thread::sleep(Duration::from_secs(1)); if get("/api/ping").is_ok() { return; } }
 }
 
@@ -109,7 +162,11 @@ fn status_lines(v: &Value) -> (Vec<String>, Vec<String>) {
 fn build_menu(app: &AppHandle, v: Option<&Value>) -> tauri::Result<Menu<tauri::Wry>> {
     let m = Menu::new(app)?;
     match v {
-        None => { m.append(&MenuItem::with_id(app, "x0", "Panel server not answering", false, None::<&str>)?)?; }
+        None => {
+            let nm = STATE.lock().unwrap().node_missing;
+            let t = if nm { "Node.js not found: install Node 20.11+" } else { "Panel server not answering" };
+            m.append(&MenuItem::with_id(app, "x0", t, false, None::<&str>)?)?;
+        }
         Some(v) => {
             let (needs, lines) = status_lines(v);
             let head = if needs.is_empty() { "All fine, nothing needs you".to_string() } else { format!("{} thing{} need you", needs.len(), if needs.len() > 1 { "s" } else { "" }) };
@@ -132,7 +189,7 @@ fn build_menu(app: &AppHandle, v: Option<&Value>) -> tauri::Result<Menu<tauri::W
     m.append(&CheckMenuItem::with_id(app, "notify", "Notifications", true, notify, None::<&str>)?)?;
     m.append(&MenuItem::with_id(app, "test", "Send a test notification", true, None::<&str>)?)?;
     let auto = app.autolaunch().is_enabled().unwrap_or(false);
-    m.append(&CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, auto, None::<&str>)?)?;
+    m.append(&CheckMenuItem::with_id(app, "autostart", "Start at login", true, auto, None::<&str>)?)?;
     m.append(&MenuItem::with_id(app, "quit", "Quit (jobs keep running)", true, None::<&str>)?)?;
     Ok(m)
 }
@@ -163,7 +220,7 @@ fn poll(app: &AppHandle) {
             STATE.lock().unwrap().level = "off";
             let _ = tray.set_icon(Some(tray_img("off")));
             let _ = tray.set_tooltip(Some("Pitwall: server not answering"));
-            ensure_server();
+            ensure_server(app);
         }
     }
     if let Ok(m) = build_menu(app, res.as_ref().ok()) { let _ = tray.set_menu(Some(m)); }
@@ -222,7 +279,7 @@ fn main() {
                 })
                 .build(app)?;
             std::thread::spawn(move || {
-                ensure_server();
+                ensure_server(&h);
                 if !hidden { open(&h, None); } // already on a worker thread
                 loop { poll(&h); std::thread::sleep(Duration::from_secs(15)); }
             });

@@ -1,1 +1,1 @@
-{"name":"pitwall-build","private":true,"devDependencies":{"@tauri-apps/cli":"^2.9.6"}}
+{"name":"pitwall-build","version":"2.2.0","private":true,"devDependencies":{"@tauri-apps/cli":"^2.9.6"}}
