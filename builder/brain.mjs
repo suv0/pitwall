@@ -10,6 +10,7 @@
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { readCache } from "../core/meter.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -124,6 +125,20 @@ const extras = (dir) => {
   return o;
 };
 
+// Limits row on Overview: with "router": true, the usage meter's cache (core/meter.mjs, refreshed by the tick's router
+// call) is shown as accounts. Cache only: this script stays fast and never starts claude.
+const meterAccounts = () => {
+  const u = readCache();
+  if (!cfg.router || !u?.accounts) return undefined;
+  const list = Object.entries(u.accounts).map(([key, a]) => ({
+    key, dir: a.configDir, role: "builder", doingNow: running?.account === key ? [`${running.kind} ${running.target}`] : [],
+    fiveHour: a.error ? null : a.fiveHour ?? null, week: a.error ? null : a.week ?? null, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null,
+    readAt: a.readAt ?? u.at, ...(a.error ? { usageError: a.error, ...(a.loginExpired ? { login: "expired" } : {}) } : {}),
+  }));
+  return list.length ? list : undefined;
+};
+const accounts = meterAccounts();
+
 const out = {
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
@@ -136,6 +151,7 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
+  ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };
 console.log(JSON.stringify(out));

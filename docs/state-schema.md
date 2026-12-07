@@ -173,6 +173,8 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
 `accounts` (`key`, `dir` the account's config folder, `email`, `role`, `doingNow`, `login`, `loginExpires` a date, `fiveHour`, `week`, `fiveResets`, `weekResets`, `readAt` when its limits were read), `usage` (`at`, `codex`, `openrouter`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
 
+The starter builder (`builder/brain.mjs`) fills `accounts` itself when its config has `"router": true`: one entry per account in `core/route.config.json` with `key`, `dir`, `role: "builder"`, `doingNow` (an array), `fiveHour`, `week`, `fiveResets`, `weekResets` (epoch milliseconds) and `readAt`, taken from the usage meter cache (`core/meter.mjs`, see `core/README.md`). An account that could not be read has `usageError` (and `login: "expired"` when its login ran out). It adds no email and no `routing`.
+
 ### Settings the brain offers (optional)
 
 ```json

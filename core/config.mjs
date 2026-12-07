@@ -1,0 +1,52 @@
+// Shared config loading for meter.mjs and route.mjs. Standalone: imports nothing from the rest of Pitwall.
+import { readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+
+export const CORE_DIR = dirname(fileURLToPath(import.meta.url));
+const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
+export const expand = (p) => (typeof p !== "string" || !p ? "" : slash(/^~(\/|\\|$)/.test(p) ? join(homedir(), p.slice(1)) : isAbsolute(p) ? p : resolve(p)));
+
+// The Pitwall data folder: $PITWALL_DATA, else the same default the panel server uses.
+export const dataDir = () => slash(process.env.PITWALL_DATA || join(homedir(), ".claude", "control-panel"));
+
+export const DEFAULTS = {
+  accounts: [{ key: "main", label: "Main account", configDir: "~/.claude" }],
+  models: ["haiku", "sonnet", "opus"],
+  // First choice per kind and size. "*" is the fallback for a size (or kind) that is not listed.
+  first: {
+    review: { words: "sonnet", light: "sonnet", screens: "opus", critical: "opus", "*": "opus" },
+    build: { words: "sonnet", light: "sonnet", screens: "opus", critical: "opus", "*": "opus" },
+    fix: { words: "sonnet", light: "sonnet", screens: "opus", critical: "opus", "*": "opus" },
+    merge: { "*": "sonnet" },
+    "*": { "*": "sonnet" },
+  },
+  ceiling: "opus", // never pick a model above this, whatever the table says
+  floor: "sonnet", // rung 3 never steps down below this
+  noStepDown: ["critical"], // sizes that keep their model or wait (rung 3 is skipped)
+  caps: { fiveHour: 90, week: 95, byModel: { sonnet: { fiveHour: 94, week: 97 }, haiku: { fiveHour: 97, week: 99 } } }, // "full" for new jobs at these percentages; a cheaper model may fill an account further
+  reserve: { account: "", fiveHour: 60, week: 60 }, // account kept for your own sessions: used only while under these
+  staleMinutes: 70, // a reading older than this is ignored
+  waitIfResetWithinMinutes: 15,
+  draftTool: { enabled: false, name: "", kinds: ["review"] }, // rung 4: another tool drafts while Claude is out
+};
+
+const isObj = (x) => x != null && typeof x === "object" && !Array.isArray(x);
+const merge = (a, b) => {
+  if (!isObj(b)) return b ?? a;
+  const o = { ...a };
+  for (const k of Object.keys(b)) if (k !== "_comment") o[k] = isObj(a?.[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k];
+  return o;
+};
+
+// File: explicit path, else $PITWALL_ROUTE_CONFIG, else core/route.config.json. A missing file gives the defaults.
+export function loadRouteConfig(file) {
+  const f = file || process.env.PITWALL_ROUTE_CONFIG || join(CORE_DIR, "route.config.json");
+  let raw = {};
+  try { raw = JSON.parse(readFileSync(f, "utf8")); } catch {}
+  const c = merge(DEFAULTS, raw);
+  if (!Array.isArray(raw.accounts) || !raw.accounts.length) c.accounts = DEFAULTS.accounts;
+  c.accounts = c.accounts.filter((a) => a && a.key).map((a) => ({ key: String(a.key), label: a.label || String(a.key), configDir: expand(a.configDir || "~/.claude"), tokenEnv: a.tokenEnv || "" }));
+  return c;
+}

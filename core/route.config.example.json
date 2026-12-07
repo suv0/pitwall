@@ -1,0 +1,22 @@
+{
+  "accounts": [
+    { "key": "main", "label": "Main account", "configDir": "~/.claude" },
+    { "key": "second", "label": "Second account", "configDir": "~/.claude-second", "tokenEnv": "" }
+  ],
+  "models": ["haiku", "sonnet", "opus"],
+  "first": {
+    "review": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
+    "build": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
+    "fix": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
+    "merge": { "*": "sonnet" },
+    "*": { "*": "sonnet" }
+  },
+  "ceiling": "opus",
+  "floor": "sonnet",
+  "noStepDown": ["critical"],
+  "caps": { "fiveHour": 90, "week": 95, "byModel": { "sonnet": { "fiveHour": 94, "week": 97 }, "haiku": { "fiveHour": 97, "week": 99 } } },
+  "reserve": { "account": "main", "fiveHour": 60, "week": 60 },
+  "staleMinutes": 70,
+  "waitIfResetWithinMinutes": 15,
+  "draftTool": { "enabled": false, "name": "", "kinds": ["review"] }
+}

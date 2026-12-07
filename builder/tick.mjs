@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig, now, paths, pidUp, readJson, slash, tailText, trustedLogins, writeJsonAtomic } from "./common.mjs";
+import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 
@@ -344,8 +345,26 @@ try {
 state.checkedAt = now();
 state.lastReport = report;
 state.waiting = job ? null : "nothing to start";
-if (DRY) { console.log(JSON.stringify({ wouldStart: job, report }, null, 2)); process.exit(0); }
+// Optional usage router ("router": true, settings in core/route.config.json): the model and the Claude account come from
+// what is left of each account's limits. Without it the config's "model" and the default login are used, as always.
+let routed = null;
+if (cfg.router && job) {
+  try { routed = await routeNow({ kind: job.kind, size: job.size }, { running: 0 }); }
+  catch (e) { log(`router failed, using the config's model: ${oneLine(String(e.message))}`); }
+}
+if (DRY) { console.log(JSON.stringify({ wouldStart: job, route: routed, report }, null, 2)); process.exit(0); }
 if (!job) { save(); process.exit(0); }
+if (routed?.hold) {
+  const until = routed.waitUntil ? new Date(routed.waitUntil).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "later";
+  state.waiting = routed.draftOnly ? `no Claude account has room: ${routed.draftOnly} may draft; waits for the limit to reset at ${until}` : `waits for the limit to reset at ${until}`;
+  if (state.holdLoggedFor !== routed.waitUntil) { log(`${state.waiting} (${routed.why})`); state.holdLoggedFor = routed.waitUntil; }
+  save(); process.exit(0);
+}
+delete state.holdLoggedFor;
+const MODEL = routed?.model || cfg.model;
+const jobEnv = { ...process.env };
+if (routed?.configDir) jobEnv.CLAUDE_CONFIG_DIR = routed.configDir;
+if (routed?.tokenEnv && process.env[routed.tokenEnv]) jobEnv.CLAUDE_CODE_OAUTH_TOKEN = process.env[routed.tokenEnv];
 
 // Caps: job starts in a rolling 24 hours.
 state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
@@ -393,16 +412,16 @@ writeFileSync(promptFile, assembled.text);
 try {
   let head = job.head ?? null;
   if (!head) try { head = execFileSync("git", ["-C", cfg.checkout, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true, timeout: 20_000 }).trim(); } catch {}
-  writeJsonAtomic(join(runDir, "receipt.json"), buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: cfg.model, account: null, slot: slash(cfg.checkout), head, runDir }));
+  writeJsonAtomic(join(runDir, "receipt.json"), buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: MODEL, account: routed?.account ?? null, slot: slash(cfg.checkout), head, runDir }));
 } catch (e) { log("receipt not written: " + oneLine(String(e.message).split(/\r?\n/)[0])); }
 // The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
-const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), cfg.model, cfg.checkout], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: process.env });
+const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
 child.unref();
-state.job = { ...job, pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: cfg.model };
+state.job = { ...job, pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
 state.starts.push(now());
 if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
   try { writeJsonAtomic(P.control, { ...readControl(), buildFirst: control.buildFirst.filter((x) => Number(x) !== Number(job.target)) }); } catch {}
 }
-log(`started ${job.kind} ${job.target} (${job.why}) with ${cfg.model} -> ${runDir}`);
+log(`started ${job.kind} ${job.target} (${job.why}) with ${MODEL}${routed ? ` on ${routed.account}` : ""} -> ${runDir}`);
 save();
