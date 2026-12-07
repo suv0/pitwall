@@ -893,7 +893,8 @@ document.addEventListener("click", async (ev) => {
 });
 // ---- Issue sync: the daily check of your open issues against the latest docs and code (2026-12-07) ---------------
 let syncKick = 0, syncSig = "";
-const SYV = { answered: ["Answered", "A blocker closed or the person it waited on replied."], done: ["Already done", "Development already does what the issue asks."], docchanged: ["Doc changed", "A docs line the issue builds on changed."], failed: ["Not finished", "The check did not finish for these; it tries again next run."], valid: ["Checked, not trusted", "The evidence did not check out, so nothing was posted."] };
+const SYK = { plain: "the issue is updated and then builds normally", look: "the issue is updated and gets Needs review, so you look first", unblocked: "the issue is updated and Blocked comes off" };
+const SYV = { answered: ["Answered", "A blocker closed or the person it waited on replied."], done: ["Already done", "Development already does what the issue asks."], docchanged: ["Doc changed", "A docs line the issue builds on changed. Your own issues are rewritten to the new line."], failed: ["Not finished", "The check did not finish for these; it tries again next run."], valid: ["Checked, not trusted", "The evidence did not check out, so nothing was posted."] };
 function issueSync() {
   const y = S?.issueSync, card = $("syncCard");
   card.hidden = !y;
@@ -906,10 +907,10 @@ function issueSync() {
   $("syncNote").textContent = y.docsSha ? `docs ${y.docsSha} · development ${y.devSha ?? "?"}` : "";
   const btn = $("syncBtn"); btn.disabled = running; btn.textContent = running ? "Running…" : "Sync now";
   $("syncLine").innerHTML = running ? (y.previous?.line ? `<span class="dim">Last time: ${esc(y.previous.line)}</span>` : "") : y.status === "failed" ? `<span class="sy-bad">${esc(y.error ?? "The last run stopped before it finished.")}</span>` : y.line ? esc(y.line) + (y.dry ? ' <span class="dim">(trial run: nothing was posted)</span>' : "") : '<span class="dim">It has not run yet. Press Sync now, or it runs by itself at ' + esc(y.at) + ".</span>";
-  $("syncHelp").textContent = "Checks every open issue you created, are assigned to or are involved in against the newest docs and development. " + (y.post ? "It comments when it is sure." : "It only proposes: each comment waits for your Okay.") + " It never closes an issue by itself and never builds.";
+  $("syncHelp").textContent = "Checks every open issue you created, are assigned to or are involved in against the newest docs and development. " + (y.post ? "It comments when it is sure." : "It only proposes: each change waits for your Okay.") + (y.rewrite === false ? "" : " When a docs line under one of your own issues changed, it rewrites the issue to the new line (the old wording stays in a collapsed block).") + " It never closes an issue by itself and never builds.";
   const items = y.items ?? [], det = $("syncDet");
   det.hidden = !items.length;
-  const sig = JSON.stringify(items.map((i) => [i.id, i.verdict, i.action, i.carried]));
+  const sig = JSON.stringify(items.map((i) => [i.id, i.verdict, i.action, i.carried, i.kind]));
   if (sig === syncSig) return;
   syncSig = sig;
   $("syncSum").textContent = `${items.length} issue${items.length === 1 ? "" : "s"}`;
@@ -918,9 +919,9 @@ function issueSync() {
     const rows = items.filter((i) => i.verdict === v); if (!rows.length) return "";
     return `<div class="skwho">${esc(SYV[v][0])} (${rows.length}) <span style="text-transform:none;font-weight:400;letter-spacing:0">${esc(SYV[v][1])}</span></div>` + rows.map((i) => {
       const num = lk(i.url, `${i.repo === "docs" ? "Docs " : "issue "}${+i.issue}`), ev = i.evidence ? (i.evidence.url ? lk(i.evidence.url, esc(i.evidence.label || i.evidence.ref)) : esc(i.evidence.label || i.evidence.ref)) : "";
-      const act = i.action === "done" ? `<span class="sy-ok">✓ ${esc(i.actionNote)}</span>` : i.action === "proposed" ? `<span class="sy-warn">Waiting for your Okay</span>${i.actionNote && !/^Waiting for your Okay/.test(i.actionNote) ? ` <span class="dim">· ${esc(i.actionNote)}</span>` : ""}` : i.action === "close-proposed" ? '<span class="sy-warn">Waiting for your Okay to close it, in Next in line under Close it.</span>' : i.action === "failed" ? `<span class="sy-bad">${esc(i.actionNote || "Not finished")}</span>` : i.action === "skipped" ? `<span class="dim">Nothing posted: ${esc(i.actionNote)}</span>` : `<span class="dim">${esc(i.actionNote || "No change on GitHub.")}</span>`;
-      const okay = i.action === "proposed" && i.comment ? `<div class="sy-comment">${esc(i.comment)}</div>` : "";
-      return `<div class="skrow"><div class="skmain"><div class="t">${num} · ${esc(i.title ?? "")}${i.his ? "" : ' <span class="dim">(not yours)</span>'}</div><div class="skline">${esc(i.why ?? "")}${ev ? " · " + ev : ""}</div><div class="small" style="margin-top:4px">${act}</div>${okay}</div>${i.action === "proposed" && i.comment ? `<div class="skact"><button type="button" data-sync="apply:${esc(i.repo)}:${+i.issue}">Okay: post this comment</button></div>` : ""}</div>`;
+      const act = i.action === "done" ? `<span class="sy-ok">✓ ${esc(i.actionNote)}</span>` : i.action === "proposed" ? `<span class="sy-warn">Waiting for your Okay${i.newText ? ": " + SYK[i.kind ?? "plain"] : ""}</span>${i.actionNote && !/^Waiting for your Okay/.test(i.actionNote) ? ` <span class="dim">· ${esc(i.actionNote)}</span>` : ""}` : i.action === "close-proposed" ? '<span class="sy-warn">Waiting for your Okay to close it, in Next in line under Close it.</span>' : i.action === "failed" ? `<span class="sy-bad">${esc(i.actionNote || "Not finished")}</span>` : i.action === "skipped" ? `<span class="dim">Nothing posted: ${esc(i.actionNote)}</span>` : `<span class="dim">${esc(i.actionNote || "No change on GitHub.")}</span>`;
+      const okay = (i.action === "proposed" && i.newText ? `<details><summary class="small">The new issue text</summary><div class="sy-comment">${esc(i.newText)}</div></details>` : "") + (i.action === "proposed" && i.comment ? `<div class="sy-comment">${esc(i.comment)}</div>` : "");
+      return `<div class="skrow"><div class="skmain"><div class="t">${num} · ${esc(i.title ?? "")}${i.his ? "" : ' <span class="dim">(not yours)</span>'}</div><div class="skline">${esc(i.why ?? "")}${ev ? " · " + ev : ""}</div><div class="small" style="margin-top:4px">${act}</div>${okay}</div>${i.action === "proposed" && (i.comment || i.newText) ? `<div class="skact"><button type="button" data-sync="apply:${esc(i.repo)}:${+i.issue}">${i.newText ? "Okay: update the issue" : "Okay: post this comment"}</button></div>` : ""}</div>`;
     }).join("");
   }).join("");
 }
@@ -936,7 +937,9 @@ document.addEventListener("click", async (ev) => {
   }
   if (verb === "apply") {
     const it = (S?.issueSync?.items ?? []).find((i) => i.repo === repo && +i.issue === +num); if (!it) return;
-    if (!(await skConfirm(`Post this comment on ${repo === "docs" ? "Docs" : "issue"} ${num}?`, (it.verdict === "answered" && it.his ? "It takes Blocked off the issue and posts: " : "It posts: ") + it.comment, "Post it"))) return;
+    const what = it.newText ? `Update ${repo === "docs" ? "Docs" : "issue"} ${num}?` : `Post this comment on ${repo === "docs" ? "Docs" : "issue"} ${num}?`;
+    const body = it.newText ? `It rewrites the issue to the new docs line and keeps the old wording in a collapsed block. Then: ${SYK[it.kind ?? "plain"]}.${it.comment ? " It also posts: " + it.comment : ""}` : (it.verdict === "answered" && it.his ? "It takes Blocked off the issue and posts: " : "It posts: ") + it.comment;
+    if (!(await skConfirm(what, body, it.newText ? "Update it" : "Post it"))) return;
     t.disabled = true;
     const a = await skAct("sync-apply", [`${repo}:${num}`], false);
     t.disabled = false; syncSig = "";
