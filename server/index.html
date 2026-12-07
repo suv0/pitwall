@@ -983,7 +983,7 @@ function issueSync() {
   card.hidden = !y;
   if (!y) return;
   const running = y.status === "running" || (syncKick && Date.now() - syncKick < 20000 && y.status !== "running");
-  const pill = running ? '<span class="pill info">running</span>' : y.status === "done" ? '<span class="pill ok">done</span>' : y.status === "failed" ? '<span class="pill bad">failed</span>' : '<span class="pill mute">never run</span>';
+  const pill = running ? '<span class="pill info">running</span>' : y.status === "done" ? '<span class="pill ok">done</span>' : y.status === "failed" ? '<span class="pill bad">failed</span>' : y.status === "waiting" ? '<span class="pill warn">waiting for limits</span>' : '<span class="pill mute">never run</span>';
   V("syncPill").html = pill;
   const next = y.on ? `next automatic run ${y.at} ${UI.tzLabel}` : "daily run is off in Settings";
   $("syncWhen").textContent = running ? `started ${y.startedAt ? when(y.startedAt) : "just now"}${y.phase ? " · " + y.phase : ""}` : y.finishedAt ? `last run ${when(y.finishedAt)} · ${next}` : next;
