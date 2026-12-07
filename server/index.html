@@ -4,9 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16191d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pitwall">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Pitwall</title>
 <style>
-/* v3 (2026-12-03): one calm screen per question. Needs you first, healthy checks fold away, dangerous
+/* v3: one calm screen per question. Needs you first, healthy checks fold away, dangerous
    actions set apart, rows stack on a phone, bottom tabs at the thumb, 44px targets, text on every state. */
 :root{
   --bg:oklch(0.175 0.007 240);--nav:oklch(0.155 0.007 240);--panel:oklch(0.205 0.008 240);--raise:oklch(0.245 0.009 240);
@@ -50,11 +57,26 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
 .vsep{width:1px;height:22px;background:var(--line);margin:0 4px}
 .stamp{font:12px var(--mono);color:var(--dim)}
 .sp{flex:1}
+#banner{background:var(--warn-bg);color:var(--warn);border-bottom:1px solid oklch(0.81 0.13 75 / .35);padding:8px 24px;font-size:13px;font-weight:600}
+body.notlive .scroll{opacity:.55;transition:opacity .3s var(--ease)}
+.mrow{display:flex;gap:8px;flex-wrap:wrap}
+.mrow a{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--fg);min-width:200px;flex:1 1 200px}
+.mrow a:hover{border-color:var(--dim);text-decoration:none}
+.mrow .m{color:var(--dim);font-size:11.5px}
+details.more{margin-top:8px}details.more>summary{cursor:pointer;color:var(--dim);font-size:12.5px;padding:6px 0;width:max-content}
+details.more .need{opacity:.85;margin-top:8px}
+.pc{font-size:11px;color:var(--dim);margin-left:4px}
+.chsum{font-size:12px;color:var(--dim);margin-top:6px}
+.title2{min-width:0;overflow-wrap:anywhere}
+.k2{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:baseline;font-size:13px;color:var(--dim)}
+.k2 a{color:var(--dim)}.k2 a:hover{color:var(--fg);text-decoration:none}.k2 b{color:var(--fg);font:600 17px var(--sans);font-variant-numeric:tabular-nums;margin-right:5px}
 .scroll{overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;scrollbar-color:var(--line) transparent}
 .page{display:none;padding:20px 24px 48px;flex-direction:column;gap:24px;max-width:1240px}
 .page.on{display:flex}
 
 /* controls */
+button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none;display:inline}
+button.lnk:hover{text-decoration:underline;border:0}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--raise);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:500 13px var(--sans);cursor:pointer;white-space:nowrap;transition:border-color .15s var(--ease),background .15s var(--ease)}
 button:hover,.btn:hover{border-color:var(--dim);text-decoration:none}
 button:active{transform:translateY(1px)}
@@ -62,7 +84,6 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
 button:disabled{opacity:.45;cursor:default;transform:none}
 button.small{padding:3px 10px;font-size:12px}
 button.go{color:var(--ok);border-color:oklch(0.76 0.14 155 / .45)}
-button.pause{color:var(--warn);border-color:oklch(0.81 0.13 75 / .45)}
 button.stop{color:var(--bad);border-color:oklch(0.7 0.17 25 / .45)}
 button.ghost{background:transparent}
 button.stop:hover{background:var(--bad-bg)}
@@ -93,6 +114,7 @@ h2{font:600 13px var(--sans);color:var(--fg);margin:0}
 .need .since{font-size:12px;color:var(--dim);white-space:nowrap;text-align:right;padding-top:2px}
 .need .row{margin-top:10px}
 .allgood{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:var(--r);background:var(--ok-bg);border:1px solid oklch(0.76 0.14 155 / .25)}
+.allgood.stale{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
 .allgood svg{width:18px;height:18px;stroke:var(--ok);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .allgood .dim{margin-left:auto;font-size:12px}
 
@@ -105,7 +127,7 @@ details.hz summary::-webkit-details-marker{display:none}
 details.hz summary .t::after{content:" · show all"}
 details.hz[open] summary .t::after{content:" · hide"}
 details.hz[open] .chips{margin-top:8px}
-/* fallback ladder: which rung each kind of job would use now */
+/* fallback ladder: which step each kind of job would use now */
 .lacc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:7px;margin-bottom:12px}
 .lacc>div{border:1px solid var(--line2);border-radius:8px;background:var(--raise);padding:8px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:3px;min-width:0}
 .lacc b{font-size:13px}.lacc .m{color:var(--dim);font-size:11.5px}
@@ -160,26 +182,18 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
 .unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap}
-#skc{width:min(520px,94vw)}#skc p{color:var(--dim);margin:8px 0 10px}#skc b{font-size:16px}
-#skc ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#skc li{margin:3px 0}
-#skc textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
-#skc .err{color:var(--bad);font-size:12.5px;min-height:1em;margin:6px 0 0}
+#cfm ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#cfm li{margin:3px 0}
+#cfm textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
+#cfm .err{color:var(--bad);font-size:12.5px;min-height:1em;margin:6px 0 0}
+#cfm .row{margin-top:14px}
 @media (max-width:820px){.skact{justify-content:flex-start;flex-basis:100%}.skact button{padding:7px 12px}}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
 
-/* stat strip: one panel, four readings, each a link to its page */
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line2);border-radius:var(--r);background:var(--panel);overflow:hidden}
-.stat{display:block;padding:14px 18px;color:var(--fg);border-left:1px solid var(--line2);transition:background .15s var(--ease)}
-.stat:first-child{border-left:0}
-.stat:hover{background:var(--raise);text-decoration:none}
-.stat .l{font-size:12px;color:var(--dim)}
-.stat .v{font:600 26px "Segoe UI Variable Display","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;margin:2px 0 0;line-height:1.2}
-.stat .s{font-size:12px;color:var(--dim)}
-
+/* the numbers: one quiet line, not a wall of cards */
 /* charts */
 .legend{display:flex;gap:14px;font-size:12px;color:var(--dim);margin-bottom:6px;flex-wrap:wrap}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);font:10px var(--mono)}
+svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);font:11px var(--mono)}
 
 /* pills and lists */
 .pill{display:inline-block;font:600 11.5px var(--sans);padding:2px 9px;border-radius:10px;white-space:nowrap}
@@ -210,7 +224,7 @@ tbody tr:not(.dayrow):hover td{background:oklch(1 0 0 / .02)}
 .seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px;padding:5px 13px}.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}.seg button:last-child{border-radius:0 6px 6px 0}
 .seg button.sel{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600;position:relative}
 .seg.cap button{text-transform:capitalize}
-.seg.sw button.sel{opacity:1;cursor:default}
+.seg button.sel,.seg button.sel:disabled{opacity:1}.seg.sw button.sel{cursor:default}
 .seg.sw button.sel.on{background:var(--ok);border-color:var(--ok);color:var(--on-accent)}
 .seg.sw button.sel.paused{background:var(--warn);border-color:var(--warn);color:var(--on-accent)}
 .seg.sw button.sel.stopped{background:var(--bad);border-color:var(--bad);color:var(--on-accent)}
@@ -231,10 +245,10 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 .src.reviews{color:var(--ok)}.src.builder{color:var(--info)}.src.autopilot{color:var(--warn)}.src.actions{color:var(--accent)}
 
 /* rules as settings rows */
-.set .rnum{width:84px;text-align:right}
+.set .rnum{width:84px;text-align:right}.rerr{color:var(--bad);font-size:12px;margin-top:3px}input.bad-in{border-color:var(--bad)}
 .set .sub button.small{margin-left:6px;padding:1px 8px;font-size:11.5px}
-/* settings *//* settings */
-.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line2)}.set:first-of-type{border-top:0}
+/* settings */
+.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line2)}
 .set .sub{font-size:12px;color:var(--dim);margin-top:2px}
 .allstate{display:flex;gap:6px;flex-wrap:wrap}
 
@@ -247,37 +261,42 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;width:min(900px,94vw);padding:18px}
 dialog pre{max-height:62vh;overflow:auto;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all;margin:12px 0 0}
 dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
-#cfm{width:min(460px,92vw)}#cfm p{color:var(--dim);margin:8px 0 18px}#cfm b{font-size:16px}
+#cfm{width:min(460px,92vw)}#cfm.wide{width:min(520px,94vw)}#cfm p{color:var(--dim);margin:8px 0 14px}#cfm b{font-size:16px}
 
 /* phone and narrow windows: stacked rows, bottom tabs, 44px targets */
 @media (max-width:820px){
   body{overflow:auto}.app{display:block;height:auto}
-  nav{position:fixed;left:0;right:0;bottom:0;flex-direction:row;gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);z-index:6;overflow:visible}
+  nav{position:fixed;left:0;right:0;bottom:0;flex-direction:row;gap:0;padding:6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));border-right:0;border-top:1px solid var(--line);z-index:6;overflow:visible}
   nav a{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;min-height:52px;font-size:11px;position:relative;border-radius:10px;min-width:0}
   nav a .full{display:none}nav a .short{display:inline}
-  nav a.cur{background:transparent;color:var(--accent)}
+  nav a.cur{background:transparent;color:var(--accent);box-shadow:inset 0 3px 0 var(--accent);font-weight:700}
+  nav a.cur::after{content:"";position:absolute;bottom:3px;left:30%;right:30%;height:2px;border-radius:1px;background:var(--accent)}
   nav a svg{width:20px;height:20px}
   nav .cnt{position:absolute;top:3px;left:calc(50% + 5px);margin:0;padding:0 5px;font-size:10px;min-width:16px}
   nav .sep,nav .foot,.brand{display:none}
   main{height:auto;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .scroll{overflow:visible}
-  .top{position:sticky;top:0;z-index:5;padding:10px 16px;gap:10px}
-  .ctl{margin-left:0;width:100%}.ctl .allstate{flex:1}
-  .page{padding:16px 16px 28px;gap:20px}
+  .top{position:sticky;top:0;z-index:5;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));gap:4px 10px}
+  .top h1{font-size:17px}.tl{flex-wrap:nowrap;flex:none;gap:8px}.live{white-space:nowrap}
+  .ctl{margin-left:auto;flex-wrap:wrap;width:auto;gap:6px}.ctl .allstate{display:none}.vsep{display:none}
+  #banner{padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))}
+  .page{padding:16px max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left));gap:20px}
   .card{padding:14px}
   .grid2{grid-template-columns:1fr}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line2)}
-  .stat .v{font-size:22px}
-  button,.btn,input,select{min-height:44px}
-  button.small{min-height:36px;padding:4px 12px}
+  button,.btn,input,select,summary{min-height:44px}
+  button.small,button.fchip{min-height:44px;padding:4px 14px}
+  button.lnk{min-height:44px;display:inline-flex;align-items:center}
+  summary{display:flex;align-items:center}details.hz summary{display:inline-flex}
+  .list .title2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ptile{min-height:44px}.mrow a{min-width:150px}
+  .skmain .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .seg button{padding:5px 14px}
   .need{grid-template-columns:22px minmax(0,1fr)}.need .since{grid-column:2;text-align:left;padding:0}
   .list>.item{grid-template-columns:minmax(0,1fr);gap:6px}
   .list .meta{justify-content:space-between}
   .addf input{flex:1;min-width:0}
   #actTable col.c2{width:70px}
-  #toast{left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom))}
+  #toast{left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom))}
 }
 /* setup (first run) */
 #p-setup{max-width:880px}
@@ -312,14 +331,15 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   .surep{grid-template-columns:minmax(0,1fr)}
   body.setupmode nav{display:none}body.setupmode main{padding-bottom:0}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media (display-mode:standalone){.top{padding-top:max(12px,env(safe-area-inset-top))}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <div class="app">
 <nav aria-label="Pages">
   <div class="brand"><span class="lamp" id="lamp"></span><span id="brandName">Pitwall</span></div>
-  <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" hidden></span></a>
+  <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
   <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Reviews</span><span class="short">Reviews</span></a>
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
   <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts and limits</span><span class="short">Limits</span></a>
@@ -330,6 +350,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   <div class="foot" id="foot"></div>
 </nav>
 <main>
+  <div id="banner" role="status" hidden></div>
   <header class="top">
     <div class="tl">
       <h1 id="ptitle">Overview</h1>
@@ -345,16 +366,19 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
     </div>
   </header>
   <div class="scroll" id="scroll">
+    <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
-      <div><div class="sh"><h2>Needs you</h2><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div></div>
+      <div><div class="sh"><h2>Needs you</h2><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
+        <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
+      <div class="card"><div class="sh"><h2>Running now</h2></div><div class="list" id="running"></div></div>
+      <div><div class="sh"><h2>Limits</h2><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div></div>
       <div><div class="sh"><h2>Health</h2></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">what runs where</span></div><div id="places"></div></div>
-      <div class="card" id="ladderCard" hidden><div class="sh"><h2>Fallback ladder</h2><span class="note" id="ladderNote">what each job would use now</span></div><div class="lacc" id="ladderAcc"></div><div class="lrungs" id="ladderRungs"></div><div class="lrows" id="ladderRows"></div></div>
-      <div class="card"><div class="sh"><h2>Running now</h2></div><div class="list" id="running"></div></div>
-      <div class="stats" id="kpis"></div>
+      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><span class="note" id="ladderNote">what each job would use now</span></div><div class="lacc" id="ladderAcc"></div><div class="lrungs" id="ladderRungs"></div><div class="lrows" id="ladderRows"></div></div>
+      <div class="k2" id="kpis"></div>
       <div class="grid2">
-        <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes asked</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div></div>
-        <div class="card"><div class="sh"><h2>Builder jobs per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>finished</span><span><i style="background:var(--bad)"></i>failed</span></div><div id="chBuild"></div></div>
+        <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes asked</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div><div class="chsum" id="chRevSum"></div></div>
+        <div class="card"><div class="sh"><h2>Builder jobs per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>finished</span><span><i style="background:var(--bad)"></i>failed</span></div><div id="chBuild"></div><div class="chsum" id="chBuildSum"></div></div>
       </div>
     </section>
 
@@ -390,9 +414,9 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
-      <div class="card"><div class="sh"><h2>Right now a new job would use</h2></div><div id="routing"></div>
-        <div class="row addf"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
-      <div class="card"><div class="sh"><h2>Week used over time</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div></div>
+      <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2></div><div id="routing"></div>
+        <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
+      <div class="card"><div class="sh"><h2>Week used over time</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
     </section>
 
     <section class="page" id="p-activity">
@@ -410,16 +434,16 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   </div>
 </main>
 </div>
-<div id="toast" role="status" aria-live="polite" hidden></div>
-<dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><pre id="dlgBody"></pre></dialog>
-<dialog id="cfm" aria-labelledby="cfmTitle"><b id="cfmTitle">Stop?</b><p id="cfmText"></p><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus>Keep running</button><button class="stop" id="cfmYes">Stop now</button></div></dialog>
-<dialog id="skc" aria-labelledby="skcTitle"><b id="skcTitle">Close issue?</b><p id="skcText"></p><ul id="skcList"></ul><label class="small dim" for="skcBody">Comment posted on GitHub before it closes (your words, edit it if you like)</label><textarea id="skcBody" maxlength="500"></textarea><div class="err" id="skcErr"></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button id="skcNo" autofocus>Cancel</button><button class="stop" id="skcYes">Close it</button></div></dialog>
+<div id="toastLive" class="sr" role="status" aria-live="polite"></div>
+<div id="toast" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><pre id="dlgBody" tabindex="0"></pre></dialog>
+<dialog id="cfm" aria-labelledby="cfmTitle"><b id="cfmTitle"></b><p id="cfmText"></p><ul id="cfmList" hidden></ul><div id="cfmComment" hidden><label class="small dim" for="cfmBody" id="cfmLabel"></label><textarea id="cfmBody" maxlength="500"></textarea></div><div class="err" id="cfmErr" role="alert"></div><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus></button><button id="cfmYes"></button></div></dialog>
 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
 const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", setup: "Setup" };
-let S = null, filter = "all", actDays = 2, olderRows = null, offline = false;
+let S = null, filter = "all", actDays = 2, olderRows = null, offline = false, lastOk = Date.now(), ladderOk = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Display only: brain text can carry "(log <path>)" placeholders and long Windows paths; show the file name, keep the full text on hover.
@@ -435,11 +459,28 @@ function when(x) { // "today 15:47", "yesterday 19:14", "25 Nov 17:31"
   const k = dayKey(x), t = dayKey(Date.now()), y = dayKey(Date.now() - 864e5);
   return (k === t ? "today " : k === y ? "yesterday " : `${d.getUTCDate()} ${MON[d.getUTCMonth()]} `) + hm(x);
 }
-function dayName(k) { const d = new Date(k + "T00:00:00Z"), t = dayKey(Date.now()), y = dayKey(Date.now() - 864e5); const l = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; return k === t ? "Today · " + l : k === y ? "Yesterday · " + l : l; }
-const ago = (m) => m == null ? "?" : m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+function dayName(k) { if (!k) return "?"; const d = new Date(k + "T00:00:00Z"), t = dayKey(Date.now()), y = dayKey(Date.now() - 864e5); const l = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; return k === t ? "Today · " + l : k === y ? "Yesterday · " + l : l; }
+const ago = (m) => m == null || isNaN(m) ? "?" : m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 const repoOf = (r) => String(r ?? "").replace(UI.links?.stripPrefix ?? "", "") || UI.links?.defaultRepo || "";
 const linkTo = (tpl, repo, n) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(k === "n" ? +n : k === "repo" ? repoOf(repo) : "").replace(/[^\w./-]/g, "")) : null;
-const lk = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : text;
+// Every link built from data goes through safeUrl: only http(s) and "#page" survive, so a bad value can never become a script link.
+const safeUrl = (u) => { const s = String(u ?? "").trim(); return /^https?:\/\//i.test(s) || /^#[\w-]*$/.test(s) ? s : ""; };
+// A link to this PC (127.0.0.1, localhost) opens nothing from a phone: it is shown as plain text marked "PC only".
+const pcOnly = (u) => !isLocal() && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(u);
+const lk = (url, text, cls = "") => { const u = safeUrl(url); return !u ? text : pcOnly(u) ? `${text} <span class="pc">(PC only)</span>` : `<a${cls ? ` class="${cls}"` : ""} href="${esc(u)}" target="_blank" rel="noopener">${text}</a>`; };
+// Write a section only when its HTML changed: no flicker, no lost focus, and screen readers hear nothing on an unchanged push.
+function put(el, html) {
+  if (typeof el === "string") el = $(el);
+  if (el._h === html) return;
+  const f = document.activeElement, keep = f && f !== document.body && el.contains(f) ? focusKey(f) : null;
+  el._h = html; el.innerHTML = html;
+  if (keep) el.querySelector(keep)?.focus({ preventScroll: true });
+}
+const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-do", "data-set2", "data-dn", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
+const V = (id) => ({ set html(h) { put(id, h); } }); // V("id").html = "..." is put("id", "...")
+const num = (d, k) => Number(d?.[k]) || 0;
+const narrow = () => matchMedia("(max-width:600px)").matches;
+const notLive = () => offline || !!S?.stale || Date.now() - lastOk > 60_000;
 // Who opened it, when the brain sends authors ({ me, pr: { n: login }, issue: { n: login } }, default repo only).
 const au = (kind, n, repo) => { const l = repoOf(repo) === repoOf(null) ? S?.authors?.[kind]?.[+n] : null; return l ? ` <span class="by" title="Opened by ${esc(l)}">${l === S.authors.me ? "you" : esc(l)}</span>` : ""; };
 const prL = (n, repo) => lk(linkTo(UI.links?.pr, repo, n), `PR ${+n}`) + au("pr", n, repo);
@@ -447,7 +488,8 @@ const isL = (n, repo) => lk(linkTo(UI.links?.issue, repo, n), `issue ${+n}`) + a
 // A toast says what happened; a pause or resume can be undone from it.
 function toast(t, kind = "", undo = null) {
   const e = $("toast");
-  e.className = kind; e.setAttribute("role", kind === "bad" ? "alert" : "status");
+  e.className = kind; $("toastLive").setAttribute("aria-live", kind === "bad" ? "assertive" : "polite"); $("toastLive").textContent = "";
+  setTimeout(() => { $("toastLive").textContent = t; }, 30); // an always-present live region: the text is announced when it changes
   e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button class="small" id="toastUndo">Undo</button>' : ""}<button class="small x" id="toastX" aria-label="Dismiss">✕</button>`;
   e.hidden = false;
   $("toastX").onclick = () => { e.hidden = true; };
@@ -473,19 +515,19 @@ function runningNow(part) {
   return [];
 }
 const STATE_HELP = { on: "Works normally and picks up new jobs.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
-// A three-way switch that shows the current state; the current state cannot be clicked again.
+// A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
-  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" data-do="${verb}:${part}" ${state === st ? 'disabled aria-pressed="true"' : 'aria-pressed="false"'} title="${STATE_HELP[state]}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="group" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${STATE_HELP[st] ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" title="${STATE_HELP[state]}">${label}</button>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${STATE_HELP[st] ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 function topControls() {
-  // Only the parts the brain reports take part (a brain may have no base or Docker part).
+  // Only the parts the controller reports take part (it may have no base or Docker part).
   // Buttons that would do nothing are hidden, not greyed out, so the bar only offers real choices.
   const parts = ["reviews", "builder", "base", "docker"].filter((p) => S.control?.[p]), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
-  $("allState").innerHTML = same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
+  V("allState").html = same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
     : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${PART[p]} ${esc(st[p])}</span>`).join(" ")
     : `<span class="pill ok">All on</span>`;
   const set = (id, ok, why) => { const b = $(id); b.hidden = !ok; b.title = why; };
@@ -501,99 +543,119 @@ const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n
 // ---- charts (inline SVG, one scale per chart) ----
 function niceMax(v) { const raw = Math.max(1, v / 4), p = Math.pow(10, Math.floor(Math.log10(raw))); const step = [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw && Number.isInteger(x)) ?? Math.ceil(raw); return step * 4; }
 function bars(stats, keys, colors) {
-  const W = 560, H = 180, L = 30, R = 6, T = 8, B = 22, iw = W - L - R, ih = H - T - B, n = stats.length, bw = iw / n;
-  const tot = stats.map((s) => keys.reduce((a, k) => a + s[k], 0)), max = niceMax(Math.max(1, ...tot));
-  const y = (v) => T + ih - (v / max) * ih;
-  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart, last ${n} days">`;
-  for (let i = 0; i <= 4; i++) { const v = (max / 4) * i; s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line2")}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${+v.toFixed(1)}</text>`; }
+  const ph = narrow(), W = ph ? 330 : 560, H = ph ? 170 : 180, L = 30, R = 6, T = 10, B = 22, iw = W - L - R, ih = H - T - B, n = Math.max(1, stats.length), bw = iw / n;
+  const tot = stats.map((s) => keys.reduce((a, k) => a + num(s, k), 0)), max = niceMax(Math.max(1, ...tot));
+  const y = (v) => T + ih - (v / max) * ih, every = ph ? 3 : 2;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart, last ${stats.length} days">`;
+  for (let i = 0; i <= 4; i++) { const v = (max / 4) * i; s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line2")}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`; }
   stats.forEach((d, i) => {
-    let acc = 0; const x = L + i * bw + bw * 0.18, w = bw * 0.64;
-    keys.forEach((k, j) => { const v = d[k]; if (!v) return; s += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" rx="1.5" fill="${colors[j]}"><title>${dayName(d.day)}: ${v} ${k}</title></rect>`; acc += v; });
+    let acc = 0; const x = L + i * bw + bw * 0.18, w = bw * 0.64, day = String(d?.day ?? "");
+    keys.forEach((k, j) => { const v = num(d, k); if (!v) return; s += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" rx="1.5" fill="${colors[j]}"><title>${dayName(day)}: ${v} ${k}</title></rect>`; acc += v; });
     if (tot[i]) s += `<text x="${x + w / 2}" y="${y(tot[i]) - 3}" text-anchor="middle">${tot[i]}</text>`;
-    if (i % 2 === (n - 1) % 2) s += `<text x="${L + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${+d.day.slice(8)} ${MON[+d.day.slice(5, 7) - 1]}</text>`;
+    if (day.length === 10 && i % every === (n - 1) % every) s += `<text x="${L + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${+day.slice(8)} ${MON[+day.slice(5, 7) - 1] ?? ""}</text>`;
   });
   return s + "</svg>";
 }
 function lines(hist) {
-  const W = 1000, H = 190, L = 40, R = 10, T = 10, B = 22, iw = W - L - R, ih = H - T - B;
+  const ph = narrow(), W = ph ? 330 : 1000, H = ph ? 180 : 190, L = ph ? 36 : 40, R = 10, T = 10, B = 22, iw = W - L - R, ih = H - T - B;
   const now = Date.now(), from = now - 7 * 864e5, x = (t) => L + ((t - from) / (now - from)) * iw, y = (v) => T + ih - v * ih;
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Week used per account, last 7 days">`;
-  for (const v of [0, .25, .5, .75, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line2")}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v * 100}%</text>`;
-  for (let i = 0; i <= 7; i++) { const t = from + i * 864e5, d = bdD(t); s += `<text x="${x(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === 7 ? "end" : "middle"}">${i === 7 ? "now" : WD[d.getUTCDay()] + " " + d.getUTCDate()}</text>`; }
-  const series = [["primary", (r) => r.primary?.week, "--accent"], ["review", (r) => r.review?.week, "--info"], ["codex", (r) => r.codex, "--warn"]];
-  for (const [name, get, col] of series) {
+  for (const v of [0, .25, .5, .75, 1]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--line2")}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+  for (let i = 0; i <= 7; i++) { if (ph && ![0, 2, 4, 7].includes(i)) continue; const t = from + i * 864e5, d = bdD(t); s += `<text x="${x(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === 7 ? "end" : "middle"}">${i === 7 ? "now" : WD[d.getUTCDay()] + " " + d.getUTCDate()}</text>`; }
+  const series = [["primary", (r) => r.primary?.week, "--accent", "Claude primary"], ["review", (r) => r.review?.week, "--info", "Claude review"], ["codex", (r) => r.codex, "--warn", "Codex"]], now2 = [];
+  for (const [name, get, col, label] of series) {
     const pts = hist.map((r) => [Date.parse(r.at), get(r)]).filter(([t, v]) => v != null && t >= from);
     if (!pts.length) continue;
     if (pts.length > 1) s += `<polyline fill="none" stroke="${css(col)}" stroke-width="2" stroke-linejoin="round" points="${pts.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>`;
     const [lt, lv] = pts.at(-1);
+    now2.push(`${label} ${Math.round(lv * 100)}%`);
     s += `<circle cx="${x(lt)}" cy="${y(lv)}" r="4" fill="${css(col)}"><title>${name}: ${Math.round(lv * 100)}% at ${when(lt)}</title></circle>`;
   }
+  lines.sum = now2.length ? "Latest reading: " + now2.join(", ") + "." : "No readings yet.";
   return s + "</svg>";
 }
 
 // ---- pages ----
+const tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : "ok";
+const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
+// Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
+const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 function overview(x) {
-  const nl = S.needsYou ?? [];
+  const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
-  // A card button pressed in the last 3 minutes stays visibly "sent" until the brain's state catches up.
+  // A card button pressed in the last 3 minutes stays visibly "sent" until the controller's state catches up.
+  const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
   const btn = (a) => a.verb ? (Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
       : `<button class="${a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}">${esc(a.label)}</button>`)
     : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
-    : a.url ? `<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>` : "";
+    : a.url ? ext(a.url, a.label) : "";
+  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
+      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
   $("needsNote").textContent = nl.length ? `${nl.length} open` : "";
-  $("needs").innerHTML = nl.length ? nl.map((n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn"; return `<div class="need ${sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(n.text)}">${esc(tidy(n.text))}</b>
-      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix))}</p>${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : n.link ? `<div class="row"><a class="btn" href="${esc(n.link)}" target="_blank" rel="noopener">Open ↗</a></div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; }).join("")
+  V("needs").html = nl.length ? nl.map(card).join("")
+    : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
     : `<div class="allgood">${ICON.ok}<span>Nothing needs you right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`;
+  $("needsMore").hidden = !qt.length;
+  $("needsMoreSum").textContent = `${qt.length} more: fixing itself or waiting`;
+  V("needsQuiet").html = qt.map(card).join("");
+
+  // Limits: one compact tile per account, from the same reading as the Limits page.
+  const ac = S.accounts ?? [], cx = S.usage?.codex;
+  const tile = (name, parts, m) => `<a href="#accounts"><b>${esc(name)}</b><span>${parts}</span><span class="m">${esc(m)}</span></a>`;
+  V("meters").html = ac.map((a) => a.usageError ? tile("Claude " + a.key, '<span class="pill mute">not read</span>', "usage could not be read")
+      : tile("Claude " + a.key, `<span class="pill ${tone(a.fiveHour)}">5 h ${pc(a.fiveHour)}</span> <span class="pill ${tone(a.week)}">week ${pc(a.week)}</span>`, `5 h resets ${a.fiveResets ? hm(a.fiveResets) : "?"} · week resets ${a.weekResets ? when(a.weekResets) : "?"}`)).join("")
+    + (cx ? tile("Codex", `<span class="pill ${tone(cx.week)}">week ${pc(cx.week)}</span>`, `week resets ${cx.weekResets ? when(cx.weekResets) : "?"}`) : "")
+    || '<div class="empty">No reading yet.</div>';
 
   const h = [], st = S.stack, k = x.keeper, ph = S.phone;
-  if (Array.isArray(S.health)) S.health.forEach((c) => h.push([c.name, c.color, c.text]));
+  if (Array.isArray(S.health)) S.health.forEach((c) => h.push([c.name, c.color, c.text, c.url]));
   else {
   if (S.docker != null) h.push(["Docker", S.docker === "up" ? "g" : "r", S.docker === "up" ? "up" : "down"]);
-  if (st !== undefined) h.push(["Build stack", !st ? "a" : st.missing.length ? "r" : st.unhealthy.length ? "a" : "g", !st ? "unknown" : st.missing.length ? "down: " + st.missing.join(", ") : st.unhealthy.length ? "unhealthy" : "up"]);
+  if (st !== undefined) { const miss = st?.missing ?? [], bad = st?.unhealthy ?? []; h.push(["Build stack", !st ? "a" : miss.length ? "r" : bad.length ? "a" : "g", !st ? "unknown" : miss.length ? "down: " + miss.join(", ") : bad.length ? "unhealthy" : "up"]); }
   if (S.base) h.push(["Review base", { ready: "g", building: "a", failing: "r" }[S.base.status] ?? "a", S.base.status ?? "?"]);
   const kok = k && /^(0|267009|267011)$/.test(String(k.lastResult)) && k.state !== "Disabled";
   if (k) h.push(["Watch keeper", !k || k.state === "unknown" ? "a" : kok ? "g" : "r", !k || k.state === "unknown" ? "unknown" : kok ? "ok" : "last run failed"]);
   if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : "not running"]);
-  // The brain names its CI and may give its own colour and words (Jenkins, GitLab, ...); a brain that only
+  // The controller names its CI and may give its own colour and words (Jenkins, GitLab, ...); one that only
   // sends { blocked } keeps the GitHub Actions wording.
   if (S.ci !== undefined) h.push([S.ci?.label ?? "GitHub CI", S.ci == null ? "a" : S.ci.color ?? (S.ci.blocked ? "r" : "g"), S.ci == null ? "unknown" : S.ci.text ?? (S.ci.blocked ? "blocked" : "ok")]);
-  // The brain's production build of the main branch (2026-12-03): up, rebuilding, or down, with its commit.
+  // The production build of the main branch: up, rebuilding, or down, with its commit.
   if (S.latest) h.push(["Latest build", S.latest.building ? "a" : S.latest.up ? "g" : "r", S.latest.building ? "rebuilding" : S.latest.up ? (S.latest.sha ? S.latest.sha.slice(0, 7) : "up") : "down", S.latest.up ? S.latest.url : null]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
   // Problems first; when every check is fine they fold into one line (open state survives the refresh).
   const rank = { r: 0, a: 1 }, sorted = [...h].sort((p, q) => (rank[p[1]] ?? 2) - (rank[q[1]] ?? 2));
-  const chips = `<div class="chips">${sorted.map(([n, c, t, url]) => /^https?:\/\//.test(url ?? "") ? `<a class="chip" href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}</span></span>`).join("")}</div>`;
+  const chips = `<div class="chips">${sorted.map(([n, c, t, url]) => { const w = safeUrl(url); return w && !pcOnly(w) ? `<a class="chip" href="${esc(w)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}${w ? " (PC only)" : ""}</span></span>`; }).join("")}</div>`;
   const wasOpen = $("health").querySelector("details")?.open;
-  $("health").innerHTML = !h.length ? `<div class="empty">No health checks reported.</div>`
-    : h.every((c) => c[1] === "g") ? `<details class="hz"${wasOpen ? " open" : ""}><summary class="chip">${dot("g")}All ${h.length} checks OK<span class="t"></span></summary>${chips}</details>`
+  // Never a green all-clear while the page is not live: the checks are old news.
+  V("health").html = !h.length ? `<div class="empty">No health checks reported.</div>`
+    : h.every((c) => c[1] === "g") ? `<details class="hz"${wasOpen ? " open" : ""}><summary class="chip">${dot(nolive ? "a" : "g")}${nolive ? `Last known: all ${h.length} checks were OK` : `All ${h.length} checks OK`}<span class="t"></span></summary>${chips}</details>`
     : chips;
 
-  // What runs where (2026-12-03): the brain lists each app with its link; a down one is shown but not clickable.
+  // What runs where: the controller lists each app with its link; a down one is shown but not clickable.
   const pl = Array.isArray(S.places) ? S.places : [];
   $("placesCard").hidden = !pl.length;
-  $("places").innerHTML = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note;
+  V("places").html = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note;
     return `<div class="pgrp"><div class="gh"><b>${esc(g)}</b>${note ? `<span>${esc(note)}</span>` : ""}</div><div class="ptiles">${ps.map((p) => {
-      const ok = p.up !== false && /^https?:\/\//.test(p.url ?? ""), inner = `<span class="n">${dot(p.up === true ? "g" : p.up === false ? "r" : "a")}${esc(p.name)}<span class="port">${p.port != null ? ":" + esc(p.port) : ""}${ok ? " ↗" : ""}</span></span><span class="w">${esc(p.up === false ? "not running" : p.what ?? "")}</span>`;
-      return ok ? `<a class="ptile" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)}">${inner}</a>` : `<div class="ptile off" title="${esc(p.url ?? "")}">${inner}</div>`; }).join("")}</div></div>`; }).join("");
+      const u = safeUrl(p.url), pcx = u && pcOnly(u), ok = p.up !== false && u && !pcx, inner = `<span class="n">${dot(p.up === true ? "g" : p.up === false ? "r" : "a")}${esc(p.name)}<span class="port">${p.port != null ? ":" + esc(p.port) : ""}${ok ? " ↗" : ""}</span></span><span class="w">${esc(p.up === false ? "not running" : pcx ? "PC only: open it on the PC" : p.what ?? "")}</span>`;
+      return ok ? `<a class="ptile" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${inner}</a>` : `<div class="ptile off" title="${esc(p.url ?? "")}">${inner}</div>`; }).join("")}</div></div>`; }).join("");
 
-  const s7 = (x.stats ?? []).slice(-7), sum = (k) => s7.reduce((a, d) => a + d[k], 0);
+  const s7 = (x.stats ?? []).slice(-7), sum = (k) => s7.reduce((a, d) => a + num(d, k), 0);
   const rv = sum("approve") + sum("changes") + sum("comment"), bj = sum("ok") + sum("failed");
-  const waiting = (S.builderDetail?.openPrs ?? []).length, ac = S.accounts ?? [];
-  const worst = ac.reduce((m, a) => (a.week ?? 0) > (m?.week ?? -1) ? a : m, null);
-  $("kpis").innerHTML = [
-    ["reviews", "Reviews posted, 7 days", rv, `${sum("approve")} approved · ${sum("changes")} changes asked`],
-    ["builder", "Builder jobs, 7 days", bj, `${sum("ok")} finished · ${sum("failed")} failed`, sum("failed") > sum("ok") ? "var(--warn)" : ""],
-    ["builder", "Builder PRs waiting", waiting, waiting ? "open on the Builder page" : "none open", S.ci?.blocked && waiting ? "var(--bad)" : ""],
-    ["accounts", "Highest Claude week", worst ? Math.round(worst.week * 100) + "%" : "?", worst ? `${worst.key} · resets ${when(worst.weekResets)}` : "", worst?.week > .85 ? "var(--bad)" : worst?.week >= .6 ? "var(--warn)" : ""],
-  ].map(([p, l, v, s, c]) => `<a class="stat" href="#${p}"><div class="l">${l}</div><div class="v" style="${c ? "color:" + c : ""}">${esc(v)}</div><div class="s">${esc(s)}</div></a>`).join("");
+  const waiting = (S.builderDetail?.openPrs ?? []).length;
+  const kp = (p, n, label, c) => `<a href="#${p}"><b style="${c ? "color:" + c : ""}">${n}</b>${esc(label)}</a>`;
+  V("kpis").html = kp("reviews", rv, `reviews in 7 days (${sum("approve")} approved, ${sum("changes")} changes asked)`)
+    + kp("builder", bj, `builder jobs in 7 days (${sum("ok")} finished, ${sum("failed")} failed)`, sum("failed") > sum("ok") ? "var(--warn)" : "")
+    + kp("builder", waiting, waiting ? "builder PRs waiting" : "builder PRs waiting: none open", S.ci?.blocked && waiting ? "var(--bad)" : "");
 
   if (x.stats) {
-    $("chRev").innerHTML = bars(x.stats, ["approve", "changes", "comment"], [css("--ok"), css("--warn"), css("--info")]);
-    $("chBuild").innerHTML = bars(x.stats, ["ok", "failed"], [css("--ok"), css("--bad")]);
+    V("chRev").html = bars(x.stats, ["approve", "changes", "comment"], [css("--ok"), css("--warn"), css("--info")]);
+    V("chBuild").html = bars(x.stats, ["ok", "failed"], [css("--ok"), css("--bad")]);
+    $("chRevSum").textContent = `Last 7 days: ${rv} review${rv === 1 ? "" : "s"}, ${sum("approve")} approved.`;
+    $("chBuildSum").textContent = `Last 7 days: ${bj} builder job${bj === 1 ? "" : "s"}, ${sum("ok")} finished, ${sum("failed")} failed.`;
   }
 
   let r = "";
@@ -601,39 +663,39 @@ function overview(x) {
   const j = S.builderDetail?.job;
   r += j ? jobRow(j) : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${S.builder.eligible} issue(s) can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).length) r = `<div class="item"><span class="pill mute">reviews</span><div>Idle, nothing to review</div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
-  $("running").innerHTML = r;
+  V("running").html = r;
 }
-// Which model on which account runs a job (2026-12-03, Shuvo: "which account and model doing what").
+// Which model on which account runs a job (2026-12-03).
 const runBy = (model, account) => [model ? model[0].toUpperCase() + model.slice(1) : null, account ? account + " account" : null].filter(Boolean).join(" on the ");
 function reviewRow(p) {
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const pc = p.typical && p.elapsed != null ? Math.min(100, Math.round((p.elapsed / p.typical) * 100)) : null, act = p.status === "active";
-  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · <b class="who">${esc(w || "?")}</b> · <a href="#" data-log="review:${+p.n}" data-who="${esc(w)}">log</a></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
+  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div><div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " size" : ""} · <b class="who">${esc(w || "?")}</b> · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = ["fix", "merge", "finish"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const pc = Math.min(100, Math.round(((j.elapsed ?? 0) / 40) * 100)), jw = runBy(j.model ?? j.receipt?.model, j.account);
-  return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div>${target} ${esc(j.title ?? "")}<div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <a href="#" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</a>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Job progress"><i style="width:${pc}%"></i></div></div><div class="meta stamp">${j.elapsed ?? "?"} min · usually 30 to 40</div></div>`;
+  return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div><div class="prog ${j.elapsed > 40 ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Job progress"><i style="width:${pc}%"></i></div></div><div class="meta stamp">${j.elapsed ?? "?"} min · usually 30 to 40</div></div>`;
 }
 function reviews(x) {
   const c = S.control?.reviews ?? {};
-  $("revState").innerHTML = statePill(c.state) + (c.light ? ' <span class="pill warn">light</span>' : "");
-  $("revHead").textContent = (S.reviews?.headline ?? "") + (S.reviews?.held ? `, ${S.reviews.held} held` : "");
-  $("revCtl").innerHTML = ctl("reviews");
+  V("revState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light</span>' : "");
+  $("revHead").textContent = (S.reviews?.headline ?? "") + (S.reviews?.held ? `, ${S.reviews.held} waiting` : "");
+  V("revCtl").html = ctl("reviews");
   const prs = S.watcher?.prs ?? [];
-  $("revList").innerHTML = prs.map(reviewRow).join("") || `<div class="empty">No review running or waiting. New PRs show up here within 5 minutes.</div>`;
+  V("revList").html = prs.map(reviewRow).join("") || `<div class="empty">No review running or waiting. New PRs show up here within 5 minutes.</div>`;
   upNext("review");
   let t = "", last = "";
   for (const v of x.verdicts ?? []) {
     const k = dayKey(v.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
-    const cls = v.event === "APPROVE" ? "ok" : v.event === "REQUEST_CHANGES" ? "warn" : "info";
-    t += `<tr><td class="t">${hm(v.t)}</td><td>${prL(v.n, v.repo)}${repoOf(v.repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(v.repo))}</span>` : ""}</td><td><span class="pill ${cls}">${esc(v.event === "REQUEST_CHANGES" ? "changes asked" : v.event === "APPROVE" ? "approved" : v.event.toLowerCase())}</span></td></tr>`;
+    const ev = String(v.event ?? "comment"), cls = ev === "APPROVE" ? "ok" : ev === "REQUEST_CHANGES" ? "warn" : "info";
+    t += `<tr><td class="t">${hm(v.t)}</td><td>${prL(v.n, v.repo)}${repoOf(v.repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(v.repo))}</span>` : ""}</td><td><span class="pill ${cls}">${esc(ev === "REQUEST_CHANGES" ? "changes asked" : ev === "APPROVE" ? "approved" : ev.toLowerCase())}</span></td></tr>`;
   }
-  $("verdicts").innerHTML = t || `<tr><td colspan="3" class="empty">No reviews posted yet.</td></tr>`;
+  V("verdicts").html = t || `<tr><td colspan="3" class="empty">No reviews posted yet.</td></tr>`;
 }
 // What the builder will do with one of its PRs, in words: "fix: new review" means a fix job answers that review next.
 function waitText(p, b) {
-  if (p.held) return "Held: " + esc(p.held);
+  if (p.held) return "Waiting: " + esc(p.held);
   if (!p.wait) return "Nothing recorded";
   const m = /^(fix|merge|finish): (.+)$/.exec(p.wait), JOB = { fix: "a fix job answers it", merge: "a merge job merges it", finish: "a finish job readies it" };
   if (!m) return "Waiting: " + esc(p.wait);
@@ -641,35 +703,35 @@ function waitText(p, b) {
 }
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
-  $("bldState").innerHTML = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
+  V("bldState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible ?? "?"} issue(s) can be built`;
-  $("bldCtl").innerHTML = ctl("builder");
+  V("bldCtl").html = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
-  $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
-  $("bldQueue").innerHTML = S.upNext ? "" : b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
-  // 2026-12-03 (Shuvo: "what is the next in line I can't see"): the builder's own order from its last check.
-  const q = d.queue ?? [], JOBW = { merge: "merge", fix: "fix", finish: "finish", build: "build" }, first = (b.buildFirst ?? []).map(String);
+  V("bldJob").html = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
+  V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
+  // The builder's own order from its last check.
+  const q = d.queue ?? [], first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
-  $("bldNext").innerHTML = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(JOBW[j.kind] ?? j.kind)}</span><div>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}<div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
+  V("bldNext").html = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
   skips(d.skipped ?? []);
   issueSync();
   upNext("build");
-  $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
+  V("bldPrs").html = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}</div><div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
     const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
-    const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do" };
+    const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : r.outcome === "nothing" ? "mute" : "ok";
-    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(/^https:\/\//.test(r.url ?? "") ? r.url : null, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? `<div class="dim small" title="${esc(r.note)}">${esc(tidy(r.note).slice(0, 180))}</div>` : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
+    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? `<div class="dim small" title="${esc(r.note)}">${esc(tidy(r.note).slice(0, 180))}</div>` : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
-  $("bldRecent").innerHTML = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
-  $("baseState").innerHTML = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; $("baseCtl").innerHTML = ctl("base");
-  $("dockState").innerHTML = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; $("dockCtl").innerHTML = ctl("docker", false);
+  V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
+  V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
+  V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
 }
-// OpenRouter (2026-12-03, Shuvo: "a control of which model and what amount of work goes to OpenRouter").
+// OpenRouter (2026-12-03).
 // The brain sends routing.prefs.openrouter (the settings) and openrouter (models to pick, this week's runs). A brain
 // without them gets the old read-only card.
 const OR_LABELS = { tag: "chores and drafts", intro: "Never gives a verdict. Off, or over the cap, means Claude does the job instead.", short: "Chores and drafts only.",
@@ -680,7 +742,7 @@ function orCard(u, p, v) {
   const head = `<div class="row"><h2>OpenRouter</h2><span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
   const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
   if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
-  const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg" role="group" aria-label="${label}">${["on", "off"].map((o) => `<button class="small ${p[k] === o ? "sel" : ""}" data-set2="route.openrouter.${k}:${o}" ${p[k] === o ? 'aria-pressed="true" disabled' : ""}>${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
+  const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg sw" role="radiogroup" aria-label="${label}">${["on", "off"].map((o) => `<button class="${p[k] === o ? "sel " + (o === "on" ? "on" : "stopped") : ""}" role="radio" aria-checked="${p[k] === o}" data-set2="route.openrouter.${k}:${o}">${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
   const sel = (k, opts, label, sub) => `<div class="set"><div><label for="or-${k}">${label}</label><div class="sub">${sub}</div></div><select id="or-${k}" data-set="route.openrouter.${k}">${["auto", ...opts].map((o) => `<option value="${esc(o)}" ${p[k] === o ? "selected" : ""}>${o === "auto" ? "Auto (list order)" : esc(o)}</option>`).join("")}</select></div>`;
   const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
   const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
@@ -705,7 +767,7 @@ function accounts(x) {
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
     const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint ? " Fix it with:" : " Sign in again for this account."}</div>${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
     return `<div class="card acct"><div class="row"><h2>Claude ${esc(a.key)}</h2><span class="pill mute">${a.role === "builder" ? "builder" : "reviews"}</span><span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
-      <div class="small dim">${esc(a.email ?? "")} · ${a.doingNow.length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
+      <div class="small dim">${esc(a.email ?? "")} · ${(a.doingNow ?? []).length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
       <div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
@@ -713,63 +775,64 @@ function accounts(x) {
       ${a.loginExpires ? `<div class="small dim">Token valid until ${esc(a.loginExpires)}</div>` : ""}${fix}</div>`;
   };
   const cxCap = pf.codex?.weekCap ?? 60;
-  $("accts").innerHTML = u ? (S.accounts ?? []).map(acct).join("")
+  if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u ? (S.accounts ?? []).map(acct).join("")
     + `<div class="card acct"><div class="row"><h2>Codex</h2><span class="pill mute">second looks</span></div><div class="small dim">Used on reviews while its week is under the cap. Critical work always gets it.</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div></div>`
     + orCard(u, pf.openrouter, S.openrouter)
     : `<div class="empty">No reading yet. Press Read limits now.</div>`;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
-  $("chUse").innerHTML = lines(hist);
-  $("routing").innerHTML = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
+  V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
+  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = false;
+  V("routing").html = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `Limits read ${m == null ? "?" : ago(m)} (every 30 min).`;
 }
 function activity(x) {
   const F = [["all", "Everything"], ["reviews", "Reviews"], ["builder", "Builder"], ["autopilot", "Autopilot"], ["actions", "Your actions"]];
-  $("filters").innerHTML = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Watcher log</button>`;
+  V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Watcher log</button>`;
   let t = "", last = "";
   for (const e of ((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter)) {
     const k = dayKey(e.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
     const full = String(e.text ?? ""), short = tidy(full);
     t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full ? ` title="${esc(full)}"` : ""}>${esc(short)}</td></tr>`;
   }
-  $("act").innerHTML = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days.</td></tr>`;
-  $("actMore").innerHTML = `<span class="dim small">Showing the last ${actDays} days.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
+  V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days.</td></tr>`;
+  V("actMore").html = `<span class="dim small">Showing the last ${actDays} days.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
 }
-// Settings sections from the brain's rules catalog (2026-12-03, Shuvo: "like a settings page, we can change things
-// based on our need"). Each row: a label, one line of help, and a number or an On/Off switch the bots read live.
+// Settings sections from the brain's rules catalog (2026-12-03). Each row: a label, one line of help, and a number or an On/Off switch the bots read live.
 function rulesPage() {
   const R = S.rules, cat = (R?.catalog ?? []).filter((r) => r.key && r.section);
-  if (!cat.length) { $("rules").innerHTML = ""; return; }
-  if (document.activeElement?.closest?.("#rules")) return; // never redraw under a typing cursor
+  if (!cat.length) { V("rules").html = ""; return; }
+  if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules")) return; // never redraw under a typing cursor
   const val = R.values ?? {}, sections = [...new Set(cat.map((r) => r.section))];
-  $("rules").innerHTML = sections.map((sec) => `<div class="card"><div class="sh"><h2>${esc(sec)}</h2></div>${cat.filter((r) => r.section === sec).map((r) => {
+  V("rules").html = sections.map((sec) => `<div class="card"><div class="sh"><h2>${esc(sec)}</h2></div>${cat.filter((r) => r.section === sec).map((r) => {
     const v = val[r.key] ?? r.default, changed = v !== r.default, k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
     const ctrl = r.type === "bool"
-      ? `<span class="seg sw" role="group" aria-label="${esc(r.label)}"><button class="${v ? "sel on" : ""}" data-set2="rule.${k}:true" aria-pressed="${!!v}">On</button><button class="${!v ? "sel stopped" : ""}" data-set2="rule.${k}:false" aria-pressed="${!v}">Off</button></span>`
+      ? `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}"><button class="${v ? "sel on" : ""}" role="radio" aria-checked="${!!v}" data-set2="rule.${k}:true">On</button><button class="${!v ? "sel stopped" : ""}" role="radio" aria-checked="${!v}" data-set2="rule.${k}:false">Off</button></span>`
       : `<span class="row" style="flex-wrap:nowrap"><input class="rnum" id="${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${k}" aria-label="${esc(r.label)}"><span class="small dim" style="min-width:42px">${esc(r.unit ?? "")}</span></span>`;
     const hint = r.type === "bool" ? "" : r.zeroMeans ? ` 0 means ${esc(r.zeroMeans)}.` : "";
     return `<div class="set"><div><label for="${id}">${esc(r.label)}</label><div class="sub">${esc(r.help)}${hint}${changed ? ` <button class="small" data-set2="rule.${k}:${esc(r.default)}" title="Back to ${esc(r.default)}">Reset to ${r.type === "bool" ? (r.default ? "on" : "off") : esc(r.default)}</button>` : ""}</div></div>${ctrl}</div>`;
   }).join("")}</div>`).join("");
 }
 function settings() {
-  if (document.activeElement?.closest?.("#settings")) return;
+  if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#settings")) return;
   const rs = S.settings ?? {};
   const sel = (key, opts, label, sub) => `<div class="set"><div><label for="set-${key}">${label}</label><div class="sub">${sub}</div></div><select id="set-${key}" data-set="${key}">${opts.map((o) => `<option ${String(rs[key]) === String(o) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
   const M = S.modelChoices ?? ["fable", "opus", "sonnet", "haiku"];
-  $("settings").innerHTML = `<div class="sh"><h2>Models and slots</h2><span class="note">every job uses these; the router only picks the account</span></div>`
+  V("settings").html = `<div class="sh"><h2>Models and jobs at once</h2><span class="note">every job uses these; the router only picks the account</span></div>`
     + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
     + sel("review.model", M, "Review model", "Used for normal reviews")
     + sel("review.criticalModel", M, "Critical review model", "Used for critical and design reviews")
     + sel("builder.model", M, "Builder model: build and fix", "Used for building issues and fixing review threads")
     + sel("builder.mergeModel", M, "Builder model: merge", "Used for merge jobs");
   const ph = S.phone ?? {};
-  $("where").innerHTML = (isLocal() && !S.demo ? `<div class="set"><div>Setup<div class="sub">Change the repository, run a dry run, or turn the starter builder on or off.</div></div><a class="btn" href="#setup">Open setup</a></div>` : "") + `<div class="set"><div>On this PC<div class="sub">http://127.0.0.1:${esc(S.extra?.port ?? 47800)}</div></div><span class="pill ok">on</span></div>`
+  V("where").html = (isLocal() && !S.demo ? `<div class="set"><div>Setup<div class="sub">Change the repository, run a dry run, or turn the starter builder on or off.</div></div><a class="btn" href="#setup">Open setup</a></div>` : "") + `<div class="set"><div>On this PC<div class="sub">http://127.0.0.1:${esc(S.extra?.port ?? 47800)}</div></div><span class="pill ok">on</span></div>`
     + `<div class="set"><div>On your phone (Tailscale, your devices only)<div class="sub">${esc(ph.url ?? "not listening")}${ph.why ? " · " + esc(ph.why) : ""}</div></div><span class="pill ${ph.state === "ok" ? "ok" : ph.state === "fallback" ? "warn" : "bad"}">${esc(ph.state ?? "?")}</span></div>`;
 }
 
 function render() {
   if (!S) return;
+  $("loadErr").hidden = true;
   if (S.ui) { UI = S.ui; $("brandName").textContent = UI.title; $("verdictsNote").textContent = "newest first, " + (UI.tzName ?? UI.tzLabel); show(true); }
   $("demoPill").hidden = !S.demo;
   const setupMode = !!S.setup;
@@ -782,23 +845,32 @@ function render() {
     return;
   }
   try { topControls(); } catch (e) { console.error(e); }
-  const x = S.extra ?? {}, keep = { revPr: $("revPr").value, bldIssue: $("bldIssue").value };
+  const x = S.extra ?? {}, nolive = notLive();
   const at = hm(x.at ?? S.servedAt);
-  $("upd").textContent = pendingN ? "Saving…" : settledAt && Date.parse(x.at ?? 0) < settledAt ? "Saved, refreshing…" : offline ? `Reconnecting · last data ${at}` : `Updated ${at} ${UI.tzLabel}${S.stale ? " · data is old" : ""}`;
-  $("liveDot").className = "dot " + (offline || S.stale ? "a" : "g");
-  const nl = S.needsYou ?? [], high = nl.some((n) => n.severity === "high");
-  const nb = $("navNeeds"); nb.hidden = !nl.length; nb.textContent = nl.length; nb.className = "cnt " + (high ? "bad" : "warn"); nb.setAttribute("aria-label", `${nl.length} need you`);
-  $("lamp").style.background = high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
+  $("upd").textContent = pendingN ? "Saving…" : settledAt && x.at && Date.parse(x.at) < settledAt ? "Saved, refreshing…" : nolive ? `Not live · last data ${hm(lastOk)}` : `Updated ${at} ${UI.tzLabel}`;
+  $("liveDot").className = "dot " + (nolive ? "a" : "g");
+  // Not live: say so at the top, dim the page, and never show a green all-clear.
+  document.body.classList.toggle("notlive", nolive);
+  $("banner").hidden = !nolive;
+  if (nolive) $("banner").textContent = `Not live: last update ${hm(lastOk)} ${UI.tzLabel}.${offline ? " The panel server is not answering." : S.stale ? " The agents' controller is not answering." : ""} Trying again…`;
+  const nl = (S.needsYou ?? []).filter((n) => !quiet(n)), high = nl.some((n) => n.severity === "high");
+  const nb = $("navNeeds"); nb.hidden = !nl.length; nb.textContent = nl.length; nb.className = "cnt " + (high ? "bad" : "warn"); nb.setAttribute("aria-label", `${nl.length} need${nl.length === 1 ? "s" : ""} you`);
+  $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
+  setTitle();
   $("foot").innerHTML = `Phone: ${esc(S.phone?.url ?? "off")}<br>PC: 127.0.0.1:${esc(x.port ?? 47800)}`;
   for (const f of [overview, reviews, builder, accounts, activity, settings, rulesPage]) { try { f(x); } catch (e) { console.error(f.name, e); } }
-  $("revPr").value = keep.revPr; $("bldIssue").value = keep.bldIssue;
+}
+// The tab title carries how many things need you: "(2) Pitwall".
+function setTitle() {
+  const p = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview", n = (S?.needsYou ?? []).filter((q) => !quiet(q)).length;
+  document.title = `${n ? `(${n}) ` : ""}${PAGES[p]} · ${UI.title}`;
 }
 
 function show(keepScroll) {
   const p = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("on", s.id === "p-" + p));
   document.querySelectorAll("nav a").forEach((a) => { a.classList.toggle("cur", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  $("ptitle").textContent = PAGES[p]; document.title = `${PAGES[p]} · ${UI.title}`;
+  $("ptitle").textContent = PAGES[p]; setTitle();
   if (p === "setup") { $("navSetup").hidden = false; if (!keepScroll) setTimeout(() => loadSetup(false)); } // on arrival only (render calls show(true) on every push), after the script has run
   if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); }
 }
@@ -823,16 +895,27 @@ const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
 const ACT_TEXT = { build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
+// What a finished action says when the controller sent no words (or only a raw prefix).
+const DONE = { pause: "Paused.", resume: "Turned on.", stop: "Stopped.", build: "Asked the builder to build it next.", review: "Review asked for.", "review-stop": "Review stopped.", set: "Saved.", note: "Note sent.", meter: "Limits read.", order: "Order saved.", sync: "Sync started.", close: "Issue closed.", hide: "Hidden.", unhide: "Unhidden.", okay: "Done.", tell: "Saved." };
+const doneText = (verb, out) => { const t = tidy(String(out ?? "")).replace(/^\s*(?:\[[^\]]*\]|(?:ok|done|success)\b[:\s-]*)\s*/i, "").trim(); return t || DONE[verb] || "Done."; };
+// One call to the panel server. Reading the limits takes minutes, everything else answers in seconds.
+async function callDo(verb, args) {
+  const ac = new AbortController(), secs = verb === "meter" ? 300 : 30, tm = setTimeout(() => ac.abort(), secs * 1000);
+  try { return await (await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }), signal: ac.signal })).json(); }
+  catch (e) { if (e.name === "AbortError") { const t = new Error(`no answer after ${secs} seconds`); t.timeout = true; throw t; } throw e; }
+  finally { clearTimeout(tm); }
+}
+const failText = (e) => e.timeout ? `Timed out: ${e.message}. It may still have gone through, so check the page before trying again.` : "Failed: " + e.message + ". Check that the panel server is running.";
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   sent.set(key, Date.now());
   if (verb !== "set") toast((ACT_TEXT[verb] ?? (() => `Sending: ${verb} ${args.join(" ")}…`))(args)); // at once, before the brain answers
   const post = async () => {
     try {
-      const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json();
-      if (j.ok === false) { sent.delete(key); toast("Not done: " + (j.output ?? j.error ?? "no reason given"), "bad"); }
-      else toast("Done: " + (j.output ?? ""), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
-    } catch (e) { sent.delete(key); toast("Failed: " + e.message + ". Check that the panel server is running.", "bad"); }
+      const j = await callDo(verb, args);
+      if (j.ok === false) { sent.delete(key); toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
+      else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
+    } catch (e) { sent.delete(key); toast(failText(e), "bad"); }
   };
   // Only switches and settings change what the page shows, so only they hold back live updates while they save.
   // Reading the limits, asking for a review or a build run on their own: the page keeps updating meanwhile
@@ -842,7 +925,7 @@ function act(verb, args) {
   queue = queue.then(async () => { await post(); pendingN--; settledAt = Date.now(); render(); });
   return queue;
 }
-// ---- Up next and Do next (2026-12-07, Shuvo: "do this one next") ------------------------------------------------
+// ---- Up next and Do next (2026-12-07) ------------------------------------------------
 // Do next puts an issue first for the builder (build <n>) or a PR first for reviews (review <n>). Up next lists what
 // you picked, in your order, with up, down and remove (order <build|review> <list>). A running job is never stopped:
 // a picked review waits for a free slot, a picked build for the builder to be free.
@@ -859,9 +942,9 @@ function upNext(kind) {
   box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
-  box.innerHTML = L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t">${kind === "build" ? isL(u.n) : prL(u.n)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${u.stuck ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
+  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${u.stuck ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
     + `<div class="skact"><button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
-    : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`;
+    : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
 }
 function unSet(kind, nums) { // optimistic: the page shows the new order at once; the brain's answer follows
   const key = kind === "build" ? "buildFirst" : "reviewFirst", by = new Map(unList(kind).map((u) => [u.n, u]));
@@ -901,12 +984,12 @@ function issueSync() {
   if (!y) return;
   const running = y.status === "running" || (syncKick && Date.now() - syncKick < 20000 && y.status !== "running");
   const pill = running ? '<span class="pill info">running</span>' : y.status === "done" ? '<span class="pill ok">done</span>' : y.status === "failed" ? '<span class="pill bad">failed</span>' : '<span class="pill mute">never run</span>';
-  $("syncPill").innerHTML = pill;
+  V("syncPill").html = pill;
   const next = y.on ? `next automatic run ${y.at} ${UI.tzLabel}` : "daily run is off in Settings";
   $("syncWhen").textContent = running ? `started ${y.startedAt ? when(y.startedAt) : "just now"}${y.phase ? " · " + y.phase : ""}` : y.finishedAt ? `last run ${when(y.finishedAt)} · ${next}` : next;
   $("syncNote").textContent = y.docsSha ? `docs ${y.docsSha} · development ${y.devSha ?? "?"}` : "";
   const btn = $("syncBtn"); btn.disabled = running; btn.textContent = running ? "Running…" : "Sync now";
-  $("syncLine").innerHTML = running ? (y.previous?.line ? `<span class="dim">Last time: ${esc(y.previous.line)}</span>` : "") : y.status === "failed" ? `<span class="sy-bad">${esc(y.error ?? "The last run stopped before it finished.")}</span>` : y.line ? esc(y.line) + (y.dry ? ' <span class="dim">(trial run: nothing was posted)</span>' : "") : '<span class="dim">It has not run yet. Press Sync now, or it runs by itself at ' + esc(y.at) + ".</span>";
+  V("syncLine").html = running ? (y.previous?.line ? `<span class="dim">Last time: ${esc(y.previous.line)}</span>` : "") : y.status === "failed" ? `<span class="sy-bad">${esc(y.error ?? "The last run stopped before it finished.")}</span>` : y.line ? esc(y.line) + (y.dry ? ' <span class="dim">(trial run: nothing was posted)</span>' : "") : '<span class="dim">It has not run yet. Press Sync now, or it runs by itself at ' + esc(y.at) + ".</span>";
   $("syncHelp").textContent = "Checks every open issue you created, are assigned to or are involved in against the newest docs and development. " + (y.post ? "It comments when it is sure." : "It only proposes: each change waits for your Okay.") + (y.rewrite === false ? "" : " When a docs line under one of your own issues changed, it rewrites the issue to the new line (the old wording stays in a collapsed block).") + " It never closes an issue by itself and never builds.";
   const items = y.items ?? [], det = $("syncDet");
   det.hidden = !items.length;
@@ -915,7 +998,7 @@ function issueSync() {
   syncSig = sig;
   $("syncSum").textContent = `${items.length} issue${items.length === 1 ? "" : "s"}`;
   const order = ["answered", "done", "docchanged", "failed", "valid"];
-  $("syncItems").innerHTML = order.map((v) => {
+  put("syncItems", order.map((v) => {
     const rows = items.filter((i) => i.verdict === v); if (!rows.length) return "";
     return `<div class="skwho">${esc(SYV[v][0])} (${rows.length}) <span style="text-transform:none;font-weight:400;letter-spacing:0">${esc(SYV[v][1])}</span></div>` + rows.map((i) => {
       const num = lk(i.url, `${i.repo === "docs" ? "Docs " : "issue "}${+i.issue}`), ev = i.evidence ? (i.evidence.url ? lk(i.evidence.url, esc(i.evidence.label || i.evidence.ref)) : esc(i.evidence.label || i.evidence.ref)) : "";
@@ -923,7 +1006,7 @@ function issueSync() {
       const okay = (i.action === "proposed" && i.newText ? `<details><summary class="small">The new issue text</summary><div class="sy-comment">${esc(i.newText)}</div></details>` : "") + (i.action === "proposed" && i.comment ? `<div class="sy-comment">${esc(i.comment)}</div>` : "");
       return `<div class="skrow"><div class="skmain"><div class="t">${num} · ${esc(i.title ?? "")}${i.his ? "" : ' <span class="dim">(not yours)</span>'}</div><div class="skline">${esc(i.why ?? "")}${ev ? " · " + ev : ""}</div><div class="small" style="margin-top:4px">${act}</div>${okay}</div>${i.action === "proposed" && (i.comment || i.newText) ? `<div class="skact"><button type="button" data-sync="apply:${esc(i.repo)}:${+i.issue}">${i.newText ? "Okay: update the issue" : "Okay: post this comment"}</button></div>` : ""}</div>`;
     }).join("");
-  }).join("");
+  }).join(""));
 }
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-sync]"); if (!t) return;
@@ -946,7 +1029,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
 // ---- Next in line: what to do with the issues the builder won't build (2026-12-07) -----------------------------
-// Shuvo: "I have all this list, now what?" The brain sends each skipped issue with a group (what you do), one plain
+// The brain sends each skipped issue with a group (what you do), one plain
 // line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
 // reason } still shows: every row lands in "Needs your call" with its reason and no buttons.
 const SKG = [
@@ -970,9 +1053,9 @@ function skRows(list) {
 }
 function skRow(s) {
   const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
-  const link = s.link && /^https:\/\//.test(s.link.url ?? "") ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
+  const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Tell the builder what to do on its next build of issue ${n}…" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Save and build</button></form>` : "";
-  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t">${isL(n)} · ${esc(s.title ?? "")}</div><div class="skline">${esc(s.line)}${link}</div>`
+  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div><div class="skline">${esc(s.line)}${link}</div>`
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
     + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
@@ -983,60 +1066,55 @@ function skips(list) {
   wrap.hidden = !rows.length;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
-  $("bldSkipSum").innerHTML = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span>`;
+  V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
   const sig = JSON.stringify([rows, [...skTellOpen], skOpen]);
   if (sig === skSig || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
   skSig = sig;
-  box.innerHTML = SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
+  put(box, SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
     let body = "";
     if (g === "waiting") { // listed by whom they wait on, the longest list first
       const who = new Map(); for (const r of by[g]) { const w = r.who || "Others"; who.set(w, [...(who.get(w) ?? []), r]); }
       body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => `<div class="skwho">${esc(w)} (${rs.length})</div>${rs.map(skRow).join("")}`).join("");
     } else body = by[g].map(skRow).join("") || `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`;
     const bulk = g === "close" && by[g].filter((r) => r.actions.includes("close")).length > 1 ? `<button class="small stop" data-sk="closeall:0">Close all ${by[g].length}</button>` : "";
-    return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
-  }).join("");
+    return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}" role="img" aria-label="${by[g].length} issue${by[g].length === 1 ? "" : "s"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
+  }).join(""));
 }
 // The brain's answer, without act()'s queue: these change GitHub or the builder's files, not what the page draws.
 async function skAct(verb, args, quiet = false) {
   if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
-    const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json();
-    if (j.ok === false) { toast("Not done: " + (j.output ?? j.error ?? "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
-    if (!quiet) toast("Done: " + (j.output ?? ""), "ok");
+    const j = await callDo(verb, args);
+    if (j.ok === false) { toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
+    if (!quiet) toast(doneText(verb, j.output), "ok");
     return { ok: true, output: j.output ?? "" };
-  } catch (e) { toast("Failed: " + e.message + ". Check that the panel server is running.", "bad"); return { ok: false, output: e.message }; }
+  } catch (e) { toast(failText(e), "bad"); return { ok: false, output: e.message }; }
 }
 const skFind = (n) => skRows(S?.builderDetail?.skipped ?? []).find((r) => +r.issue === +n);
 function skMark(n, verb) { const r = skFind(n); skDone.set(+n, { verb, at: Date.now(), group: r?.group }); skSig = ""; skips(S?.builderDetail?.skipped ?? []); }
-// Close: one issue or a whole group, always through a confirm that lists them and shows the comment it posts.
-function skConfirmClose(rows) {
+// The one confirm dialog (stop, skip, close, okay, sync): a title, a sentence, optional list and comment box, and the
+// button words. `danger` makes the yes button red. Resolves true / false, or the comment text when a comment is asked for.
+function ask({ title, body = "", yes, no = "Cancel", danger = false, list = null, comment = null }) {
   return new Promise((res) => {
-    const one = rows.length === 1;
-    $("skcTitle").textContent = one ? `Close issue ${rows[0].issue}?` : `Close these ${rows.length} issues?`;
-    $("skcText").textContent = one ? "It closes on GitHub with the comment below." : "Each one closes on GitHub with the comment below.";
-    $("skcList").innerHTML = rows.map((r) => `<li>${isL(r.issue)} · ${esc(r.title ?? "")}<div class="small dim">${esc(r.line ?? "")}</div></li>`).join("");
-    $("skcBody").value = rows[0].closeText || "Closing this, it's no longer needed."; $("skcErr").textContent = "";
-    $("skcYes").textContent = one ? "Close it" : `Close all ${rows.length}`;
-    $("skc").showModal();
-    $("skcYes").onclick = () => { const t = $("skcBody").value.replace(/\s+/g, " ").trim(); if (!t) { $("skcErr").textContent = "Write a short comment first."; return; } $("skc").close(); res(t); };
-    $("skcNo").onclick = () => { $("skc").close(); res(null); };
-    $("skc").oncancel = () => res(null);
+    const d = $("cfm"); let out = comment ? null : false;
+    $("cfmTitle").textContent = title; $("cfmText").textContent = body; $("cfmText").hidden = !body;
+    $("cfmList").hidden = !list; $("cfmList").innerHTML = list ?? ""; d.classList.toggle("wide", !!(list || comment));
+    $("cfmComment").hidden = !comment; $("cfmErr").textContent = "";
+    if (comment) { $("cfmLabel").textContent = comment.label; $("cfmBody").value = comment.value; }
+    $("cfmYes").textContent = yes; $("cfmYes").className = danger ? "stop" : "go"; $("cfmNo").textContent = no;
+    $("cfmYes").onclick = () => {
+      if (comment) { const t = $("cfmBody").value.replace(/\s+/g, " ").trim(); if (!t) { $("cfmErr").textContent = "Write a short comment first."; return; } out = t; } else out = true;
+      d.close();
+    };
+    $("cfmNo").onclick = () => d.close();
+    d.onclose = () => res(out); // Escape and the buttons end here
+    d.showModal();
   });
 }
-// A plain yes/no on the shared confirm dialog; its buttons get their usual words back afterwards.
-function skConfirm(title, text, yes) {
-  return new Promise((res) => {
-    const no0 = $("cfmNo").textContent, yes0 = $("cfmYes").className;
-    $("cfmTitle").textContent = title; $("cfmText").textContent = text;
-    $("cfmYes").textContent = yes; $("cfmYes").className = "go"; $("cfmNo").textContent = "Cancel";
-    const done = (v) => { $("cfmNo").textContent = no0; $("cfmYes").className = yes0; res(v); };
-    $("cfm").showModal();
-    $("cfmYes").onclick = () => { $("cfm").close(); done(true); }; $("cfmNo").onclick = () => { $("cfm").close(); done(false); };
-    $("cfm").oncancel = () => done(false);
-  });
-}
+const skConfirmClose = (rows) => { const one = rows.length === 1; return ask({ title: one ? `Close issue ${rows[0].issue}?` : `Close these ${rows.length} issues?`, body: one ? "It closes on GitHub with the comment below." : "Each one closes on GitHub with the comment below.", yes: one ? "Close it" : `Close all ${rows.length}`, danger: true,
+  list: rows.map((r) => `<li>${isL(r.issue)} · ${esc(r.title ?? "")}<div class="small dim">${esc(r.line ?? "")}</div></li>`).join(""), comment: { label: "Comment posted on GitHub before it closes (edit it if you like)", value: rows[0].closeText || "Closing this, it's no longer needed." } }); };
+const skConfirm = (title, body, yes) => ask({ title, body, yes });
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-sk]"); if (!t) return;
   ev.preventDefault(); ev.stopPropagation(); // the bulk button sits in a <summary>: don't fold the group
@@ -1082,16 +1160,8 @@ document.addEventListener("toggle", (ev) => {
   if (e.dataset?.skg) skOpen[e.dataset.skg] = e.open;
   if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
 }, true);
-function confirmStop(part) {
-  return new Promise((res) => {
-    $("cfmTitle").textContent = part === "all" ? "Stop everything?" : `Stop ${who([part])}?`;
-    $("cfmText").textContent = `This ends what is running now (${runningNow(part).join(", ")}). It counts as a failed try and the work in progress is lost. Pause is the gentle option: it lets the job finish first.`;
-    $("cfmYes").textContent = part === "all" ? "Stop everything" : "Stop now";
-    $("cfm").showModal();
-    $("cfmYes").onclick = () => { $("cfm").close(); res(true); }; $("cfmNo").onclick = () => { $("cfm").close(); res(false); };
-    $("cfm").oncancel = () => res(false);
-  });
-}
+const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
+  body: `This ends what is running now (${runningNow(part).join(", ")}). It counts as a failed try and the work in progress is lost. Pause is the gentle option: it lets the job finish first.` });
 // Review and build logs are Claude's stream-json; turn each event into one plain line.
 function readable(lines) {
   const out = [];
@@ -1107,14 +1177,25 @@ function readable(lines) {
   }
   return out.join("\n") || "(nothing readable yet)";
 }
-function accept(next) { if (pendingN > 0) return; if (settledAt && Date.parse(next.extra?.at ?? 0) < settledAt) return; S = next; render(); }
-async function poll() { try { accept(await (await fetch("/api/state")).json()); } catch {} }
+// A push older than the last finished action is ignored, but only when it says when it was made.
+function accept(next) { lastOk = Date.now(); offline = false; if (pendingN > 0) return; if (settledAt && next.extra?.at && Date.parse(next.extra.at) < settledAt) return; S = next; render(); }
+// First load: if it fails, say so with a Retry button and keep trying every 5 seconds until something answers.
+let pollTimer = 0;
+async function poll() {
+  clearTimeout(pollTimer);
+  try { const r = await fetch("/api/state"); if (!r.ok) throw new Error("state " + r.status); accept(await r.json()); }
+  catch { if (!S) { $("loadErr").hidden = false; $("upd").textContent = "Not connected"; $("liveDot").className = "dot r"; pollTimer = setTimeout(poll, 5000); } }
+}
+$("retryBtn").onclick = () => { $("upd").textContent = "Loading…"; poll(); };
+// Every 10 s: re-evaluate "live", and when it is not, ask directly (the push channel may be down).
+setInterval(() => { if (!S) return; const was = document.body.classList.contains("notlive"), now = notLive(); if (now) poll(); if (was !== now) render(); }, 10_000)
 
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go]");
   if (!t) return;
   if (t.dataset.go) { if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
   if (t.dataset.days) { const d = +t.dataset.days; if (d > 2) { t.disabled = true; t.textContent = "Loading…"; try { olderRows = (await (await fetch(`/api/activity?days=${d}`)).json()).rows; } catch { return toast("Could not load older activity. Try again in a moment.", "bad"); } } actDays = d; return render(); }
+  if (t.getAttribute("aria-checked") === "true") return; // the current state of a switch: nothing to do
   if (t.dataset.set2) { const i = t.dataset.set2.lastIndexOf(":"); return act("set", [t.dataset.set2.slice(0, i), t.dataset.set2.slice(i + 1)]); }
   if (t.dataset.meter) { t.disabled = true; t.textContent = "Reading (1 to 3 min)…"; await act("meter", []); t.disabled = false; t.textContent = "Read limits now"; return; }
   if (t.dataset.f) { filter = t.dataset.f; return render(); }
@@ -1130,11 +1211,23 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if (!/^\d+$/.test(n)) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } inp.value = ""; return act(t.dataset.act, [n]); }
   const [verb, part] = t.dataset.do.split(":");
   if (verb === "stop" && runningNow(part).length && !(await confirmStop(part))) return;
+  if (verb === "review-stop") { // Stop or Skip one PR's review: asks first, like stopping a part
+    const live = (S?.watcher?.prs ?? []).find((q) => String(q.n) === part)?.status === "active";
+    if (!(await ask({ title: live ? `Stop the review of PR ${part}?` : `Skip PR ${part}?`, danger: live, yes: live ? "Stop review" : "Skip it", no: "Keep it",
+      body: live ? "This ends the review now and the work in progress is lost. A new push to the PR reviews it again." : "It will not be reviewed until its next push." }))) return;
+  }
   act(verb, [part]);
 });
 // Enter in a number or note field presses its button.
 document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form:not([data-skf]) input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
-document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk && /^\d{1,5}$/.test(ev.target.value)) { ev.target.blur(); act("set", ["rule." + rk, ev.target.value]); } });
+document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk) ruleChange(ev.target, rk); });
+// A number outside its range is explained next to the field, not silently put back.
+function ruleChange(inp, rk) {
+  const v = inp.value.trim(), lo = +inp.min, hi = +inp.max, ok = /^\d{1,5}$/.test(v) && +v >= lo && +v <= hi, box = inp.closest(".set")?.firstElementChild, id = "rerr-" + inp.id;
+  box?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !ok); inp.toggleAttribute("aria-invalid", !ok);
+  if (!ok) { const e = document.createElement("div"); e.className = "rerr"; e.id = id; e.setAttribute("role", "alert"); e.textContent = `Enter a whole number from ${lo} to ${hi}.`; box?.append(e); inp.setAttribute("aria-describedby", id); return; }
+  inp.removeAttribute("aria-describedby"); inp.blur(); act("set", ["rule." + rk, v]);
+}
 
 // ---- Setup (first run): check tools, save the project, dry run, turn it on ----------------------------------------
 // Shown instead of the panel when no brain is set (or the one set has never started). Works only on 127.0.0.1.
@@ -1184,7 +1277,7 @@ function setupPage() {
   // Links in the dry run go to the repo being set up, whatever the panel's own link settings say.
   const ghL = (kind, n) => /^[\w.-]+\/[\w.-]+$/.test(f.repo ?? "") ? `<a href="https://github.com/${esc(f.repo)}/${kind === "pr" ? "pull" : "issues"}/${+n}" target="_blank" rel="noopener">${kind === "pr" ? "PR" : "issue"} ${+n}</a>` : `${kind === "pr" ? "PR" : "issue"} ${+n}`;
 
-  const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The brain did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix the "brain" command in config.json, or set up the starter builder below. Turning it on sets that command for you.</p></div></div>` : "";
+  const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The agents' controller did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix the controller command ("brain") in config.json, or set up the starter builder below. Turning it on sets that command for you.</p></div></div>` : "";
   const toolsBody = `<div class="sutools">${T.list.map((t) => `<div class="sutool"><div class="suname"><b>${esc(t.label)}</b><span class="dim small">${esc(t.detail)}</span>${t.fix ? `<div class="sufix"><span class="small dim">Run this in a terminal${t.fixNote ? `, ${esc(t.fixNote)}` : ""}:</span><div class="row"><code class="cmd">${esc(t.fix)}</code><button class="small" data-copy="${esc(t.fix)}">Copy</button></div></div>` : ""}</div>${suPill(t.state)}</div>`).join("")}</div>
     <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Everything needed is here." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
   const projBody = `<p class="dim small">Which repository the builder works on. It builds issues assigned to you and opens pull requests from your GitHub account.</p>
@@ -1238,19 +1331,18 @@ document.addEventListener("click", async (ev) => {
 $("dlgClose").onclick = () => $("dlg").close();
 poll();
 
-// Fallback ladder (2026-12-03): /api/ladder is the router's dry run per job kind; shown as rung, model, account and a plain reason.
-const RUNGS = ["Same model, account with most room", "Fewer jobs at once", "One model step down", "Codex drafts, Claude checks", "Wait for the reset"];
+// If limits run low: /api/ladder is the router's dry run per job kind; shown as step, model, account and a plain reason.
+const STEPS = ["Same model, account with most room", "Fewer jobs at once", "One model step down", "Codex drafts, Claude checks", "Wait for the reset"];
 async function loadLadder() {
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
-  const card = $("ladderCard"); if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; return; }
-  card.hidden = false;
-  const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%", tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : "ok";
+  const card = $("ladderCard"); if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; ladderOk = false; if (S) accounts(S.extra ?? {}); return; }
+  card.hidden = false; ladderOk = true; if (S) accounts(S.extra ?? {});
   const nm = { primary: "Primary account", review: "Review account" };
   $("ladderNote").textContent = `reading from ${hm(d.at)} ${UI.tzLabel}`;
-  $("ladderAcc").innerHTML = [...d.accounts.map((a) => `<div><b>${esc(nm[a.key] ?? a.key)}</b><span><span class="pill ${tone(a.five)}">5 h ${pc(a.five)}</span> <span class="pill ${tone(a.week)}">week ${pc(a.week)}</span></span><span class="m">5 h resets ${hm(a.fiveResets)}, week resets ${when(a.weekResets)}</span></div>`),
+  V("ladderAcc").html = [...d.accounts.map((a) => `<div><b>${esc(nm[a.key] ?? a.key)}</b><span><span class="pill ${tone(a.five)}">5 h ${pc(a.five)}</span> <span class="pill ${tone(a.week)}">week ${pc(a.week)}</span></span><span class="m">5 h resets ${hm(a.fiveResets)}, week resets ${when(a.weekResets)}</span></div>`),
     `<div><b>Codex</b><span><span class="pill ${tone(d.codex?.week)}">week ${pc(d.codex?.week)}</span></span><span class="m">week resets ${when(d.codex?.weekResets)}</span></div>`].join("");
   const used = new Set(d.rows.map((r) => r.rung));
-  $("ladderRungs").innerHTML = RUNGS.map((t, i) => `<div class="lrung${used.has(i + 1) ? " on" : ""}"><b>${i + 1}</b>${esc(t)}</div>`).join("");
+  V("ladderRungs").html = STEPS.map((t, i) => `<div class="lrung${used.has(i + 1) ? " on" : ""}"><b>Step ${i + 1}</b>${esc(t)}</div>`).join("");
   const reason = (r) => {
     if (r.error) return "could not read: " + r.error;
     const tot = /= (\d+%)/.exec(r.forecast ?? "")?.[1];
@@ -1261,13 +1353,14 @@ async function loadLadder() {
     if (r.rung === 5) return r.waitUntil ? `no room: waits for the reset at ${hm(r.waitUntil)} ${UI.tzLabel}` : "no room: waits for the reset";
     return "no forecast, router default";
   };
-  $("ladderRows").innerHTML = d.rows.map((r) => `<div class="lrow"><span class="k">${esc(r.kind)} <span>${esc(r.lane ?? "")}</span></span><span><span class="pill ${r.rung >= 4 ? "bad" : r.rung >= 2 ? "warn" : r.rung === 1 ? "ok" : "mute"}">rung ${r.rung ?? "?"}</span></span><span>${esc(r.model ?? "")}</span><span>${esc(r.account ?? "")}</span><span class="why">${esc(reason(r))}</span></div>`).join("");
+  V("ladderRows").html = d.rows.map((r) => `<div class="lrow"><span class="k">${esc(r.kind)} <span>${r.lane ? esc(r.lane) + " size" : ""}</span></span><span><span class="pill ${r.rung >= 4 ? "bad" : r.rung >= 2 ? "warn" : r.rung === 1 ? "ok" : "mute"}">step ${r.rung ?? "?"}</span></span><span>${esc(r.model ?? "")}</span><span>${esc(r.account ?? "")}</span><span class="why">${esc(reason(r))}</span></div>`).join("");
 }
-loadLadder(); setInterval(loadLadder, 30_000);
+loadLadder(); setInterval(() => { if (!document.hidden) loadLadder(); }, 30_000); document.addEventListener("visibilitychange", () => { if (!document.hidden) loadLadder(); });
 const es = new EventSource("/api/events");
-es.onopen = () => { if (offline) { offline = false; render(); } };
+es.onopen = () => { if (offline) { offline = false; lastOk = Date.now(); render(); } };
 es.onerror = () => { if (!offline) { offline = true; render(); } };
-es.onmessage = (m) => { offline = false; try { accept(JSON.parse(m.data)); } catch {} };
+es.onmessage = (m) => { try { accept(JSON.parse(m.data)); } catch {} };
+matchMedia("(max-width:600px)").addEventListener("change", () => { if (S) render(); });
 </script>
 </body>
 </html>
