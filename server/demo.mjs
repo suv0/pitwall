@@ -153,7 +153,7 @@ export function state() {
     control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
-      build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Building now." : "Starts when the builder is free.", stuck: false })),
+      build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
       review: W.reviewFirst.map((n) => ({ n, title: W.waiting.find((r) => r.n === n)?.title ?? "", why: W.reviews.some((r) => r.n === n) ? "Reviewing now." : "Waits for a free review slot; it goes first.", stuck: false })),
     },
     reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
