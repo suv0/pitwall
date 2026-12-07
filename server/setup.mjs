@@ -114,7 +114,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
   // ---- step 2: the project ----------------------------------------------------------------------------------------
   function project(login) {
     const c = readJson(BCFG, null);
-    const values = { repo: c?.repo ?? "", assignee: c?.assignee || login || "", label: c?.label ?? "pitwall", checkout: c?.checkout ?? "", model: c?.model ?? "sonnet", branchPrefix: c?.branchPrefix ?? "feat/issue-" };
+    const values = { repo: c?.repo ?? "", assignee: c?.assignee || login || "", label: c?.label ?? "pitwall", trustedAuthors: (c?.trustedAuthors ?? []).join(", "), checkout: c?.checkout ?? "", model: c?.model ?? "sonnet", branchPrefix: c?.branchPrefix ?? "feat/issue-" };
     const problems = [];
     if (c) {
       if (!RE.repo.test(values.repo)) problems.push("The repository is missing.");
@@ -134,9 +134,11 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     if (!RE.label.test(label)) errors.label = "At most 50 characters, no quotes.";
     if (!MODELS.includes(model)) errors.model = "Pick one of the listed models.";
     if (!RE.prefix.test(branchPrefix)) errors.branchPrefix = "Letters, digits and - _ . / only.";
+    const trustedAuthors = [...new Set(String(b.trustedAuthors ?? "").split(/[\s,]+/).map((x) => x.trim().replace(/^@/, "")).filter(Boolean))];
+    if (trustedAuthors.length > 50 || trustedAuthors.some((x) => !RE.login.test(x))) errors.trustedAuthors = "GitHub logins separated by commas, for example alice, bob.";
     const fe = folderOk(b.checkout);
     if (fe) errors.checkout = fe;
-    return { errors, v: { repo, assignee, label, model, branchPrefix, checkout: fe ? "" : cleanFolder(b.checkout) } };
+    return { errors, v: { repo, assignee, label, model, branchPrefix, trustedAuthors, checkout: fe ? "" : cleanFolder(b.checkout) } };
   }
   async function save(b) {
     const { errors, v } = checkForm(b);
@@ -165,7 +167,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     return { ok: true, output: `Saved to ${BCFG}.` };
   }
   async function clone(b) {
-    const { errors, v } = checkForm({ ...b, model: "sonnet", branchPrefix: "x" });
+    const { errors, v } = checkForm({ ...b, model: "sonnet", branchPrefix: "x", trustedAuthors: "" });
     if (errors.repo || errors.checkout) return { ok: false, errors: { repo: errors.repo, checkout: errors.checkout }, output: "Not cloned. Fix the marked fields." };
     if (existsSync(v.checkout)) return { ok: false, errors: { checkout: existsSync(join(v.checkout, ".git")) ? "This folder is already a clone. Press Save instead." : "This folder already exists. Pick a new folder name to clone into." }, output: "Not cloned." };
     if (resolve(v.checkout).startsWith(ROOT)) return { ok: false, errors: { checkout: "Pick a folder outside Pitwall itself." }, output: "Not cloned." };
