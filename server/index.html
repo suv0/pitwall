@@ -904,6 +904,18 @@ function skConfirmClose(rows) {
     $("skc").oncancel = () => res(null);
   });
 }
+// A plain yes/no on the shared confirm dialog; its buttons get their usual words back afterwards.
+function skConfirm(title, text, yes) {
+  return new Promise((res) => {
+    const no0 = $("cfmNo").textContent, yes0 = $("cfmYes").className;
+    $("cfmTitle").textContent = title; $("cfmText").textContent = text;
+    $("cfmYes").textContent = yes; $("cfmYes").className = "go"; $("cfmNo").textContent = "Cancel";
+    const done = (v) => { $("cfmNo").textContent = no0; $("cfmYes").className = yes0; res(v); };
+    $("cfm").showModal();
+    $("cfmYes").onclick = () => { $("cfm").close(); done(true); }; $("cfmNo").onclick = () => { $("cfm").close(); done(false); };
+    $("cfm").oncancel = () => done(false);
+  });
+}
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-sk]"); if (!t) return;
   ev.preventDefault(); ev.stopPropagation(); // the bulk button sits in a <summary>: don't fold the group
@@ -923,6 +935,8 @@ document.addEventListener("click", async (ev) => {
     else if (rows.length > 1) toast(`Closed ${done} of ${rows.length}; stopped at issue ${rows[done].issue}. See the reason above and try again.`, "bad");
     return;
   }
+  // Okay it changes GitHub (takes the hold label off) and starts a real build, so it asks first.
+  if (verb === "okay" && !(await skConfirm(`Okay issue ${n}?`, "This takes the Needs review label off the issue on GitHub and puts it next in line for the builder.", "Okay it and build"))) return;
   t.disabled = true;
   const a = await skAct(verb, [String(n)]);
   t.disabled = false;
