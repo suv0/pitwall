@@ -2,6 +2,8 @@
 // Everything here is fake (repo, people, numbers). Times are relative to when the server started, so the
 // page always looks "live". Actions change only this in-memory state; nothing is written to disk.
 
+import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
+
 export const UI = {
   title: "Pitwall",
   tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC",
@@ -108,6 +110,7 @@ const W = { rules: {},
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
+  sync: syncInit(),
   needs: [
     { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
       actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }] },
@@ -151,6 +154,7 @@ export function state() {
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
     control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
+    issueSync: syncView(W.sync, hhmm),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
       build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
@@ -227,6 +231,7 @@ export function activity(days) {
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
 export function act(verb, args) {
   const [a, b] = args;
+  if (verb === "sync" || verb === "sync-apply") return syncAct(W.sync, verb, args);
   if (["pause", "resume", "stop"].includes(verb)) {
     const parts = a === "all" ? ["reviews", "builder", "base", "docker"] : [a];
     for (const p of parts) W.control[p] = verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused";

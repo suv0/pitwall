@@ -154,6 +154,10 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
 .sktf{flex-basis:100%;display:flex;gap:6px}.sktf input{flex:1;min-width:0}
 .skempty{color:var(--dim);font-size:12.5px;padding:8px 0}
+/* Issue sync (2026-12-07) */
+.synctop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.synctop button{margin-left:auto}
+.sy-comment{margin:6px 0 2px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);font-size:12.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
 .unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap}
 #skc{width:min(520px,94vw)}#skc p{color:var(--dim);margin:8px 0 10px}#skc b{font-size:16px}
@@ -364,6 +368,13 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 
     <section class="page" id="p-builder">
       <div class="card part"><div class="ph"><h2>Issue builder</h2><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
+      <div class="card" id="syncCard" hidden>
+        <div class="sh"><h2>Issue sync</h2><span class="note" id="syncNote"></span></div>
+        <div class="synctop"><span id="syncPill"></span><span class="small dim" id="syncWhen"></span><button type="button" id="syncBtn" data-sync="start">Sync now</button></div>
+        <div class="skline" id="syncLine"></div>
+        <div class="small dim" id="syncHelp" style="margin-top:4px"></div>
+        <details class="skg" id="syncDet" hidden><summary><b>What it found</b><span class="gd" id="syncSum"></span></summary><div class="skbody" id="syncItems"></div></details>
+      </div>
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
@@ -643,6 +654,7 @@ function builder(x) {
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
   skips(d.skipped ?? []);
+  issueSync();
   upNext("build");
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
@@ -878,6 +890,57 @@ document.addEventListener("click", async (ev) => {
   const a = await skAct("order", [kind, nums.join(",") || "none"], true);
   if (!a.ok) unSet(kind, before); // put it back as it was; the toast says why
   else toast(how === "x" ? `Removed ${kind === "build" ? "issue" : "PR"} ${n} from Up next.` : `Up next order saved.`, "ok");
+});
+// ---- Issue sync: the daily check of your open issues against the latest docs and code (2026-12-07) ---------------
+let syncKick = 0, syncSig = "";
+const SYV = { answered: ["Answered", "A blocker closed or the person it waited on replied."], done: ["Already done", "Development already does what the issue asks."], docchanged: ["Doc changed", "A docs line the issue builds on changed."], failed: ["Not finished", "The check did not finish for these; it tries again next run."], valid: ["Checked, not trusted", "The evidence did not check out, so nothing was posted."] };
+function issueSync() {
+  const y = S?.issueSync, card = $("syncCard");
+  card.hidden = !y;
+  if (!y) return;
+  const running = y.status === "running" || (syncKick && Date.now() - syncKick < 20000 && y.status !== "running");
+  const pill = running ? '<span class="pill info">running</span>' : y.status === "done" ? '<span class="pill ok">done</span>' : y.status === "failed" ? '<span class="pill bad">failed</span>' : '<span class="pill mute">never run</span>';
+  $("syncPill").innerHTML = pill;
+  const next = y.on ? `next automatic run ${y.at} ${UI.tzLabel}` : "daily run is off in Settings";
+  $("syncWhen").textContent = running ? `started ${y.startedAt ? when(y.startedAt) : "just now"}${y.phase ? " · " + y.phase : ""}` : y.finishedAt ? `last run ${when(y.finishedAt)} · ${next}` : next;
+  $("syncNote").textContent = y.docsSha ? `docs ${y.docsSha} · development ${y.devSha ?? "?"}` : "";
+  const btn = $("syncBtn"); btn.disabled = running; btn.textContent = running ? "Running…" : "Sync now";
+  $("syncLine").innerHTML = running ? (y.previous?.line ? `<span class="dim">Last time: ${esc(y.previous.line)}</span>` : "") : y.status === "failed" ? `<span class="sy-bad">${esc(y.error ?? "The last run stopped before it finished.")}</span>` : y.line ? esc(y.line) + (y.dry ? ' <span class="dim">(trial run: nothing was posted)</span>' : "") : '<span class="dim">It has not run yet. Press Sync now, or it runs by itself at ' + esc(y.at) + ".</span>";
+  $("syncHelp").textContent = "Checks every open issue you created, are assigned to or are involved in against the newest docs and development. " + (y.post ? "It comments when it is sure." : "It only proposes: each comment waits for your Okay.") + " It never closes an issue by itself and never builds.";
+  const items = y.items ?? [], det = $("syncDet");
+  det.hidden = !items.length;
+  const sig = JSON.stringify(items.map((i) => [i.id, i.verdict, i.action, i.carried]));
+  if (sig === syncSig) return;
+  syncSig = sig;
+  $("syncSum").textContent = `${items.length} issue${items.length === 1 ? "" : "s"}`;
+  const order = ["answered", "done", "docchanged", "failed", "valid"];
+  $("syncItems").innerHTML = order.map((v) => {
+    const rows = items.filter((i) => i.verdict === v); if (!rows.length) return "";
+    return `<div class="skwho">${esc(SYV[v][0])} (${rows.length}) <span style="text-transform:none;font-weight:400;letter-spacing:0">${esc(SYV[v][1])}</span></div>` + rows.map((i) => {
+      const num = lk(i.url, `${i.repo === "docs" ? "Docs " : "issue "}${+i.issue}`), ev = i.evidence ? (i.evidence.url ? lk(i.evidence.url, esc(i.evidence.label || i.evidence.ref)) : esc(i.evidence.label || i.evidence.ref)) : "";
+      const act = i.action === "done" ? `<span class="sy-ok">✓ ${esc(i.actionNote)}</span>` : i.action === "proposed" ? `<span class="sy-warn">Waiting for your Okay</span>${i.actionNote && !/^Waiting for your Okay/.test(i.actionNote) ? ` <span class="dim">· ${esc(i.actionNote)}</span>` : ""}` : i.action === "close-proposed" ? '<span class="sy-warn">Waiting for your Okay to close it, in Next in line under Close it.</span>' : i.action === "failed" ? `<span class="sy-bad">${esc(i.actionNote || "Not finished")}</span>` : i.action === "skipped" ? `<span class="dim">Nothing posted: ${esc(i.actionNote)}</span>` : `<span class="dim">${esc(i.actionNote || "No change on GitHub.")}</span>`;
+      const okay = i.action === "proposed" && i.comment ? `<div class="sy-comment">${esc(i.comment)}</div>` : "";
+      return `<div class="skrow"><div class="skmain"><div class="t">${num} · ${esc(i.title ?? "")}${i.his ? "" : ' <span class="dim">(not yours)</span>'}</div><div class="skline">${esc(i.why ?? "")}${ev ? " · " + ev : ""}</div><div class="small" style="margin-top:4px">${act}</div>${okay}</div>${i.action === "proposed" && i.comment ? `<div class="skact"><button type="button" data-sync="apply:${esc(i.repo)}:${+i.issue}">Okay: post this comment</button></div>` : ""}</div>`;
+    }).join("");
+  }).join("");
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-sync]"); if (!t) return;
+  ev.preventDefault();
+  const [verb, repo, num] = t.dataset.sync.split(":");
+  if (verb === "start") {
+    t.disabled = true; syncKick = Date.now();
+    const a = await skAct("sync", []);
+    if (!a.ok) { syncKick = 0; t.disabled = false; }
+    return;
+  }
+  if (verb === "apply") {
+    const it = (S?.issueSync?.items ?? []).find((i) => i.repo === repo && +i.issue === +num); if (!it) return;
+    if (!(await skConfirm(`Post this comment on ${repo === "docs" ? "Docs" : "issue"} ${num}?`, (it.verdict === "answered" && it.his ? "It takes Blocked off the issue and posts: " : "It posts: ") + it.comment, "Post it"))) return;
+    t.disabled = true;
+    const a = await skAct("sync-apply", [`${repo}:${num}`], false);
+    t.disabled = false; syncSig = "";
+  }
 });
 // ---- Next in line: what to do with the issues the builder won't build (2026-12-07) -----------------------------
 // Shuvo: "I have all this list, now what?" The brain sends each skipped issue with a group (what you do), one plain

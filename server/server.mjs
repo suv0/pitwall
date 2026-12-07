@@ -249,6 +249,10 @@ function argsFor(verb, args) {
     return t && t.length <= 500 ? [t] : null;
   }
   if (verb === "meter") return a.length === 0 ? a : null; // ap.mjs refuses a second read within 5 minutes
+  // Issue sync (2026-12-07): sync starts the check of your open issues now (the brain refuses a second one while it
+  // runs); sync-apply does one proposed comment, after the Okay step in the page.
+  if (verb === "sync") return a.length === 0 ? a : null;
+  if (verb === "sync-apply") return a.length === 1 && /^(mono|docs):\d{1,6}$/.test(a[0]) ? a : null;
   // rule.* keys are the brain's rules catalog (Pitwall Settings > Rules); the brain checks each against its catalog.
   if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) || /^rule\.[\w.]{1,60}$/.test(a[0])) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
   return null;
