@@ -1,21 +1,27 @@
 // Shared helpers for tick.mjs, brain.mjs and runner.mjs: config, data folder, small file and gh helpers.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
-export const HERE = import.meta.dirname;
+export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
 const argv = process.argv;
 export const flag = (name) => { const i = argv.indexOf(`--${name}`); return i > 0 ? argv[i + 1] : undefined; };
 export const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return d; } };
 export const now = () => new Date().toISOString();
 export const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
-const home = (p) => (typeof p === "string" && p ? slash(/^~(\/|$)/.test(slash(p)) ? join(homedir(), slash(p).slice(1)) : p) : "");
+// "~" means your home folder. A relative path is relative to the config file's folder, not to where the process started.
+const home = (p, base) => {
+  if (typeof p !== "string" || !p) return "";
+  const s = slash(p);
+  return slash(/^~(\/|$)/.test(s) ? join(homedir(), s.slice(1)) : isAbsolute(p) ? p : resolve(base, p));
+};
 
 const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
-  allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [],
-  blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
+  allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
+  blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, jobMinutes: { build: 90, fix: 45 } },
   fix: { adoptOwnPrs: false },
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "" },
@@ -35,25 +41,38 @@ export function loadConfig() {
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
   c.configFile = file;
-  c.dataDir = home(c.dataDir) || join(HERE, "data");
-  c.runsDir = home(c.runsDir) || join(c.dataDir, "runs");
-  c.lessonsDir = home(c.lessonsDir) || join(c.dataDir, "lessons");
-  c.rulesFile = home(c.rulesFile);
-  c.checkout = home(c.checkout);
+  const base = dirname(file);
+  c.dataDir = home(c.dataDir, base) || slash(join(HERE, "data"));
+  c.runsDir = home(c.runsDir, base) || `${c.dataDir}/runs`;
+  c.lessonsDir = home(c.lessonsDir, base) || `${c.dataDir}/lessons`;
+  c.rulesFile = home(c.rulesFile, base);
+  c.checkout = home(c.checkout, base);
+  c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
 }
+
+// Whose words the builder may act on: the owner (assignee) and trustedAuthors. Anyone else's issue or comment is only data.
+export const trustedLogins = (c) => [...new Set([String(c.assignee).toLowerCase(), ...c.trustedAuthors])].filter(Boolean);
+export const isTrusted = (c, login) => !!login && trustedLogins(c).includes(String(login).toLowerCase());
 
 export const paths = (c) => ({
   state: join(c.dataDir, "state.json"), log: join(c.dataDir, "builder.log"),
   control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"),
 });
 
+// State belongs to one repo. If the config now names another repo, the old PR and issue numbers mean nothing: start empty.
+export const loadState = (c) => { const s = readJson(paths(c).state, {}); return s.repo && s.repo !== c.repo ? {} : s; };
+
 export function appendLog(c, line, dry = false) {
   if (dry) return console.log(`log: ${line}`);
   const p = paths(c).log;
   try {
     mkdirSync(c.dataDir, { recursive: true });
-    if (existsSync(p) && statSync(p).size > 2_000_000) renameSync(p, p + ".old");
+    if (existsSync(p) && statSync(p).size > 2_000_000) { // keep builder.log.1 (newest) to builder.log.3
+      try { unlinkSync(p + ".3"); } catch {}
+      for (const i of [2, 1]) try { renameSync(`${p}.${i}`, `${p}.${i + 1}`); } catch {}
+      renameSync(p, p + ".1");
+    }
     appendFileSync(p, `${now()} ${line}\n`);
   } catch {}
 }
@@ -69,11 +88,29 @@ export function gh(args) {
 }
 export const ghJson = (args) => JSON.parse(gh(args));
 
+// The last maxBytes of a file as text, read from the end (a log can be megabytes and the panel polls it often).
+// When that cuts into the middle of a line, the partial first line is dropped. "" when the file is missing.
+export function tailText(file, maxBytes = 65_536) {
+  let fd;
+  try {
+    fd = openSync(file, "r");
+    const size = statSync(file).size, len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, size - len);
+    const text = buf.toString("utf8");
+    if (size <= maxBytes) return text;
+    const nl = text.indexOf("\n");
+    return nl >= 0 ? text.slice(nl + 1) : text;
+  } catch { return ""; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
+}
+
 export const pidUp = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// Ends a process and everything it started. Windows: taskkill /T. macOS and Linux: tick.mjs starts the runner detached,
+// so it leads its own process group and a negative pid reaches claude and its children too (else just the pid).
 export function killTree(pid) {
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
-    else { try { process.kill(-pid, "SIGTERM"); } catch { process.kill(pid, "SIGTERM"); } }
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else { try { process.kill(-pid, "SIGKILL"); } catch { process.kill(pid, "SIGKILL"); } }
   } catch {}
 }
 
@@ -81,11 +118,12 @@ export function killTree(pid) {
 export const QUIET_DEAD_MIN = 10;
 export function jobState(j) {
   let tail = "", logAgeMin = Infinity;
-  try { tail = readFileSync(j.log, "utf8").slice(-4000); logAgeMin = (Date.now() - statSync(j.log).mtimeMs) / 60_000; } catch {}
+  try { tail = tailText(j.log, 4000); logAgeMin = (Date.now() - statSync(j.log).mtimeMs) / 60_000; } catch {}
   const hb = readJson(join(j.runDir, "heartbeat.json"), null);
   const quietMin = (Date.now() - Date.parse(hb?.at ?? j.startedAt)) / 60_000;
   if (tail.includes('"type":"runner_exit"')) return { alive: false, why: "exited", quietMin };
   if (!pidUp(j.pid)) return { alive: false, why: "runner gone", quietMin };
+  // stale: the pid is still up but the runner stopped beating. The caller must kill it before starting another job.
   if (quietMin > QUIET_DEAD_MIN) return { alive: false, stale: true, why: `no heartbeat for ${Math.round(quietMin)} minutes`, quietMin };
   // A run that wrote its result line but never exits (a leftover background wait) is closed after 3 quiet minutes.
   if (tail.includes('"type":"result"') && logAgeMin > 3) return { alive: true, hung: true, why: "wrote its result but did not exit", quietMin };

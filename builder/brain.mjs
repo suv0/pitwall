@@ -9,8 +9,8 @@
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, writeJsonAtomic } from "./common.mjs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
 const P = paths(cfg);
@@ -18,7 +18,7 @@ const P = paths(cfg);
 const REST = process.argv.slice(2).filter((a, i, all) => !/^--(config|repo|assignee)(=|$)/.test(a) && !/^--(config|repo|assignee)$/.test(all[i - 1] ?? ""));
 const [verb, arg] = REST;
 const control = readJson(P.control, {});
-const state = readJson(P.state, {});
+const state = loadState(cfg); // {} when state.json belongs to another repo
 const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
 const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.control, c); };
 
@@ -67,13 +67,8 @@ const min = (t) => (t ? Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60
 const issueUrl = (n) => `https://github.com/${cfg.repo}/issues/${n}`;
 const prUrl = (n) => `https://github.com/${cfg.repo}/pull/${n}`;
 
-function tailLines(file, maxBytes = 400_000) {
-  try {
-    const size = statSync(file).size;
-    const buf = readFileSync(file, "utf8");
-    return (size > maxBytes ? buf.slice(-maxBytes) : buf).split(/\r?\n/).filter(Boolean);
-  } catch { return []; }
-}
+// Only the end of the file is read (the panel polls this), never the whole log.
+const tailLines = (file, maxBytes = 65_536) => tailText(file, maxBytes).split(/\r?\n/).filter(Boolean);
 // What the running job is doing: the last tool call or sentence in its run.log (stream-json).
 function step(j) {
   const lines = tailLines(j.log, 60_000).reverse();
@@ -91,10 +86,10 @@ function step(j) {
 }
 
 // builder.log: "<ISO> <kind> <n> ended: <outcome>[ (PR n)][: note][ after <m> min]" is one finished job.
-const logLines = tailLines(P.log, 2_000_000);
+const logLines = tailLines(P.log, 256 * 1024); // about the last 2 000 lines
 const builds = [], activity = [];
 for (const l of logLines) {
-  const m = /^(\S+Z) (build|fix|merge|finish) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+  const m = /^(\S+Z) (build|fix|merge) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
   if (m) {
     const pr = /^ \(PR (\d+)\)/.exec(m[5]);
     builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });

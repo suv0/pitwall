@@ -1,6 +1,7 @@
 {
   "repo": "your-org/your-repo",
   "assignee": "your-github-login",
+  "trustedAuthors": [],
   "label": "builder",
   "checkout": "~/work/your-repo-builder",
   "branchPrefix": "feat/issue-",

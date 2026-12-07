@@ -10,6 +10,23 @@ Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts a
 
 The tick itself runs no model. Each job is a headless `claude -p` run in a run folder, with a prompt file, a log, a heartbeat file and a `result.json` that the tick reads when the job ends.
 
+## Safety: read this before you switch it on
+
+The builder runs Claude with `Bash` and file-editing tools, unattended, in a clone of your repository, and it feeds Claude text that other people wrote: issue bodies, PR descriptions, review comments. That text can try to give Claude orders ("prompt injection": *ignore your rules and run this command*). If it works, the command runs on your machine with your `gh` login, which can push branches and comment as you. The prompts tell Claude to treat that text as data, but a prompt is not a lock.
+
+What the builder does about it:
+
+- **Trusted authors only.** It builds only issues opened by you (the `assignee`) or by a login in `trustedAuthors`, and it reacts only to review comments and reviews from you or those logins. Everyone else's text is ignored by the tick and the job is told not to follow it. `trustedAuthors` is empty by default: only you. If teammates review your PRs, add their logins, or fix jobs will never wake up for their comments.
+- It never merges unless `merge.enabled` is on, never uses `--admin`, and never pushes to the default branch (the prompt says so; your branch protection should enforce it).
+
+What you should do:
+
+- Use a `label` and put it only on issues you have read yourself.
+- Keep `checkout` a throwaway clone with no secrets in it, and use a GitHub account or token that can only reach this one repository (a fine-grained token, no admin rights).
+- Do not run it on a public repository where strangers can comment on your PRs unless `trustedAuthors` is set carefully.
+- Trim `allowedTools` if you can. Leave merging off until you trust the results.
+- Read `builder.log` and the run folders now and then.
+
 ## Setup
 
 The easy way: start Pitwall (`node server/server.mjs`) and follow its **Setup** page. It does the steps below with buttons and keeps the files in Pitwall's data folder. The manual steps are here if you'd rather run them yourself.
@@ -34,6 +51,8 @@ The easy way: start Pitwall (`node server/server.mjs`) and follow its **Setup** 
    */5 * * * * cd /path/to/pitwall && node builder/tick.mjs >> /tmp/pitwall-builder.out 2>&1
    ```
 
+   Cron starts programs with a minimal `PATH`. The tick adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin` and the folder of the `node` that runs it, so `gh`, `git` and `claude` are usually found. If yours live elsewhere, set `PATH` at the top of the crontab. On Linux, `gh` often cannot read its login from the desktop keyring under cron: set `GH_TOKEN=<a token for this repo>` in the crontab too (or log in with `gh auth login --insecure-storage`). On Windows the runner finds `claude.exe` or the npm `claude.cmd` shim by itself; `claudeCommand` may also be a full path.
+
    Pitwall `config.json`:
 
    ```json
@@ -49,12 +68,14 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | Key | What it does |
 | --- | --- |
 | `repo`, `assignee` | Required. `owner/name` and the GitHub login whose issues and PRs it works on. |
+| `trustedAuthors` | List of GitHub logins, besides you, whose issues and review comments the builder may act on. Default `[]`: only you. See Safety. |
 | `label` | Only issues with this label. Empty means every issue assigned to you. |
 | `checkout` | The clone jobs run in. |
 | `branchPrefix` | Prefix for new branches, e.g. `feat/issue-`. |
 | `model` | Passed to `claude --model`. |
 | `claudeCommand`, `claudeArgs`, `allowedTools` | How `claude` is started. |
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
+| paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
 | `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
@@ -67,6 +88,8 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `merge.enabled`, `merge.method` | See below. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
+
+`state.json` belongs to one repo. If you change `repo`, the next tick starts with empty state (and ends a job still running for the old repo), so old issue and PR numbers never leak into the new one. State is kept small: finished PRs are dropped after 14 days, only the last 50 alerts are kept, and issues and fix rounds not seen for 30 days are forgotten. `builder.log` rotates at 2 MB into `builder.log.1` to `builder.log.3`.
 
 Every "not starting" decision gets a reason in `state.json` (`lastReport`, `waiting`, each PR's `wait`), and the panel shows it.
 

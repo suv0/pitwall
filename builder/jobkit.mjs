@@ -19,7 +19,7 @@ const infraReason = (text) => { for (const [re, why] of INFRA) if (re.test(text 
 //   retryable: a usage or API limit, the stack or Docker down, a network or GitHub timeout, a runner that died
 //              silently (no result.json and no clean finish), a time cap on a job whose draft PR is pushed.
 //   final:     the job reported failed for a code reason, "held", an alert (needs a person), a time cap with
-//              nothing pushed, a clean finish that never wrote result.json.
+//              nothing pushed, a clean exit that never wrote result.json.
 export function classifyEnd({ result, tail = "", code, kind, hadPr, stopped = false }) {
   const outcome = result?.outcome;
   if (stopped && !outcome) return { cls: "final", reason: "stopped from the panel" };
@@ -30,7 +30,7 @@ export function classifyEnd({ result, tail = "", code, kind, hadPr, stopped = fa
   const recent = tail.slice(-6000);
   if (!outcome) { // no result.json (tick.mjs may have added only pr and note after finding a left draft)
     if (/usage_limit_reached/.test(tail)) return { cls: "retryable", reason: "Claude usage limit" };
-    if (code === "timeout") return hadPr && (kind === "build" || kind === "finish")
+    if (code === "timeout") return hadPr && kind === "build"
       ? { cls: "retryable", reason: "time cap, draft pushed" } : { cls: "final", reason: "time cap, nothing pushed" };
     const infra = infraReason(recent);
     if (infra) return { cls: "retryable", reason: infra };
