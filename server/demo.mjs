@@ -103,9 +103,10 @@ const W = { rules: {},
     { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
   ],
-  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }],
+  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items" }, { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar" }],
+  reviewFirst: [1219],
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
-  queue: [],
+  queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
   needs: [
     { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
@@ -149,7 +150,12 @@ export function state() {
   const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
-    control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue },
+    control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
+    // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
+    upNext: {
+      build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Building now." : "Starts when the builder is free.", stuck: false })),
+      review: W.reviewFirst.map((n) => ({ n, title: W.waiting.find((r) => r.n === n)?.title ?? "", why: W.reviews.some((r) => r.n === n) ? "Reviewing now." : "Waits for a free review slot; it goes first.", stuck: false })),
+    },
     reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
     watcher: { state: W.control.reviews, prs },
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
@@ -251,14 +257,22 @@ export function act(verb, args) {
     const title = row?.title ?? ISSUES[a] ?? "Issue " + a;
     drop();
     if (!W.job) W.job = { kind: "build", target: Number(a), title, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
-    else if (!W.queue.includes(Number(a))) W.queue.push(Number(a));
+    else W.queue = [Number(a), ...W.queue.filter((x) => x !== Number(a))]; // first, like the real brain
     note(`build ${a}`);
     return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };
   }
   if (verb === "review") {
     if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES) });
+    W.reviewFirst = [Number(a), ...W.reviewFirst.filter((x) => x !== Number(a))];
     note(`review ${a}`);
-    return { ok: true, output: `PR ${a} is queued for review. (demo)` };
+    return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };
+  }
+  if (verb === "order") {
+    const key = a === "build" ? "queue" : "reviewFirst", want = b === "none" ? [] : [...new Set(b.split(",").map(Number))];
+    const extra = want.filter((n) => !W[key].includes(n));
+    if (extra.length) return { ok: false, output: `Not changed: ${extra.join(", ")} is not in Up next. Add with Do next first. (demo)` };
+    W[key] = want; note(`order ${a} ${b}`);
+    return { ok: true, output: want.length ? `Up next ${a}s: ${want.join(", ")}. (demo)` : `Up next ${a}s is empty. (demo)` };
   }
   if (verb === "set" && a.startsWith("rule.")) {
     const r = RULES.find((x) => x.key === a.slice(5)); if (!r) return { ok: false, output: "unknown setting (demo)" };

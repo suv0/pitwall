@@ -154,6 +154,8 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
 .sktf{flex-basis:100%;display:flex;gap:6px}.sktf input{flex:1;min-width:0}
 .skempty{color:var(--dim);font-size:12.5px;padding:8px 0}
+.unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
+.unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap}
 #skc{width:min(520px,94vw)}#skc p{color:var(--dim);margin:8px 0 10px}#skc b{font-size:16px}
 #skc ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#skc li{margin:3px 0}
 #skc textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
@@ -356,6 +358,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCtl"></div></div>
       <div class="card"><div class="sh"><h2>Running and waiting</h2></div><div class="list" id="revList"></div>
         <form class="row addf" onsubmit="return false"><label class="sr" for="revPr">PR number</label><input id="revPr" type="number" inputmode="numeric" min="1" placeholder="PR number"><button type="button" data-act="review">Review now</button><span class="dim small">Skips the queue.</span></form></div>
+      <div class="card"><div class="sh"><h2>Up next</h2><span class="note">reviews you picked, in your order</span></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Posted reviews</h2><span class="note" id="verdictsNote">newest first</span></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
     </section>
 
@@ -364,6 +367,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
+      <div class="card"><div class="sh"><h2>Up next</h2><span class="note">builds you picked, in your order</span></div><div id="bldUp"></div></div>
       <div class="card"><div class="sh"><h2>Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
@@ -593,7 +597,7 @@ const runBy = (model, account) => [model ? model[0].toUpperCase() + model.slice(
 function reviewRow(p) {
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const pc = p.typical && p.elapsed != null ? Math.min(100, Math.round((p.elapsed / p.typical) * 100)) : null, act = p.status === "active";
-  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · <b class="who">${esc(w || "?")}</b> · <a href="#" data-log="review:${+p.n}" data-who="${esc(w)}">log</a></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span><button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
+  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div>${prL(p.n, p.repo)} ${esc(p.title ?? "")}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " lane" : ""} · <b class="who">${esc(w || "?")}</b> · <a href="#" data-log="review:${+p.n}" data-who="${esc(w)}">log</a></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = ["fix", "merge", "finish"].includes(j.kind) ? prL(j.target) : isL(j.target);
@@ -607,6 +611,7 @@ function reviews(x) {
   $("revCtl").innerHTML = ctl("reviews");
   const prs = S.watcher?.prs ?? [];
   $("revList").innerHTML = prs.map(reviewRow).join("") || `<div class="empty">No review running or waiting. New PRs show up here within 5 minutes.</div>`;
+  upNext("review");
   let t = "", last = "";
   for (const v of x.verdicts ?? []) {
     const k = dayKey(v.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
@@ -630,14 +635,15 @@ function builder(x) {
   $("bldCtl").innerHTML = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
   $("bldJob").innerHTML = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
-  $("bldQueue").innerHTML = b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
+  $("bldQueue").innerHTML = S.upNext ? "" : b.buildFirst?.length ? "Next in line: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // 2026-12-03 (Shuvo: "what is the next in line I can't see"): the builder's own order from its last check.
   const q = d.queue ?? [], JOBW = { merge: "merge", fix: "fix", finish: "finish", build: "build" }, first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
-  $("bldNext").innerHTML = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(JOBW[j.kind] ?? j.kind)}</span><div>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}<div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span></span></div>`).join("")
+  $("bldNext").innerHTML = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(JOBW[j.kind] ?? j.kind)}</span><div>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}<div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
   skips(d.skipped ?? []);
+  upNext("build");
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
@@ -824,6 +830,55 @@ function act(verb, args) {
   queue = queue.then(async () => { await post(); pendingN--; settledAt = Date.now(); render(); });
   return queue;
 }
+// ---- Up next and Do next (2026-12-07, Shuvo: "do this one next") ------------------------------------------------
+// Do next puts an issue first for the builder (build <n>) or a PR first for reviews (review <n>). Up next lists what
+// you picked, in your order, with up, down and remove (order <build|review> <list>). A running job is never stopped:
+// a picked review waits for a free slot, a picked build for the builder to be free.
+const unList = (kind) => (S?.upNext?.[kind] ?? []);
+function doNextBtn(kind, p) {
+  if (!S?.upNext) return ""; // a brain without Up next has no order to put it in
+  const n = +p.n;
+  if (kind === "review" && (p.status === "active" || repoOf(p.repo) !== repoOf(null))) return "";
+  if (unList(kind)[0]?.n === n) return `<span class="small dim">first up</span>`;
+  return `<button class="small go" data-dn="${kind}:${n}" title="Put ${kind === "build" ? "issue" : "PR"} ${n} first in Up next">Do next</button>`;
+}
+function upNext(kind) {
+  const box = $(kind === "build" ? "bldUp" : "revUp");
+  box.closest(".card").hidden = !S?.upNext;
+  if (!S?.upNext) return;
+  const L = unList(kind), last = L.length - 1;
+  box.innerHTML = L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t">${kind === "build" ? isL(u.n) : prL(u.n)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${u.stuck ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
+    + `<div class="skact"><button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
+    : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`;
+}
+function unSet(kind, nums) { // optimistic: the page shows the new order at once; the brain's answer follows
+  const key = kind === "build" ? "buildFirst" : "reviewFirst", by = new Map(unList(kind).map((u) => [u.n, u]));
+  S.upNext[kind] = nums.map((n) => by.get(n) ?? { n, title: "", why: "Added: it shows its status at the next check." });
+  if (S.control) S.control[key] = nums;
+  if (kind === "build" && S.builder) S.builder.buildFirst = nums;
+  render();
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-dn],[data-un]"); if (!t) return;
+  ev.preventDefault();
+  if (t.dataset.dn) {
+    const [kind, num] = t.dataset.dn.split(":"), n = +num;
+    t.disabled = true;
+    const a = await skAct(kind === "build" ? "build" : "review", [String(n)]);
+    t.disabled = false;
+    if (a.ok) unSet(kind, [n, ...unList(kind).map((u) => u.n).filter((x) => x !== n)]);
+    return;
+  }
+  const [how, kind, num] = t.dataset.un.split(":"), n = +num, nums = unList(kind).map((u) => u.n), i = nums.indexOf(n);
+  if (i < 0) return;
+  if (how === "x") nums.splice(i, 1);
+  else { const j = how === "up" ? i - 1 : i + 1; if (j < 0 || j >= nums.length) return; [nums[i], nums[j]] = [nums[j], nums[i]]; }
+  const before = unList(kind).map((u) => u.n);
+  unSet(kind, nums);
+  const a = await skAct("order", [kind, nums.join(",") || "none"], true);
+  if (!a.ok) unSet(kind, before); // put it back as it was; the toast says why
+  else toast(how === "x" ? `Removed ${kind === "build" ? "issue" : "PR"} ${n} from Up next.` : `Up next order saved.`, "ok");
+});
 // ---- Next in line: what to do with the issues the builder won't build (2026-12-07) -----------------------------
 // Shuvo: "I have all this list, now what?" The brain sends each skipped issue with a group (what you do), one plain
 // line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
@@ -839,7 +894,7 @@ const skOpen = { close: true, call: true, waiting: false, notcode: false, hidden
 const skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
 const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept out of the list until the next check shows them changed
 let skSig = "";
-const SK_BTN = { build: ["Build now", "go"], okay: ["Okay it", "go"], tell: ["Tell the builder…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
+const SK_BTN = { build: ["Do next", "go"], okay: ["Okay it", "go"], tell: ["Tell the builder…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
 function skRows(list) {
   return list.map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
     .map((s) => { const d = skDone.get(s.issue); if (!d) return s;
@@ -879,7 +934,7 @@ function skips(list) {
 }
 // The brain's answer, without act()'s queue: these change GitHub or the builder's files, not what the page draws.
 async function skAct(verb, args, quiet = false) {
-  if (!quiet) toast({ build: `Asking the builder to build issue ${args[0]}…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json();
     if (j.ok === false) { toast("Not done: " + (j.output ?? j.error ?? "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
@@ -940,7 +995,10 @@ document.addEventListener("click", async (ev) => {
   t.disabled = true;
   const a = await skAct(verb, [String(n)]);
   t.disabled = false;
-  if (a.ok) { if (verb === "unhide") skMark(n, "unhide"); else skMark(n, verb); }
+  if (a.ok) {
+    skMark(n, verb);
+    if (["build", "okay"].includes(verb) && S?.upNext) unSet("build", [n, ...unList("build").map((u) => u.n).filter((x) => x !== n)]);
+  }
 });
 document.addEventListener("submit", async (ev) => {
   const f = ev.target.closest("[data-skf]"); if (!f) return;

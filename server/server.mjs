@@ -234,6 +234,8 @@ function argsFor(verb, args) {
   // Next in line (2026-12-07): okay takes Needs review off an issue, hide/unhide edit the builder's skip list,
   // tell saves an instruction for an issue's next build, close closes it with a one-line comment. The brain
   // re-checks each issue on GitHub and refuses what does not fit (closed, not assigned, a bot report).
+  // Up next order (2026-12-07): reorder or drop the queued builds or reviews; the brain refuses numbers not queued.
+  if (verb === "order") return a.length === 2 && ["build", "review"].includes(a[0]) && /^(none|\d{1,6}(,\d{1,6}){0,49})$/.test(a[1]) ? a : null;
   if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (["tell", "close"].includes(verb)) {
     if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;
