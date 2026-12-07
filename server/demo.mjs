@@ -30,19 +30,19 @@ const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text f
 
 // Next in line: the assigned issues the builder won't build now, already grouped by what you do (the brain's shape,
 // docs/state-schema.md builderDetail.skipped). Made-up storefront issues covering every group and button.
-const DOCS = "https://github.com/octo-org/docs/issues/", PRS = "https://github.com/octo-org/storefront/pull/";
+const DOCS = "https://github.com/octo-org/specs/issues/", PRS = "https://github.com/octo-org/storefront/pull/";
 const sk = (issue, title, group, line, reason, extra = {}) => ({ issue, title, reason, code: extra.code ?? null, group, who: extra.who ?? null, line, link: extra.link ?? null,
   actions: extra.actions ?? ["build", "tell", "close", "hide"], tell: extra.tell ?? null,
   closeText: { close: "Nothing is left to do here, so I'm closing this.", notcode: "No code change is left here, so I'm closing this." }[group] ?? "Closing this, it's no longer needed." });
 const SKIPPED = [
   sk(377, "Checkout: remove the old coupon field", "close", "Already done on main; nothing left to build.", "skipped: Nothing left to build on 377: the old coupon field was removed in PR 1102 (merged 2 Dec) and no test or page still uses it.", { code: "skipped" }),
   sk(384, "Footer: update the copyright year", "close", "Another PR already changed it; nothing left.", "skipped: PR 1150 (merged) changed the footer year; the issue's one box is done.", { code: "skipped" }),
-  sk(395, "Payments: refund webhook retries", "waiting", "Blocked: waits on Maya to answer Docs 88.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Docs 88", url: DOCS + 88 }, actions: ["close", "hide"] }),
-  sk(398, "Accounts: delete-my-data button", "waiting", "Blocked: waits on Maya to answer Docs 91.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Docs 91", url: DOCS + 91 }, actions: ["close", "hide"] }),
+  sk(395, "Payments: refund webhook retries", "waiting", "Blocked: waits on Maya to answer Spec 88.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Spec 88", url: DOCS + 88 }, actions: ["close", "hide"] }),
+  sk(398, "Accounts: delete-my-data button", "waiting", "Blocked: waits on Maya to answer Spec 91.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Spec 91", url: DOCS + 91 }, actions: ["close", "hide"] }),
   sk(402, "Invoices: show the tax line per country", "waiting", "Built as PR 1188; waits for review and merge.", "built as PR 1188", { code: "built", who: "PRs already open", link: { label: "PR 1188", url: PRS + 1188 }, actions: ["hide"] }),
   sk(407, "Shipping: label printer settings", "waiting", "Blocked, but the issue doesn't say on what. Open it to check.", "labelled Blocked", { code: "blocked", who: "Not named on the issue", actions: ["close", "hide"] }),
   sk(409, ISSUES[409], "call", "Failed a few times. Tell it what to change, or build again.", "failed 3 times; waits for an issue update", { code: "failed", tell: "Use the existing csv helper in lib/export, don't add a library." }),
-  sk(412, "Search: synonyms for watch brands", "call", "Held for your okay. Okay it and the builder picks it up.", "labelled Needs review: waits for Shuvo to okay it (take the label off)", { code: "needsReview", actions: ["okay", "close", "hide"] }),
+  sk(412, "Search: synonyms for watch brands", "call", "Held for your okay. Okay it and the builder picks it up.", "labelled Needs review: waits for you to okay it (take the label off)", { code: "needsReview", actions: ["okay", "close", "hide"] }),
   sk(415, "Release: rotate the payment provider keys", "notcode", "Only a key change on prod is left; no code to write.", "skipped: Not code work: the code reads the new key already; only the key itself has to be set on production.", { code: "skipped" }),
   sk(419, "[BOT] Weekly dependency audit", "notcode", "A bot's daily report sent to every developer, not a task.", "a bot's report (platform, every developer assigned)", { code: "bot", actions: ["hide"] }),
   sk(366, "Tracking list: page audit", "hidden", "A tracking list, not one buildable change.", "on the skip list (skip.json)", { code: "skiplist", actions: ["unhide", "close"] }),

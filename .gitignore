@@ -9,3 +9,6 @@ app/gen/
 # builder settings and runtime data
 builder.config.json
 builder/data/
+
+# local backups
+*.bak-*

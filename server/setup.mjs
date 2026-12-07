@@ -82,7 +82,8 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
   async function tools(force) {
     if (!force && toolsCache.v && Date.now() - toolsCache.at < 60_000) return toolsCache.v;
     if (force) where.clear();
-    const major = Number(process.versions.node.split(".")[0]);
+    const [major, minor] = process.versions.node.split(".").map(Number);
+    const nodeOk = major > 20 || (major === 20 && minor >= 11); // 20.11 or newer
     const [git, ghV, claudeV] = await Promise.all([tool("git", ["--version"]), tool("gh", ["--version"]), tool("claude", ["--version"])]);
     const [ghAuth, ghUser, claudeAuth] = await Promise.all([
       ghV.ok ? tool("gh", ["auth", "status"]) : null,
@@ -94,7 +95,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     const apiKey = !!process.env.ANTHROPIC_API_KEY;
     const first = (s) => String(s ?? "").split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
     const list = [
-      { key: "node", label: "Node.js 20 or newer", state: major >= 20 ? "ok" : "need", detail: `Node ${process.versions.node}`, fix: major >= 20 ? null : INSTALL.node },
+      { key: "node", label: "Node.js 20.11 or newer", state: nodeOk ? "ok" : "need", detail: `Node ${process.versions.node}`, fix: nodeOk ? null : INSTALL.node },
       { key: "git", label: "Git", state: git.ok ? "ok" : "need", detail: git.ok ? first(git.out) : "not installed", fix: git.ok ? null : INSTALL.git },
       { key: "gh", label: "GitHub CLI (gh)", state: ghV.ok ? "ok" : "need", detail: ghV.ok ? first(ghV.out) : "not installed", fix: ghV.ok ? null : INSTALL.gh },
       { key: "ghAuth", label: "Signed in to GitHub", state: !ghV.ok ? "wait" : ghAuth?.ok && login ? "ok" : "need",

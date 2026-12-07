@@ -4,8 +4,11 @@
 import http from "node:http";
 import { execFileSync } from "node:child_process";
 
-// What listens on a TCP port, by name (netstat -ano, then tasklist). Null when nothing is found.
+// What listens on a TCP port, by name. Null when nothing is found or the lookup is not possible.
+// Windows: netstat -ano, then tasklist. macOS and Linux: lsof, else ss. Both are best effort: a port below 1024
+// usually fails there for another reason (no admin rights), which the caller reports with the error code.
 export function holderOf(port) {
+  if (process.platform !== "win32") return holderUnix(port);
   try {
     const out = execFileSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", timeout: 10_000, windowsHide: true });
     const re = new RegExp(`^\\s*TCP\\s+\\S+:${port}\\s+\\S+\\s+LISTENING\\s+(\\d+)`, "gim");
@@ -17,6 +20,20 @@ export function holderOf(port) {
       return pid === "4" ? "System (HTTP.sys, pid 4: IIS or a URL reservation)" : `${name} (pid ${pid})`;
     }).join(", ");
   } catch { return null; }
+}
+
+function holderUnix(port) {
+  const run = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
+  // lsof -F prints one field per line: p<pid>, c<command>
+  const l = run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"]);
+  if (l) {
+    const found = []; let pid = null;
+    for (const line of l.split("\n")) { if (line[0] === "p") pid = line.slice(1); else if (line[0] === "c" && pid) found.push(`${line.slice(1)} (pid ${pid})`); }
+    if (found.length) return [...new Set(found)].join(", ");
+  }
+  const ss = run("ss", ["-ltnpH", `sport = :${port}`]);
+  const m = [...ss.matchAll(/users:\(\("([^"]+)",pid=(\d+)/g)].map((x) => `${x[1]} (pid ${x[2]})`);
+  return m.length ? [...new Set(m)].join(", ") : null;
 }
 
 export function startDoor({ ip, primary = 80, fallback = 47800, handler, onChange = () => {}, name = "localhost", downMs = 60_000, upgradeMs = 600_000, holder = holderOf }) {
@@ -41,7 +58,7 @@ export function startDoor({ ip, primary = 80, fallback = 47800, handler, onChang
     if (a.code === "EADDRNOTAVAIL") { set({ state: "down", url: null, port: null, holder: null, why: "Tailscale is off on this PC" }); timer = setTimeout(acquire, downMs); return; }
     const who = holder(primary);
     const b = await bind(fallback);
-    if (b.ok) { adopt(b.s, fallback, { holder: who, why: `port ${primary} is held by ${who ?? "something that netstat does not name"} (${a.code})` }); timer = setTimeout(upgrade, upgradeMs); return; }
+    if (b.ok) { adopt(b.s, fallback, { holder: who, why: who ? `port ${primary} is held by ${who} (${a.code})` : a.code === "EACCES" ? `port ${primary} needs admin rights on this system (${a.code}), so the door uses ${fallback}` : `port ${primary} is not free (${a.code}) and the program holding it could not be named` }); timer = setTimeout(upgrade, upgradeMs); return; }
     set({ state: "down", url: null, port: null, holder: who, why: `ports ${primary} and ${fallback} both failed (${a.code}, ${b.code})` });
     timer = setTimeout(acquire, downMs);
   }

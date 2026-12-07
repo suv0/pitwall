@@ -3,9 +3,10 @@
 // Run: node scripts/make-icons.mjs
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const OUT = join(import.meta.dirname, "..", "app", "icons");
+const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "app", "icons");
 const C = { bgTop: [26, 36, 50], bgBot: [12, 16, 22], ring: [226, 232, 240], tick: [106, 167, 255], hand: [240, 244, 248], core: [63, 178, 127], crown: [170, 180, 192] };
 
 // Distance from point p to segment a-b.

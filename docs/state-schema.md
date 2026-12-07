@@ -8,34 +8,50 @@ Set it in `config.json`:
 { "brain": ["node", "C:/path/to/my-brain.mjs"] }
 ```
 
-Without `brain`, the panel runs `node ~/.claude/autopilot/ap.mjs` (the author's own setup). Every brain call gets the environment variable `AP_FROM=panel`, so the brain can tell panel calls apart from its own.
+Without `brain` the page opens its Setup screen. (One exception, for the author's own setup: if `~/.claude/autopilot/ap.mjs` exists, the panel uses that.) Every brain call gets the environment variable `AP_FROM=panel`, so the brain can tell panel calls apart from its own.
+
+The brain is started **without a shell**: the first item is the program, the rest are its arguments, with no quoting, pipes or `%VAR%` expansion. On Windows use `node`, a `.exe` or a full path to one, not a `.cmd` or `.bat` file (npm's command shims are `.cmd` files: point at the `.js` or `.mjs` file with `node` instead). A call that runs past its time limit (2 minutes for `--json`, about 5 minutes for a verb) is killed together with everything it started.
 
 ## Two kinds of call
 
 | Call | When | What the brain does |
 | --- | --- | --- |
-| `<brain> --json` | every 5 seconds | Print one JSON object (the state) on stdout and exit 0. |
+| `<brain> --json` | every 10 seconds, and right after any button press | Print one JSON object (the state) on stdout and exit 0. |
 | `<brain> <verb> <args...>` | when someone presses a button | Do it, print one short line for the toast, exit 0 (done) or non-zero (refused). |
 
-Keep `--json` fast: cache anything slow (API calls, `gh`, disk scans) for a minute or so. The panel waits at most 120 seconds. If the output isn't valid JSON, the panel keeps the last good state and marks it as old.
+Keep `--json` fast: cache anything slow (API calls, `gh`, disk scans) for a minute or so. The panel waits at most 120 seconds, and never starts a second `--json` while one runs. If the output isn't valid JSON, the panel keeps the last good state and marks it as old.
 
 ## Verbs
 
 The server checks every call against this list before it runs anything. A brain doesn't have to support every verb: it can refuse one with a non-zero exit and a reason.
 
-| Verb | Arguments | Meaning |
+| Verb | Arguments (exactly what the server accepts) | Meaning |
 | --- | --- | --- |
-| `pause` | `reviews`, `builder`, `base`, `docker` or `all` | Finish what's running, start nothing new. |
+| `pause` | one of `reviews`, `builder`, `base`, `docker`, `all` | Finish what's running, start nothing new. |
 | `resume` | same | Back to normal. |
-| `stop` | `reviews`, `builder`, `base` or `all` | End what's running now. The page asks first. |
-| `review` | a PR number | Review this PR next. |
+| `stop` | one of `reviews`, `builder`, `base`, `all` | End what's running now. The page asks first. |
+| `review` | a PR number (1 to 6 digits) | Review this PR next. |
 | `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
 | `build` | an issue number | Build this issue next. |
+| `order` | `build` or `review`, then `none` or up to 50 numbers separated by commas, for example `build 409,418` | Put the queued builds or reviews in this order (`none` empties the list). The brain refuses a number that isn't queued. |
+| `okay` | an issue number | Take the "needs review" hold off an issue, so it can be built. The brain checks the issue on GitHub and refuses what doesn't fit. |
+| `hide` / `unhide` | an issue number | Add the issue to the builder's skip list, or take it off. |
+| `tell` | an issue number, then one text | Save an instruction for that issue's next build. |
+| `close` | an issue number, then one text | Close the issue with that text as a one-line comment. The page confirms first. |
 | `fix` | `docker` | Run the brain's own repair for that part. |
-| `note` | one free-text argument, up to 500 characters (the server turns control characters into spaces) | Send a steering note to the running builder job. The brain appends it to a file in the job's run folder, which the job reads between steps. Only works while a job runs: otherwise refuse with a non-zero exit and a reason. |
+| `note` | one free-text argument | Send a steering note to the running builder job. The brain appends it to a file in the job's run folder, which the job reads between steps. Only works while a job runs: otherwise refuse with a non-zero exit and a reason. |
 | `meter` | none | Read usage limits again now. |
-| `set` | key, value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, any listed in `config.json` `setKeys`, and `rule.<key>` for the brain's own settings (see Settings below; the brain checks the value against its catalog). Values are 1–24 letters, digits, dots, dashes or underscores. |
+| `sync` | none | Start the check of your open issues now. The brain refuses a second one while one runs. |
+| `sync-apply` | `<repo>:<number>`, for example `storefront:415` (repo: 1 to 40 letters, digits, dots, dashes or underscores) | Do the one comment or issue update that the last sync proposed, after the Okay step in the page. |
+| `set` | key, then value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, any listed in `config.json` `setKeys`, and `rule.<key>` for the brain's own settings (see Settings below; the brain checks the value against its catalog). |
 | `log` | kind, id | Only for a custom brain, and optional: print `{"name": "...", "lines": ["..."]}` for a log the page asks for. |
+
+Rules that apply to every argument:
+
+- Every argument is a plain string. The brain is started without a shell, so nothing is expanded.
+- Text arguments (`tell`, `close`, `note`) are 1 to 500 characters. Control characters become spaces, and a text that starts with `-` is refused, so it can never read as an option.
+- A `set` value is 1 to 80 characters: it starts with a letter, digit, dot or underscore, and may continue with letters, digits, `. _ - / :`. That lets a model name such as `vendor/model:free` through. A value never starts with `-`.
+- A call that doesn't match its row is answered with "not allowed" and the brain is not started.
 
 ## The state
 
@@ -52,7 +68,7 @@ Every field is optional. A section without its data stays empty or hidden, so st
 }
 ```
 
-`state` is `on`, `paused` or `stopped`. Report only the parts you have. The top buttons (Resume all, Pause all, Stop all) and the switches work on the parts present, and the Builder page hides the base and Docker cards when those parts are missing.
+`state` is `on`, `paused` or `stopped`. Report only the parts you have. `control` can also carry two lists of numbers, `buildFirst` (issue numbers) and `reviewFirst` (PR numbers): what was put first with Do next, in order. The page uses them to show which rows are queued. The top buttons (Resume all, Pause all, Stop all) and the switches work on the parts present, and the Builder page hides the base and Docker cards when those parts are missing.
 
 ### Needs you
 
@@ -86,7 +102,16 @@ The cards at the top of the Overview, one per thing a person may act on.
 "health": [{ "name": "GitHub", "color": "g", "text": "ok" }]
 ```
 
-`color` is `g` (green), `a` (amber) or `r` (red). When `health` is missing, the page builds the author's own chips from `docker`, `stack`, `base`, `watch`, `ci` and `phone`, showing only the chips whose data is present.
+`color` is `g` (green), `a` (amber) or `r` (red). An optional `url` makes the chip a link. When `health` is missing, the page builds its own chips from these fields, showing only the chips whose data is present:
+
+| Field | Shape | Chip |
+| --- | --- | --- |
+| `docker` | `"up"` (anything else is red "down") | Docker |
+| `stack` | `{ "missing": ["web"], "unhealthy": [] }` | Build stack: red when something is missing, amber when unhealthy, green otherwise |
+| `base` | `{ "status": "ready" \| "building" \| "failing", "at": "10:05 UTC" }` | Review base |
+| `watch` | `{ "alive": true, "lastRunMin": 1 }` | Autopilot: green with "N min ago", or red "not running" |
+| `ci` | `{ "label": "CI", "color": "g", "text": "main green", "blocked": false }` | see below |
+| `phone` | `{ "state": "ok" \| "fallback" \| "down" \| "starting" \| "off", "url": "http://my-pc", "port": 80 }` | Phone door (hidden when `off`) |
 
 The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "text": "main red (3)", "blocked": false }` and the chip shows your CI's name, colour and words. A brain that sends only `{ "blocked": true }` gets the GitHub Actions wording ("GitHub CI", blocked or ok). `blocked` means the CI is not running jobs at all, and it also colours the "Builder PRs waiting" number red.
 
@@ -106,8 +131,8 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 - `builderDetail.skipped`: the assigned issues the builder won't build now, under the queue, grouped by what you do with them:
 
   ```json
-  { "issue": 490, "title": "...", "reason": "labelled Blocked", "group": "waiting", "who": "Raihan",
-    "line": "Blocked: waits on Raihan to answer Docs 1009.", "link": { "label": "Docs 1009", "url": "https://..." },
+  { "issue": 490, "title": "...", "reason": "labelled Blocked", "group": "waiting", "who": "Maya",
+    "line": "Blocked: waits on Maya to answer Spec 12.", "link": { "label": "Spec 12", "url": "https://..." },
     "actions": ["close", "hide"], "tell": null, "closeText": "Closing this, it's no longer needed." }
   ```
 
@@ -118,12 +143,12 @@ A card on the Overview listing the apps and tools running on the machine, groupe
   { "on": true, "post": true, "rewrite": true, "at": "07:30", "status": "done", "phase": "", "startedAt": "2026-12-07T01:30:03Z", "finishedAt": "2026-12-07T01:41:50Z",
     "dry": false, "line": "38 checked · 3 answered · 2 already done · 1 doc changed", "error": null, "docsSha": "a41c9e2", "devSha": "5be07d3c1",
     "counts": { "checked": 38, "answered": 3, "done": 2, "docchanged": 1 }, "previous": null,
-    "items": [{ "id": "mono:402", "repo": "mono", "issue": 402, "title": "...", "url": "https://...", "his": true, "verdict": "answered",
-      "why": "Docs 77 was answered.", "evidence": { "ref": "77", "url": "https://...", "label": "Docs 77" },
+    "items": [{ "id": "storefront:402", "repo": "storefront", "issue": 402, "title": "...", "url": "https://...", "his": true, "verdict": "answered",
+      "why": "Spec 77 was answered.", "evidence": { "ref": "77", "url": "https://...", "label": "Spec 77" },
       "action": "done", "actionNote": "took Blocked off and commented", "kind": null, "newText": null, "comment": null, "carried": false }] }
   ```
 
-  `status` is `running|done|failed|never`; `phase` says the step while it runs; `at` is the daily time in the page's zone; `on` and `post` are the two Settings switches. Each item has a `verdict` (`answered`, `done`, `docchanged`, `failed`) and an `action`: `done` (it posted, `actionNote` says what), `proposed` (waits for the Okay button; `comment` holds the text), `close-proposed` (a finished issue of yours: it shows in Next in line under Close it, closing needs your Okay there), `skipped`, `failed` or `none`. The Okay button sends `sync-apply <repo>:<n>` (for example `mono:415`) after a confirm that shows the comment; Sync now sends `sync`, and the brain refuses a second one while one runs. A proposal from an earlier run that still waits stays on the list with `carried: true`. `rewrite` is a third Settings switch. For an issue of yours whose docs line changed (`verdict: docchanged`), the issue text itself is rewritten: `kind` says what that means (`plain`: same ask, it builds normally; `look`: the ask changed, it also gets Needs review; `unblocked`: Blocked comes off; `close`: it moves to Close it), `actionNote` says what happened (for example "updated, builds normally"), and while the Okay is pending `newText` holds the new issue text.
+  `status` is `running|done|failed|never`; `phase` says the step while it runs; `at` is the daily time in the page's zone; `on` and `post` are the two Settings switches. Each item has a `verdict` (`answered`, `done`, `docchanged`, `failed`) and an `action`: `done` (it posted, `actionNote` says what), `proposed` (waits for the Okay button; `comment` holds the text), `close-proposed` (a finished issue of yours: it shows in Next in line under Close it, closing needs your Okay there), `skipped`, `failed` or `none`. The Okay button sends `sync-apply <repo>:<n>` (for example `storefront:415`) after a confirm that shows the comment; Sync now sends `sync`, and the brain refuses a second one while one runs. A proposal from an earlier run that still waits stays on the list with `carried: true`. `rewrite` is a third Settings switch. For an issue of yours whose docs line changed (`verdict: docchanged`), the issue text itself is rewritten: `kind` says what that means (`plain`: same ask, it builds normally; `look`: the ask changed, it also gets Needs review; `unblocked`: Blocked comes off; `close`: it moves to Close it), `actionNote` says what happened (for example "updated, builds normally"), and while the Okay is pending `newText` holds the new issue text.
 - `routing.prefs.openrouter`: `{ "on", "chores", "drafts": "on|off", "weekCapUsd": 5, "cheapModel", "midModel": "auto|<model>" }` plus `openrouter`: `{ "models": { "cheap": [...], "mid": [...] }, "week": { "runs", "usd", "chores", "drafts" }, "lastRun" }`. With both, the OpenRouter card on Accounts gets its switches, cap and model pickers (`set route.openrouter.<field> <value>`, allowed by the server). Your work may not split into chores and drafts: send `openrouter.labels` to rename them, for example `{ "tag": "lint and docs", "chores": ["Lint jobs", "Fix style warnings."], "drafts": ["Docs", "First drafts of docs pages."] }`. Each entry is `[label, help line]`; the keys are `tag`, `intro`, `short`, `on`, `chores`, `drafts`, `cheapModel` and `midModel`, and a missing one keeps the default words.
 
 ### Running work
@@ -146,7 +171,7 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
 ### Accounts, limits and settings (optional)
 
-`accounts` (`key`, `email`, `role`, `doingNow`, `login`, `fiveHour`, `week`, `fiveResets`, `weekResets`), `usage` (`at`, `codex`, `openrouter`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
+`accounts` (`key`, `dir` the account's config folder, `email`, `role`, `doingNow`, `login`, `loginExpires` a date, `fiveHour`, `week`, `fiveResets`, `weekResets`, `readAt` when its limits were read), `usage` (`at`, `codex`, `openrouter`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
 
 ### Settings the brain offers (optional)
 
@@ -189,7 +214,7 @@ A brain can send its own history. Otherwise the server reads the author's log fo
 ```
 
 - `event`: `APPROVE`, `REQUEST_CHANGES` or `COMMENT`.
-- `builds.outcome`: `failed`, `error` or `timeout` count as failed. Anything else counts as finished. `label` and `url` replace the default "issue N" or "PR N" link.
+- `builds.outcome`: `failed`, `error` and `timeout` count as failed. `held`, `stopped`, `retry`, `skipped` and `cancelled` are not results and are left out of the daily counts. Anything else (`ok`, `finished`, `merged`, ...) counts as ok. `label` and `url` replace the default "issue N" or "PR N" link.
 - `activity`: the last 2 days. `src` is `reviews`, `builder`, `autopilot` or `actions` (the page shows `actions` as "you"). Put up to 30 days in `activityAll` and the "Show the last 7/30 days" button uses it.
 - `stats`: 14 daily rows of `{ day, approve, changes, comment, ok, failed }`. Leave it out and the server works them out from `verdicts` and `builds`.
 

@@ -9,7 +9,8 @@
 //   BRAIN_REPO   owner/name to watch (required), e.g. cli/cli
 //   BRAIN_STATE  where it keeps its own small state file (default: ~/.minimal-brain.json)
 //
-// The panel asks for --json every 5 seconds, so GitHub answers are cached for 60 seconds.
+// The panel asks for --json every 10 seconds, so GitHub answers are cached for 60 seconds.
+// The panel starts a brain without a shell: on Windows point it at `node` (or an .exe), not a .cmd file.
 // "Paused" here means: keep showing the last answer, stop asking GitHub. Nothing is ever changed on GitHub.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -59,6 +60,11 @@ if (!s.cache || Date.now() - Date.parse(s.cache.at) > 60_000) {
       prs: watching("reviews") || !s.cache ? gh(["pr", "list", "-R", REPO, "--limit", "30", "--json", "number,title,url,reviewDecision,isDraft,statusCheckRollup,createdAt"]) : s.cache.prs,
       runs: watching("builder") || !s.cache ? gh(["run", "list", "-R", REPO, "--limit", "100", "--json", "databaseId,displayTitle,conclusion,status,createdAt,updatedAt,event,url"]) : s.cache.runs,
     };
+    // The gh calls are slow. A pause or resume may have been written while they ran, so read the file again
+    // and keep its control and notes: only the cache is ours to write.
+    const latest = load();
+    if (latest.control) s.control = latest.control;
+    if (latest.mine) s.mine = latest.mine;
     save(s);
   } catch (e) { error = String(e.message ?? e).split("\n")[0].slice(0, 200); }
 }

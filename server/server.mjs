@@ -3,34 +3,43 @@
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
 import http from "node:http";
-import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, openSync, readSync, closeSync } from "node:fs";
-import { join, basename } from "node:path";
-import { pathToFileURL } from "node:url";
+import { execFile } from "node:child_process";
+import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
+import { join, basename, dirname, isAbsolute } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
 
-const DEMO = process.argv.includes("--demo") || (process.env.PITWALL_DEMO ?? process.env.ALLCHRONO_CONTROL_DEMO) === "1";
+const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
 const writeFileSync = DEMO ? () => {} : writeFileSyncReal;
 const appendFileSync = DEMO ? () => {} : appendFileSyncReal;
 
 // Code lives in this repo; runtime data (port.txt, door.json, history) and config.json live in DATA.
-const CODE = import.meta.dirname;
-const DATA = process.env.PITWALL_DATA || process.env.ALLCHRONO_CONTROL_DATA || (DEMO ? join(tmpdir(), "control-panel-demo") : join(homedir(), ".claude", "control-panel"));
+const CODE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, this works on every 20.x
+const DATA = process.env.PITWALL_DATA || (DEMO ? join(tmpdir(), "pitwall-demo") : join(homedir(), ".claude", "control-panel"));
+if (!DEMO) try { mkdirSync(DATA, { recursive: true }); } catch {} // first run: the folder does not exist yet
 const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
 const CFG = readConfig();
 const C = join(homedir(), ".claude");
 const P = CFG.paths ?? {};
-const AP = P.autopilot ?? join(C, "autopilot");
-const WATCHER = P.watcher ?? join(C, "pr-autoreview");
-const BUILDER = P.builder ?? join(C, "issue-builder");
-const RUNS = P.buildRuns ?? join(homedir(), "work", "autobuild-runs");
-const REVIEW_RUNS = P.reviewRuns ?? join(homedir(), "work", "autoreview-runs");
+// Log folders come from config.json "paths". Without them these point at an empty folder in DATA, so the log
+// readers find nothing. One exception: no "brain" in config.json and the author's ~/.claude/autopilot/ap.mjs exists
+// (the author's own setup), then its sibling folders are used as before.
+const OWN_AP = join(C, "autopilot");
+const LEGACY = !CFG.brain && existsSync(join(OWN_AP, "ap.mjs"));
+const NONE = join(DATA, "no-logs");
+const AP = P.autopilot ?? (LEGACY ? OWN_AP : join(NONE, "autopilot"));
+const WATCHER = P.watcher ?? (LEGACY ? join(C, "pr-autoreview") : join(NONE, "watcher"));
+const BUILDER = P.builder ?? (LEGACY ? join(C, "issue-builder") : join(NONE, "builder"));
+const RUNS = P.buildRuns ?? (LEGACY ? join(homedir(), "work", "autobuild-runs") : join(NONE, "build-runs"));
+const REVIEW_RUNS = P.reviewRuns ?? (LEGACY ? join(homedir(), "work", "autoreview-runs") : join(NONE, "review-runs"));
 // Review run folders look like <repo>-<number>; group 1 is the repo name, group 2 the PR number.
 const REVIEW_RUN_RE = (() => { try { return new RegExp(P.reviewRunPattern || "^(.+)-([0-9]+)$"); } catch { return /^(.+)-([0-9]+)$/; } })();
-// Optional helper that hides console windows of child processes on Windows.
-{ const hw = join(C, "bin", "hide-windows.mjs"); if (!DEMO && existsSync(hw)) await import(pathToFileURL(hw).href); }
+// Optional preload module (the author's helper that hides console windows of child processes on Windows).
+// config.json "preload" can name another absolute path; it is imported only when the file exists.
+const PRELOAD = typeof CFG.preload === "string" && isAbsolute(CFG.preload) ? CFG.preload : join(C, "bin", "hide-windows.mjs");
+if (!DEMO && existsSync(PRELOAD)) await import(pathToFileURL(PRELOAD).href);
 const node = process.execPath;
 const argPort = (() => { const i = process.argv.indexOf("--port"); return i > 0 ? Number(process.argv[i + 1]) || null : null; })();
 const BASE_PORT = argPort ?? (DEMO ? 47810 : CFG.port ?? 47800);
@@ -83,14 +92,22 @@ const sub = new Set();
 function runAp(args, timeout = 90_000) {
   return new Promise((resolve) => {
     if (!BRAIN) return resolve({ ok: false, noBrain: true, output: "No brain is set. Open Setup on this PC." });
-    // 2026-12-02: a plain execFile timeout ends only the brain's node.exe and leaves the gh/docker/node it started alive.
-    // The timer kills the whole tree instead.
-    let timer = null;
-    const child = execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", windowsHide: true, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
-      clearTimeout(timer);
-      resolve({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
+    // A plain execFile timeout ends only the brain's own process and leaves what it started alive, so the timer
+    // kills the whole tree: taskkill /T on Windows, the process group elsewhere (the child is its own group leader).
+    // The promise settles once, even if a grandchild keeps the output pipe open after the kill.
+    let timer = null, grace = null, done = false;
+    const WIN = process.platform === "win32";
+    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); clearTimeout(grace); resolve(r); };
+    const child = execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", windowsHide: true, detached: !WIN, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
+      finish({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
-    timer = setTimeout(() => { try { execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {}); } catch {} }, timeout);
+    timer = setTimeout(() => {
+      try {
+        if (WIN) execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {});
+        else { try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } }
+      } catch {}
+      grace = setTimeout(() => finish({ ok: false, cantStart: false, output: `the brain took longer than ${Math.round(timeout / 1000)} s and was stopped` }), 3000);
+    }, timeout);
   });
 }
 
@@ -138,7 +155,7 @@ function activity(days = 2, max = 250) {
 
 // ---- v2 extras: daily stats, usage history, first-seen times for Needs you --------------------
 const HIST = join(DATA, "usage-history.jsonl");
-const bdDay = (ms) => new Date(ms + UI.tzOffsetHours * 3600e3).toISOString().slice(0, 10); // a day in the panel's time zone
+const localDay = (ms) => new Date(ms + UI.tzOffsetHours * 3600e3).toISOString().slice(0, 10); // a day in the panel's time zone
 let verdictCache = { at: 0, v: [] };
 function allVerdicts() {
   if (Date.now() - verdictCache.at < 60_000) return verdictCache.v;
@@ -163,12 +180,14 @@ function builds() {
   }
   return out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 }
+const FAILED = new Set(["failed", "error", "timeout"]), NOT_RESULT = new Set(["held", "stopped", "retry", "skipped", "cancelled"]);
 function stats(vs, bs) {
   const days = [];
-  for (let i = 13; i >= 0; i--) days.push(bdDay(Date.now() - i * 864e5));
+  for (let i = 13; i >= 0; i--) days.push(localDay(Date.now() - i * 864e5));
   const row = Object.fromEntries(days.map((d) => [d, { approve: 0, changes: 0, comment: 0, ok: 0, failed: 0 }]));
-  for (const v of vs) { const r = row[bdDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
-  for (const b of bs) { const r = row[bdDay(Date.parse(b.t))]; if (r) r[b.outcome === "failed" || b.outcome === "error" || b.outcome === "timeout" ? "failed" : "ok"]++; }
+  for (const v of vs) { const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
+  // failed, error and timeout count as failed; held, stopped, retry (and skipped, cancelled) are not results and are left out; the rest counts as ok.
+  for (const b of bs) { const r = row[localDay(Date.parse(b.t))]; if (r && !NOT_RESULT.has(b.outcome)) r[FAILED.has(b.outcome) ? "failed" : "ok"]++; }
   return days.map((d) => ({ day: d, ...row[d] }));
 }
 let lastHist = (() => { const l = tailLines(HIST, 1)[0]; try { return JSON.parse(l).at; } catch { return null; } })();
@@ -187,10 +206,13 @@ function recordUsage(ap) {
 }
 const usageHistory = () => tailLines(HIST, 2000).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((r) => r && Date.parse(r.at) > Date.now() - 8 * 864e5);
 const SEEN = join(DATA, "needs-seen.json");
+let seenMem = readJson(SEEN, {}), seenJson = JSON.stringify(seenMem); // kept in memory; the file is written only when it changes
 function stampNeeds(list) {
-  const seen = readJson(SEEN, {}), now = new Date().toISOString(), keep = {};
-  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seen[k] ?? now; return { ...n, since: keep[k] }; });
-  try { writeFileSync(SEEN, JSON.stringify(keep)); } catch {}
+  const now = new Date().toISOString(), keep = {};
+  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
+  const j = JSON.stringify(keep);
+  if (j !== seenJson) { try { writeFileSync(SEEN, j); seenJson = j; } catch {} }
+  seenMem = keep;
   return out;
 }
 
@@ -215,11 +237,23 @@ async function build() {
     cache = { at: Date.now(), data: { ...ap, needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
-  for (const res of sub) { try { res.write(`data: ${JSON.stringify(payload())}\n\n`); } catch {} }
+  push();
+}
+// One JSON string per tick, the same one for every page that listens. Nothing is sent when only the clock changed
+// (servedAt and extra.at), except once a minute so the page's "Updated hh:mm" keeps moving; an action forces a push.
+let lastBody = null, lastKey = null, lastPushAt = 0, forcePush = false;
+function push() {
+  const p = payload(), body = JSON.stringify(p), key = JSON.stringify({ ...p, servedAt: 0, extra: p.extra ? { ...p.extra, at: 0 } : p.extra });
+  lastBody = body;
+  if (!forcePush && key === lastKey && Date.now() - lastPushAt < 60_000) return;
+  forcePush = false; lastKey = key; lastPushAt = Date.now();
+  const msg = `data: ${body}\n\n`;
+  for (const res of sub) { try { res.write(msg); } catch {} }
 }
 const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, setup: DEMO ? null : brainFail, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
-function refresh() { return (inflight ??= build().finally(() => { inflight = null; })); }
-async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, 10_000)); } } // 10 s (was 5 s, 2 Dec: fewer short-lived processes; actions still refresh at once)
+function refresh(force = false) { if (force) forcePush = true; return (inflight ??= build().finally(() => { inflight = null; })); }
+async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, POLL_MS)); } } // actions still refresh at once
+const POLL_MS = 10_000; // how often the brain's --json is read (docs/state-schema.md says the same)
 
 // ---- actions ------------------------------------------------------------------------------------
 const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel", "builder.model", "builder.mergeModel",
@@ -240,21 +274,21 @@ function argsFor(verb, args) {
   if (["tell", "close"].includes(verb)) {
     if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;
     const t = a[1].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
-    return t && t.length <= 500 && !t.startsWith("-") ? [a[0], t] : null;
+    return t && t.length <= 500 && !t.startsWith("-") ? [a[0], t] : null; // a leading "-" would read as an option
   }
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
     const t = a[0].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").trim();
-    return t && t.length <= 500 ? [t] : null;
+    return t && t.length <= 500 && !t.startsWith("-") ? [t] : null; // a leading "-" would read as an option
   }
   if (verb === "meter") return a.length === 0 ? a : null; // ap.mjs refuses a second read within 5 minutes
   // Issue sync (2026-12-07): sync starts the check of your open issues now (the brain refuses a second one while it
   // runs); sync-apply does one proposed comment, after the Okay step in the page.
   if (verb === "sync") return a.length === 0 ? a : null;
-  if (verb === "sync-apply") return a.length === 1 && /^(mono|docs):\d{1,6}$/.test(a[0]) ? a : null;
+  if (verb === "sync-apply") return a.length === 1 && /^[\w.][\w.-]{0,39}:\d{1,6}$/.test(a[0]) ? a : null;
   // rule.* keys are the brain's rules catalog (Pitwall Settings > Rules); the brain checks each against its catalog.
-  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) || /^rule\.[\w.]{1,60}$/.test(a[0])) && /^[\w.-]{1,24}$/.test(a[1]) ? a : null;
+  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) || /^rule\.[\w.]{1,60}$/.test(a[0])) && /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }
 
@@ -267,7 +301,7 @@ function logFile(kind, id) {
   if (kind === "run" && /^[\w.-]+$/.test(id) && !id.includes("..")) return join(RUNS, id, "run.log");
   if (kind === "review" && /^\d{1,6}$/.test(id)) {
     const dir = join(WATCHER, "runs");
-    const files = readdirSync(dir).filter((f) => new RegExp(`-(monorepo|docs|infrastructure)-${id}\\.log$`).test(f)).sort();
+    const files = readdirSync(dir).filter((f) => new RegExp(`-[\\w.-]{1,40}-${id}\\.log$`).test(f)).sort();
     return files.length ? join(dir, files.at(-1)) : null;
   }
   return null;
@@ -299,39 +333,75 @@ const PH = CFG.phone ?? {};
 const TS_IP = DEMO ? null : PH.tailscaleIp ?? null; // no phone door without it, and never in the demo
 const TS_NAMES = new Set([TS_IP, ...(PH.hostNames ?? [])].filter(Boolean));
 const OWNER = String(PH.ownerLogin ?? "").toLowerCase();
-const TS_EXE = PH.tailscaleExe ?? "C:\\Program Files\\Tailscale\\tailscale.exe";
+// The tailscale command: the Windows install path there, plain "tailscale" on PATH elsewhere (on a Mac without the
+// command line tool set phone.tailscaleExe to /Applications/Tailscale.app/Contents/MacOS/Tailscale).
+const TS_EXE = PH.tailscaleExe ?? (process.platform === "win32" ? "C:\\Program Files\\Tailscale\\tailscale.exe" : "tailscale");
 const whoCache = new Map(); // ip -> { ok, at }
+const whoBusy = new Map(); // ip -> promise, so a burst of requests asks tailscale once
+// Asks tailscale who the caller is without blocking the event loop. A yes is remembered 10 minutes,
+// a no or a failure only 15 seconds (so a slow or restarting tailscale does not lock the phone out for long).
 function ownerDevice(ip) {
   const hit = whoCache.get(ip);
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.ok;
-  let ok = false;
-  try {
-    const w = JSON.parse(execFileSync(TS_EXE, ["whois", "--json", ip], { encoding: "utf8", timeout: 5000, windowsHide: true }));
-    ok = String(w?.UserProfile?.LoginName ?? "").toLowerCase() === OWNER && !(w?.Node?.Tags?.length);
-  } catch {}
-  whoCache.set(ip, { ok, at: Date.now() });
-  return ok;
+  if (hit && Date.now() - hit.at < (hit.ok ? 10 * 60_000 : 15_000)) return Promise.resolve(hit.ok);
+  if (whoBusy.has(ip)) return whoBusy.get(ip);
+  const p = new Promise((resolve) => {
+    execFile(TS_EXE, ["whois", "--json", ip], { encoding: "utf8", timeout: 5000, windowsHide: true }, (err, out) => {
+      let ok = false;
+      if (!err) try { const w = JSON.parse(out); ok = String(w?.UserProfile?.LoginName ?? "").toLowerCase() === OWNER && !(w?.Node?.Tags?.length); } catch {}
+      whoCache.set(ip, { ok, at: Date.now() });
+      whoBusy.delete(ip);
+      resolve(ok);
+    });
+  });
+  whoBusy.set(ip, p);
+  return p;
 }
 const viaTailnet = (req) => req.socket.localAddress === TS_IP;
 const hostOnly = (h) => String(h ?? "").replace(/:\d+$/, "");
-const hostOk = (req) => viaTailnet(req)
-  ? TS_NAMES.has(hostOnly(req.headers.host)) && ownerDevice(String(req.socket.remoteAddress ?? "").replace(/^::ffff:/, ""))
+const hostOk = async (req) => viaTailnet(req)
+  ? TS_NAMES.has(hostOnly(req.headers.host)) && await ownerDevice(String(req.socket.remoteAddress ?? "").replace(/^::ffff:/, ""))
   : req.headers.host === `127.0.0.1:${PORT}`;
 const originOk = (req) => viaTailnet(req) ? req.headers.origin === `http://${req.headers.host}` : req.headers.origin === `http://127.0.0.1:${PORT}`;
-const send = (res, code, body, type = "application/json") => { res.writeHead(code, { "content-type": type + "; charset=utf-8", "cache-control": "no-store" }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
+// Nobody may put the panel in a frame (clickjacking): both headers go on every response, the page and the API.
+// No script-src: the page has inline script.
+const SECURITY = { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" };
+const send = (res, code, body, type = "application/json") => { res.writeHead(code, { ...SECURITY, "content-type": type + "; charset=utf-8", "cache-control": "no-store" }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
+// A file kept in memory and read again when its modified time changes, so live edits to index.html still show.
+const fileCache = new Map();
+function cachedFile(file, encoding) {
+  const m = statSync(file).mtimeMs, hit = fileCache.get(file);
+  if (hit && hit.m === m) return hit.v;
+  const v = readFileSync(file, encoding); fileCache.set(file, { m, v }); return v;
+}
+// Home-screen app (PWA): the manifest and the icons (made by scripts/make-web-icons.mjs into server/static/).
+const STATIC = {
+  "/favicon.png": ["favicon.png", "image/png"], "/apple-touch-icon.png": ["apple-touch-icon.png", "image/png"],
+  "/icon-192.png": ["icon-192.png", "image/png"], "/icon-512.png": ["icon-512.png", "image/png"], "/icon-maskable-512.png": ["icon-maskable-512.png", "image/png"],
+};
+const MANIFEST = JSON.stringify({
+  name: "Pitwall", short_name: "Pitwall", description: "Steer your background AI coding agents", start_url: "/#overview", scope: "/", display: "standalone",
+  background_color: "#16191d", theme_color: "#16191d", // the page's dark colour (index.html theme-color)
+  icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }],
+});
+const sendAsset = (res, type, body) => { res.writeHead(200, { ...SECURITY, "content-type": type, "cache-control": "public, max-age=86400" }); res.end(body); };
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (!hostOk(req)) return send(res, 403, { error: "bad host" });
+    if (!(await hostOk(req))) return send(res, 403, { error: "bad host" });
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (req.method === "GET" && url.pathname === "/") return send(res, 200, readFileSync(PAGE, "utf8"), "text/html");
+    if (req.method === "GET" && url.pathname === "/") return send(res, 200, cachedFile(PAGE, "utf8"), "text/html");
+    if (req.method === "GET" && url.pathname === "/manifest.webmanifest") return sendAsset(res, "application/manifest+json; charset=utf-8", MANIFEST);
+    if (req.method === "GET" && STATIC[url.pathname]) {
+      let buf = null; try { buf = cachedFile(join(CODE, "static", STATIC[url.pathname][0])); } catch {}
+      return buf ? sendAsset(res, STATIC[url.pathname][1], buf) : send(res, 404, { error: "icon not generated: run node scripts/make-web-icons.mjs" });
+    }
     if (req.method === "GET" && url.pathname === "/api/ping") return send(res, 200, { ok: true, port: PORT });
     if (req.method === "GET" && url.pathname === "/api/state") { if (!cache.data) await refresh(); return send(res, 200, payload()); }
     if (req.method === "GET" && url.pathname === "/api/events") {
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-      res.write(`data: ${JSON.stringify(payload())}\n\n`);
+      res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(`data: ${lastBody ?? JSON.stringify(payload())}\n\n`);
       sub.add(res);
-      const ping = setInterval(() => { try { res.write(": keep\n\n"); } catch {} }, 15_000);
+      const ping = setInterval(() => { try { res.write(": keep\n\n"); } catch {} }, 25_000); // a comment line keeps proxies from closing a quiet connection
       req.on("close", () => { sub.delete(res); clearInterval(ping); });
       return;
     }
@@ -387,31 +457,44 @@ const server = http.createServer(async (req, res) => {
       if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
       if (DEMO) { // change the made-up state, then push a fresh payload a moment later (the page ignores pushes older than the click)
         const r = demo.act(String(body.verb), args);
-        setTimeout(() => refresh().catch(() => {}), 300);
+        setTimeout(() => refresh(true).catch(() => {}), 300);
         return send(res, 200, r);
       }
       const r = await runAp([String(body.verb), ...args], 330_000);
-      (inflight ? inflight.then(() => refresh()) : refresh()).catch(() => {}); // a fresh read that starts after the change
+      (inflight ? inflight.then(() => refresh(true)) : refresh(true)).catch(() => {}); // a fresh read that starts after the change
       return send(res, 200, r);
     }
     send(res, 404, { error: "not found" });
   } catch (e) { send(res, 500, { error: String(e.message ?? e).slice(0, 200) }); }
 });
 
-// One server only: if the port in port.txt already answers, this copy has nothing to do.
-async function alreadyRunning() {
-  const p = Number(readFileSync(join(DATA, "port.txt"), "utf8").trim());
-  if (!p) return false;
-  try { const r = await fetch(`http://127.0.0.1:${p}/api/ping`, { signal: AbortSignal.timeout(2000) }); return (await r.json()).ok === true; } catch { return false; }
+// One server only. Does a Pitwall answer on this port? Tries a few times, because a busy server can be slow.
+async function pitwallAt(p, tries = 3, timeoutMs = 4000) {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await fetch(`http://127.0.0.1:${p}/api/ping`, { signal: AbortSignal.timeout(timeoutMs) }); if ((await r.json()).ok === true) return true; } catch {}
+    if (i < tries - 1) await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
 }
-if (!DEMO && existsSync(join(DATA, "port.txt")) && await alreadyRunning()) process.exit(0);
+const savedPort = () => { try { return Number(readFileSync(join(DATA, "port.txt"), "utf8").trim()) || null; } catch { return null; } };
+{ const p = !DEMO && savedPort(); if (p && await pitwallAt(p)) process.exit(0); } // the port in port.txt already answers: nothing to do
 
 function listen(port) {
   PORT = port;
-  server.once("error", (e) => { if (e.code === "EADDRINUSE" && port < BASE_PORT + 20) listen(port + 1); else { console.error(e); process.exit(1); } });
-  server.listen(port, "127.0.0.1", () => {
+  server.once("error", async (e) => {
+    if (e.code !== "EADDRINUSE" || port >= BASE_PORT + 20) { console.error(e); process.exit(1); }
+    // The configured port is taken: if that is a Pitwall (maybe just slow), this copy is a duplicate and exits.
+    if (!DEMO && port === BASE_PORT && await pitwallAt(port)) process.exit(0);
+    listen(port + 1);
+  });
+  server.listen(port, "127.0.0.1", async () => {
     if (DEMO) console.log(`demo panel: http://127.0.0.1:${port}`);
-    else writeFileSync(join(DATA, "port.txt"), String(port));
+    else {
+      // Never overwrite port.txt while another live Pitwall is named in it.
+      const other = savedPort();
+      if (other && other !== port && await pitwallAt(other, 2)) console.error(`another Pitwall answers on port ${other}: leaving port.txt alone`);
+      else writeFileSync(join(DATA, "port.txt"), String(port));
+    }
     loop(); if (!DEMO) listenTailnet();
   });
 }
