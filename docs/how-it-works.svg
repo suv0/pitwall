@@ -36,7 +36,7 @@
 <!-- left: where you see it -->
 <rect class="box hi" x="40" y="60" width="270" height="290" rx="12"/>
 <text class="t" x="60" y="92">Pitwall</text>
-<text class="s" x="60" y="112">desktop app (Tauri) · phone page</text>
+<text class="s" x="60" y="112">desktop app (Windows, macOS, Linux) · phone home-screen app</text>
 <circle class="lamp" cx="285" cy="87" r="8"/>
 <rect x="60" y="130" width="230" height="44" rx="8" fill="#1d252e"/>
 <text class="s" x="72" y="149">Needs you</text>
@@ -57,12 +57,12 @@
 
 <!-- right: the brain and the workers -->
 <rect class="box" x="680" y="60" width="240" height="96" rx="12"/>
-<text class="t" x="700" y="92">Autopilot (ap.mjs)</text>
-<text class="s" x="700" y="112">the one brain: state, fixes,</text>
-<text class="s" x="700" y="130">pause / resume / stop</text>
+<text class="t" x="700" y="92">Your brain (any command)</text>
+<text class="s" x="700" y="112">prints state as JSON, runs</text>
+<text class="s" x="700" y="130">whitelisted verbs</text>
 <rect class="box" x="680" y="186" width="240" height="44" rx="10"/><text class="t" x="700" y="213" style="font-size:14px">PR review watcher</text>
 <rect class="box" x="680" y="240" width="240" height="44" rx="10"/><text class="t" x="700" y="267" style="font-size:14px">Issue builder</text>
-<rect class="box" x="680" y="294" width="240" height="44" rx="10"/><text class="t" x="700" y="321" style="font-size:14px">Accounts and router</text>
+<rect class="box" x="680" y="294" width="240" height="44" rx="10"/><text class="t" x="700" y="321" style="font-size:14px">Accounts and limits</text>
 <path class="wire" d="M670 108 H650 V316 H670 M650 208 H670 M650 262 H670"/>
 
 <!-- wires between columns -->
@@ -77,13 +77,13 @@
 <g class="toast">
   <rect x="40" y="368" width="330" height="54" rx="10" fill="#202a35" stroke="#e3a33b"/>
   <text class="t" x="56" y="390" style="font-size:13px">Pitwall: needs you</text>
-  <text class="s" x="56" y="408">Windows notification: issue 2137 failed 3 builds</text>
+  <text class="s" x="56" y="408">Notification: issue 409 failed 3 builds</text>
 </g>
 <g class="done"><circle cx="905" cy="262" r="11" fill="#3fb27f"/><path d="M899 262 l4 4 l8 -9" stroke="#06140d" stroke-width="2.6" fill="none"/></g>
 
 <!-- captions -->
-<g class="scene1"><text class="num" x="420" y="392">1</text><text class="cap" x="440" y="392">Every few seconds the server reads the</text><text class="cap" x="440" y="414">autopilot's state and the page updates.</text></g>
-<g class="scene2"><text class="num" x="420" y="392">2</text><text class="cap" x="440" y="392">Something breaks: the tray dot turns amber</text><text class="cap" x="440" y="414">and Windows shows a notification.</text></g>
-<g class="scene3"><text class="num" x="420" y="392">3</text><text class="cap" x="440" y="392">You press a button: only whitelisted commands</text><text class="cap" x="440" y="414">reach the autopilot, and the dot goes green.</text></g>
+<g class="scene1"><text class="num" x="420" y="392">1</text><text class="cap" x="440" y="392">Every few seconds the server reads the</text><text class="cap" x="440" y="414">brain's state and the page updates.</text></g>
+<g class="scene2"><text class="num" x="420" y="392">2</text><text class="cap" x="440" y="392">Something breaks: the tray dot turns amber</text><text class="cap" x="440" y="414">and the desktop shows a notification.</text></g>
+<g class="scene3"><text class="num" x="420" y="392">3</text><text class="cap" x="440" y="392">You press a button: only whitelisted commands</text><text class="cap" x="440" y="414">reach the brain, and the dot goes green.</text></g>
 <text class="s" x="40" y="40" style="font-size:13px;fill:#6aa7ff">HOW IT WORKS</text>
 </svg>

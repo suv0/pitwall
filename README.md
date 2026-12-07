@@ -1,6 +1,6 @@
 # Pitwall
 
-The tray app and dashboard I built to run my AI coding agents at work: a PR review watcher, an issue builder, and a supervisor that heals both. It shows what needs me, what's running and how close each Claude, Codex and OpenRouter account is to its limit, with 14 days of history. I can pause, resume or stop each part with one click, from my desk or from my phone.
+The tray app and dashboard I built to run my AI coding agents at work: a PR review watcher, an issue builder, and a supervisor that heals both. It shows what needs me, what's running and how close each Claude, Codex and OpenRouter account is to its limit, with 14 days of history. I can pause, resume or stop each part with one click, from my desk or from my phone. It runs on Windows, macOS and Linux, and installs on a phone home screen.
 
 Like an F1 pit wall: the agents drive, the panel watches the live data, and I radio in only when something needs a person.
 
@@ -15,15 +15,18 @@ What it does:
 - **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
 - **See who and why.** Every PR and issue shows who opened it, each waiting PR says what happens to it next, and a daily job limit shows when the next job can start.
 - **Change how the agents work.** Settings lists the brain's own rules as plain settings (time limits, retries, how many reviews run at once, usage levels, pop-ups), each a number or an On/Off switch that the agents read on their next check.
-- **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels.
+- **Up next and Issue sync.** Pick which reviews and builds go first and in what order; a daily sync checks your open issues against the newest docs and proposes changes for your Okay.
+- **Honest when it's not live.** If the server stops answering, the page dims and says when it last updated, instead of showing an old all-clear.
+- **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels. Add it to the home screen and it opens full screen with its own icon.
 
-<p align="center"><img src="docs/settings.png" alt="Settings page in demo mode: groups of settings, each with a label, one line of help and a number box or an On/Off switch" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
+<p align="center"><img src="docs/overview.png" alt="Overview in demo mode: one needs-you card, the running reviews and build, and each account's limits" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
+<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch, Issue sync, the running build and Up next" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: groups of settings, each with a label, one line of help and a number box or an On/Off switch" width="430"></p>
 
 <p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and Windows shows a notification when something breaks, and a button press sends a whitelisted command back" width="900"></p>
 
 ## Quick start (demo, one command)
 
-Needs Node 20 or newer. No npm install.
+Needs Node 20.11 or newer. No npm install. Same command on Windows, macOS and Linux.
 
 ```powershell
 node server/server.mjs --demo
@@ -66,6 +69,10 @@ Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. W
 3. **Dry run.** Shows what the builder would pick up and why it skips the rest. It starts nothing.
 4. **Turn it on.** Creates a 5-minute schedule (a hidden Windows task, or a crontab line on macOS and Linux) and points the panel at the builder's brain. The normal panel appears.
 
+To keep the panel server itself running: on Windows run `scripts/install-task.ps1`, on macOS and Linux run `scripts/install-service.sh` (a launchd agent or a systemd user service; `--remove` takes it away).
+
+Read the builder's [Safety section](builder/README.md) before you turn it on: it runs Claude with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
+
 Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
 
 ## Config
@@ -86,9 +93,17 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 | `phone` | Phone access over Tailscale (see Security model). Leave it out to turn phone access off. |
 | `paths` | Log folders, read when the brain doesn't send its own history. `paths.reviewRunPattern` is a regex for review run folder names (group 1 the repo, group 2 the PR number; default `^(.+)-([0-9]+)$`). |
 
-## Build the desktop app
+## Phone: add it to the home screen
 
-The page works in any browser. The Tauri 2 shell in `app/` adds a window, a tray icon with a status dot, a tray menu, Windows notifications and start at logon. It needs Rust, the MSVC build tools and Node.
+With phone access on (see Security model), open the panel in Safari on iPhone or Chrome on Android and choose **Add to Home Screen**. It opens full screen with the Pitwall icon, like an app. There is no App Store app: the phone is a remote control for the server on your computer.
+
+## Desktop app (Windows, macOS, Linux)
+
+Installers for all three are built by GitHub Actions on every `v*` tag and attached to a draft [release](../../releases): Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
+
+### Build it yourself
+
+The page works in any browser. The Tauri 2 shell in `app/` adds a window, a tray icon with a status dot, a tray menu, Windows notifications and start at logon. It needs Rust, Node and the platform build tools (MSVC on Windows, Xcode command line tools on macOS, WebKitGTK and libayatana-appindicator on Linux; see [app/README.md](app/README.md)).
 
 ```powershell
 cd app; npm install; npx tauri build
@@ -96,16 +111,18 @@ cd app; npm install; npx tauri build
 
 A release build takes 10 to 25 minutes because of LTO. `cargo build` is quicker for trying changes. Keep the server running with the scheduled task in `scripts/install-task.ps1`.
 
-The installer is per-user (no admin) and adds a Start menu entry, a desktop shortcut and start at logon: `app/target/release/bundle/nsis/Pitwall_<version>_x64-setup.exe /S`. The app finds the server through `port.txt` in the data folder (`~/.claude/control-panel`).
+The Windows installer is per-user (no admin). The app finds a running server through `port.txt` in the data folder (`~/.claude/control-panel`, or `PITWALL_DATA`), and otherwise starts one: `PITWALL_SERVER` if set, else the copy bundled in the app.
 
 ## Security model
 
 - **Local only.** The server listens on 127.0.0.1. It refuses any request whose `Host` isn't exactly `127.0.0.1:<port>`, which blocks DNS-rebinding pages. It refuses a POST whose `Origin` doesn't match.
+- **No framing.** Every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so another site can't put the panel in a hidden frame and trick a click.
 - **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs listed above, and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
 - **No dangerous buttons.** There's no approve, merge or dismiss. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
 - **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its six steps (check, save, clone, dry, enable, disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
 - **Logs are read only from known folders,** by names that are checked first.
+- **The builder acts on other people's text.** Issue bodies and review comments go into prompts for an agent that can run commands. Only the owner's and `trustedAuthors`' text is used; see the builder's Safety section.
 - **Demo mode writes nothing,** starts no phone access and calls no outside tools.
 
 ## What is in here
@@ -121,7 +138,9 @@ The installer is per-user (no admin) and adds a Start menu entry, a desktop shor
 | `examples/minimal-brain.mjs` | A small working brain (GitHub PRs and CI through `gh`). |
 | `docs/state-schema.md` | The brain contract. |
 | `app/` | The Tauri 2 desktop shell. |
-| `scripts/` | The scheduled-task installer, the icon drawer and the demo recorder (`record-demo.mjs`, uses playwright-core). |
+| `scripts/` | Keep-alive installers (`install-task.ps1` for Windows, `install-service.sh` for macOS and Linux), the icon makers and the demo recorder (`record-demo.mjs`, uses playwright-core and ffmpeg). |
+| `server/static/` | The home-screen manifest icons. |
+| `.github/workflows/` | `check.yml` on every push, `release.yml` builds the desktop installers on a tag. |
 
 ## The author's own setup
 

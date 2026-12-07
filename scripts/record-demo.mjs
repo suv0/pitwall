@@ -1,13 +1,15 @@
 // Records the README walkthrough and screenshots against the demo server (node server/server.mjs --demo).
-// Needs playwright-core 1.49 (its headless Chromium 1148) and ffmpeg on PATH. Run from any folder that has
-// playwright-core installed: node <repo>/scripts/record-demo.mjs <repo>/docs
-// Writes walkthrough.webm, demo.gif, demo.mp4, settings.png and phone.png into that folder.
+// Needs playwright-core (with its Chromium: npx playwright-core install chromium) and ffmpeg on PATH.
+// Works on Windows, macOS and Linux. Run from any folder that has playwright-core installed:
+//   node <repo>/scripts/record-demo.mjs <repo>/docs
+// PITWALL_CHROMIUM=<path> picks a browser binary; PITWALL_DEMO_URL picks the demo server (default :47810).
+// Writes demo.gif, demo.mp4, overview.png, builder.png, settings.png and phone.png into that folder.
 import { chromium } from "playwright-core";
 import { readdirSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-const OUT = process.argv[2] ?? "docs", URL = "http://127.0.0.1:47810";
-const exe = process.env.LOCALAPPDATA + "/ms-playwright/chromium_headless_shell-1148/chrome-win/headless_shell.exe";
+const OUT = process.argv[2] ?? "docs", URL = process.env.PITWALL_DEMO_URL || "http://127.0.0.1:47810";
+const exe = process.env.PITWALL_CHROMIUM || undefined; // undefined = playwright's own Chromium
 const W = 1280, H = 800, VID = join(OUT, "vid");
 rmSync(VID, { recursive: true, force: true }); mkdirSync(VID, { recursive: true });
 const b = await chromium.launch({ executablePath: exe });
@@ -35,9 +37,15 @@ await click(p.locator("#bPauseAll")); await wait(1800);
 await click(p.locator("#toastUndo")); await wait(2000);
 // 3. Stop one running review from its row
 await click(p.locator('nav a[data-p="reviews"]')); await wait(1500);
-await click(p.locator('#revList [data-do^="review-stop:"]').first()); await wait(2200);
+await click(p.locator('#revList [data-do^="review-stop:"]').first()); await wait(1400);
+await click(p.locator("#cfmYes")); await wait(1800);
+// 3b. Up next: the reviews you picked, in your order
+await go(p.locator("#revUp")); await wait(1800);
 // 4. Builder: the job, the queue, the PRs it waits on
-await click(p.locator('nav a[data-p="builder"]')); await wait(2600);
+await click(p.locator('nav a[data-p="builder"]')); await wait(2000);
+// 4b. Issue sync: run it now and open what it found
+if (await p.locator("#syncCard").isVisible()) { await click(p.locator("#syncBtn")); await wait(3200); await p.locator("#syncDet summary").click({ timeout: 4000 }).then(() => wait(2000), () => {}); }
+await p.mouse.wheel(0, 700); await wait(1800);
 // 5. Settings: change how long builds wait for reviews, switch a pop-up off
 await click(p.locator('nav a[data-p="settings"]')); await wait(1200);
 const waitBox = p.locator('input[data-rule="builder.waitForReviewsMin"]');
@@ -48,6 +56,10 @@ console.log("seconds:", (Date.now() - t0) / 1000, "errors:", errs);
 // Stills: Settings on a computer, Overview on a phone
 await p.goto(URL + "/#settings"); await p.waitForSelector("#rules .set"); await p.locator("#rules").scrollIntoViewIfNeeded(); await wait(600);
 await p.screenshot({ path: join(OUT, "settings.png") });
+await p.goto(URL + "/#overview"); await p.waitForSelector(".need"); await wait(800);
+await p.screenshot({ path: join(OUT, "overview.png") });
+await p.goto(URL + "/#builder"); await wait(1200);
+await p.screenshot({ path: join(OUT, "builder.png") });
 await ctx.close();
 const phone = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark", isMobile: true, hasTouch: true });
 const q = await phone.newPage(); await q.goto(URL + "/#overview"); await q.waitForSelector(".need"); await q.waitForTimeout(800);
