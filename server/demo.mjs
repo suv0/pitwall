@@ -26,6 +26,26 @@ const TITLES = [
 ];
 const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text fallback for receipts", 421: "Images: serve AVIF where supported", 433: "Search: debounce the filter box" };
 
+// Next in line: the assigned issues the builder won't build now, already grouped by what you do (the brain's shape,
+// docs/state-schema.md builderDetail.skipped). Made-up storefront issues covering every group and button.
+const DOCS = "https://github.com/octo-org/docs/issues/", PRS = "https://github.com/octo-org/storefront/pull/";
+const sk = (issue, title, group, line, reason, extra = {}) => ({ issue, title, reason, code: extra.code ?? null, group, who: extra.who ?? null, line, link: extra.link ?? null,
+  actions: extra.actions ?? ["build", "tell", "close", "hide"], tell: extra.tell ?? null,
+  closeText: { close: "Nothing is left to do here, so I'm closing this.", notcode: "No code change is left here, so I'm closing this." }[group] ?? "Closing this, it's no longer needed." });
+const SKIPPED = [
+  sk(377, "Checkout: remove the old coupon field", "close", "Already done on main; nothing left to build.", "skipped: Nothing left to build on 377: the old coupon field was removed in PR 1102 (merged 2 Dec) and no test or page still uses it.", { code: "skipped" }),
+  sk(384, "Footer: update the copyright year", "close", "Another PR already changed it; nothing left.", "skipped: PR 1150 (merged) changed the footer year; the issue's one box is done.", { code: "skipped" }),
+  sk(395, "Payments: refund webhook retries", "waiting", "Blocked: waits on Maya to answer Docs 88.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Docs 88", url: DOCS + 88 }, actions: ["close", "hide"] }),
+  sk(398, "Accounts: delete-my-data button", "waiting", "Blocked: waits on Maya to answer Docs 91.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Docs 91", url: DOCS + 91 }, actions: ["close", "hide"] }),
+  sk(402, "Invoices: show the tax line per country", "waiting", "Built as PR 1188; waits for review and merge.", "built as PR 1188", { code: "built", who: "PRs already open", link: { label: "PR 1188", url: PRS + 1188 }, actions: ["hide"] }),
+  sk(407, "Shipping: label printer settings", "waiting", "Blocked, but the issue doesn't say on what. Open it to check.", "labelled Blocked", { code: "blocked", who: "Not named on the issue", actions: ["close", "hide"] }),
+  sk(409, ISSUES[409], "call", "Failed a few times. Tell it what to change, or build again.", "failed 3 times; waits for an issue update", { code: "failed", tell: "Use the existing csv helper in lib/export, don't add a library." }),
+  sk(412, "Search: synonyms for watch brands", "call", "Held for your okay. Okay it and the builder picks it up.", "labelled Needs review: waits for Shuvo to okay it (take the label off)", { code: "needsReview", actions: ["okay", "close", "hide"] }),
+  sk(415, "Release: rotate the payment provider keys", "notcode", "Only a key change on prod is left; no code to write.", "skipped: Not code work: the code reads the new key already; only the key itself has to be set on production.", { code: "skipped" }),
+  sk(419, "[BOT] Weekly dependency audit", "notcode", "A bot's daily report sent to every developer, not a task.", "a bot's report (platform, every developer assigned)", { code: "bot", actions: ["hide"] }),
+  sk(366, "Tracking list: page audit", "hidden", "A tracking list, not one buildable change.", "on the skip list (skip.json)", { code: "skiplist", actions: ["unhide", "close"] }),
+];
+
 // ---- history: 30 days of reviews, builder jobs and activity rows ---------------------------------
 const verdicts = [], builds = [], history = [];
 for (let d = 29; d >= 0; d--) {
@@ -86,6 +106,7 @@ const W = { rules: {},
   waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }],
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [],
+  skipped: SKIPPED.map((r) => ({ ...r })),
   needs: [
     { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
       actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }] },
@@ -141,10 +162,10 @@ export function state() {
       queue: [
         { kind: "merge", target: "1196", title: "Dashboard: weekly revenue chart", why: "approved; merges once CI is green" },
         { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", why: "a reviewer asked for changes" },
-        ...W.queue.map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? "", why: "you asked for it first" })),
+        ...W.queue.map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: "assigned to you, no open PR" })),
         ...[421, 433].filter((n) => !W.queue.includes(n)).map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? "", why: "assigned to you, no open PR" })),
       ],
-      skipped: [{ issue: 409, title: ISSUES[409] ?? "", reason: "failed 3 builds; waits for you" }],
+      skipped: W.skipped,
     },
     base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
     docker: "up",
@@ -208,9 +229,28 @@ export function act(verb, args) {
     note(`${verb} ${a}`);
     return { ok: true, output: `${a === "all" ? "Everything" : a[0].toUpperCase() + a.slice(1)} is now ${verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped"}. (demo)` };
   }
+  // Next in line buttons: the same refusals the real brain gives for the rows it would refuse.
+  const row = W.skipped.find((r) => r.issue === Number(a));
+  const drop = () => { W.skipped = W.skipped.filter((r) => r.issue !== Number(a)); };
+  if (["build", "tell", "okay"].includes(verb) && row && !row.actions.includes(verb) && !(verb === "tell" && row.actions.includes("build"))) return { ok: false, output: `Issue ${a} will not be built: ${row.code === "blocked" ? "it is labelled Blocked" : row.code === "bot" ? "it is a bot's report, not a task" : "a PR is already on it"}. (demo)` };
+  if (verb === "close") {
+    if (row?.code === "bot") return { ok: false, output: `Issue ${a} not closed: it is a bot's report shared with every developer; hide it instead. (demo)` };
+    if (/\b(bot|builder|automat\w*|Claude|AI)\b/i.test(b ?? "")) return { ok: false, output: `Not closed: "${/\b(bot|builder|automat\w*|Claude|AI)\b/i.exec(b)[0]}" tells teammates about our tooling. Post the result only. (demo)` };
+    drop(); note(`close ${a}`); return { ok: true, output: `Closed issue ${a} with your comment. (demo)` };
+  }
+  if (verb === "hide") { if (row) Object.assign(row, { group: "hidden", line: "You hid this from the builder.", actions: ["unhide", "close"], code: "skiplist" }); note(`hide ${a}`); return { ok: true, output: `Hid issue ${a}; the builder leaves it alone until you unhide it. (demo)` }; }
+  if (verb === "unhide") { const o = SKIPPED.find((r) => r.issue === Number(a)); if (row && o && o.group !== "hidden") Object.assign(row, { ...o }); else drop(); note(`unhide ${a}`); return { ok: true, output: `Issue ${a} is back on the builder's list. (demo)` }; }
+  if (verb === "tell") { if (row) row.tell = b; note(`tell ${a}`); }
+  if (verb === "okay") note(`okay ${a}`);
+  if (verb === "tell" || verb === "okay") {
+    const said = verb === "tell" ? `Saved for the next build of issue ${a}. ` : `Took Needs review off issue ${a}. `;
+    const r = act("build", [a]); return { ...r, output: said + r.output };
+  }
   if (verb === "build") {
     W.needs = W.needs.filter((n) => n.key !== `build-${a}`);
-    if (!W.job) W.job = { kind: "build", target: Number(a), title: ISSUES[a] ?? "Issue " + a, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
+    const title = row?.title ?? ISSUES[a] ?? "Issue " + a;
+    drop();
+    if (!W.job) W.job = { kind: "build", target: Number(a), title, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
     else if (!W.queue.includes(Number(a))) W.queue.push(Number(a));
     note(`build ${a}`);
     return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };

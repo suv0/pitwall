@@ -134,7 +134,31 @@ a.ptile:hover{border-color:var(--accent);text-decoration:none}
 .ptile.off{opacity:.55;background:transparent}
 .who{font-weight:600;color:var(--fg)}
 .qn{font:600 12px var(--mono);color:var(--dim);text-align:center}
-details.skips{margin-top:10px}details.skips summary{cursor:pointer;padding:6px 0}
+/* Next in line: the issues it won't build, grouped by what you do (2026-12-07) */
+details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}details.skips>summary{cursor:pointer;padding:6px 0}
+.skcount{color:var(--dim);font-size:12px;margin-left:6px}
+.skg{margin-top:10px;border:1px solid var(--line2);border-radius:8px;background:var(--raise)}
+.skg>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;padding:9px 12px;list-style:none}
+.skg>summary::-webkit-details-marker{display:none}
+.skg>summary::before{content:"›";color:var(--dim);display:inline-block;width:10px;transition:transform .15s var(--ease)}.skg[open]>summary::before{transform:rotate(90deg)}
+.skg>summary b{font-size:13.5px}.skg>summary .gd{color:var(--dim);font-size:12px;flex:1;min-width:180px}
+.skg .skbody{padding:0 12px 6px}
+.skwho{font-size:11.5px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;padding:10px 0 2px}
+.skrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line2)}
+.skwho+.skrow,.skbody>.skrow:first-child{border-top:0}
+.skmain{flex:1 1 320px;min-width:0}
+.skmain .t{font-size:12.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skline{font-size:13.5px;margin-top:3px}
+.sktell{font-size:12px;color:var(--info);margin-top:4px}
+.skwhy{margin-top:4px;font-size:12px}.skwhy>summary{cursor:pointer;color:var(--dim);width:max-content}.skwhy div{color:var(--dim);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+.skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
+.sktf{flex-basis:100%;display:flex;gap:6px}.sktf input{flex:1;min-width:0}
+.skempty{color:var(--dim);font-size:12.5px;padding:8px 0}
+#skc{width:min(520px,94vw)}#skc p{color:var(--dim);margin:8px 0 10px}#skc b{font-size:16px}
+#skc ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#skc li{margin:3px 0}
+#skc textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
+#skc .err{color:var(--bad);font-size:12.5px;min-height:1em;margin:6px 0 0}
+@media (max-width:820px){.skact{justify-content:flex-start;flex-basis:100%}.skact button{padding:7px 12px}}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
 
@@ -340,7 +364,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
-      <div class="card"><div class="sh"><h2>Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap"><summary class="small dim" id="bldSkipSum"></summary><div class="list" id="bldSkip"></div></details></div>
+      <div class="card"><div class="sh"><h2>Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <div class="grid2">
@@ -374,6 +398,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><pre id="dlgBody"></pre></dialog>
 <dialog id="cfm" aria-labelledby="cfmTitle"><b id="cfmTitle">Stop?</b><p id="cfmText"></p><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus>Keep running</button><button class="stop" id="cfmYes">Stop now</button></div></dialog>
+<dialog id="skc" aria-labelledby="skcTitle"><b id="skcTitle">Close issue?</b><p id="skcText"></p><ul id="skcList"></ul><label class="small dim" for="skcBody">Comment posted on GitHub before it closes (your words, edit it if you like)</label><textarea id="skcBody" maxlength="500"></textarea><div class="err" id="skcErr"></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button id="skcNo" autofocus>Cancel</button><button class="stop" id="skcYes">Close it</button></div></dialog>
 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
@@ -612,10 +637,7 @@ function builder(x) {
   $("bldNext").innerHTML = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(JOBW[j.kind] ?? j.kind)}</span><div>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}<div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span></span></div>`).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
-  const sk = d.skipped ?? [], wasOpen = $("bldSkipWrap").open;
-  $("bldSkipWrap").hidden = !sk.length; $("bldSkipWrap").open = wasOpen;
-  $("bldSkipSum").textContent = `${sk.length} assigned issue(s) it won't build now, and why`;
-  $("bldSkip").innerHTML = sk.map((s) => `<div class="item"><span class="pill mute">skipped</span><div>${isL(s.issue)} ${esc(s.title ?? "")}<div class="sub">${esc(s.reason ?? "")}</div></div><span></span></div>`).join("");
+  skips(d.skipped ?? []);
   $("bldPrs").innerHTML = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div>${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}<div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
   for (const r of x.builds ?? []) {
@@ -802,6 +824,126 @@ function act(verb, args) {
   queue = queue.then(async () => { await post(); pendingN--; settledAt = Date.now(); render(); });
   return queue;
 }
+// ---- Next in line: what to do with the issues the builder won't build (2026-12-07) -----------------------------
+// Shuvo: "I have all this list, now what?" The brain sends each skipped issue with a group (what you do), one plain
+// line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
+// reason } still shows: every row lands in "Needs your call" with its reason and no buttons.
+const SKG = [
+  ["close", "Close it, nothing left to build", "Nothing is left on these. Close them one by one or all at once."],
+  ["call", "Needs your call", "Only you can decide these."],
+  ["waiting", "Waiting on someone", "Someone else acts first. Nudge them, or leave it."],
+  ["notcode", "Not code work", "A run, a setting or a bot report. No code to write."],
+  ["hidden", "Hidden", "You hid these from the builder. Unhide one to let it build."],
+];
+const skOpen = { close: true, call: true, waiting: false, notcode: false, hidden: false };
+const skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
+const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept out of the list until the next check shows them changed
+let skSig = "";
+const SK_BTN = { build: ["Build now", "go"], okay: ["Okay it", "go"], tell: ["Tell the builder…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
+function skRows(list) {
+  return list.map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
+    .map((s) => { const d = skDone.get(s.issue); if (!d) return s;
+      if (Date.now() - d.at > 20 * 60_000 || d.group !== s.group) { skDone.delete(s.issue); return s; }
+      return d.verb === "hide" ? { ...s, group: "hidden", line: "You hid this from the builder.", actions: ["unhide", "close"] } : null; })
+    .filter(Boolean);
+}
+function skRow(s) {
+  const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
+  const link = s.link && /^https:\/\//.test(s.link.url ?? "") ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
+  const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Tell the builder what to do on its next build of issue ${n}…" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Save and build</button></form>` : "";
+  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t">${isL(n)} · ${esc(s.title ?? "")}</div><div class="skline">${esc(s.line)}${link}</div>`
+    + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
+    + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
+    + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
+}
+function skips(list) {
+  const wrap = $("bldSkipWrap"), box = $("bldSkip");
+  const rows = skRows(list);
+  wrap.hidden = !rows.length;
+  const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
+  const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
+  $("bldSkipSum").innerHTML = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span>`;
+  // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
+  const sig = JSON.stringify([rows, [...skTellOpen], skOpen]);
+  if (sig === skSig || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
+  skSig = sig;
+  box.innerHTML = SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
+    let body = "";
+    if (g === "waiting") { // listed by whom they wait on, the longest list first
+      const who = new Map(); for (const r of by[g]) { const w = r.who || "Others"; who.set(w, [...(who.get(w) ?? []), r]); }
+      body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => `<div class="skwho">${esc(w)} (${rs.length})</div>${rs.map(skRow).join("")}`).join("");
+    } else body = by[g].map(skRow).join("") || `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`;
+    const bulk = g === "close" && by[g].filter((r) => r.actions.includes("close")).length > 1 ? `<button class="small stop" data-sk="closeall:0">Close all ${by[g].length}</button>` : "";
+    return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
+  }).join("");
+}
+// The brain's answer, without act()'s queue: these change GitHub or the builder's files, not what the page draws.
+async function skAct(verb, args, quiet = false) {
+  if (!quiet) toast({ build: `Asking the builder to build issue ${args[0]}…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  try {
+    const r = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }) }); const j = await r.json();
+    if (j.ok === false) { toast("Not done: " + (j.output ?? j.error ?? "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
+    if (!quiet) toast("Done: " + (j.output ?? ""), "ok");
+    return { ok: true, output: j.output ?? "" };
+  } catch (e) { toast("Failed: " + e.message + ". Check that the panel server is running.", "bad"); return { ok: false, output: e.message }; }
+}
+const skFind = (n) => skRows(S?.builderDetail?.skipped ?? []).find((r) => +r.issue === +n);
+function skMark(n, verb) { const r = skFind(n); skDone.set(+n, { verb, at: Date.now(), group: r?.group }); skSig = ""; skips(S?.builderDetail?.skipped ?? []); }
+// Close: one issue or a whole group, always through a confirm that lists them and shows the comment it posts.
+function skConfirmClose(rows) {
+  return new Promise((res) => {
+    const one = rows.length === 1;
+    $("skcTitle").textContent = one ? `Close issue ${rows[0].issue}?` : `Close these ${rows.length} issues?`;
+    $("skcText").textContent = one ? "It closes on GitHub with the comment below." : "Each one closes on GitHub with the comment below.";
+    $("skcList").innerHTML = rows.map((r) => `<li>${isL(r.issue)} · ${esc(r.title ?? "")}<div class="small dim">${esc(r.line ?? "")}</div></li>`).join("");
+    $("skcBody").value = rows[0].closeText || "Closing this, it's no longer needed."; $("skcErr").textContent = "";
+    $("skcYes").textContent = one ? "Close it" : `Close all ${rows.length}`;
+    $("skc").showModal();
+    $("skcYes").onclick = () => { const t = $("skcBody").value.replace(/\s+/g, " ").trim(); if (!t) { $("skcErr").textContent = "Write a short comment first."; return; } $("skc").close(); res(t); };
+    $("skcNo").onclick = () => { $("skc").close(); res(null); };
+    $("skc").oncancel = () => res(null);
+  });
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-sk]"); if (!t) return;
+  ev.preventDefault(); ev.stopPropagation(); // the bulk button sits in a <summary>: don't fold the group
+  const [verb, num] = t.dataset.sk.split(":"), n = +num;
+  if (verb === "tell") { skTellOpen.has(n) ? skTellOpen.delete(n) : skTellOpen.add(n); skSig = ""; skips(S?.builderDetail?.skipped ?? []); if (skTellOpen.has(n)) document.querySelector(`[data-skf="${n}"] input`)?.focus(); return; }
+  if (verb === "close" || verb === "closeall") {
+    const rows = verb === "close" ? [skFind(n)].filter(Boolean) : skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "close" && r.actions.includes("close")).slice(0, 25);
+    if (!rows.length) return;
+    const text = await skConfirmClose(rows); if (!text) return;
+    let done = 0;
+    for (const r of rows) {
+      if (rows.length > 1) toast(`Closing ${done + 1} of ${rows.length}: issue ${r.issue}…`);
+      const a = await skAct("close", [String(r.issue), text], rows.length > 1);
+      if (!a.ok) break; done++; skMark(r.issue, "close");
+    }
+    if (rows.length > 1 && done === rows.length) toast(`Closed all ${done} issues with your comment.`, "ok");
+    else if (rows.length > 1) toast(`Closed ${done} of ${rows.length}; stopped at issue ${rows[done].issue}. See the reason above and try again.`, "bad");
+    return;
+  }
+  t.disabled = true;
+  const a = await skAct(verb, [String(n)]);
+  t.disabled = false;
+  if (a.ok) { if (verb === "unhide") skMark(n, "unhide"); else skMark(n, verb); }
+});
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target.closest("[data-skf]"); if (!f) return;
+  ev.preventDefault();
+  const n = +f.dataset.skf, text = f.t.value.replace(/\s+/g, " ").trim();
+  if (!text) { toast("Write what the builder should do first.", "bad"); return; }
+  f.querySelector("button").disabled = true;
+  const a = await skAct("tell", [String(n), text]);
+  f.querySelector("button").disabled = false;
+  if (a.ok) { skDraft.delete(n); skTellOpen.delete(n); f.t.blur(); skMark(n, "tell"); }
+});
+document.addEventListener("input", (ev) => { const f = ev.target.closest("[data-skf]"); if (f) skDraft.set(+f.dataset.skf, ev.target.value); });
+document.addEventListener("toggle", (ev) => {
+  const e = ev.target;
+  if (e.dataset?.skg) skOpen[e.dataset.skg] = e.open;
+  if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
+}, true);
 function confirmStop(part) {
   return new Promise((res) => {
     $("cfmTitle").textContent = part === "all" ? "Stop everything?" : `Stop ${who([part])}?`;
@@ -853,7 +995,7 @@ document.addEventListener("click", async (ev) => {
   act(verb, [part]);
 });
 // Enter in a number or note field presses its button.
-document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form:not([data-skf]) input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk && /^\d{1,5}$/.test(ev.target.value)) { ev.target.blur(); act("set", ["rule." + rk, ev.target.value]); } });
 
 // ---- Setup (first run): check tools, save the project, dry run, turn it on ----------------------------------------

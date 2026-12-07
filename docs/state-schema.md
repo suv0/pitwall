@@ -102,7 +102,15 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
 - A running review (`watcher.prs[]`) and the builder's job (`builderDetail.job`) may carry `model` and `account`. The page shows them as "Fable on the review account" on the row and in the log's title.
 - `builderDetail.queue`: `[{ "kind": "merge|fix|finish|build", "target": "2341", "title": "...", "why": "..." }]` in the order the builder will start them. The Builder page shows the first 8 as "Next in line".
-- `builderDetail.skipped`: `[{ "issue": 490, "title": "...", "reason": "labelled Blocked" }]`, folded under the queue.
+- `builderDetail.skipped`: the assigned issues the builder won't build now, under the queue, grouped by what you do with them:
+
+  ```json
+  { "issue": 490, "title": "...", "reason": "labelled Blocked", "group": "waiting", "who": "Raihan",
+    "line": "Blocked: waits on Raihan to answer Docs 1009.", "link": { "label": "Docs 1009", "url": "https://..." },
+    "actions": ["close", "hide"], "tell": null, "closeText": "Closing this, it's no longer needed." }
+  ```
+
+  `group` is `close` (nothing at all is left), `waiting` (a person, PR or docs issue acts first; `who` sub-groups them), `call` (you decide), `notcode` (a run, a setting or a bot report) or `hidden` (on your skip list). `line` is one plain sentence; `reason` is the full text behind the row's details toggle. `actions` are the buttons the row gets, each a verb the brain accepts: `build <n>`, `okay <n>` (take a hold label off, then build), `tell <n> <text>` (save an instruction for the issue's next build, then build), `close <n> <text>` (close with that comment; the page confirms first and lets you edit `closeText`), `hide <n>` and `unhide <n>`. The "close" group gets a "Close all" button with one confirm listing every issue. Only `issue`, `title` and `reason` are required: a row without `group` shows under "Needs your call" with no buttons.
 - `routing.prefs.openrouter`: `{ "on", "chores", "drafts": "on|off", "weekCapUsd": 5, "cheapModel", "midModel": "auto|<model>" }` plus `openrouter`: `{ "models": { "cheap": [...], "mid": [...] }, "week": { "runs", "usd", "chores", "drafts" }, "lastRun" }`. With both, the OpenRouter card on Accounts gets its switches, cap and model pickers (`set route.openrouter.<field> <value>`, allowed by the server). Your work may not split into chores and drafts: send `openrouter.labels` to rename them, for example `{ "tag": "lint and docs", "chores": ["Lint jobs", "Fix style warnings."], "drafts": ["Docs", "First drafts of docs pages."] }`. Each entry is `[label, help line]`; the keys are `tag`, `intro`, `short`, `on`, `chores`, `drafts`, `cheapModel` and `midModel`, and a missing one keeps the default words.
 
 ### Running work

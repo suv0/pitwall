@@ -38,7 +38,7 @@ Demo mode serves a made-up but realistic state: needs-you cards, a running revie
 A brain is any command that:
 
 1. prints the state as one JSON object when called with `--json` (every 5 seconds, so cache slow calls), and
-2. carries out `pause`, `resume`, `stop`, `review`, `review-stop`, `build`, `fix`, `note`, `meter` or `set` with checked arguments, printing one line for the toast.
+2. carries out `pause`, `resume`, `stop`, `review`, `review-stop`, `build`, `fix`, `note`, `meter` or `set` with checked arguments, printing one line for the toast. For the Builder page's "won't build now" list it can also take `okay`, `tell`, `close`, `hide` and `unhide` (see `builderDetail.skipped`).
 
 Every field is optional. Start with a few cards and chips, then add more. The full contract is in [docs/state-schema.md](docs/state-schema.md).
 

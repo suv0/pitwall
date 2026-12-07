@@ -231,6 +231,15 @@ function argsFor(verb, args) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  // Next in line (2026-12-07): okay takes Needs review off an issue, hide/unhide edit the builder's skip list,
+  // tell saves an instruction for an issue's next build, close closes it with a one-line comment. The brain
+  // re-checks each issue on GitHub and refuses what does not fit (closed, not assigned, a bot report).
+  if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  if (["tell", "close"].includes(verb)) {
+    if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;
+    const t = a[1].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
+    return t && t.length <= 500 && !t.startsWith("-") ? [a[0], t] : null;
+  }
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
