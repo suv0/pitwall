@@ -138,6 +138,14 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
   `group` is `close` (nothing at all is left), `waiting` (a person, PR or docs issue acts first; `who` sub-groups them), `call` (you decide), `notcode` (a run, a setting or a bot report) or `hidden` (on your skip list). `line` is one plain sentence; `reason` is the full text behind the row's details toggle. `actions` are the buttons the row gets, each a verb the brain accepts: `build <n>`, `okay <n>` (take a hold label off, then build), `tell <n> <text>` (save an instruction for the issue's next build, then build), `close <n> <text>` (close with that comment; the page confirms first and lets you edit `closeText`), `hide <n>` and `unhide <n>`. The "close" group gets a "Close all" button with one confirm listing every issue. Only `issue`, `title` and `reason` are required: a row without `group` shows under "Needs your call" with no buttons.
   A `call` row may carry `note`: `{ "lines": [{ "k": "What it asks", "v": "..." }, ...], "stale": false }`, a short hint the brain had a model write from the issue. The page shows the last line (the recommendation) folded, with an expand for the rest, and says it is a hint. `stale: true` means the issue changed since and a new note is coming. A row whose `actions` hold both `okay` and `tell` gets a Tell form whose button reads Save and okay it: the brain's `tell <n> <text>` saves the instruction and okays the issue in one step.
+- `buildQueue` (optional): Up next and Next in line as one list, in the order the builder takes the work: what runs now, then PR jobs (a merge first), then your picks in your order, then the builder's own picks. Each row:
+
+  ```json
+  { "n": 433, "pr": null, "title": "...", "kind": "build", "source": "you", "status": "queued", "pos": 4,
+    "when": "After the one above.", "what": "Builds issue 433." }
+  ```
+
+  `kind` is `build`, `fix`, `finish` or `merge`; `source` is `you` (from `buildFirst`) or `auto`; `status` is `running`, `queued` or `stuck` (a pick that won't start as things are: no `pos`, listed last, `what` says why). `when` says when it starts (the running job, running reviews, the account limit) and `what` is the builder's own reason. With `buildQueue` present the Builder page shows one "Build queue" card instead of "Up next" and the Next in line list: your picks get up, down and remove (`order build <list>`), the builder's own build picks get Do next, and the issues it won't build stay below under "Not building now".
 - `issueSync`: the daily check of your open issues against the newest docs and code. The Builder page shows it as an "Issue sync" card with a Sync now button; without `issueSync` the card is hidden.
 
   ```json
