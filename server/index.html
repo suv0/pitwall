@@ -171,6 +171,8 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skmain{flex:1 1 320px;min-width:0}
 .skmain .t{font-size:12.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .skline{font-size:13.5px;margin-top:3px}
+.skshared{font-size:13.5px;margin:2px 0 8px;padding:8px 10px;border-radius:6px;background:rgba(255,255,255,.04)}
+.skshared .sksub{display:block;font-size:12.5px;opacity:.7;margin-top:2px}
 .sktell{font-size:12px;color:var(--info);margin-top:4px}
 .skwhy{margin-top:4px;font-size:12px}.skwhy>summary{cursor:pointer;color:var(--dim);width:max-content}.skwhy div{color:var(--dim);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
@@ -1053,11 +1055,20 @@ function skRows(list) {
       return d.verb === "hide" ? { ...s, group: "hidden", line: "You hid this from the builder.", actions: ["unhide", "close"] } : null; })
     .filter(Boolean);
 }
-function skRow(s) {
+// A line or reason every row of a group shares is said once under the group title, not on each row (2026-12-08:
+// 24 rows of "Held for your okay..." told nothing new). Rows keep only what is their own.
+function skShared(rows) {
+  if (rows.length < 2) return { line: "", reason: "" };
+  const all = (k) => (rows.every((r) => (r[k] || "") === (rows[0][k] || "")) ? rows[0][k] || "" : "");
+  return { line: all("line"), reason: all("reason") };
+}
+function skRow(s, shared = { line: "", reason: "" }) {
+  if (shared.line) s = { ...s, line: "" };
+  if (shared.reason) s = { ...s, reason: "" };
   const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Tell the builder what to do on its next build of issue ${n}…" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Save and build</button></form>` : "";
-  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div><div class="skline">${esc(s.line)}${link}</div>`
+  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
     + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
@@ -1075,10 +1086,11 @@ function skips(list) {
   skSig = sig;
   put(box, SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
     let body = "";
+    const sharedNote = (sh) => (sh.line || sh.reason ? `<div class="skshared">${esc(sh.line || sh.reason)}${sh.line && sh.reason && sh.reason !== sh.line ? `<span class="sksub">${esc(sh.reason)}</span>` : ""}</div>` : "");
     if (g === "waiting") { // listed by whom they wait on, the longest list first
       const who = new Map(); for (const r of by[g]) { const w = r.who || "Others"; who.set(w, [...(who.get(w) ?? []), r]); }
-      body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => `<div class="skwho">${esc(w)} (${rs.length})</div>${rs.map(skRow).join("")}`).join("");
-    } else body = by[g].map(skRow).join("") || `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`;
+      body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => { const sh = skShared(rs); return `<div class="skwho">${esc(w)} (${rs.length})</div>${sharedNote(sh)}${rs.map((r) => skRow(r, sh)).join("")}`; }).join("");
+    } else { const sh = skShared(by[g]); body = by[g].length ? sharedNote(sh) + by[g].map((r) => skRow(r, sh)).join("") : `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`; }
     const bulk = g === "close" && by[g].filter((r) => r.actions.includes("close")).length > 1 ? `<button class="small stop" data-sk="closeall:0">Close all ${by[g].length}</button>` : "";
     return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}" role="img" aria-label="${by[g].length} issue${by[g].length === 1 ? "" : "s"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
   }).join(""));
