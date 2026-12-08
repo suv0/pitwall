@@ -15,6 +15,7 @@ import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig,
 import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
+import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
 if (process.platform !== "win32") {
@@ -301,7 +302,10 @@ function nextIssue(report) {
 
 function adoptOwnPrs() {
   if (!cfg.fix.adoptOwnPrs) return;
-  for (const pr of ghJson(["pr", "list", "-R", cfg.repo, "--author", cfg.assignee, "--state", "open", "--limit", "100", "--json", "number,title,headRefName,isDraft,createdAt"])) {
+  // No --author: gh turns it into a GitHub search, whose own small limit runs out long before the main one.
+  // Listing every open PR and keeping yours costs one ordinary call.
+  for (const pr of ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "400", "--json", "number,title,headRefName,isDraft,createdAt,author"])) {
+    if (pr.author?.login?.toLowerCase() !== String(cfg.assignee).toLowerCase()) continue;
     if (pr.isDraft || state.prs[pr.number]) continue;
     state.prs[pr.number] = { issue: null, title: pr.title, branch: pr.headRefName, openedAt: pr.createdAt, handledAt: pr.createdAt, adopted: now() };
     log(`watching PR ${pr.number} too (yours, opened outside the builder)`);
@@ -324,6 +328,14 @@ function doMerge(m) {
 
 let job = null;
 const report = [];
+// A used-up GitHub limit pauses the GitHub check until it refills, logged once (core/ghlimit.mjs).
+{
+  const lim = activeLimit();
+  if (lim) {
+    if (state.ghLimitLogged !== lim.until) { log(`GitHub limit (${lim.bucket}) used up: GitHub checks paused until ${hhmm(lim.until)}`); state.ghLimitLogged = lim.until; }
+    save(); process.exit(0);
+  }
+}
 try {
   adoptOwnPrs();
   for (const [n, p] of Object.entries(state.prs)) {
@@ -339,11 +351,18 @@ try {
   }
   if (!job) job = nextIssue(report);
 } catch (e) {
+  if (isLimitError(e) && !DRY) {
+    const lim = noteLimit(e, "builder");
+    log(`GitHub limit (${lim.bucket}) used up: GitHub checks paused until ${hhmm(lim.until)}`);
+    state.ghLimitLogged = lim.until;
+    save(); process.exit(0);
+  }
   log(`GitHub check failed: ${oneLine(String(e.message).split("\n")[0])}`);
   save(); process.exit(0);
 }
 state.checkedAt = now();
 state.lastReport = report;
+if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
 state.waiting = job ? null : "nothing to start";
 // Optional usage router ("router": true, settings in core/route.config.json): the model and the Claude account come from
 // what is left of each account's limits. Without it the config's "model" and the default login are used, as always.
