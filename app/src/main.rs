@@ -90,8 +90,15 @@ fn find_server(app: &AppHandle) -> Option<PathBuf> {
     }
     cands.into_iter().find(|p| p.is_file())
 }
+// True when something accepts a connection on the panel's port. A busy server can be slow to answer a request but still
+// takes the connection, and that must not count as "not running" (2026-12-08: slow answers made the app start spare copies).
+fn port_open() -> bool {
+    use std::net::{SocketAddr, TcpStream};
+    let port: u16 = base().rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(47800);
+    TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(2)).is_ok()
+}
 fn ensure_server(app: &AppHandle) {
-    if get("/api/ping").is_ok() { return; }
+    if port_open() || get("/api/ping").is_ok() { return; }
     let Some(node) = find_node() else { STATE.lock().unwrap().node_missing = true; return };
     STATE.lock().unwrap().node_missing = false;
     let Some(script) = find_server(app) else { return };

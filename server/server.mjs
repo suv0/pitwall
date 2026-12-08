@@ -4,7 +4,7 @@
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
 import http from "node:http";
 import { execFile } from "node:child_process";
-import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, utimesSync, unlinkSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
 import { join, basename, dirname, isAbsolute } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
@@ -276,6 +276,10 @@ function argsFor(verb, args) {
     const t = a[1].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     return t && t.length <= 500 && !t.startsWith("-") ? [a[0], t] : null; // a leading "-" would read as an option
   }
+  // PC guard and restart (2026-12-08): proc-stop and proc-ignore take one "<pid>-<startMs>" id from a runaway card (the brain checks it
+  // against its own list and the start time before it kills anything); restart takes one word.
+  if (verb === "proc-stop" || verb === "proc-ignore") return a.length === 1 && /^\d{1,9}-\d{10,14}$/.test(a[0]) ? a : null;
+  if (verb === "restart") return a.length === 1 && ["idle", "2h", "tomorrow", "snooze", "now", "cancel"].includes(a[0]) ? a : null;
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
@@ -358,10 +362,14 @@ function ownerDevice(ip) {
 }
 const viaTailnet = (req) => req.socket.localAddress === TS_IP;
 const hostOnly = (h) => String(h ?? "").replace(/:\d+$/, "");
+// HTTPS through `tailscale serve` (scripts/phone-https.mjs): serve proxies from 127.0.0.1, so the socket looks local. Such a request
+// has a Host ending in .ts.net or a Tailscale-User-Login header, and is let in only when that login is the owner's (else 403).
+const viaServe = (req) => !viaTailnet(req) && (/\.ts\.net$/i.test(hostOnly(req.headers.host)) || req.headers["tailscale-user-login"] !== undefined);
+const serveOwner = (req) => OWNER !== "" && String(req.headers["tailscale-user-login"] ?? "").toLowerCase() === OWNER && /\.ts\.net$/i.test(hostOnly(req.headers.host));
 const hostOk = async (req) => viaTailnet(req)
   ? TS_NAMES.has(hostOnly(req.headers.host)) && await ownerDevice(String(req.socket.remoteAddress ?? "").replace(/^::ffff:/, ""))
-  : req.headers.host === `127.0.0.1:${PORT}`;
-const originOk = (req) => viaTailnet(req) ? req.headers.origin === `http://${req.headers.host}` : req.headers.origin === `http://127.0.0.1:${PORT}`;
+  : viaServe(req) ? serveOwner(req) : req.headers.host === `127.0.0.1:${PORT}`;
+const originOk = (req) => viaTailnet(req) ? req.headers.origin === `http://${req.headers.host}` : viaServe(req) ? req.headers.origin === `https://${req.headers.host}` : req.headers.origin === `http://127.0.0.1:${PORT}`;
 // Nobody may put the panel in a frame (clickjacking): both headers go on every response, the page and the API.
 // No script-src: the page has inline script.
 const SECURITY = { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" };
@@ -468,23 +476,48 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { send(res, 500, { error: String(e.message ?? e).slice(0, 200) }); }
 });
 
-// One server only. Does a Pitwall answer on this port? Tries a few times, because a busy server can be slow.
-async function pitwallAt(p, tries = 3, timeoutMs = 4000) {
+// One server only. Two guards, because a busy server can be slow to answer for many seconds (2026-12-08: slow pings made
+// every spare start think nothing was running, and they piled up).
+// 1) A lock file in DATA: pid plus a heartbeat (the file's modified time). A live pid with a fresh heartbeat means a copy is
+//    running, so this one exits. A dead pid or an old heartbeat is stale and is taken over.
+// 2) The port check: a port that accepts the connection but answers slowly is still a Pitwall; only a clear "not Pitwall" moves on.
+const LOCK = join(DATA, "server.lock"), LOCK_FRESH_MS = 3 * 60_000;
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+function takeLock() {
+  if (DEMO) return;
+  for (let i = 0; i < 2; i++) {
+    try { writeFileSyncReal(LOCK, String(process.pid), { flag: "wx" }); break; } catch (e) {
+      if (e.code !== "EEXIST") return; // cannot lock (read-only folder): carry on without
+      let pid = 0, fresh = false;
+      try { pid = Number(readFileSync(LOCK, "utf8").trim()) || 0; fresh = Date.now() - statSync(LOCK).mtimeMs < LOCK_FRESH_MS; } catch {}
+      if (pid && pid !== process.pid && fresh && alive(pid)) { console.error(`another Pitwall (pid ${pid}) holds ${LOCK}: exiting`); process.exit(0); }
+      try { writeFileSyncReal(LOCK, String(process.pid)); break; } catch { return; } // stale: take it over
+    }
+  }
+  const beat = setInterval(() => { try { const t = new Date(); utimesSync(LOCK, t, t); } catch {} }, 30_000); beat.unref();
+  process.on("exit", () => { try { if (readFileSync(LOCK, "utf8").trim() === String(process.pid)) unlinkSync(LOCK); } catch {} });
+}
+// "yes" a Pitwall answered, "busy" the port took the connection but gave no answer in time, "no" anything else.
+async function pitwallAt(p, tries = 3, timeoutMs = 6000) {
+  let busy = false;
   for (let i = 0; i < tries; i++) {
-    try { const r = await fetch(`http://127.0.0.1:${p}/api/ping`, { signal: AbortSignal.timeout(timeoutMs) }); if ((await r.json()).ok === true) return true; } catch {}
+    try { const r = await fetch(`http://127.0.0.1:${p}/api/ping`, { signal: AbortSignal.timeout(timeoutMs) }); if ((await r.json()).ok === true) return "yes"; busy = false; }
+    catch (e) { busy = e?.name === "TimeoutError" || e?.name === "AbortError"; }
     if (i < tries - 1) await new Promise((r) => setTimeout(r, 500));
   }
-  return false;
+  return busy ? "busy" : "no";
 }
+const isPitwall = async (p, tries, timeoutMs) => (await pitwallAt(p, tries, timeoutMs)) !== "no";
 const savedPort = () => { try { return Number(readFileSync(join(DATA, "port.txt"), "utf8").trim()) || null; } catch { return null; } };
-{ const p = !DEMO && savedPort(); if (p && await pitwallAt(p)) process.exit(0); } // the port in port.txt already answers: nothing to do
+takeLock();
+{ const p = !DEMO && savedPort(); if (p && await isPitwall(p)) process.exit(0); } // the port in port.txt already answers (or is just slow): nothing to do
 
 function listen(port) {
   PORT = port;
   server.once("error", async (e) => {
     if (e.code !== "EADDRINUSE" || port >= BASE_PORT + 20) { console.error(e); process.exit(1); }
     // The configured port is taken: if that is a Pitwall (maybe just slow), this copy is a duplicate and exits.
-    if (!DEMO && port === BASE_PORT && await pitwallAt(port)) process.exit(0);
+    if (!DEMO && port === BASE_PORT && await isPitwall(port)) process.exit(0);
     listen(port + 1);
   });
   server.listen(port, "127.0.0.1", async () => {
@@ -492,7 +525,7 @@ function listen(port) {
     else {
       // Never overwrite port.txt while another live Pitwall is named in it.
       const other = savedPort();
-      if (other && other !== port && await pitwallAt(other, 2)) console.error(`another Pitwall answers on port ${other}: leaving port.txt alone`);
+      if (other && other !== port && await isPitwall(other, 2)) console.error(`another Pitwall answers on port ${other}: leaving port.txt alone`);
       else writeFileSync(join(DATA, "port.txt"), String(port));
     }
     loop(); if (!DEMO) listenTailnet();

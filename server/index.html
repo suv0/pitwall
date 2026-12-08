@@ -245,7 +245,7 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 .src.reviews{color:var(--ok)}.src.builder{color:var(--info)}.src.autopilot{color:var(--warn)}.src.actions{color:var(--accent)}
 
 /* rules as settings rows */
-.set .rnum{width:84px;text-align:right}.rerr{color:var(--bad);font-size:12px;margin-top:3px}input.bad-in{border-color:var(--bad)}
+.set .rnum{width:84px;text-align:right}.set .rtext{width:230px}.rerr{color:var(--bad);font-size:12px;margin-top:3px}input.bad-in{border-color:var(--bad)}
 .set .sub button.small{margin-left:6px;padding:1px 8px;font-size:11.5px}
 /* settings */
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line2)}
@@ -809,9 +809,11 @@ function rulesPage() {
     const v = val[r.key] ?? r.default, changed = v !== r.default, k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
     const ctrl = r.type === "bool"
       ? `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}"><button class="${v ? "sel on" : ""}" role="radio" aria-checked="${!!v}" data-set2="rule.${k}:true">On</button><button class="${!v ? "sel stopped" : ""}" role="radio" aria-checked="${!v}" data-set2="rule.${k}:false">Off</button></span>`
+      : r.type === "text"
+      ? `<span class="row" style="flex-wrap:nowrap"><input class="rtext" id="${id}" type="text" maxlength="80" size="26" value="${esc(v)}" data-rule="${k}" data-text="1" placeholder="none" aria-label="${esc(r.label)}"></span>`
       : `<span class="row" style="flex-wrap:nowrap"><input class="rnum" id="${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${k}" aria-label="${esc(r.label)}"><span class="small dim" style="min-width:42px">${esc(r.unit ?? "")}</span></span>`;
     const hint = r.type === "bool" ? "" : r.zeroMeans ? ` 0 means ${esc(r.zeroMeans)}.` : "";
-    return `<div class="set"><div><label for="${id}">${esc(r.label)}</label><div class="sub">${esc(r.help)}${hint}${changed ? ` <button class="small" data-set2="rule.${k}:${esc(r.default)}" title="Back to ${esc(r.default)}">Reset to ${r.type === "bool" ? (r.default ? "on" : "off") : esc(r.default)}</button>` : ""}</div></div>${ctrl}</div>`;
+    return `<div class="set"><div><label for="${id}">${esc(r.label)}</label><div class="sub">${esc(r.help)}${hint}${changed ? ` <button class="small" data-set2="rule.${k}:${esc(r.default === "" ? "none" : r.default)}" title="Back to ${esc(r.default === "" ? "none" : r.default)}">Reset to ${r.type === "bool" ? (r.default ? "on" : "off") : esc(r.default || "none")}</button>` : ""}</div></div>${ctrl}</div>`;
   }).join("")}</div>`).join("");
 }
 function settings() {
@@ -1210,6 +1212,8 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.act === "note") { const n = $("bldNote").value.trim(); if (!n) { $("bldNote").focus(); return toast("Type a note first."); } $("bldNote").value = ""; return act("note", [n]); }
   if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if (!/^\d+$/.test(n)) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } inp.value = ""; return act(t.dataset.act, [n]); }
   const [verb, part] = t.dataset.do.split(":");
+  if (verb === "proc-stop" && !(await ask({ title: "Stop this program?", danger: true, yes: "Stop it", no: "Keep it", body: "It ends at once and anything it was doing is lost. Windows parts are never stopped from here." }))) return;
+  if (verb === "restart" && part === "now" && !(await ask({ title: "Restart the PC now?", danger: true, yes: "Restart in 60 seconds", no: "Not yet", body: "The PC restarts after a 60 second countdown. Running jobs end. Press Cancel on the card during the countdown to stop it. Reviews and builds switch back on after you log in." }))) return;
   if (verb === "stop" && runningNow(part).length && !(await confirmStop(part))) return;
   if (verb === "review-stop") { // Stop or Skip one PR's review: asks first, like stopping a part
     const live = (S?.watcher?.prs ?? []).find((q) => String(q.n) === part)?.status === "active";
@@ -1223,6 +1227,11 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.targ
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) act("set", [k, ev.target.value]); const rk = ev.target.dataset?.rule; if (rk) ruleChange(ev.target, rk); });
 // A number outside its range is explained next to the field, not silently put back.
 function ruleChange(inp, rk) {
+  if (inp.dataset.text) { // a list of names separated by /, up to 80 characters; empty means none
+    const tv = inp.value.trim(), tok = tv === "" || /^[\w.\/-]{1,80}$/.test(tv), tbox = inp.closest(".set")?.firstElementChild; tbox?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !tok);
+    if (!tok) { const e = document.createElement("div"); e.className = "rerr"; e.setAttribute("role", "alert"); e.textContent = "Use letters, digits, dots and dashes, with / between names (up to 80 characters)."; tbox?.append(e); return; }
+    inp.blur(); return act("set", ["rule." + rk, tv === "" ? "none" : tv]);
+  }
   const v = inp.value.trim(), lo = +inp.min, hi = +inp.max, ok = /^\d{1,5}$/.test(v) && +v >= lo && +v <= hi, box = inp.closest(".set")?.firstElementChild, id = "rerr-" + inp.id;
   box?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !ok); inp.toggleAttribute("aria-invalid", !ok);
   if (!ok) { const e = document.createElement("div"); e.className = "rerr"; e.id = id; e.setAttribute("role", "alert"); e.textContent = `Enter a whole number from ${lo} to ${hi}.`; box?.append(e); inp.setAttribute("aria-describedby", id); return; }
