@@ -20,6 +20,8 @@ jobs:
           find . -name node_modules -prune -o -name '*.mjs' -print | while read -r f; do
             node --check "$f" || exit 1
           done
+      - name: GitHub-limit pause selftest
+        run: node core/ghlimit.selftest.mjs
       - name: Demo server answers
         run: |
           node server/server.mjs --demo --port 47899 &

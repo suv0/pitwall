@@ -19,6 +19,7 @@ import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { readCodexWeek } from "./codexmeter.mjs";
 import { spentThisWeek, startMap } from "./prmap.mjs";
 import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
+import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -112,13 +113,27 @@ for (const j of state.jobs) {
 }
 if (!PLAN) { state.jobs = stillRunning; if ((control.stopPr ?? []).length) { writeJsonAtomic(P.control, { ...control, stopPr: [] }); control.stopPr = []; } }
 
+// A used-up GitHub limit pauses new checks until it refills, logged once (core/ghlimit.mjs). Running reviews were
+// already finished or kept above.
+{
+  const lim = activeLimit();
+  if (lim) {
+    if (state.ghLimitLogged !== lim.until) { log(`GitHub limit (${lim.bucket}) used up: checks paused until ${hhmm(lim.until)}`); state.ghLimitLogged = lim.until; }
+    save(); process.exit(0);
+  }
+}
+
 // ---- 2. which PRs need a review -----------------------------------------------------------------------------------------
 const report = [];
 const candidates = [];
 for (const repo of cfg.repos) {
   let prs;
   try { prs = ghJson(["pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", "number,title,author,isDraft,headRefOid,updatedAt,labels,url"]); }
-  catch (e) { log(`could not list PRs of ${repo}: ${oneLine(e.message)}`); report.push({ repo, error: oneLine(e.message) }); continue; }
+  catch (e) {
+    if (isLimitError(e) && !PLAN) { const lim = noteLimit(e, "reviewer"); log(`GitHub limit (${lim.bucket}) used up: checks paused until ${hhmm(lim.until)}`); state.ghLimitLogged = lim.until; save(); process.exit(0); }
+    log(`could not list PRs of ${repo}: ${oneLine(e.message)}`); report.push({ repo, error: oneLine(e.message) }); continue;
+  }
+  if (!PLAN) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
   for (const pr of prs) {
     const key = prKey(repo, pr.number);
     const st = state.prs[key];

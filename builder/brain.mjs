@@ -11,6 +11,7 @@
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
+import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -115,6 +116,7 @@ const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now()
 const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
+{ const card = limitCard(); if (card) needsYou.push(card); }
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
