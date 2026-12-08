@@ -1074,7 +1074,7 @@ function skRow(s, shared = { line: "", reason: "" }) {
   if (shared.reason) s = { ...s, reason: "" };
   const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
-  const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Tell the builder what to do on its next build of issue ${n}…" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Save and build</button></form>` : "";
+  const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
   return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
     + skNote(s, n)
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
@@ -1105,7 +1105,7 @@ function skips(list) {
 }
 // The brain's answer, without act()'s queue: these change GitHub or the builder's files, not what the page draws.
 async function skAct(verb, args, quiet = false) {
-  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const j = await callDo(verb, args);
     if (j.ok === false) { toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
