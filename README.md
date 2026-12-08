@@ -99,6 +99,10 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 
 With phone access on (see Security model), open the panel in Safari on iPhone or Chrome on Android and choose **Add to Home Screen**. It opens full screen with the Pitwall icon, like an app. There is no App Store app: the phone is a remote control for the server on your computer.
 
+### Phone over HTTPS (optional)
+
+The phone door is plain HTTP over Tailscale's encrypted tunnel. For `https://<your-pc>.<tailnet>.ts.net` (needed for some home-screen features), a tailnet admin first turns on **HTTPS Certificates** in the Tailscale admin console (DNS page, Enable HTTPS). Then run `node scripts/phone-https.mjs`: it checks the tailnet has a certificate domain and runs `tailscale serve --bg --https=443` to the panel. Without certificates it changes nothing and says what to enable. The server lets a request that comes through `tailscale serve` in only when its `Tailscale-User-Login` header equals `phone.ownerLogin`; anyone else gets 403. `node scripts/phone-https.mjs --off` turns it off.
+
 ## Desktop app (Windows, macOS, Linux)
 
 Installers for all three are built by GitHub Actions on every `v*` tag and attached to a draft [release](../../releases): Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
