@@ -276,6 +276,10 @@ function argsFor(verb, args) {
     const t = a[1].split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     return t && t.length <= 500 && !t.startsWith("-") ? [a[0], t] : null; // a leading "-" would read as an option
   }
+  // PC guard and restart (2026-12-08): proc-stop and proc-ignore take one "<pid>-<startMs>" id from a runaway card (the brain checks it
+  // against its own list and the start time before it kills anything); restart takes one word.
+  if (verb === "proc-stop" || verb === "proc-ignore") return a.length === 1 && /^\d{1,9}-\d{10,14}$/.test(a[0]) ? a : null;
+  if (verb === "restart") return a.length === 1 && ["idle", "2h", "tomorrow", "snooze", "now", "cancel"].includes(a[0]) ? a : null;
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
