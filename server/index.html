@@ -184,6 +184,7 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .sy-comment{margin:6px 0 2px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);font-size:12.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
+.bqtag{font-size:11px;padding:1px 7px;border-radius:9px;margin:0 7px 0 0;vertical-align:1px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}.bqtag.you{color:var(--info);border-color:var(--info)}.bqwhen{font-weight:600}.bqrun .qn{color:var(--ok)}
 .unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap}
 #cfm ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#cfm li{margin:3px 0}
 #cfm textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
@@ -405,8 +406,8 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
-      <div class="card"><div class="sh"><h2>Up next</h2><span class="note">builds you picked, in your order</span></div><div id="bldUp"></div></div>
-      <div class="card"><div class="sh"><h2>Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
+      <div class="card"><div class="sh"><h2 id="bldUpH">Up next</h2><span class="note" id="bldUpNote">builds you picked, in your order</span></div><div id="bldUp"></div></div>
+      <div class="card"><div class="sh"><h2 id="bldNextH">Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <div class="grid2">
@@ -715,6 +716,10 @@ function builder(x) {
   // The builder's own order from its last check.
   const q = d.queue ?? [], first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
+  $("bldNext").hidden = !!S.buildQueue;
+  $("bldNextH").textContent = S.buildQueue ? "Not building now" : "Next in line";
+  if (S.buildQueue) $("bldQNote").textContent = "";
+  $("bldNext").closest(".card").hidden = !!S.buildQueue && !(d.skipped ?? []).length;
   V("bldNext").html = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
@@ -942,8 +947,29 @@ function doNextBtn(kind, p) {
   if (unList(kind)[0]?.n === n) return `<span class="small dim">first up</span>`;
   return `<button class="small go" data-dn="${kind}:${n}" title="Put ${kind === "build" ? "issue" : "PR"} ${n} first in Up next">Do next</button>`;
 }
+// Build queue (2026-12-09): Up next and Next in line as one list, numbered in the order the builder takes the work.
+// Your picks carry up, down and remove; its own picks carry Do next. `when` says when it starts, `what` the reason.
+function buildQueueView() {
+  const box = $("bldUp"), Q = S.buildQueue ?? [];
+  $("bldUpH").textContent = "Build queue";
+  $("bldUpNote").textContent = `in the order the builder takes them · from its check ${ago(S.builder?.checkedMin)}`;
+  box.closest(".card").hidden = false;
+  const picks = unList("build").map((u) => u.n), last = picks.length - 1;
+  put(box, Q.length ? Q.map((r) => {
+    const n = r.n != null ? +r.n : null, i = n != null ? picks.indexOf(n) : -1, stuck = r.status === "stuck";
+    const what = r.kind === "build" || r.pr == null ? (n != null ? isL(n) : "") : prL(r.pr) + (n != null ? " · " + isL(n) : "");
+    const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${r.source === "you" ? "you picked" : "auto"}</span>`;
+    const btns = r.status === "running" ? "" : i >= 0
+      ? `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
+      : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
+    return `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"><span class="qn">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
+      + `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${esc(r.when ?? "")}</span> `}${esc(r.what ?? "")}</div></div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
+  }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
+}
 function upNext(kind) {
+  if (kind === "build" && S?.buildQueue) return buildQueueView();
   const box = $(kind === "build" ? "bldUp" : "revUp");
+  if (kind === "build") { $("bldUpH").textContent = "Up next"; $("bldUpNote").textContent = "builds you picked, in your order"; }
   box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
@@ -956,6 +982,13 @@ function unSet(kind, nums) { // optimistic: the page shows the new order at once
   S.upNext[kind] = nums.map((n) => by.get(n) ?? { n, title: "", why: "Added: it shows its status at the next check." });
   if (S.control) S.control[key] = nums;
   if (kind === "build" && S.builder) S.builder.buildFirst = nums;
+  if (kind === "build" && S.buildQueue) { // move your queued picks into the new order in the slots they held; a removed one leaves
+    const Q = S.buildQueue, mine = (r) => r.source === "you" && r.status === "queued" && r.n != null;
+    const slots = Q.map((r, i) => (mine(r) ? i : -1)).filter((i) => i >= 0), byN = new Map(Q.filter(mine).map((r) => [+r.n, r]));
+    const order = nums.map((x) => byN.get(+x)).filter(Boolean), out = Q.slice();
+    slots.forEach((at, k) => { out[at] = order[k] ?? null; });
+    let pos = 0; S.buildQueue = out.filter((r) => r && (!byN.has(+r.n) || nums.includes(+r.n))).map((r) => (r.status === "stuck" ? r : { ...r, pos: ++pos }));
+  }
   render();
 }
 document.addEventListener("click", async (ev) => {

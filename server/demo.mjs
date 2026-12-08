@@ -160,6 +160,25 @@ export function state() {
       build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
       review: W.reviewFirst.map((n) => ({ n, title: W.waiting.find((r) => r.n === n)?.title ?? "", why: W.reviews.some((r) => r.n === n) ? "Reviewing now." : "Waits for a free review slot; it goes first.", stuck: false })),
     },
+    // Build queue: Up next and Next in line as one list, in the order the builder takes the work (the brain's buildQueue).
+    buildQueue: (() => {
+      const t = (n) => ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "";
+      const rows = [];
+      if (job) rows.push({ n: +job.target, pr: null, title: job.title ?? t(+job.target), kind: "build", source: W.queue.includes(+job.target) ? "you" : "auto", status: "running", when: `Running now, ${job.elapsed} min in.`, what: `Builds issue ${job.target}.` });
+      rows.push({ n: 411, pr: 1196, title: "Dashboard: weekly revenue chart", kind: "merge", source: "auto", status: "queued", what: "Merge PR 1196: approved and every check green." });
+      rows.push({ n: 402, pr: 1188, title: "Invoices: show the tax line per country", kind: "fix", source: "auto", status: "queued", what: "A fix on PR 1188: Maya asked for changes." });
+      for (const n of W.queue.filter((n) => +job?.target !== n)) rows.push({ n, pr: null, title: t(n), kind: "build", source: "you", status: "queued", what: `Builds issue ${n}.` });
+      for (const n of [421, 433].filter((n) => !W.queue.includes(n))) rows.push({ n, pr: null, title: t(n), kind: "build", source: "auto", status: "queued", what: `Builds issue ${n}: assigned to you, no PR yet.` });
+      let pos = 0, first = true;
+      for (const r of rows) {
+        r.pos = ++pos;
+        if (r.status === "running") continue;
+        if (r.kind === "merge") { r.when = "Starts next, next to the running job (merges are light)."; continue; }
+        r.when = first ? (job ? `Starts after the build of issue ${job.target} finishes.` : W.reviews.length ? "Starts next, next to the running review." : "Starts next.") : "After the one above.";
+        first = false;
+      }
+      return rows;
+    })(),
     reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
     watcher: { state: W.control.reviews, prs },
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
