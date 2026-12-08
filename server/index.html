@@ -173,6 +173,7 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skline{font-size:13.5px;margin-top:3px}
 .skshared{font-size:13.5px;margin:2px 0 8px;padding:8px 10px;border-radius:6px;background:rgba(255,255,255,.04)}
 .skshared .sksub{display:block;font-size:12.5px;opacity:.7;margin-top:2px}
+.sknote{margin-top:5px;font-size:12.5px;max-width:760px}.sknote>summary{cursor:pointer;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;list-style:none}.sknote>summary::before{content:'B8  ';color:var(--dim)}.sknote[open]>summary::before{content:'BE  '}.sknote[open]>summary{white-space:normal}.sknote b{color:var(--fg,inherit)}.sknote .nl{margin-top:3px;line-height:1.4;overflow-wrap:anywhere}.sknote .nh{font-size:11px;color:var(--dim);margin-top:4px}
 .sktell{font-size:12px;color:var(--info);margin-top:4px}
 .skwhy{margin-top:4px;font-size:12px}.skwhy>summary{cursor:pointer;color:var(--dim);width:max-content}.skwhy div{color:var(--dim);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
@@ -1044,7 +1045,7 @@ const SKG = [
   ["hidden", "Hidden", "You hid these from the builder. Unhide one to let it build."],
 ];
 const skOpen = { close: true, call: true, waiting: false, notcode: false, hidden: false };
-const skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
+const skNoteOpen = new Set(), skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
 const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept out of the list until the next check shows them changed
 let skSig = "";
 const SK_BTN = { build: ["Do next", "go"], okay: ["Okay it", "go"], tell: ["Tell the builder…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
@@ -1062,6 +1063,12 @@ function skShared(rows) {
   const all = (k) => (rows.every((r) => (r[k] || "") === (rows[0][k] || "")) ? rows[0][k] || "" : "");
   return { line: all("line"), reason: all("reason") };
 }
+// A short decision note (four lines written by a cheap model from the issue): a hint, collapsed to its last line.
+function skNote(s, n) {
+  const L = s.note?.lines; if (!Array.isArray(L) || !L.length) return "";
+  const last = L[L.length - 1];
+  return `<details class="sknote" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary><b>${esc(last.k)}:</b> ${esc(last.v)}</summary>${L.slice(0, -1).map((l) => `<div class="nl"><b>${esc(l.k)}:</b> ${esc(l.v)}</div>`).join("")}<div class="nh">A hint written by a cheap model from the issue${s.note.stale ? "; the issue changed since, a new one is on its way" : ""}. You decide.</div></details>`;
+}
 function skRow(s, shared = { line: "", reason: "" }) {
   if (shared.line) s = { ...s, line: "" };
   if (shared.reason) s = { ...s, reason: "" };
@@ -1069,6 +1076,7 @@ function skRow(s, shared = { line: "", reason: "" }) {
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Tell the builder what to do on its next build of issue ${n}…" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Save and build</button></form>` : "";
   return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
+    + skNote(s, n)
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
     + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
@@ -1172,6 +1180,7 @@ document.addEventListener("input", (ev) => { const f = ev.target.closest("[data-
 document.addEventListener("toggle", (ev) => {
   const e = ev.target;
   if (e.dataset?.skg) skOpen[e.dataset.skg] = e.open;
+  if (e.dataset?.note) e.open ? skNoteOpen.add(+e.dataset.note) : skNoteOpen.delete(+e.dataset.note);
   if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
 }, true);
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
