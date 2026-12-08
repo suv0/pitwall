@@ -1,0 +1,89 @@
+// Shared helpers for the starter reviewer: config, data folder, state, small gh and file helpers.
+// The low-level ones come from the builder so there is one copy of each.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { gh, ghJson, killTree, pidUp, readJson, slash, tailText, writeJsonAtomic } from "../builder/common.mjs";
+
+export { gh, ghJson, killTree, pidUp, readJson, slash, tailText, writeJsonAtomic };
+export const HERE = dirname(fileURLToPath(import.meta.url));
+export const now = () => new Date().toISOString();
+const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
+export const hasFlag = (name) => process.argv.includes(`--${name}`);
+
+const home = (p, base) => {
+  if (typeof p !== "string" || !p) return "";
+  const s = slash(p);
+  return slash(/^~(\/|$)/.test(s) ? join(homedir(), s.slice(1)) : isAbsolute(p) ? p : resolve(base, p));
+};
+
+export const DEFAULTS = {
+  repos: [], // "owner/name" each
+  trustedAuthors: [], // only PRs opened by these logins are reviewed. Empty means nothing is reviewed.
+  skipLabels: ["no-review"],
+  checkouts: {}, // { "owner/name": "~/path/to/a/throwaway/clone" }. Without one the reviewer sees only the diff.
+  post: false, // false = dry run: the review is written to a file in the run folder and nothing is posted
+  maxParallel: 2,
+  dataDir: "",
+  claudeCommand: "claude",
+  router: false, // true: core/route.mjs picks the model and the account from the usage meter
+  models: { words: "sonnet", light: "sonnet", screens: "opus", critical: "opus" }, // used when router is false
+  triage: {
+    wordsPaths: ["**/*.md", "**/*.txt", "**/*.rst", "docs/**", "LICENSE"],
+    screensPaths: ["**/*.tsx", "**/*.jsx", "**/*.vue", "**/*.svelte", "**/*.css", "**/*.scss", "**/*.html", "**/*.svg"],
+    criticalPaths: ["**/auth/**", "**/migrations/**", "**/payments/**", "**/billing/**", "**/security/**", ".github/workflows/**", "**/Dockerfile", "**/*.sql"],
+    ignorePaths: ["**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock", "**/*.min.js", "**/dist/**", "**/*.snap"],
+    criticalMinLines: 800, // a PR this big is critical even without a risky path
+    hugeLines: 2000, // a PR this big is reviewed on its riskiest files only
+    hugeFiles: 15,
+  },
+  caps: { minutes: { words: 10, light: 20, screens: 30, critical: 45 }, silenceMinutes: 15, startsPer24h: 40 },
+  codex: { enabled: false, command: "codex", model: "", effort: "high", weekCap: 60, lanes: ["light", "screens"], alwaysLanes: ["critical"], minutes: 20 },
+  prmap: { enabled: false, model: "", keyEnv: "OPENROUTER_API_KEY", weekCapUsd: 1, maxDiffChars: 60000 },
+};
+
+const isObj = (x) => x != null && typeof x === "object" && !Array.isArray(x);
+const merge = (a, b) => {
+  if (!isObj(b)) return b ?? a;
+  const o = { ...a };
+  for (const k of Object.keys(b)) if (k !== "_comment") o[k] = isObj(a?.[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k];
+  return o;
+};
+
+// Config file: --config <file>, else $REVIEWER_CONFIG, else reviewer.config.json next to this file.
+// Settings changed on the panel are saved in <dataDir>/settings.json and win over the file.
+export function loadConfig(file) {
+  const f = resolve(file || flag("config") || process.env.REVIEWER_CONFIG || join(HERE, "reviewer.config.json"));
+  const base = merge(DEFAULTS, readJson(f, {}));
+  const c = merge(base, readJson(join(home(base.dataDir, dirname(f)) || slash(join(HERE, "data")), "settings.json"), {}));
+  const dir = dirname(f);
+  c.configFile = f;
+  c.dataDir = home(c.dataDir, dir) || slash(join(HERE, "data"));
+  c.runsDir = `${c.dataDir}/runs`;
+  c.checkouts = Object.fromEntries(Object.entries(c.checkouts ?? {}).map(([k, v]) => [k, home(v, dir)]));
+  c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  c.repos = (Array.isArray(c.repos) ? c.repos : []).map(String).filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r));
+  c.post = c.post === true; // anything but a real true keeps the dry run
+  return c;
+}
+
+export const paths = (c) => ({ state: join(c.dataDir, "state.json"), log: join(c.dataDir, "reviewer.log"), control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"), spend: join(c.dataDir, "prmap-spend.jsonl"), settings: join(c.dataDir, "settings.json") });
+
+export function appendLog(c, line, dry = false) {
+  if (dry) return console.log(`log: ${line}`);
+  const p = paths(c).log;
+  try {
+    mkdirSync(c.dataDir, { recursive: true });
+    if (existsSync(p) && statSync(p).size > 2_000_000) {
+      try { unlinkSync(`${p}.3`); } catch {}
+      for (const i of [2, 1]) try { renameSync(`${p}.${i}`, `${p}.${i + 1}`); } catch {}
+      renameSync(p, `${p}.1`);
+    }
+    appendFileSync(p, `${now()} ${line}\n`);
+  } catch {}
+}
+
+export const prKey = (repo, n) => `${repo}#${n}`;
+export const runName = (repo, n, head) => `${repo.replace("/", "-")}-${n}-${String(head).slice(0, 7)}`;
+export const readText = (p, d = "") => { try { return readFileSync(p, "utf8"); } catch { return d; } };

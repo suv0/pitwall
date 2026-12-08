@@ -12,3 +12,7 @@ builder/data/
 
 # local backups
 *.bak-*
+
+# reviewer settings and runtime data
+reviewer.config.json
+reviewer/data/
