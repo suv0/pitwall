@@ -71,6 +71,8 @@ Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. W
 
 To keep the panel server itself running: on Windows run `scripts/install-task.ps1`, on macOS and Linux run `scripts/install-service.sh` (a launchd agent or a systemd user service; `--remove` takes it away).
 
+**A starter reviewer too.** [`reviewer/`](reviewer/README.md) reviews your open PRs on a schedule with token-saving defaults: it sorts each PR into a lane and picks a model for it, reviews only what changed since the last review, lightens huge PRs, and can add a Codex second look under one weekly cap. It is a dry run until you set `"post": true`. Try it with `node reviewer/tick.mjs --plan`.
+
 Read the builder's [Safety section](builder/README.md) before you turn it on: it runs Claude with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
 
 Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
@@ -135,6 +137,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | `server/demo.mjs` | The made-up state for `--demo`. |
 | `server/door.mjs` | The phone door on the Tailscale address. |
 | `builder/` | The starter issue builder and its brain ([README](builder/README.md)). |
+| `reviewer/` | The starter PR reviewer and its brain: lanes, delta re-reviews, an optional Codex second look ([README](reviewer/README.md)). |
 | `examples/minimal-brain.mjs` | A small working brain (GitHub PRs and CI through `gh`). |
 | `docs/state-schema.md` | The brain contract. |
 | `app/` | The Tauri 2 desktop shell. |
@@ -144,7 +147,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 
 ## The author's own setup
 
-Pitwall runs my own automation every day: a PR review watcher, an issue builder and an autopilot supervisor (`ap.mjs`). Those aren't in this repo. My `config.json` sets my own title, Bangladesh time and my repository links. The server defaults (`brain`, `paths`) still point at that setup, so anyone else sets `brain`.
+Pitwall runs my own automation every day: a PR review watcher, an issue builder and an autopilot supervisor (`ap.mjs`). Those aren't in this repo as they are; `builder/` and `reviewer/` are generic starters built on the same practices. My `config.json` sets my own title, Bangladesh time and my repository links. The server defaults (`brain`, `paths`) still point at that setup, so anyone else sets `brain`.
 
 ## License
 

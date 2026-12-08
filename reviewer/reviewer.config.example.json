@@ -1,0 +1,43 @@
+{
+  "repos": ["your-org/your-repo"],
+  "trustedAuthors": ["your-github-login", "a-teammate"],
+  "skipLabels": ["no-review"],
+  "checkouts": { "your-org/your-repo": "~/work/your-repo-review" },
+  "post": false,
+  "maxParallel": 2,
+  "dataDir": "~/.pitwall-reviewer",
+  "claudeCommand": "claude",
+  "router": false,
+  "models": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus" },
+  "triage": {
+    "wordsPaths": ["**/*.md", "**/*.txt", "docs/**"],
+    "screensPaths": ["**/*.tsx", "**/*.jsx", "**/*.vue", "**/*.css", "**/*.html"],
+    "criticalPaths": ["**/auth/**", "**/migrations/**", "**/payments/**", ".github/workflows/**", "**/Dockerfile"],
+    "ignorePaths": ["**/package-lock.json", "**/pnpm-lock.yaml", "**/*.snap"],
+    "criticalMinLines": 800,
+    "hugeLines": 2000,
+    "hugeFiles": 15
+  },
+  "caps": {
+    "minutes": { "words": 10, "light": 20, "screens": 30, "critical": 45 },
+    "silenceMinutes": 15,
+    "startsPer24h": 40
+  },
+  "codex": {
+    "enabled": false,
+    "command": "codex",
+    "model": "",
+    "effort": "high",
+    "weekCap": 60,
+    "lanes": ["light", "screens"],
+    "alwaysLanes": ["critical"],
+    "minutes": 20
+  },
+  "prmap": {
+    "enabled": false,
+    "model": "your-provider/a-cheap-model",
+    "keyEnv": "OPENROUTER_API_KEY",
+    "weekCapUsd": 1,
+    "maxDiffChars": 60000
+  }
+}

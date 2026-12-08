@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// A Pitwall brain for the starter reviewer (contract: ../docs/state-schema.md). It reads the reviewer's own files
+// (state.json, reviewer.log, control.json, settings.json) and never calls GitHub, so --json is fast.
+//
+//   node reviewer/brain.mjs --json
+//   node reviewer/brain.mjs pause|resume|stop reviews|all
+//   node reviewer/brain.mjs review <PR number>          put this PR first on the next tick
+//   node reviewer/brain.mjs review-stop <PR number>     end its running review, or skip it until its next push
+//   node reviewer/brain.mjs set rule.reviewer.<key> <value>
+//
+// Point Pitwall at it in config.json:  "brain": ["node", "/path/to/reviewer/brain.mjs"]
+// Use the same --config / REVIEWER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
+import { mkdirSync } from "node:fs";
+import { readCache } from "../core/meter.mjs";
+import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
+
+const cfg = loadConfig();
+const P = paths(cfg);
+const REST = process.argv.slice(2).filter((a, i, all) => a !== "--config" && all[i - 1] !== "--config" && !/^--config=/.test(a));
+const [verb, arg, arg2] = REST;
+const control = readJson(P.control, {});
+const state = readJson(P.state, {});
+const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
+const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.control, c); };
+
+// ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
+const CATALOG = [
+  { key: "reviewer.post", section: "Reviewer", label: "Post reviews to GitHub", help: "Off: each review is saved to a file and nothing is posted. On: it is posted as a plain comment (never an approval).", type: "bool", default: false },
+  { key: "reviewer.maxParallel", section: "Reviewer", label: "Reviews at once", help: "How many reviews may run side by side.", type: "num", default: 2, min: 1, max: 6 },
+  { key: "reviewer.triage.criticalMinLines", section: "Reviewer lanes", label: "Critical from this many lines", help: "A PR this big goes in the critical lane even without a risky path.", type: "num", default: 800, min: 50, max: 20000, unit: "lines" },
+  { key: "reviewer.triage.hugeLines", section: "Reviewer lanes", label: "Huge from this many lines", help: "A PR this big is reviewed on its riskiest files only.", type: "num", default: 2000, min: 100, max: 100000, unit: "lines" },
+  { key: "reviewer.codex.enabled", section: "Reviewer second look", label: "Codex second look", help: "A second model reads light and screens PRs while the Codex week is under the cap, and always reads critical ones.", type: "bool", default: false },
+  { key: "reviewer.codex.weekCap", section: "Reviewer second look", label: "Codex weekly cap", help: "The only limit for light and screens PRs: no second look once the Codex week is this full.", type: "num", default: 60, min: 0, max: 100, unit: "%" },
+  { key: "reviewer.prmap.enabled", section: "Reviewer PR map", label: "PR map from a cheap model", help: "A cheap model writes a short map of the diff in the background. Needs prmap.model and a key in the environment.", type: "bool", default: false },
+  { key: "reviewer.prmap.weekCapUsd", section: "Reviewer PR map", label: "PR map weekly cap", help: "No new map once this much was spent in the last 7 days.", type: "num", default: 1, min: 0, max: 100, unit: "USD" },
+];
+
+function setRule(key, raw) {
+  const k = String(key).replace(/^rule\./, "");
+  const r = CATALOG.find((x) => x.key === k);
+  if (!r) say(false, `${key} is not a setting of this brain`);
+  let v;
+  if (r.type === "bool") { if (!/^(true|false)$/.test(raw)) say(false, `${k} is On or Off`); v = raw === "true"; }
+  else { v = Number(raw); if (!Number.isFinite(v) || v < r.min || v > r.max) say(false, `${k} is a number from ${r.min} to ${r.max}`); }
+  const saved = readJson(P.settings, {});
+  let o = saved;
+  const parts = k.replace(/^reviewer\./, "").split(".");
+  parts.slice(0, -1).forEach((p) => { o = o[p] = typeof o[p] === "object" && o[p] ? o[p] : {}; });
+  o[parts.at(-1)] = v;
+  mkdirSync(cfg.dataDir, { recursive: true });
+  writeJsonAtomic(P.settings, saved);
+  appendLog(cfg, `panel: set ${k} ${v}`);
+  say(true, k === "reviewer.post" ? (v ? "Reviews will be posted to GitHub as comments." : "Dry run: reviews are saved to files, nothing is posted.") : `${r.label}: ${v}`);
+}
+
+// ---- verbs ---------------------------------------------------------------------------------------------------------------
+if (verb && verb !== "--json") {
+  if (["pause", "resume", "stop"].includes(verb)) {
+    if (arg !== "reviews" && arg !== "all") say(false, `this brain has only the reviews part, not "${arg}"`);
+    const c = { ...control, state: verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped", since: now() };
+    if (verb === "stop") { c.stoppedAt = now(); for (const j of state.jobs ?? []) if (j.pid && pidUp(j.pid)) killTree(j.pid); }
+    saveControl(c);
+    appendLog(cfg, `panel: ${verb} reviews`);
+    say(true, verb === "stop" ? "Reviewer stopped; running reviews were ended." : verb === "pause" ? "Reviewer paused: running reviews finish, nothing new starts." : "Reviewer is back on.");
+  }
+  if (verb === "review") {
+    const n = Number(arg);
+    if (!Number.isInteger(n) || n <= 0) say(false, "review needs a PR number");
+    saveControl({ ...control, reviewFirst: [...new Set([...(control.reviewFirst ?? []).map(Number), n])] });
+    say(true, `PR ${n} goes first on the next tick (it must be open, not a draft, and from a trusted author).`);
+  }
+  if (verb === "review-stop") {
+    const n = Number(arg);
+    if (!Number.isInteger(n) || n <= 0) say(false, "review-stop needs a PR number");
+    saveControl({ ...control, stopPr: [...new Set([...(control.stopPr ?? []).map(Number), n])] });
+    say(true, `PR ${n}: its running review ends, or it is skipped until its next push.`);
+  }
+  if (verb === "set") setRule(arg, arg2 ?? "");
+  if (verb === "meter") say(true, "This brain has no usage meters.");
+  say(false, `${verb} is not supported by this brain`);
+}
+
+// ---- state ----------------------------------------------------------------------------------------------------------------
+const min = (t) => (t ? Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60_000)) : null);
+const prUrl = (repo, n) => `https://github.com/${repo}/pull/${n}`;
+const tailLines = (file, maxBytes = 65_536) => tailText(file, maxBytes).split(/\r?\n/).filter(Boolean);
+
+function step(j) {
+  for (const l of tailLines(j.log, 60_000).reverse()) {
+    try {
+      const m = JSON.parse(l);
+      if (m.type !== "assistant") continue;
+      for (const part of [...(m.message?.content ?? [])].reverse()) {
+        if (part.type === "tool_use") return `${part.name}${part.input?.file_path ? `: ${String(part.input.file_path).split(/[\\/]/).pop()}` : ""}`;
+        if (part.type === "text" && part.text?.trim()) return part.text.trim().replace(/\s+/g, " ").slice(0, 100);
+      }
+    } catch {}
+  }
+  return "starting";
+}
+
+const running = (state.jobs ?? []).filter((j) => j.pid && pidUp(j.pid));
+const ctl = control.state ?? "on";
+const checkedMin = min(state.checkedAt);
+const history = state.history ?? [];
+const eventOf = { LOOKS_GOOD: "APPROVE", BLOCKERS: "REQUEST_CHANGES" }; // the panel's words for the review's own verdict; the reviewer only ever comments
+
+const logLines = tailLines(P.log, 256 * 1024);
+const activity = logLines.map((l) => /^(\S+Z) (.*)$/.exec(l)).filter((m) => m && Date.parse(m[1]) > Date.now() - 2 * 864e5).map((m) => ({ t: m[1], src: "reviews", text: m[2].slice(0, 200) })).reverse();
+
+const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now() - Date.parse(a.at) < 2 * 864e5).map(([, a]) => ({ severity: "high", owner: "you", text: a.text, status: "The reviewer stopped on this and waits for a new push.", since: a.at }));
+if (!cfg.repos.length || !cfg.trustedAuthors.length) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repos" and "trustedAuthors" in ${cfg.configFile}.`, status: "The reviewer has nothing to watch yet." });
+const unposted = !cfg.post ? history.filter((h) => !h.posted).length : 0;
+if (unposted) needsYou.push({ severity: "low", owner: "you", text: `${unposted} review${unposted === 1 ? " is" : "s are"} saved and not posted (dry run).`, status: `Read them in ${cfg.runsDir}, then turn on Post reviews to GitHub in Settings if you like them.` });
+
+const meterAccounts = () => {
+  const u = readCache();
+  if (!cfg.router || !u?.accounts) return undefined;
+  const list = Object.entries(u.accounts).map(([key, a]) => ({
+    key, dir: a.configDir, role: "reviewer", doingNow: running.filter((j) => j.account === key).map((j) => `${j.repo}#${j.number}`),
+    fiveHour: a.error ? null : a.fiveHour ?? null, week: a.error ? null : a.week ?? null, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null,
+    readAt: a.readAt ?? u.at, ...(a.error ? { usageError: a.error, ...(a.loginExpired ? { login: "expired" } : {}) } : {}),
+  }));
+  return list.length ? list : undefined;
+};
+const accounts = meterAccounts();
+const queued = (state.lastReport ?? []).filter((r) => r.ok && !running.some((j) => prKeyOf(j) === r.key));
+function prKeyOf(j) { return `${j.repo}#${j.number}`; }
+const values = Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^reviewer\./, "").split(".").reduce((o, p) => o?.[p], cfg)]).filter(([, v]) => v !== undefined));
+
+const out = {
+  control: { reviews: { state: ctl, since: control.since ?? null }, reviewFirst: (control.reviewFirst ?? []).map(Number) },
+  reviews: {
+    headline: ctl !== "on" ? `Reviewer ${ctl}` : running.length ? `Reviewing ${running.length} PR${running.length === 1 ? "" : "s"}${queued.length ? ` · ${queued.length} waiting` : ""}` : queued.length ? `${queued.length} waiting to start` : "Nothing to review",
+    checkedMin, held: 0,
+  },
+  watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, title: j.title, status: "active", step: step(j), lane: j.lane, model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
+  upNext: { review: queued.slice(0, 8).map((r) => ({ n: Number(String(r.key).split("#")[1]), title: r.title ?? "", why: r.wait ?? "Starts on the next tick.", stuck: false })) },
+  health: [
+    { name: "Reviewer tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },
+    { name: "Posting", color: cfg.post ? "g" : "a", text: cfg.post ? "on: comments are posted" : "dry run: nothing is posted" },
+    { name: "Reviews started (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
+  ],
+  needsYou,
+  ...(accounts ? { accounts } : {}),
+  rules: { catalog: CATALOG, values },
+  settings: {},
+  extra: {
+    verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, event: eventOf[h.verdict] ?? "COMMENT" })),
+    activity,
+  },
+};
+console.log(JSON.stringify(out));

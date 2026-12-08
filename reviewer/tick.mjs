@@ -1,0 +1,235 @@
+// The starter PR reviewer: one tick, run from a scheduler every few minutes. No model runs in this script. It asks
+// GitHub which PRs need a review, picks a lane and a model for each, and starts at most `maxParallel` review runs.
+//
+//   node reviewer/tick.mjs [--config file]
+//   node reviewer/tick.mjs --plan     read GitHub, print what it would start and why each PR is skipped, start nothing
+//
+// By default it is a dry run: a finished review is written to <dataDir>/runs/<run>/review.md and nothing is posted.
+// Set "post": true in the config to post it as a plain PR comment.
+import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { appendLog, gh, ghJson, hasFlag, killTree, loadConfig, now, paths, pidUp, prKey, readJson, readText, runName, slash, tailText, writeJsonAtomic } from "./common.mjs";
+import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, modelFor, MAX_RETRIES, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
+import { filesFromDiff, filterDiff, matcher, riskyFiles, triage } from "./triage.mjs";
+import { assemble, readFixed, runHeader } from "./prompt.mjs";
+import { readCodexWeek } from "./codexmeter.mjs";
+import { spentThisWeek, startMap } from "./prmap.mjs";
+import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
+
+// A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
+if (process.platform !== "win32") {
+  const extra = ["/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local/bin"), join(homedir(), ".npm-global/bin"), dirname(process.execPath)];
+  const have = (process.env.PATH || "").split(delimiter);
+  process.env.PATH = [...extra.filter((d) => !have.includes(d)), ...have].filter(Boolean).join(delimiter);
+}
+
+const PLAN = hasFlag("plan") || hasFlag("dry");
+const cfg = loadConfig();
+const P = paths(cfg);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DAY_MS = 24 * 3600_000;
+const MAX_DIFF_CHARS = 400_000;
+const log = (l) => appendLog(cfg, l, PLAN);
+const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+
+if (!cfg.repos.length || !cfg.trustedAuthors.length) {
+  console.error(`reviewer: set "repos" (owner/name list) and "trustedAuthors" (logins whose PRs may be reviewed) in ${cfg.configFile}.`);
+  process.exit(1);
+}
+
+const state = readJson(P.state, {});
+state.prs ??= {}; state.jobs ??= []; state.history ??= []; state.alerts ??= {}; state.starts ??= [];
+const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
+const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
+const control = readJson(P.control, {});
+
+// ---- one tick at a time -------------------------------------------------------------------------------------------
+if (!PLAN) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  const l = readJson(P.lock, null);
+  if (l?.pid && pidUp(l.pid) && Date.now() - l.at < 15 * 60_000) process.exit(0);
+  writeFileSync(P.lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
+  process.on("exit", () => { try { if (readJson(P.lock, {}).pid === process.pid) writeFileSync(P.lock, "{}"); } catch {} });
+}
+
+// ---- 1. running jobs: still going, over the limit, or done ----------------------------------------------------------
+function finish(j, done) {
+  const key = prKey(j.repo, j.number);
+  const st = (state.prs[key] ??= {});
+  const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
+  const parsed = parseRun(tailText(join(j.runDir, "run.log"), 400_000));
+  const ok = done.claude?.reason === "ok" && parsed.result && !parsed.error;
+  if (ok) {
+    const { verdict, body } = splitVerdict(parsed.result);
+    let second = null;
+    if (done.codex?.reason === "ok") { const t = readText(join(j.runDir, "codex.md")).trim(); if (t && !/^nothing further\.?$/i.test(t)) second = t; }
+    else if (j.codex) log(`${key}: the Codex second look did not finish (${done.codex?.reason ?? "not run"}); the review stands without it`);
+    const text = composeReview({ head: j.head, mode: j.mode, lane: j.lane, model: j.model, body, second });
+    const file = join(j.runDir, "review.md");
+    writeFileSync(file, text);
+    let pub;
+    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, file, ghFn: gh }); }
+    catch (e) { return failed(j, st, "post failed", oneLine(e.message), minutes); }
+    st.lastHead = j.head;
+    st.lastReview = { at: now(), verdict, lane: j.lane, mode: j.mode, model: j.model, file, posted: pub.posted, second: Boolean(second), minutes };
+    delete st.retry;
+    state.history = [{ at: now(), repo: j.repo, number: j.number, title: j.title, verdict, lane: j.lane, mode: j.mode, model: j.model, posted: pub.posted, file, minutes }, ...state.history].slice(0, 50);
+    log(`review ${key} ended: ${verdict} (${j.lane} lane, ${j.mode}, ${j.model})${pub.posted ? "" : " [not posted: dry run]"} after ${minutes} min`);
+    return;
+  }
+  const why = parsed.limit ? "Claude usage or API limit" : done.claude?.reason === "timeout" ? "hard time limit" : done.claude?.reason === "silence" ? `silent for ${cfg.caps.silenceMinutes} minutes` : done.claude?.reason === "stopped" ? "stopped" : parsed.error ? "Claude error" : "no review came back";
+  failed(j, st, why, "", minutes);
+}
+function failed(j, st, why, extra, minutes) {
+  const key = prKey(j.repo, j.number);
+  if (why === "stopped") { st.skipHead = j.head; log(`review ${key} ended: stopped after ${minutes} min`); return; }
+  const n = (st.retry?.head === j.head ? st.retry.n : 0) + 1;
+  st.retry = { head: j.head, n, until: new Date(Date.now() + backoffMin(n) * 60_000).toISOString(), reason: why };
+  log(`review ${key} ended: failed (${why}${extra ? `: ${extra}` : ""}) after ${minutes} min, retry ${n} of ${MAX_RETRIES} in ${backoffMin(n)} min`);
+  if (n >= MAX_RETRIES) alert(`${key}-${String(j.head).slice(0, 7)}`, `The review of ${key} failed ${n} times on its latest push (${why}). It waits for a new push.`);
+}
+
+const stillRunning = [];
+for (const j of state.jobs) {
+  let done = readJson(join(j.runDir, "done.json"), null);
+  const key = prKey(j.repo, j.number);
+  if (!done) {
+    const quiet = (Date.now() - Date.parse(readJson(join(j.runDir, "heartbeat.json"), null)?.at ?? j.startedAt)) / 60_000;
+    const over = (Date.now() - Date.parse(j.startedAt)) / 60_000 > j.minutes + (j.codex ? cfg.codex.minutes : 0) + 5;
+    const stopRequested = (control.stopPr ?? []).map(Number).includes(j.number);
+    const stopAll = Date.parse(control.stoppedAt ?? 0) > Date.parse(j.startedAt);
+    if (PLAN) { stillRunning.push(j); continue; }
+    if (pidUp(j.pid) && quiet <= 10 && !over && !stopRequested && !stopAll) { stillRunning.push(j); continue; }
+    if (pidUp(j.pid)) killTree(j.pid);
+    done = { claude: { code: null, reason: stopRequested || stopAll ? "stopped" : over ? "timeout" : quiet > 10 ? "silence" : "error" } };
+    if (!pidUp(j.pid) && !stopRequested && !stopAll && !over && quiet <= 10) done.claude.reason = "error";
+  }
+  if (!PLAN) finish(j, done);
+}
+if (!PLAN) { state.jobs = stillRunning; if ((control.stopPr ?? []).length) { writeJsonAtomic(P.control, { ...control, stopPr: [] }); control.stopPr = []; } }
+
+// ---- 2. which PRs need a review -----------------------------------------------------------------------------------------
+const report = [];
+const candidates = [];
+for (const repo of cfg.repos) {
+  let prs;
+  try { prs = ghJson(["pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", "number,title,author,isDraft,headRefOid,updatedAt,labels,url"]); }
+  catch (e) { log(`could not list PRs of ${repo}: ${oneLine(e.message)}`); report.push({ repo, error: oneLine(e.message) }); continue; }
+  for (const pr of prs) {
+    const key = prKey(repo, pr.number);
+    const st = state.prs[key];
+    if (state.jobs.some((j) => j.repo === repo && j.number === pr.number)) { report.push({ key, why: "a review is running" }); continue; }
+    if ((control.stopPr ?? []).map(Number).includes(pr.number) && !PLAN) { (state.prs[key] ??= {}).skipHead = pr.headRefOid; report.push({ key, why: "skipped from the panel until the next push" }); continue; }
+    const e = eligibility(pr, st, cfg);
+    report.push({ key, title: oneLine(pr.title), ok: e.ok, why: e.why });
+    if (e.ok) candidates.push({ repo, pr, st });
+  }
+}
+const first = (control.reviewFirst ?? []).map(Number);
+candidates.sort((a, b) => (first.includes(b.pr.number) ? 1 : 0) - (first.includes(a.pr.number) ? 1 : 0) || Date.parse(a.pr.updatedAt) - Date.parse(b.pr.updatedAt));
+
+// ---- 3. prepare and start ---------------------------------------------------------------------------------------------
+// Everything a run needs, decided here: the diff (full, or only what changed since the last reviewed head), the lane,
+// the model, whether Codex and the PR map take part.
+async function prepare({ repo, pr, st }) {
+  const files = ghJson(["pr", "view", String(pr.number), "-R", repo, "--json", "files"]).files.map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
+  let { mode, since } = reviewMode(st, pr.headRefOid, true);
+  let diff = "", deltaFiles = null;
+  if (mode === "delta") {
+    try { diff = gh(["api", "-H", "Accept: application/vnd.github.diff", `repos/${repo}/compare/${since}...${pr.headRefOid}`]); } catch { ({ mode, since } = reviewMode(st, pr.headRefOid, false)); }
+    if (mode === "delta" && !diff.trim()) return { skip: "nothing changed since the last reviewed head", markReviewed: true };
+  }
+  if (mode === "full") {
+    try { diff = gh(["pr", "diff", String(pr.number), "-R", repo]); }
+    catch (e) { return { skip: `GitHub could not give the diff (${oneLine(e.message)})` }; }
+  }
+  if (mode === "delta") deltaFiles = filesFromDiff(diff);
+  const t = triage(files, cfg.triage, mode === "delta" ? { lines: triage(deltaFiles, cfg.triage).lines } : {});
+  let risky = t.riskyFiles;
+  if (t.huge && mode === "delta") risky = riskyFiles(deltaFiles.filter((f) => !matcher(cfg.triage.ignorePaths)(f.path)), cfg.triage);
+  let useDiff = t.huge ? filterDiff(diff, risky) : diff;
+  if (useDiff.length > MAX_DIFF_CHARS) useDiff = `${useDiff.slice(0, MAX_DIFF_CHARS)}\n\n[the diff was cut here at ${MAX_DIFF_CHARS} characters]\n`;
+  const route = cfg.router ? await routeNow({ kind: "review", size: t.lane }, { running: state.jobs.length }).catch(() => null) : null;
+  const model = route?.model || modelFor(cfg, t.lane);
+  const week = cfg.codex.enabled ? readCodexWeek() : null;
+  const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null });
+  const mp = mapDecision({ cfg, spentUsd: spentThisWeek(P.spend), hasKey: Boolean(cfg.prmap.keyEnv && process.env[cfg.prmap.keyEnv]) });
+  return { repo, pr, st, files, mode, since, tri: { ...t, riskyFiles: risky }, diff: useDiff, route, model, codex: cx, map: mp };
+}
+
+function startJob(p) {
+  const { repo, pr, tri } = p;
+  const key = prKey(repo, pr.number);
+  const co = cfg.checkouts[repo] || "";
+  if (co) { // a throwaway clone: put it on the PR head
+    execFileSync("git", ["-C", co, "fetch", "--quiet", "origin", `pull/${pr.number}/head`], { timeout: 180_000, windowsHide: true });
+    execFileSync("git", ["-C", co, "checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"], { timeout: 60_000, windowsHide: true });
+  }
+  let runDir = join(cfg.runsDir, runName(repo, pr.number, pr.headRefOid));
+  for (let i = 2; existsSync(runDir); i++) runDir = join(cfg.runsDir, `${runName(repo, pr.number, pr.headRefOid)}-${i}`);
+  runDir = slash(runDir);
+  const inputDir = `${runDir}/input`;
+  mkdirSync(inputDir, { recursive: true });
+  writeFileSync(`${inputDir}/diff.patch`, p.diff);
+  writeFileSync(`${runDir}/settings.json`, JSON.stringify({ disableAllHooks: true })); // headless runs never run your hooks
+  const header = runHeader({ repo, number: pr.number, head: pr.headRefOid, lane: tri.lane, mode: p.mode, since: p.since, diffFile: `${inputDir}/diff.patch`, diffLines: tri.lines, huge: tri.huge, riskyFiles: tri.riskyFiles ?? [], fileCount: p.files.length, checkout: Boolean(co), mapFile: p.map.use ? `${inputDir}/map.md` : "", title: pr.title, files: p.files });
+  const fixed = readFixed("review.md");
+  const prompt = assemble(fixed, header);
+  writeFileSync(`${runDir}/prompt.md`, prompt.text);
+  if (p.codex.use) writeFileSync(`${runDir}/codex-prompt.md`, assemble(readFixed("second-look.md"), header).text);
+  const job = { model: p.model, cwd: co || inputDir, addDir: co ? inputDir : "", claudeCommand: cfg.claudeCommand, minutes: cfg.caps.minutes[tri.lane] ?? 20, silenceMinutes: cfg.caps.silenceMinutes, codex: p.codex.use ? { command: cfg.codex.command, model: cfg.codex.model, effort: cfg.codex.effort, minutes: cfg.codex.minutes } : null };
+  writeJsonAtomic(`${runDir}/job.json`, job);
+  writeJsonAtomic(`${runDir}/receipt.json`, { at: now(), pr: key, head: pr.headRefOid, lane: tri.lane, reasons: tri.reasons, mode: p.mode, since: p.since, model: p.model, account: p.route?.account ?? null, fixedChars: prompt.fixedChars, fixedSha1: createHash("sha1").update(fixed.trimEnd()).digest("hex").slice(0, 12), headerChars: header.length, diffChars: p.diff.length, codex: p.codex.why, map: p.map.why });
+  if (p.map.use) { try { startMap({ runDir, inputDir, diffFile: `${inputDir}/diff.patch`, spendFile: P.spend, prmap: cfg.prmap }); } catch (e) { log(`${key}: could not start the PR map: ${oneLine(e.message)}`); } }
+  const env = { ...process.env };
+  if (p.route?.configDir) env.CLAUDE_CONFIG_DIR = p.route.configDir;
+  if (p.route?.tokenEnv && process.env[p.route.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[p.route.tokenEnv];
+  const child = spawn(process.execPath, [join(HERE, "runner.mjs"), runDir], { detached: true, stdio: "ignore", windowsHide: true, env });
+  child.unref();
+  state.jobs.push({ repo, number: pr.number, title: pr.title, head: pr.headRefOid, lane: tri.lane, mode: p.mode, model: p.model, account: p.route?.account ?? null, runDir, pid: child.pid, startedAt: now(), minutes: job.minutes, codex: Boolean(job.codex), checkout: Boolean(co), log: `${runDir}/run.log` });
+  state.starts.push(now());
+  log(`started review ${key} (${p.mode}, ${tri.lane} lane: ${tri.reasons.join("; ")}) with ${p.model}${p.route?.account ? ` on ${p.route.account}` : ""}; Codex: ${p.codex.why}; map: ${p.map.why} -> ${runDir}`);
+}
+
+state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
+const paused = (control.state ?? "on") !== "on";
+state.waiting = null;
+let slots = cfg.maxParallel - state.jobs.length;
+const plans = [];
+if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
+else for (const c of candidates) {
+  if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "waits for a free slot"; continue; }
+  if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
+  if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
+  let p;
+  try { p = await prepare(c); } catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
+  const row = report.find((r) => r.key === prKey(c.repo, c.pr.number));
+  if (p.skip) {
+    row.why = p.skip;
+    if (p.markReviewed && !PLAN) (state.prs[prKey(c.repo, c.pr.number)] ??= {}).lastHead = c.pr.headRefOid;
+    continue;
+  }
+  if (p.route?.hold) {
+    const until = p.route.waitUntil ? `${String(p.route.waitUntil).slice(0, 16).replace("T", " ")} UTC` : "later";
+    state.waiting = `waits for the limit to reset at ${until}`;
+    if (state.holdLoggedFor !== p.route.waitUntil) { log(`${state.waiting} (${p.route.why})`); state.holdLoggedFor = p.route.waitUntil; }
+    break;
+  }
+  Object.assign(row, { lane: p.tri.lane, mode: p.mode, model: p.model, lines: p.tri.lines, huge: p.tri.huge, codex: p.codex.why, map: p.map.why });
+  if (PLAN) { plans.push(row); slots--; continue; }
+  try { startJob(p); slots--; }
+  catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not start (${oneLine(e.message)})`); }
+}
+
+state.checkedAt = now();
+state.lastReport = report.slice(0, 200);
+if ((control.reviewFirst ?? []).length && !PLAN) { // reviewFirst is spent once a run for that PR exists
+  const left = first.filter((n) => !state.jobs.some((j) => j.number === n) && candidates.some((c) => c.pr.number === n));
+  if (left.length !== first.length) writeJsonAtomic(P.control, { ...readJson(P.control, {}), reviewFirst: left });
+}
+save();
+if (PLAN) console.log(JSON.stringify({ post: cfg.post, wouldStart: plans, report, waiting: state.waiting }, null, 2));
