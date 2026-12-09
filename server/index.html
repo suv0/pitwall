@@ -697,6 +697,9 @@ let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", li
 const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
 const route = () => { const [p, sec] = location.hash.slice(1).split("/"); return { p: PAGES[p] ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
+// Setup was opened by the page (brain not answering), not by you: kept across reloads, since the app window reopens its last address.
+let forcedSetup = (() => { try { return localStorage.getItem("pw.forcedSetup") === "1"; } catch { return false; } })();
+const setForced = (v) => { forcedSetup = v; try { v ? localStorage.setItem("pw.forcedSetup", "1") : localStorage.removeItem("pw.forcedSetup"); } catch {} };
 let S = null, filter = "all", actDays = 2, olderRows = null, offline = false, lastOk = Date.now(), ladderOk = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -852,7 +855,7 @@ function overview(x) {
   const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
   const btn = (a) => a.verb ? (!a.copy && Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
-      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}>${esc(a.label)}</button>`)
+      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}>${esc(a.label)}</button>`)
     : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? ext(a.url, a.label) : "";
@@ -1191,6 +1194,10 @@ function render() {
   if (S.ui) { UI = S.ui; $("brandName").textContent = UI.title; $("verdictsNote").textContent = "newest first, " + (UI.tzName ?? UI.tzLabel); show(true); }
   $("demoPill").hidden = !S.demo;
   const setupMode = !!S.setup;
+  // The page put you on Setup because the brain did not answer: once it does, go back to the Overview instead of
+  // staying on Setup (2026-12-09: a busy PC's panel stayed on Setup after the brain came back).
+  if (!setupMode && forcedSetup) { setForced(false); if (location.hash === "#setup") { location.hash = "#overview"; return; } }
+  if (setupMode && location.hash !== "#setup") setForced(true);
   document.body.classList.toggle("setupmode", setupMode);
   $("navSetup").hidden = !setupMode && location.hash !== "#setup";
   if (setupMode) {
@@ -1298,7 +1305,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { handoff: (a) => a[0] === "copy" ? "Building the context pack…" : `Sending this card to ${a[0] === "codex" ? "Codex" : "Claude"} with its logs, code and settings…`, defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // What a finished action says when the controller sent no words (or only a raw prefix).
 const DONE = { defaults: "Every setting is back to its default.", pause: "Paused.", resume: "Turned on.", stop: "Stopped.", build: "Asked the builder to build it next.", review: "Review asked for.", "review-stop": "Review stopped.", set: "Saved.", note: "Note sent.", meter: "Limits read.", order: "Order saved.", sync: "Sync started.", close: "Issue closed.", hide: "Hidden.", unhide: "Unhidden.", okay: "Done.", tell: "Saved." };
@@ -1690,12 +1697,9 @@ document.addEventListener("click", async (ev) => {
     if (!(await ask({ title: live ? `Stop the review of PR ${part}?` : `Skip PR ${part}?`, danger: live, yes: live ? "Stop review" : "Skip it", no: "Keep it",
       body: live ? "This ends the review now and the work in progress is lost. A new push to the PR reviews it again." : "It will not be reviewed until its next push." }))) return;
   }
-  if (verb === "handoff") { // Fix with Claude or Codex starts a model that may change files, so it asks first. Copy context just copies.
-    const [to] = part.split(",");
-    if (to !== "copy" && !(await ask({ title: `Send this card to ${to === "codex" ? "Codex" : "Claude"}?`, yes: "Send it", no: "Not now",
-      body: to === "codex" ? "Codex gets the card, its logs, the code it comes from and the related settings, and works in the background. It may change files on this PC (with backups first) and never posts anywhere. Its report shows on the card." : "A Claude Code window opens on this PC with the card, its logs, the code it comes from and the related settings. It may change files (with backups first) and never posts anywhere without you. Follow it in claude.ai/code or the phone app." }))) return;
-    return act(verb, part.split(","));
-  }
+  // A card button may carry its own question (a hand-off to a model that may change files, for one): ask it first.
+  if (t.dataset.confirm && !(await ask({ title: `${t.textContent.trim()}?`, yes: "Go ahead", no: "Not now", body: t.dataset.confirm }))) return;
+  if (verb === "handoff") return act(verb, part.split(",")); // target, card key
   act(verb, [part]);
 });
 document.addEventListener("toggle", (ev) => { if (ev.target.matches?.("details.adv[data-g]")) advOpen.set(ev.target.dataset.g, ev.target.open); }, true);

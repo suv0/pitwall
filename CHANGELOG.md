@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.6.0 (2026-12-09)
+
+- **Any agent, not just Claude or Codex.** The Fix buttons come from the brain: each agent it offers (Claude Code, Codex, Gemini CLI, Aider, your own script) gets its own button, and the page asks the question the brain sends before starting it. The `handoff` verb accepts any agent name the brain defines.
+- **Pitwall no longer gets stuck on Setup.** On a busy PC the first state read could run past its time limit; the panel took the stopped read for "the brain can't start" and showed Setup. A slow read now keeps the panel, and once the brain answers the page leaves Setup by itself (also after the app reopens).
+
 ## 2.5.1 (2026-12-09)
 
 - **Open the pack shows all of it.** A hand-off pack opens whole (up to 600 lines), from the card at the top, and a Codex run that stopped without a report shows its own log.
