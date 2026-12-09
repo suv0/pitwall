@@ -3,7 +3,7 @@
 // Works on Windows, macOS and Linux. Run from any folder that has playwright-core installed:
 //   node <repo>/scripts/record-demo.mjs <repo>/docs
 // PITWALL_CHROMIUM=<path> picks a browser binary; PITWALL_DEMO_URL picks the demo server (default :47810).
-// Writes demo.gif, demo.mp4, overview.png, builder.png, settings.png and phone.png into that folder.
+// Writes demo.gif, demo.mp4, overview.png, builder.png, settings.png, help.png and phone.png into that folder.
 import { chromium } from "playwright-core";
 import { readdirSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -46,16 +46,24 @@ await click(p.locator('nav a[data-p="builder"]')); await wait(2000);
 // 4b. Issue sync: run it now and open what it found
 if (await p.locator("#syncCard").isVisible()) { await click(p.locator("#syncBtn")); await wait(3200); await p.locator("#syncDet summary").click({ timeout: 4000 }).then(() => wait(2000), () => {}); }
 await p.mouse.wheel(0, 700); await wait(1800);
-// 5. Settings: change how long builds wait for reviews, switch a pop-up off
-await click(p.locator('nav a[data-p="settings"]')); await wait(1200);
+// 5. Settings: turn a switch on (its On line lights up), change a number under More settings (open in the demo, it holds a change), then Reset all
+await click(p.locator('nav a[data-p="settings"]')); await wait(1800);
+await click(p.locator('button[data-set2="rule.builder.mergeReady:true"]')); await wait(2200);
 const waitBox = p.locator('input[data-rule="builder.waitForReviewsMin"]');
-await click(waitBox); await p.keyboard.press("Control+A"); await p.keyboard.type("0", { delay: 120 }); await p.keyboard.press("Enter"); await wait(2000);
-await click(p.locator('button[data-set2="rule.review.finishPopup:false"]')); await wait(2400);
-await click(p.locator('nav a[data-p="overview"]')); await wait(1500);
+await click(waitBox); await p.keyboard.press("Control+A"); await p.keyboard.type("0", { delay: 120 }); await p.keyboard.press("Enter"); await wait(1800);
+await p.mouse.wheel(0, -2000); await wait(800);
+await click(p.locator("[data-sreset]")); await wait(2400);
+await click(p.locator("#cfmYes")); await wait(2200);
+// 6. How it works: the round from issue to merge, then one card per part
+await click(p.locator('nav a[data-p="help"]')); await p.mouse.move(700, 300, { steps: 12 }); await wait(5000);
+await p.mouse.wheel(0, 650); await wait(2600);
+await p.mouse.wheel(0, 650); await wait(2400);
 console.log("seconds:", (Date.now() - t0) / 1000, "errors:", errs);
 // Stills: Settings on a computer, Overview on a phone
-await p.goto(URL + "/#settings"); await p.waitForSelector("#rules .set"); await p.locator("#rules").scrollIntoViewIfNeeded(); await wait(600);
+await p.goto(URL + "/#settings"); await p.waitForSelector("#rules .tg"); await wait(800);
 await p.screenshot({ path: join(OUT, "settings.png") });
+await p.goto(URL + "/#help"); await p.waitForSelector("#hv-needs-you"); await wait(1200);
+await p.screenshot({ path: join(OUT, "help.png") });
 await p.goto(URL + "/#overview"); await p.waitForSelector(".need"); await wait(800);
 await p.screenshot({ path: join(OUT, "overview.png") });
 await p.goto(URL + "/#builder"); await wait(1200);
