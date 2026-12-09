@@ -156,7 +156,7 @@ for (const repo of cfg.repos) {
     const st = state.prs[key];
     if (state.jobs.some((j) => j.repo === repo && j.number === pr.number)) { report.push({ key, why: "a review is running" }); continue; }
     if ((control.stopPr ?? []).map(Number).includes(pr.number) && !PLAN) { (state.prs[key] ??= {}).skipHead = pr.headRefOid; report.push({ key, why: "skipped from the panel until the next push" }); continue; }
-    const e = eligibility(pr, st, cfg);
+    const e = eligibility(pr, st, cfg, Date.now(), { picked: (control.reviewFirst ?? []).map(Number).includes(pr.number) }); // Do next beats a retry wait
     report.push({ key, title: oneLine(pr.title), ok: e.ok, why: e.why });
     if (e.ok) candidates.push({ repo, pr, st });
   }
