@@ -46,6 +46,23 @@ nav .cnt.bad{background:var(--bad);color:var(--on-accent)}nav .cnt.warn{backgrou
 nav .sep{height:1px;background:var(--line2);margin:8px 6px}
 nav .foot{margin-top:auto;padding:8px 10px;font-size:11.5px;color:var(--dim);line-height:1.7}
 
+/* the small "?" next to a card heading: jumps to that part of the How it works page. The ::after is a 44px tap area. */
+a.qh{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center;width:20px;height:20px;border:1px solid var(--line);border-radius:50%;font:600 12px/1 var(--sans);color:var(--dim);margin-left:-2px}
+a.qh::after{content:"";position:absolute;inset:-12px}
+a.qh:hover{color:var(--fg);border-color:var(--dim);text-decoration:none}
+/* the How it works page: the doc, drawn by a small renderer below */
+#p-help{max-width:860px}
+.md h1{font:600 18px var(--sans);margin:0 0 8px}
+.md h2{font:600 16px var(--sans);margin:30px 0 8px;padding-top:20px;border-top:1px solid var(--line2);scroll-margin-top:12px}
+.md h3{font:600 14px var(--sans);margin:20px 0 6px;scroll-margin-top:12px}
+.md p{margin:8px 0;max-width:68ch;color:var(--fg)}
+.md ul{margin:8px 0;padding-left:20px;max-width:68ch}.md li{margin:4px 0}
+.md code{font:12.5px var(--mono);background:var(--nav);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+.md .toc{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;padding:0;list-style:none}
+.md .toc li{margin:0}
+.md .toc a{display:inline-flex;align-items:center;min-height:32px;padding:3px 12px;border:1px solid var(--line2);border-radius:16px;font-size:12.5px;color:var(--fg);background:var(--raise)}
+.md .toc a:hover{border-color:var(--dim);text-decoration:none}
+.md .gone{color:var(--dim)}
 /* top bar */
 main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
 .top{display:flex;align-items:center;gap:12px 16px;padding:12px 24px;border-bottom:1px solid var(--line2);flex-wrap:wrap;background:var(--bg)}
@@ -293,6 +310,8 @@ dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
   summary{display:flex;align-items:center}details.hz summary{display:inline-flex}
   .list .title2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .ptile{min-height:44px}.mrow a{min-width:150px}
+  .md h2,.md h3{scroll-margin-top:84px}.md .toc a{min-height:44px}
+  nav a{letter-spacing:-.01em}
   .skmain .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .seg button{padding:5px 14px}
   .need{grid-template-columns:22px minmax(0,1fr)}.need .since{grid-column:2;text-align:left;padding:0}
@@ -351,6 +370,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
   <div class="sep"></div>
   <a href="#settings" data-p="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="full">Settings</span><span class="short">Settings</span></a>
+  <a href="#help" data-p="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg><span class="full">How it works</span><span class="short">Help</span></a>
   <div class="foot" id="foot"></div>
 </nav>
 <main>
@@ -372,13 +392,13 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   <div class="scroll" id="scroll">
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
-      <div><div class="sh"><h2>Needs you</h2><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
+      <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
-      <div class="card"><div class="sh"><h2>Running now</h2></div><div class="list" id="running"></div></div>
-      <div><div class="sh"><h2>Limits</h2><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div></div>
-      <div><div class="sh"><h2>Health</h2></div><div id="health"></div></div>
+      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a></div><div class="list" id="running"></div></div>
+      <div><div class="sh"><h2>Limits</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div></div>
+      <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">what runs where</span></div><div id="places"></div></div>
-      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><span class="note" id="ladderNote">what each job would use now</span></div><div class="lacc" id="ladderAcc"></div><div class="lrungs" id="ladderRungs"></div><div class="lrows" id="ladderRows"></div></div>
+      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote">what each job would use now</span></div><div class="lacc" id="ladderAcc"></div><div class="lrungs" id="ladderRungs"></div><div class="lrows" id="ladderRows"></div></div>
       <div class="k2" id="kpis"></div>
       <div class="grid2">
         <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes asked</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div><div class="chsum" id="chRevSum"></div></div>
@@ -387,17 +407,17 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
     </section>
 
     <section class="page" id="p-reviews">
-      <div class="card part"><div class="ph"><h2>Auto reviews</h2><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCtl"></div></div>
       <div class="card"><div class="sh"><h2>Running and waiting</h2></div><div class="list" id="revList"></div>
         <form class="row addf" onsubmit="return false"><label class="sr" for="revPr">PR number</label><input id="revPr" type="number" inputmode="numeric" min="1" placeholder="PR number"><button type="button" data-act="review">Review now</button><span class="dim small">Skips the queue.</span></form></div>
-      <div class="card"><div class="sh"><h2>Up next</h2><span class="note">reviews you picked, in your order</span></div><div id="revUp"></div></div>
+      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">reviews you picked, in your order</span></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Posted reviews</h2><span class="note" id="verdictsNote">newest first</span></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
     </section>
 
     <section class="page" id="p-builder">
-      <div class="card part"><div class="ph"><h2>Issue builder</h2><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
       <div class="card" id="syncCard" hidden>
-        <div class="sh"><h2>Issue sync</h2><span class="note" id="syncNote"></span></div>
+        <div class="sh"><h2>Issue sync</h2><a class="qh" href="#help/issue-sync" aria-label="How Issue sync works" title="How Issue sync works">?</a><span class="note" id="syncNote"></span></div>
         <div class="synctop"><span id="syncPill"></span><span class="small dim" id="syncWhen"></span><button type="button" id="syncBtn" data-sync="start">Sync now</button></div>
         <div class="skline" id="syncLine"></div>
         <div class="small dim" id="syncHelp" style="margin-top:4px"></div>
@@ -406,19 +426,19 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
-      <div class="card"><div class="sh"><h2 id="bldUpH">Up next</h2><span class="note" id="bldUpNote">builds you picked, in your order</span></div><div id="bldUp"></div></div>
-      <div class="card"><div class="sh"><h2 id="bldNextH">Next in line</h2><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
+      <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">in the order the builder takes them</span></div><div id="bldUp"></div></div>
+      <div class="card"><div class="sh"><h2 id="bldNextH">Not building now</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How held issues works" title="How held issues works">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <div class="grid2">
         <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">The shared copy every review starts from.</div><div id="baseCtl"></div></div>
-        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div class="swhelp" style="margin:-6px 0 10px">Starts Docker again if it stops.</div><div id="dockCtl"></div></div>
+        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockCtl"></div></div>
       </div>
     </section>
 
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
-      <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2></div><div id="routing"></div>
+      <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a></div><div id="routing"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
       <div class="card"><div class="sh"><h2>Week used over time</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
     </section>
@@ -427,6 +447,8 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="filters" id="filters"></div>
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
+
+    <section class="page" id="p-help"><div class="card md" id="helpBody"><span class="dim">Loading…</span></div></section>
 
     <section class="page" id="p-setup"><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
 
@@ -446,7 +468,9 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", setup: "Setup" };
+const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
+// The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
+const route = () => { const [p, sec] = location.hash.slice(1).split("/"); return { p: PAGES[p] ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
 let S = null, filter = "all", actDays = 2, olderRows = null, offline = false, lastOk = Date.now(), ladderOk = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -483,6 +507,7 @@ function put(el, html) {
 const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-do", "data-set2", "data-dn", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
 const V = (id) => ({ set html(h) { put(id, h); } }); // V("id").html = "..." is put("id", "...")
 const num = (d, k) => Number(d?.[k]) || 0;
+const plural = (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`; // "1 issue", "2 issues"
 const narrow = () => matchMedia("(max-width:600px)").matches;
 const notLive = () => offline || !!S?.stale || Date.now() - lastOk > 60_000;
 // Who opened it, when the brain sends authors ({ me, pr: { n: login }, issue: { n: login } }, default repo only).
@@ -500,6 +525,7 @@ function toast(t, kind = "", undo = null) {
   if (undo) $("toastUndo").onclick = () => { e.hidden = true; undo(); };
   clearTimeout(toast.h); toast.h = setTimeout(() => { e.hidden = true; }, undo ? 10000 : kind === "bad" ? 12000 : 7000);
 }
+const qh = (id, label) => `<a class="qh" href="#help/${id}" aria-label="How ${label} works" title="How ${label} works">?</a>`;
 const dot = (c) => `<span class="dot ${c}" aria-hidden="true"></span>`;
 const ICON = {
   warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>',
@@ -518,12 +544,18 @@ function runningNow(part) {
   if (part === "all") return ["reviews", "builder", "base"].flatMap(runningNow);
   return [];
 }
+// The words under a switch. Reviews and the builder share the generic ones; the review base and Docker have their own.
 const STATE_HELP = { on: "Works normally and picks up new jobs.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
+const PART_HELP = {
+  base: { on: "Keeps the shared review copy fresh.", paused: "Finishes a refresh that is running, then leaves the shared copy as it is.", stopped: "Stops refreshing the shared copy. A refresh that was running was ended." },
+  docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
+};
+const helpFor = (part, state) => PART_HELP[part]?.[state] ?? STATE_HELP[state];
 // A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
-  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" title="${STATE_HELP[state]}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${STATE_HELP[st] ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" title="${helpFor(part, state)}">${label}</button>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${helpFor(part, st) ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 function topControls() {
   // Only the parts the controller reports take part (it may have no base or Docker part).
@@ -665,7 +697,7 @@ function overview(x) {
   let r = "";
   for (const p of (S.watcher?.prs ?? [])) r += reviewRow(p);
   const j = S.builderDetail?.job;
-  r += j ? jobRow(j) : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${S.builder.eligible} issue(s) can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
+  r += j ? jobRow(j) : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).length) r = `<div class="item"><span class="pill mute">reviews</span><div>Idle, nothing to review</div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   V("running").html = r;
 }
@@ -708,7 +740,7 @@ function waitText(p, b) {
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   V("bldState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible ?? "?"} issue(s) can be built`;
+  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
   V("bldCtl").html = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
   V("bldJob").html = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
@@ -721,7 +753,7 @@ function builder(x) {
   if (S.buildQueue) $("bldQNote").textContent = "";
   $("bldNext").closest(".card").hidden = !!S.buildQueue && !(d.skipped ?? []).length;
   V("bldNext").html = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
-    + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${q.length - 8} more issue(s) after these</div>` : "")
+    + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${plural(q.length - 8, "more issue")} after these</div>` : "")
     || `<div class="empty">Nothing waiting. New issues assigned to you show up here at the next check.</div>`;
   skips(d.skipped ?? []);
   issueSync();
@@ -747,7 +779,7 @@ const OR_LABELS = { tag: "chores and drafts", intro: "Never gives a verdict. Off
   cheapModel: ["Chores model", "Tried first; the others follow if it fails."], midModel: ["Drafts model", "Tried first; the others follow if it fails."] };
 function orCard(u, p, v) {
   const L = { ...OR_LABELS, ...(v?.labels ?? {}) }, lab = (k) => [esc(L[k]?.[0] ?? OR_LABELS[k][0]), esc(L[k]?.[1] ?? OR_LABELS[k][1])];
-  const head = `<div class="row"><h2>OpenRouter</h2><span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
+  const head = `<div class="row"><h2>OpenRouter</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
   const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
   if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
   const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg sw" role="radiogroup" aria-label="${label}">${["on", "off"].map((o) => `<button class="${p[k] === o ? "sel " + (o === "on" ? "on" : "stopped") : ""}" role="radio" aria-checked="${p[k] === o}" data-set2="route.openrouter.${k}:${o}">${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
@@ -755,7 +787,7 @@ function orCard(u, p, v) {
   const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
   const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
   return `<div class="card acct">${head}<div class="small dim">${esc(L.intro)}</div>${left}
-    <div class="small dim">Last 7 days: ${w.runs ?? 0} run(s), $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
+    <div class="small dim">Last 7 days: ${plural(w.runs ?? 0, "run")}, $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
     <div style="margin-top:8px">${capStep}</div>
     ${tog("on", ...lab("on"))}
     ${tog("chores", ...lab("chores"))}
@@ -774,7 +806,7 @@ function accounts(x) {
     // The fix command comes from config.json ui.tokenHint ({dir} {email} {key} are filled in); without one, a plain sentence.
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
     const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint ? " Fix it with:" : " Sign in again for this account."}</div>${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
-    return `<div class="card acct"><div class="row"><h2>Claude ${esc(a.key)}</h2><span class="pill mute">${a.role === "builder" ? "builder" : "reviews"}</span><span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
+    return `<div class="card acct"><div class="row"><h2>Claude ${esc(a.key)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">${a.role === "builder" ? "builder" : "reviews"}</span><span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
       <div class="small dim">${esc(a.email ?? "")} · ${(a.doingNow ?? []).length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
@@ -784,7 +816,7 @@ function accounts(x) {
   };
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u ? (S.accounts ?? []).map(acct).join("")
-    + `<div class="card acct"><div class="row"><h2>Codex</h2><span class="pill mute">second looks</span></div><div class="small dim">Used on reviews while its week is under the cap. Critical work always gets it.</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div></div>`
+    + `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">second looks</span></div><div class="small dim">Used on reviews while its week is under the cap. Critical work always gets it.</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div></div>`
     + orCard(u, pf.openrouter, S.openrouter)
     : `<div class="empty">No reading yet. Press Read limits now.</div>`;
   const hist = x.usageHistory ?? [];
@@ -795,14 +827,27 @@ function accounts(x) {
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `Limits read ${m == null ? "?" : ago(m)} (every 30 min).`;
 }
+// The brain checks the same things every 10 minutes, so a problem that stays writes the same line again and again.
+// Rows are newest first: neighbours with the same source, the same text and the same day become one row.
+// It keeps the newest time, how many times the line came, and when the first one came.
+function collapseRepeats(rows) {
+  const out = [];
+  for (const e of rows) {
+    const p = out.at(-1);
+    if (p && p.src === e.src && p.text === e.text && dayKey(p.first) === dayKey(e.t)) { p.count++; p.first = e.t; }
+    else out.push({ ...e, count: 1, first: e.t });
+  }
+  return out;
+}
 function activity(x) {
   const F = [["all", "Everything"], ["reviews", "Reviews"], ["builder", "Builder"], ["autopilot", "Autopilot"], ["actions", "Your actions"]];
   V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Watcher log</button>`;
   let t = "", last = "";
-  for (const e of ((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter)) {
+  for (const e of collapseRepeats(((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter))) {
     const k = dayKey(e.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
     const full = String(e.text ?? ""), short = tidy(full);
-    t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full ? ` title="${esc(full)}"` : ""}>${esc(short)}</td></tr>`;
+    const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
+    t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full ? ` title="${esc(full)}"` : ""}>${esc(short)}${rep}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days.</td></tr>`;
   V("actMore").html = `<span class="dim small">Showing the last ${actDays} days.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
@@ -813,7 +858,7 @@ function rulesPage() {
   if (!cat.length) { V("rules").html = ""; return; }
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules")) return; // never redraw under a typing cursor
   const val = R.values ?? {}, sections = [...new Set(cat.map((r) => r.section))];
-  V("rules").html = sections.map((sec) => `<div class="card"><div class="sh"><h2>${esc(sec)}</h2></div>${cat.filter((r) => r.section === sec).map((r) => {
+  V("rules").html = sections.map((sec) => `<div class="card"><div class="sh"><h2>${esc(sec)}</h2>${qh("settings", "Settings")}</div>${cat.filter((r) => r.section === sec).map((r) => {
     const v = val[r.key] ?? r.default, changed = v !== r.default, k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
     const ctrl = r.type === "bool"
       ? `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}"><button class="${v ? "sel on" : ""}" role="radio" aria-checked="${!!v}" data-set2="rule.${k}:true">On</button><button class="${!v ? "sel stopped" : ""}" role="radio" aria-checked="${!v}" data-set2="rule.${k}:false">Off</button></span>`
@@ -829,7 +874,7 @@ function settings() {
   const rs = S.settings ?? {};
   const sel = (key, opts, label, sub) => `<div class="set"><div><label for="set-${key}">${label}</label><div class="sub">${sub}</div></div><select id="set-${key}" data-set="${key}">${opts.map((o) => `<option ${String(rs[key]) === String(o) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
   const M = S.modelChoices ?? ["fable", "opus", "sonnet", "haiku"];
-  V("settings").html = `<div class="sh"><h2>Models and jobs at once</h2><span class="note">every job uses these; the router only picks the account</span></div>`
+  V("settings").html = `<div class="sh"><h2>Models and jobs at once</h2>${qh("settings", "Settings")}<span class="note">every job uses these; the router only picks the account</span></div>`
     + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
     + sel("review.model", M, "Review model", "Used for normal reviews")
     + sel("review.criticalModel", M, "Critical review model", "Used for critical and design reviews")
@@ -872,17 +917,56 @@ function render() {
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
-  const p = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview", n = (S?.needsYou ?? []).filter((q) => !quiet(q)).length;
+  const p = route().p, n = (S?.needsYou ?? []).filter((q) => !quiet(q)).length;
   document.title = `${n ? `(${n}) ` : ""}${PAGES[p]} · ${UI.title}`;
 }
 
+// How it works: docs/how-it-works.md, fetched once from /api/help and drawn by a tiny renderer. Everything is escaped first;
+// it understands only headings, paragraphs, flat lists, **bold**, `code` and http(s) links. Each heading gets an id the "?" links use.
+const helpState = { loaded: false, loading: false };
+const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+function mdInline(t) {
+  return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, u) => (/^https?:\/\//i.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${text}</a>` : text)); // a link to another file in the repo is plain text here
+}
+function mdToHtml(md) {
+  const out = [], toc = []; let para = [], list = [];
+  const flush = () => { if (para.length) out.push(`<p>${mdInline(para.join(" "))}</p>`); if (list.length) out.push(`<ul>${list.map((i) => `<li>${mdInline(i)}</li>`).join("")}</ul>`); para = []; list = []; };
+  for (const raw of String(md).replace(/\r/g, "").split("\n")) {
+    const l = raw.trimEnd(), h = /^(#{1,3}) (.+)$/.exec(l), li = /^- (.+)$/.exec(l);
+    if (h) { flush(); const n = h[1].length, id = slug(h[2]); if (n === 2) toc.push([id, h[2]]); out.push(`<h${n} id="help-${id}">${mdInline(h[2])}</h${n}>`); }
+    else if (li) { if (para.length) flush(); list.push(li[1]); }
+    else if (!l.trim()) flush();
+    else { if (list.length) flush(); para.push(l.trim()); }
+  }
+  flush();
+  const nav = `<ul class="toc" aria-label="Parts of this page">${toc.map(([id, t]) => `<li><a href="#help/${id}">${esc(t)}</a></li>`).join("")}</ul>`;
+  const i = out.findIndex((x) => x.startsWith("<h1")), j = out.findIndex((x, k) => k > i && x.startsWith("<h2"));
+  return i >= 0 && j > 0 ? [...out.slice(0, j), nav, ...out.slice(j)].join("") : out.join("");
+}
+function helpScroll() {
+  const sec = route().sec; if (route().p !== "help" || !sec) return;
+  document.getElementById("help-" + sec)?.scrollIntoView({ block: "start" });
+}
+async function loadHelp() {
+  if (helpState.loaded || helpState.loading) return;
+  helpState.loading = true;
+  try {
+    const j = await (await fetch("/api/help")).json();
+    $("helpBody").innerHTML = j.md ? mdToHtml(j.md) : '<p class="gone">The how it works text was not found next to this server (docs/how-it-works.md).</p>';
+    helpState.loaded = !!j.md;
+  } catch { $("helpBody").innerHTML = '<p class="gone">Could not load the how it works text. Reload the page to try again.</p>'; }
+  helpState.loading = false;
+  helpScroll();
+}
 function show(keepScroll) {
-  const p = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
+  const p = route().p;
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("on", s.id === "p-" + p));
   document.querySelectorAll("nav a").forEach((a) => { a.classList.toggle("cur", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("ptitle").textContent = PAGES[p]; setTitle();
   if (p === "setup") { $("navSetup").hidden = false; if (!keepScroll) setTimeout(() => loadSetup(false)); } // on arrival only (render calls show(true) on every push), after the script has run
-  if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); }
+  if (p === "help") setTimeout(loadHelp); // after the script has run, like Setup
+  if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (p === "help" && helpState.loaded) helpScroll(); }
 }
 addEventListener("hashchange", () => show()); show();
 
@@ -940,12 +1024,16 @@ function act(verb, args) {
 // you picked, in your order, with up, down and remove (order <build|review> <list>). A running job is never stopped:
 // a picked review waits for a free slot, a picked build for the builder to be free.
 const unList = (kind) => (S?.upNext?.[kind] ?? []);
+const queueName = () => (S?.buildQueue ? "the Build queue" : "Up next"); // what the builder's list is called now
+const skipName = () => (S?.buildQueue ? "Not building now" : "Next in line"); // where the issues it won't build are listed
+const isStuck = (u) => !!u.stuck || u.status === "stuck";
+const repoTag = (repo) => (repoOf(repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(repo))}</span>` : "");
 function doNextBtn(kind, p) {
   if (!S?.upNext) return ""; // a brain without Up next has no order to put it in
   const n = +p.n;
   if (kind === "review" && (p.status === "active" || repoOf(p.repo) !== repoOf(null))) return "";
-  if (unList(kind)[0]?.n === n) return `<span class="small dim">first up</span>`;
-  return `<button class="small go" data-dn="${kind}:${n}" title="Put ${kind === "build" ? "issue" : "PR"} ${n} first in Up next">Do next</button>`;
+  if (unList(kind)[0]?.n === n && repoOf(unList(kind)[0].repo) === repoOf(p.repo)) return `<span class="small dim">first up</span>`;
+  return `<button class="small go" data-dn="${kind}:${n}" title="Put ${kind === "build" ? "issue" : "PR"} ${n} first in ${kind === "build" ? queueName() : "Up next"}">Do next</button>`;
 }
 // Build queue (2026-12-09): Up next and Next in line as one list, numbered in the order the builder takes the work.
 // Your picks carry up, down and remove; its own picks carry Do next. `when` says when it starts, `what` the reason.
@@ -979,7 +1067,7 @@ function upNext(kind) {
   box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
-  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${u.stuck ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
+  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
     + `<div class="skact"><button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
     : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
 }
@@ -1016,7 +1104,7 @@ document.addEventListener("click", async (ev) => {
   unSet(kind, nums);
   const a = await skAct("order", [kind, nums.join(",") || "none"], true);
   if (!a.ok) unSet(kind, before); // put it back as it was; the toast says why
-  else toast(how === "x" ? `Removed ${kind === "build" ? "issue" : "PR"} ${n} from Up next.` : `Up next order saved.`, "ok");
+  else toast(how === "x" ? `Removed ${kind === "build" ? "issue" : "PR"} ${n} from ${kind === "build" ? queueName() : "Up next"}.` : `${kind === "build" ? "Order" : "Up next order"} saved.`, "ok");
 });
 // ---- Issue sync: the daily check of your open issues against the latest docs and code (2026-12-07) ---------------
 let syncKick = 0, syncSig = "";
@@ -1046,7 +1134,7 @@ function issueSync() {
     const rows = items.filter((i) => i.verdict === v); if (!rows.length) return "";
     return `<div class="skwho">${esc(SYV[v][0])} (${rows.length}) <span style="text-transform:none;font-weight:400;letter-spacing:0">${esc(SYV[v][1])}</span></div>` + rows.map((i) => {
       const num = lk(i.url, `${i.repo === "docs" ? "Docs " : "issue "}${+i.issue}`), ev = i.evidence ? (i.evidence.url ? lk(i.evidence.url, esc(i.evidence.label || i.evidence.ref)) : esc(i.evidence.label || i.evidence.ref)) : "";
-      const act = i.action === "done" ? `<span class="sy-ok">✓ ${esc(i.actionNote)}</span>` : i.action === "proposed" ? `<span class="sy-warn">Waiting for your Okay${i.newText ? ": " + SYK[i.kind ?? "plain"] : ""}</span>${i.actionNote && !/^Waiting for your Okay/.test(i.actionNote) ? ` <span class="dim">· ${esc(i.actionNote)}</span>` : ""}` : i.action === "close-proposed" ? '<span class="sy-warn">Waiting for your Okay to close it, in Next in line under Close it.</span>' : i.action === "failed" ? `<span class="sy-bad">${esc(i.actionNote || "Not finished")}</span>` : i.action === "skipped" ? `<span class="dim">Nothing posted: ${esc(i.actionNote)}</span>` : `<span class="dim">${esc(i.actionNote || "No change on GitHub.")}</span>`;
+      const act = i.action === "done" ? `<span class="sy-ok">✓ ${esc(i.actionNote)}</span>` : i.action === "proposed" ? `<span class="sy-warn">Waiting for your Okay${i.newText ? ": " + SYK[i.kind ?? "plain"] : ""}</span>${i.actionNote && !/^Waiting for your Okay/.test(i.actionNote) ? ` <span class="dim">· ${esc(i.actionNote)}</span>` : ""}` : i.action === "close-proposed" ? `<span class="sy-warn">Waiting for your Okay to close it, in ${skipName()} under Close it.</span>` : i.action === "failed" ? `<span class="sy-bad">${esc(i.actionNote || "Not finished")}</span>` : i.action === "skipped" ? `<span class="dim">Nothing posted: ${esc(i.actionNote)}</span>` : `<span class="dim">${esc(i.actionNote || "No change on GitHub.")}</span>`;
       const okay = (i.action === "proposed" && i.newText ? `<details><summary class="small">The new issue text</summary><div class="sy-comment">${esc(i.newText)}</div></details>` : "") + (i.action === "proposed" && i.comment ? `<div class="sy-comment">${esc(i.comment)}</div>` : "");
       return `<div class="skrow"><div class="skmain"><div class="t">${num} · ${esc(i.title ?? "")}${i.his ? "" : ' <span class="dim">(not yours)</span>'}</div><div class="skline">${esc(i.why ?? "")}${ev ? " · " + ev : ""}</div><div class="small" style="margin-top:4px">${act}</div>${okay}</div>${i.action === "proposed" && (i.comment || i.newText) ? `<div class="skact"><button type="button" data-sync="apply:${esc(i.repo)}:${+i.issue}">${i.newText ? "Okay: update the issue" : "Okay: post this comment"}</button></div>` : ""}</div>`;
     }).join("");
@@ -1079,7 +1167,7 @@ document.addEventListener("click", async (ev) => {
 const SKG = [
   ["close", "Close it, nothing left to build", "Nothing is left on these. Close them one by one or all at once."],
   ["call", "Needs your call", "Only you can decide these."],
-  ["waiting", "Waiting on someone", "Someone else acts first. Nudge them, or leave it."],
+  ["waiting", "Waiting on someone", "Someone else acts first. Leave it, or hide or close it."],
   ["notcode", "Not code work", "A run, a setting or a bot report. No code to write."],
   ["hidden", "Hidden", "You hid these from the builder. Unhide one to let it build."],
 ];

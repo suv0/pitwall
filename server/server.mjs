@@ -9,6 +9,7 @@ import { join, basename, dirname, isAbsolute } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
+import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -175,18 +176,17 @@ function allVerdicts() {
 function builds() {
   const out = [];
   for (const l of tailLines(join(BUILDER, "builder.log"), 3000, 2_000_000)) {
-    const m = /^(\S+Z) (build|fix|merge|finish) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
-    if (m) out.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]) });
+    const r = parseBuildLine(l);
+    if (r) out.push(r);
   }
   return out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 }
-const FAILED = new Set(["failed", "error", "timeout"]), NOT_RESULT = new Set(["held", "stopped", "retry", "skipped", "cancelled"]);
 function stats(vs, bs) {
   const days = [];
   for (let i = 13; i >= 0; i--) days.push(localDay(Date.now() - i * 864e5));
   const row = Object.fromEntries(days.map((d) => [d, { approve: 0, changes: 0, comment: 0, ok: 0, failed: 0 }]));
   for (const v of vs) { const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
-  // failed, error and timeout count as failed; held, stopped, retry (and skipped, cancelled) are not results and are left out; the rest counts as ok.
+  // failed, error, timeout and timed (timed out) count as failed; held, stopped, retry (and skipped, cancelled) are not results and are left out; the rest counts as ok.
   for (const b of bs) { const r = row[localDay(Date.parse(b.t))]; if (r && !NOT_RESULT.has(b.outcome)) r[FAILED.has(b.outcome) ? "failed" : "ok"]++; }
   return days.map((d) => ({ day: d, ...row[d] }));
 }
@@ -330,6 +330,7 @@ function readableLog(lines) {
 // ---- http -------------------------------------------------------------------------------------
 let PORT = BASE_PORT;
 const PAGE = join(CODE, "index.html");
+const HELP = join(CODE, "..", "docs", "how-it-works.md"); // the How it works page shows this file (the desktop app bundles it next to server/)
 // Phone access (optional, config.json "phone"): the panel also listens on this PC's Tailscale address and
 // asks `tailscale whois` who the caller is. Only the owner's own (untagged) devices get in; anyone else on
 // the tailnet gets 403. Traffic on the tailnet is already encrypted by WireGuard.
@@ -403,6 +404,7 @@ const server = http.createServer(async (req, res) => {
       let buf = null; try { buf = cachedFile(join(CODE, "static", STATIC[url.pathname][0])); } catch {}
       return buf ? sendAsset(res, STATIC[url.pathname][1], buf) : send(res, 404, { error: "icon not generated: run node scripts/make-web-icons.mjs" });
     }
+    if (req.method === "GET" && url.pathname === "/api/help") { let md = null; try { md = cachedFile(HELP, "utf8"); } catch {} return send(res, 200, { md }); }
     if (req.method === "GET" && url.pathname === "/api/ping") return send(res, 200, { ok: true, port: PORT });
     if (req.method === "GET" && url.pathname === "/api/state") { if (!cache.data) await refresh(); return send(res, 200, payload()); }
     if (req.method === "GET" && url.pathname === "/api/events") {

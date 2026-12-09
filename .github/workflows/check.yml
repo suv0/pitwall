@@ -30,6 +30,8 @@ jobs:
         run: node builder/selftest.mjs
       - name: Combined brain selftest
         run: node brains/selftest.mjs
+      - name: Builder log parser selftest
+        run: node server/buildlog.selftest.mjs
       - name: Demo server answers
         run: |
           node server/server.mjs --demo --port 47899 &

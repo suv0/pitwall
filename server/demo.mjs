@@ -82,6 +82,10 @@ history.push(
   { t: iso(T0 - 14 * MIN), src: "reviews", text: "PR 1203: review started (standard lane, opus)" },
   { t: iso(T0 - 6 * MIN), src: "reviews", text: "PR 1207: review started (critical lane, fable)" },
 );
+// The same line every 10 minutes: the Activity page folds these into one row ("×11 · from time to time").
+for (let k = 0; k < 11; k++) history.push({ t: iso(T0 - 80 * MIN - k * 10 * MIN), src: "autopilot", text: "blockers not read: Command failed: gh api graphql (network timeout)" });
+history.push({ t: iso(T0 - 5 * H), src: "builder", text: "fix 1188 ended: timed out (PR 1188): ran past its time limit after 50 min" });
+builds.push({ t: iso(T0 - 5 * H), kind: "fix", target: 1188, outcome: "timed", note: "(PR 1188): ran past its time limit", minutes: 50 });
 for (const m of [170, 110, 50]) builds.push({ t: iso(T0 - m * MIN), kind: "build", target: 409, outcome: "failed", note: "the account's login has expired", minutes: 2 });
 builds.push({ t: iso(T0 - 2 * H - 40 * MIN), kind: "merge", target: 1192, outcome: "merged", note: "", minutes: 4 });
 verdicts.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
@@ -106,7 +110,7 @@ const W = { rules: {},
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
   ],
   waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items" }, { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar" }],
-  reviewFirst: [1219],
+  reviewFirst: [1219, 1211],
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
@@ -158,7 +162,8 @@ export function state() {
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
       build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
-      review: W.reviewFirst.map((n) => ({ n, title: W.waiting.find((r) => r.n === n)?.title ?? "", why: W.reviews.some((r) => r.n === n) ? "Reviewing now." : "Waits for a free review slot; it goes first.", stuck: false })),
+      // A PR from another repository carries its repo; a pick that cannot start as things are carries status "stuck".
+      review: W.reviewFirst.map((n) => { const w = W.waiting.find((r) => r.n === n); return { n, repo: w?.repo, title: w?.title ?? "", why: W.reviews.some((r) => r.n === n) ? "Reviewing now." : w?.repo === "docs" ? "Won't start as things are: the docs repository has no review checkout set up." : "Waits for a free review slot; it goes first.", stuck: false, status: w?.repo === "docs" ? "stuck" : "queued" }; }),
     },
     // Build queue: Up next and Next in line as one list, in the order the builder takes the work (the brain's buildQueue).
     buildQueue: (() => {

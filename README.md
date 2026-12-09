@@ -9,7 +9,11 @@ It's built for my own setup, so the recording below runs in demo mode on made-up
 <p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, stopping one running review, the Builder page, and changing two settings" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
 
-What it does:
+## How it works
+
+[docs/how-it-works.md](docs/how-it-works.md) explains each part in plain words: what starts it and what each button does. The same text is in the panel, on the **How it works** page, and a small "?" next to each main heading jumps to its part.
+
+## What it does
 
 - **Needs you first.** Only things a person can act on, each with who is on it (fixing itself, waiting on someone, needs you) and one safe button. When every health check is fine they fold into one line.
 - **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
@@ -40,7 +44,7 @@ Demo mode serves a made-up but realistic state: needs-you cards, a running revie
 
 A brain is any command that:
 
-1. prints the state as one JSON object when called with `--json` (every 5 seconds, so cache slow calls), and
+1. prints the state as one JSON object when called with `--json` (every 10 seconds, so cache slow calls), and
 2. carries out `pause`, `resume`, `stop`, `review`, `review-stop`, `build`, `fix`, `note`, `meter` or `set` with checked arguments, printing one line for the toast. For the Builder page's "won't build now" list it can also take `okay`, `tell`, `close`, `hide` and `unhide` (see `builderDetail.skipped`), and `order` for the Up next lists (see `upNext`). The optional Issue sync card (see `issueSync`) uses `sync` and `sync-apply`.
 
 Every field is optional. Start with a few cards and chips, then add more. The full contract is in [docs/state-schema.md](docs/state-schema.md).
@@ -128,7 +132,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 
 - **Local only.** The server listens on 127.0.0.1. It refuses any request whose `Host` isn't exactly `127.0.0.1:<port>`, which blocks DNS-rebinding pages. It refuses a POST whose `Origin` doesn't match.
 - **No framing.** Every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so another site can't put the panel in a hidden frame and trick a click.
-- **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs listed above, and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
+- **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs in the [Verbs table](docs/state-schema.md#verbs), and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
 - **No dangerous buttons.** There's no approve, merge or dismiss. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
 - **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its six steps (check, save, clone, dry, enable, disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
@@ -141,7 +145,8 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | Path | What it is |
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
-| `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings, and Setup on first run. |
+| `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings, How it works, and Setup on first run. |
+| `server/buildlog.mjs` | Reads a `builder.log` line into a finished-job row (`node server/buildlog.selftest.mjs` checks it). |
 | `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
 | `server/door.mjs` | The phone door on the Tailscale address. |
@@ -149,6 +154,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | `reviewer/` | The starter PR reviewer and its brain: lanes, delta re-reviews, an optional Codex second look ([README](reviewer/README.md)). |
 | `examples/minimal-brain.mjs` | A small working brain (GitHub PRs and CI through `gh`). |
 | `docs/state-schema.md` | The brain contract. |
+| `docs/how-it-works.md` | What each part does and what each button does. Also shown in the panel. |
 | `app/` | The Tauri 2 desktop shell. |
 | `scripts/` | Keep-alive installers (`install-task.ps1` for Windows, `install-service.sh` for macOS and Linux), the icon makers and the demo recorder (`record-demo.mjs`, uses playwright-core and ffmpeg). |
 | `server/static/` | The home-screen manifest icons. |
