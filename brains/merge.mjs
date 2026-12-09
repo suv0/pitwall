@@ -15,6 +15,7 @@ export function route(verb, args) {
     const m = /^(?:rule\.)?(builder|reviewer)\./.exec(args[0] ?? "");
     return m ? [{ name: m[1], args: ["set", ...args] }] : { error: `${args[0]} is not a setting of this brain (rule.builder.* or rule.reviewer.*)` };
   }
+  if (verb === "defaults") return [{ name: "builder", args: ["defaults"] }, { name: "reviewer", args: ["defaults"] }];
   if (ROUTES[verb]) return [{ name: ROUTES[verb], args: [verb, ...args] }];
   if (verb === "meter") return { say: "This brain has no usage meters." };
   return { error: `${verb} is not supported by this brain` };
@@ -47,7 +48,7 @@ export function mergeStates(b, r) {
   }
   if (acc.size) out.accounts = [...acc.values()]; else delete out.accounts;
   // rules: one catalog; values keep their full keys, so the two never clash.
-  out.rules = { catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])], values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
+  out.rules = { reset: !!(b.rules?.reset && r.rules?.reset), catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])], values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
   // history: the builder's builds, the reviewer's verdicts, and one activity list with both parts' lines.
   out.extra = { ...(b.extra ?? {}), ...(r.extra ?? {}), activity: [...(b.extra?.activity ?? []), ...(r.extra?.activity ?? [])].sort(byTimeDesc) };
   return out;

@@ -7,10 +7,11 @@
 //   node builder/brain.mjs build <issue number>
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
+//   node builder/brain.mjs defaults                           every cap back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
@@ -53,6 +54,26 @@ function setRule(key, raw) {
   say(true, `${r.label}: ${v}`);
 }
 
+// "defaults": every setting back to its default. The saved changes are copied to settings.json.bak-<time> first,
+// then only the keys of CATALOG are taken out of settings.json, so the file's other content stays. A value set in the
+// config file itself is kept: the page then still shows it as changed.
+function resetRules() {
+  const saved = readJson(P.settings, {});
+  const gone = [];
+  for (const r of CATALOG) {
+    const parts = r.key.replace(/^builder./, "").split(".");
+    const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
+    if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
+  }
+  if (!gone.length) say(true, "Every builder setting is already at its default.");
+  const back = P.settings + ".bak-" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
+  if (existsSync(P.settings)) copyFileSync(P.settings, back);
+  mkdirSync(cfg.dataDir, { recursive: true });
+  writeJsonAtomic(P.settings, saved);
+  appendLog(cfg, `panel: defaults (${gone.length} back to default, copy in ${back})`);
+  say(true, `${gone.length} builder setting${gone.length === 1 ? "" : "s"} back to default: ${gone.join(", ")}.`);
+}
+
 // ---- verbs --------------------------------------------------------------------------------------------------------
 if (verb && verb !== "--json") {
   if (["pause", "resume", "stop"].includes(verb)) {
@@ -90,6 +111,7 @@ ${text}
     say(true, `Note sent to the ${j.kind} job for ${j.target}. It reads it between steps.`);
   }
   if (verb === "set") setRule(arg, arg2 ?? "");
+  if (verb === "defaults") resetRules();
   if (verb === "meter") say(true, "This brain has no usage meters.");
   say(false, `${verb} is not supported by this brain`);
 }
@@ -183,7 +205,7 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
-  rules: { catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
+  rules: { reset: true, catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

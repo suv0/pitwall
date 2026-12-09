@@ -100,7 +100,7 @@ for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
 }
 
 // ---- live state ----------------------------------------------------------------------------------
-const W = { rules: {},
+const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false },
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
@@ -129,22 +129,30 @@ const W = { rules: {},
 };
 const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D, five: T0 + 2.4 * H };
 
-// Settings the demo brain offers (the real brain sends its own catalog): section, label, one line of help, a control.
+// Settings the demo brain offers (the real brain sends its own catalog). Each: group (the card it sits in), section
+// (a small heading inside it), label, one line of help, a control, and for a switch what On and Off do. "advanced"
+// folds a row under More settings; without it numbers fold and switches show.
 const RULES = [
-  ["builder.starts24h", "Builder", "Job starts in 24 h", "Most jobs the builder may start in 24 hours.", "num", 0, 0, 500, "jobs", "no limit"],
-  ["builder.fixRounds24h", "Builder", "Fix rounds per PR in 24 h", "Fix rounds one PR may get in 24 hours before it waits for you.", "num", 3, 0, 50, "rounds", "no limit"],
-  ["builder.waitForReviewsMin", "Builder", "Wait for running reviews", "A build or fix waits this long for running reviews to finish.", "num", 45, 0, 240, "min", "start at once"],
-  ["builder.idleDraftHours", "Builder", "Finish untouched drafts after", "An untouched draft PR is finished and opened for review after this long.", "num", 2, 0, 72, "hours"],
-  ["builder.skipBlockedIssues", "Builder", "Skip issues labelled Blocked", "Off builds Blocked issues too.", "bool", true],
-  ["builder.capMin.build", "Builder time limits", "Time cap for a build", "A build job is stopped after this long.", "num", 100, 5, 600, "min"],
-  ["builder.capMin.fix", "Builder time limits", "Time cap for a fix", "A fix job is stopped after this long.", "num", 50, 5, 600, "min"],
-  ["review.oneWhileBuilderBusy", "Reviews", "One review while the builder builds", "Run only one review while the builder is building or fixing.", "bool", true],
-  ["review.checkEveryMin", "Reviews", "Look for new PRs every", "How often the reviewer checks GitHub while nothing is running.", "num", 5, 1, 60, "min"],
-  ["review.criticalMinLines", "Reviews", "Smallest change for a critical review", "Changes under money, login, migrations or infra get the long critical review only from this many changed code lines.", "num", 0, 0, 5000, "lines", "any size"],
-  ["review.finishPopup", "Reviews", "Pop-up when a review ends", "A small window with a sound each time a review finishes.", "bool", true],
-  ["usage.lightAt", "Usage limits", "Usage that turns light mode on", "Account usage that turns light mode on (fewer jobs).", "num", 80, 50, 100, "%"],
-  ["usage.pauseAt", "Usage limits", "Usage that pauses the part", "Account usage that pauses the builder or reviews.", "num", 95, 50, 100, "%"],
-].map(([key, section, label, help, type, dflt, min, max, unit, zeroMeans]) => ({ id: key.replace(/\./g, "-"), key, section, label, help, type, default: dflt, min, max, unit, zeroMeans }));
+  ["builder.skipBlockedIssues", "Builder", "Picking issues", "Skip issues labelled Blocked", "Issues waiting on someone else are left alone.", "bool", true, { on: "Blocked issues wait until the label comes off.", off: "Blocked issues are built too, even if they wait on someone." }],
+  ["builder.lightStopsBuilds", "Builder", "Picking issues", "Light mode stops new builds", "Save the account when it runs low.", "bool", true, { on: "When usage is high, only fixes and merges start.", off: "New issue builds start even when usage is high." }],
+  ["builder.mergeReady", "Builder", "Merging", "Merge ready PRs at once", "An approved, green PR with no open thread is merged right away.", "bool", false, { on: "Approved and green means merged within 5 minutes.", off: "Approved PRs wait for you to merge them." }],
+  ["builder.starts24h", "Builder", "Limits", "Job starts in 24 h", "Most jobs the builder may start in 24 hours.", "num", 0, { min: 0, max: 500, unit: "jobs", zeroMeans: "no limit" }],
+  ["builder.fixRounds24h", "Builder", "Limits", "Fix rounds per PR in 24 h", "Fix rounds one PR may get in 24 hours before it waits for you.", "num", 3, { min: 0, max: 50, unit: "rounds", zeroMeans: "no limit" }],
+  ["builder.waitForReviewsMin", "Builder", "Limits", "Wait for running reviews", "A build or fix waits this long for running reviews to finish.", "num", 45, { min: 0, max: 240, unit: "min", zeroMeans: "start at once" }],
+  ["builder.idleDraftHours", "Builder", "Limits", "Finish untouched drafts after", "An untouched draft PR is finished and opened for review after this long.", "num", 2, { min: 0, max: 72, unit: "hours" }],
+  ["builder.capMin.build", "Builder", "Time limits", "Time cap for a build", "A build job is stopped after this long.", "num", 100, { min: 5, max: 600, unit: "min" }],
+  ["builder.capMin.fix", "Builder", "Time limits", "Time cap for a fix", "A fix job is stopped after this long.", "num", 50, { min: 5, max: 600, unit: "min" }],
+  ["review.oneWhileBuilderBusy", "Reviews", "", "One review while the builder builds", "Keeps the PC and the account calm during a build.", "bool", true, { on: "Only one review runs while a build or fix runs.", off: "All review slots run, even during a build." }],
+  ["review.finishPopup", "Reviews", "", "Pop-up when a review ends", "A small window with a sound when a review finishes.", "bool", true, { on: "You hear and see each finished review.", off: "Reviews finish quietly; check the Reviews page." }],
+  ["review.checkEveryMin", "Reviews", "", "Look for new PRs every", "How often the reviewer checks GitHub while nothing is running.", "num", 5, { min: 1, max: 60, unit: "min" }],
+  ["review.criticalMinLines", "Reviews", "", "Smallest change for a critical review", "Changes to money, login, migrations or infra get the long critical review from this many changed lines.", "num", 0, { min: 0, max: 5000, unit: "lines", zeroMeans: "any size" }],
+  ["usage.lightAt", "Usage and accounts", "", "Usage that turns light mode on", "Account usage that turns light mode on (fewer jobs).", "num", 80, { min: 50, max: 100, unit: "%", advanced: false }],
+  ["usage.pauseAt", "Usage and accounts", "", "Usage that pauses the part", "Account usage that pauses the builder or reviews.", "num", 95, { min: 50, max: 100, unit: "%", advanced: false }],
+  ["usage.fallback", "Usage and accounts", "", "Step down when limits run low", "Before each job, check the 5-hour window and pick a cheaper step if needed.", "bool", true, { on: "Jobs keep going on a smaller model or fewer at once.", off: "Jobs wait until the account has room again." }],
+  ["pc.guard", "PC and upkeep", "", "Watch for runaway programs", "Every 5 minutes, checks which programs keep the CPU busy.", "bool", true, { on: "A card tells you when a program hogs the CPU.", off: "Nothing watches the CPU." }],
+  ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
+  ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
+].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }));
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
@@ -226,7 +234,7 @@ export function state() {
       lastRun: { at: iso(now - 38 * MIN), model: W.openrouter.cheapModel === "auto" ? "fast-small" : W.openrouter.cheapModel, ok: true },
     },
     settings: W.settings,
-    rules: { catalog: RULES, values: W.rules },
+    rules: { reset: true, catalog: RULES, values: W.rules },
     authors: AUTHORS,
     modelChoices: ["fable", "opus", "sonnet", "haiku"],
     phone: { state: "ok", url: "http://my-pc", port: 80 },
@@ -307,6 +315,11 @@ export function act(verb, args) {
     const r = RULES.find((x) => x.key === a.slice(5)); if (!r) return { ok: false, output: "unknown setting (demo)" };
     W.rules[r.key] = r.type === "bool" ? b === "true" : Number(b); note(`set ${r.label} ${b}`);
     return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : b}. (demo)` };
+  }
+  if (verb === "defaults") {
+    const n = Object.keys(W.rules).filter((k) => W.rules[k] !== RULES.find((r) => r.key === k)?.default).length;
+    W.rules = {}; note("set every setting back to its default");
+    return { ok: true, output: n ? `${n} setting${n === 1 ? "" : "s"} back to default. (demo)` : "Every setting is already at its default. (demo)" };
   }
   if (verb === "review-stop") {
     const n = Number(a), was = W.reviews.some((r) => r.n === n);

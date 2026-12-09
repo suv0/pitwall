@@ -1,5 +1,7 @@
 # What Pitwall does and how
 
+![One round: an issue is built into a draft PR, the builder reviews its own work, opens it for review, the review watcher posts a verdict, and the PR is merged](loop.svg)
+
 Pitwall is a control panel for AI coding agents that work in the background. The agents review pull requests and build GitHub issues. Pitwall shows what they are doing, tells you when a person is needed, and gives you a few safe buttons to steer them.
 
 This page explains each part of the panel: what starts it, and what each button does. The same text is in the panel, on the How it works page. Next to each main heading in the panel there is a small "?" that jumps to the matching part here.
@@ -152,7 +154,13 @@ Depending on a setting, it either posts when it is sure or only proposes. A prop
 
 ## Settings
 
-Two groups. The first, "Models and jobs at once", sets how many reviews run side by side and which model each kind of job uses. The router only picks the account. After that come the groups from the brain's rules catalog, for example time limits, retries and pop-ups. The brain decides which settings exist. Each is a number or an On and Off switch, with one line of help. A changed value offers **Reset**.
+The top card counts how many switches are on and how many settings differ from their default. **Changed only** hides everything you never touched.
+
+Below it, one card per group (for example Builder, Reviews, Usage and accounts). The brain decides which settings exist. Switches come first. Each one says in two short lines what happens when it is **On** and when it is **Off**, and the line that is true now is bright. Numbers, such as time limits, fold under **More settings** in their card.
+
+A setting you changed gets an amber edge and a **Changed** badge, and **Reset** next to it puts that one back. **Reset all to defaults** lists every change first and asks before it does anything. The brain keeps a copy of your current values, so a reset can be undone by hand.
+
+"Models and jobs at once" sets how many reviews run side by side and which model each kind of job uses. The router only picks the account. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
 
 A change is saved at once. The agents read it on their next check, so a running job is not changed halfway.
 

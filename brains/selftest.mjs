@@ -17,6 +17,7 @@ check("1 build and note go to the builder; review and review-stop to the reviewe
 check("2 pause/resume/stop with a part go to its owner, with all to both", names(route("pause", ["builder"])) === "builder:pause builder" && names(route("stop", ["reviews"])) === "reviewer:stop reviews" && names(route("resume", ["all"])) === "builder:resume all,reviewer:resume all");
 check("3 a part this brain does not have, an unknown verb and an unknown key are refused", route("pause", ["docker"]).error && route("tell", ["1", "x"]).error && route("set", ["rule.other.x", "1"]).error);
 check("4 set goes by the key's prefix", names(route("set", ["rule.reviewer.post", "true"])) === "reviewer:set rule.reviewer.post true" && names(route("set", ["rule.builder.caps.startsPer24h", "9"])) === "builder:set rule.builder.caps.startsPer24h 9");
+check("4b defaults goes to both parts", names(route("defaults", [])) === "builder:defaults,reviewer:defaults");
 
 // ---- merging ----
 const card = { severity: "low", owner: "auto", text: "GitHub limit", status: "paused" };

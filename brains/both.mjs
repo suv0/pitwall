@@ -8,6 +8,7 @@
 //   node brains/both.mjs review <PR>  |  review-stop <PR>       -> reviewer
 //   node brains/both.mjs set rule.builder.<key> <value>         -> builder
 //   node brains/both.mjs set rule.reviewer.<key> <value>        -> reviewer
+//   node brains/both.mjs defaults                               -> both: every setting back to its default
 //
 // Point Pitwall at it in config.json:
 //   "brain": ["node", "/path/to/brains/both.mjs", "--builder-config", "/path/builder.config.json", "--reviewer-config", "/path/reviewer.config.json"]

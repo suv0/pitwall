@@ -7,10 +7,11 @@
 //   node reviewer/brain.mjs review <PR number>          put this PR first on the next tick
 //   node reviewer/brain.mjs review-stop <PR number>     end its running review, or skip it until its next push
 //   node reviewer/brain.mjs set rule.reviewer.<key> <value>
+//   node reviewer/brain.mjs defaults                         every setting back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/reviewer/brain.mjs"]
 // Use the same --config / REVIEWER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
@@ -55,6 +56,26 @@ function setRule(key, raw) {
   say(true, k === "reviewer.post" ? (v ? "Reviews will be posted to GitHub as comments." : "Dry run: reviews are saved to files, nothing is posted.") : `${r.label}: ${v}`);
 }
 
+// "defaults": every setting back to its default. The saved changes are copied to settings.json.bak-<time> first,
+// then only the keys of CATALOG are taken out of settings.json, so the file's other content stays. A value set in the
+// config file itself is kept: the page then still shows it as changed.
+function resetRules() {
+  const saved = readJson(P.settings, {});
+  const gone = [];
+  for (const r of CATALOG) {
+    const parts = r.key.replace(/^reviewer./, "").split(".");
+    const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
+    if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
+  }
+  if (!gone.length) say(true, "Every reviewer setting is already at its default.");
+  const back = P.settings + ".bak-" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
+  if (existsSync(P.settings)) copyFileSync(P.settings, back);
+  mkdirSync(cfg.dataDir, { recursive: true });
+  writeJsonAtomic(P.settings, saved);
+  appendLog(cfg, `panel: defaults (${gone.length} back to default, copy in ${back})`);
+  say(true, `${gone.length} reviewer setting${gone.length === 1 ? "" : "s"} back to default: ${gone.join(", ")}.`);
+}
+
 // ---- verbs ---------------------------------------------------------------------------------------------------------------
 if (verb && verb !== "--json") {
   if (["pause", "resume", "stop"].includes(verb)) {
@@ -78,6 +99,7 @@ if (verb && verb !== "--json") {
     say(true, `PR ${n}: its running review ends, or it is skipped until its next push.`);
   }
   if (verb === "set") setRule(arg, arg2 ?? "");
+  if (verb === "defaults") resetRules();
   if (verb === "meter") say(true, "This brain has no usage meters.");
   say(false, `${verb} is not supported by this brain`);
 }
@@ -146,7 +168,7 @@ const out = {
   ],
   needsYou,
   ...(accounts ? { accounts } : {}),
-  rules: { catalog: CATALOG, values },
+  rules: { reset: true, catalog: CATALOG, values },
   settings: {},
   extra: {
     verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, event: eventOf[h.verdict] ?? "COMMENT" })),

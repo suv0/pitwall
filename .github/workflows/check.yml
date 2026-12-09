@@ -32,6 +32,8 @@ jobs:
         run: node brains/selftest.mjs
       - name: Builder log parser selftest
         run: node server/buildlog.selftest.mjs
+      - name: Colour contrast (WCAG AA, both themes)
+        run: node scripts/contrast.mjs
       - name: Demo server answers
         run: |
           node server/server.mjs --demo --port 47899 &
