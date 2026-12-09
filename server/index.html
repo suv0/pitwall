@@ -1194,10 +1194,14 @@ function settings() {
   const rs = S.settings ?? {};
   const sel = (key, opts, label, sub) => `<div class="set"><div><label for="set-${key}">${label}</label><div class="sub">${sub}</div></div><select id="set-${key}" data-set="${key}">${opts.map((o) => `<option ${String(rs[key]) === String(o) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
   const M = S.modelChoices ?? ["fable", "opus", "sonnet", "haiku"];
-  V("settings").html = `<div class="sh"><h2>Models and jobs at once</h2>${qh("settings", "Settings")}<span class="note">every job uses these; the router only picks the account</span></div>`
+  // What the router really runs (autopilot/route.mjs withSettings): the setting is a ceiling, code reviews have an Opus floor.
+  const RK = { haiku: 0, sonnet: 1, opus: 2, fable: 3 }, cap = (m, c) => (RK[c] != null && RK[c] < RK[m] ? c : m), floor = (m) => (RK[m] < RK.opus ? "opus" : m), Cap = (m) => m[0].toUpperCase() + m.slice(1);
+  const revSub = (c) => `Code reviews run on ${Cap(floor(cap("opus", c)))} (never below Opus). Text-only reviews run on ${Cap(cap("sonnet", c))}.`;
+  const critSub = (c) => `Critical and design reviews run on ${Cap(floor(cap("fable", c)))} (never below Opus).`;
+  V("settings").html = `<div class="sh"><h2>Models and jobs at once</h2>${qh("settings", "Settings")}<span class="note">each model is the most a job may use; code reviews never go below Opus</span></div>`
     + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
-    + sel("review.model", M, "Review model", "Used for normal reviews")
-    + sel("review.criticalModel", M, "Critical review model", "Used for critical and design reviews")
+    + sel("review.model", M, "Review model (most allowed)", revSub(rs["review.model"]))
+    + sel("review.criticalModel", M, "Critical review model (most allowed)", critSub(rs["review.criticalModel"]))
     + sel("builder.model", M, "Builder model: build and fix", "Used for building issues and fixing review threads")
     + sel("builder.mergeModel", M, "Builder model: merge", "Used for merge jobs");
   const ph = S.phone ?? {};
