@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in the panel, the server or the desktop app doesn't work as described.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Demo mode (`node server/server.mjs --demo`) if you can. Don't paste tokens, private repo names or real config.
+      placeholder: |
+        1. Start the demo server
+        2. Open Settings
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release (for example 2.4.0) or the commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Browser on a computer, Phone, Desktop app on Windows, Desktop app on macOS, Desktop app on Linux, Server or brain]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Remove anything private first.

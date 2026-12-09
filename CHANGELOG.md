@@ -1,0 +1,27 @@
+# Changelog
+
+What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 2.4.0 (2026-12-09)
+
+- **Quick colour switch.** A button under the page list goes Dark, Light, Match system in one click, and remembers the choice. The browser bar colour now matches the theme on load and follows the system when Match system is on.
+- **Open-source housekeeping.** Contributing guide, code of conduct, security policy with private reporting, issue and pull request templates, code owners, Dependabot, and this changelog. `main` now only changes through pull requests that pass Check.
+- **README.** Badges, install steps for the desktop app, and links to the new guides.
+
+## 2.3.0 (2026-12-09)
+
+- **How it works, in pictures.** The round from issue to merge with the lit step moving through it, who talks to whom, and one card per part: what it does, when it acts, which switch controls it. The "?" next to each heading jumps to its card.
+- **Settings you can scan.** A summary of switches on and settings changed, one card per group, two-line On and Off texts, rare settings under More settings, a Reset per setting and **Reset all to defaults** that asks first.
+- **Easier to read.** Bigger text, a light theme and Match system (Settings > Look), every colour pair checked against WCAG AA in both themes.
+- **For brain authors.** A `defaults` verb and catalog fields `group`, `on`, `off` and `advanced` (see [docs/state-schema.md](docs/state-schema.md)).
+- Also: a starter PR reviewer with lanes and delta re-reviews, the combined builder and reviewer brain, a GitHub rate-limit pause in every starter part, one Build queue on the Builder page, decision notes on rows you have to decide, one server with HTTPS for the phone, and job results such as "timed out" read correctly.
+
+## 2.2.0 (2026-12-07)
+
+First public release with installers.
+
+- **Desktop app** for Windows, macOS and Linux: tray icon with a status dot, notifications, start at login, and it starts the bundled server when none is running.
+- **Panel:** Needs you counts only what needs you, a not-live banner, a confirm before stopping a review, 44 px phone targets, readable charts and home-screen app tags.
+- **Server:** runs on a fresh machine and on macOS and Linux, blocks framing, serves the home-screen icons and pushes only changes.
+- **Builder:** a Setup page (tool checks, project form, dry run, turn on), issue sync with an Okay step before any comment, trusted authors only, and no second job in one checkout.
+- **Core:** a generic usage meter and model router.
