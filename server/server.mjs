@@ -96,18 +96,23 @@ function runAp(args, timeout = 90_000) {
     // A plain execFile timeout ends only the brain's own process and leaves what it started alive, so the timer
     // kills the whole tree: taskkill /T on Windows, the process group elsewhere (the child is its own group leader).
     // The promise settles once, even if a grandchild keeps the output pipe open after the kill.
-    let timer = null, grace = null, done = false;
+    let timer = null, grace = null, done = false, timedOut = false;
     const WIN = process.platform === "win32";
     const finish = (r) => { if (done) return; done = true; clearTimeout(timer); clearTimeout(grace); resolve(r); };
+    const slow = () => ({ ok: false, cantStart: false, timedOut: true, output: `the brain took longer than ${Math.round(timeout / 1000)} s and was stopped` });
     const child = execFile(BRAIN[0], [...BRAIN.slice(1), ...args], { encoding: "utf8", windowsHide: true, detached: !WIN, env: { ...process.env, AP_FROM: "panel" }, maxBuffer: 20_000_000 }, (err, stdout, stderr) => {
+      // Killed by our own timer (taskkill exits the child with code 1): that is a slow brain, never "it can't start".
+      // Mistaking it for one sent a busy PC's panel to Setup (2026-12-09).
+      if (timedOut) return finish(slow());
       finish({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
     timer = setTimeout(() => {
+      timedOut = true;
       try {
         if (WIN) execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {});
         else { try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); } }
       } catch {}
-      grace = setTimeout(() => finish({ ok: false, cantStart: false, output: `the brain took longer than ${Math.round(timeout / 1000)} s and was stopped` }), 3000);
+      grace = setTimeout(() => finish(slow()), 3000);
     }, timeout);
   });
 }
@@ -280,7 +285,7 @@ function argsFor(verb, args) {
   // against its own list and the start time before it kills anything); restart takes one word.
   if (verb === "proc-stop" || verb === "proc-ignore") return a.length === 1 && /^\d{1,9}-\d{10,14}$/.test(a[0]) ? a : null;
   if (verb === "restart") return a.length === 1 && ["idle", "2h", "tomorrow", "snooze", "now", "later", "cancel"].includes(a[0]) ? a : null;
-  if (verb === "handoff") return a.length === 2 && ["claude", "codex", "copy"].includes(a[0]) && /^[a-f0-9]{12}$/.test(a[1]) ? a : null; // a card key only: the brain derives the card, the pack and every path
+  if (verb === "handoff") return a.length === 2 && /^[a-z][a-z0-9-]{0,19}$/.test(a[0]) && /^[a-f0-9]{12}$/.test(a[1]) ? a : null; // a target name the brain defines (any agent; "copy" copies) and a card key only: the brain derives the card, the pack and every path
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
@@ -303,7 +308,7 @@ function logFile(kind, id) {
   if (kind === "builder") return join(BUILDER, "builder.log");
   if (kind === "watcher") return join(WATCHER, "watcher.log");
   if (kind === "events") return join(AP, "events.jsonl");
-  if (kind === "handoff" && /^[\w-]{1,40}(\.codex\.log|\.codex\.md|\.md)$/.test(id)) return join(AP, "handoffs", id);
+  if (kind === "handoff" && /^[\w-]{1,40}(\.[a-z][a-z0-9-]{0,19})?\.(md|log)$/.test(id)) return join(AP, "handoffs", id);
   if (kind === "fix" && /^[\w.-]+\.log$/.test(id) && !id.includes("..")) return join(AP, "fixes", id);
   if (kind === "run" && /^[\w.-]+$/.test(id) && !id.includes("..")) return join(RUNS, id, "run.log");
   if (kind === "review" && /^\d{1,6}$/.test(id)) {
