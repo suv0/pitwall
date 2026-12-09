@@ -55,11 +55,10 @@ function setRule(key, raw) {
 }
 
 // "defaults": every setting back to its default. The saved changes are copied to settings.json.bak-<time> first,
-// then only the keys of CATALOG are taken out of settings.json, so the file's other content stays.
+// then only the keys of CATALOG are taken out of settings.json, so the file's other content stays. A value set in the
+// config file itself is kept: the page then still shows it as changed.
 function resetRules() {
   const saved = readJson(P.settings, {});
-  const back = P.settings + ".bak-" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
-  if (existsSync(P.settings)) copyFileSync(P.settings, back);
   const gone = [];
   for (const r of CATALOG) {
     const parts = r.key.replace(/^builder./, "").split(".");
@@ -67,6 +66,8 @@ function resetRules() {
     if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
   }
   if (!gone.length) say(true, "Every builder setting is already at its default.");
+  const back = P.settings + ".bak-" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
+  if (existsSync(P.settings)) copyFileSync(P.settings, back);
   mkdirSync(cfg.dataDir, { recursive: true });
   writeJsonAtomic(P.settings, saved);
   appendLog(cfg, `panel: defaults (${gone.length} back to default, copy in ${back})`);
