@@ -47,6 +47,17 @@ state.prs ??= {}; state.jobs ??= []; state.history ??= []; state.alerts ??= {}; 
 const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const control = readJson(P.control, {});
+const QUIET_MIN = cfg.caps.quietDeadMinutes; // a running review with no heartbeat for this long counts as dead
+
+// A used-up GitHub limit ends the tick cleanly: note it (core/ghlimit.mjs), log one line, save, exit 0. Every GitHub
+// call that can fail passes its error here (or rethrows it) so a limit is never swallowed as "post failed" or a skip.
+function limitStop(e) {
+  if (!isLimitError(e) || PLAN) return;
+  const lim = noteLimit(e, "reviewer");
+  if (state.ghLimitLogged !== lim.until) log(`GitHub limit (${lim.bucket}) used up: checks paused until ${hhmm(lim.until)}`);
+  state.ghLimitLogged = lim.until;
+  save(); process.exit(0);
+}
 
 // ---- one tick at a time -------------------------------------------------------------------------------------------
 if (!PLAN) {
@@ -74,7 +85,10 @@ function finish(j, done) {
     writeFileSync(file, text);
     let pub;
     try { pub = publishReview({ cfg, repo: j.repo, number: j.number, file, ghFn: gh }); }
-    catch (e) { return failed(j, st, "post failed", oneLine(e.message), minutes); }
+    catch (e) {
+      if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: posting waits until it refills`); return "defer"; }
+      return failed(j, st, "post failed", oneLine(e.message), minutes);
+    }
     st.lastHead = j.head;
     st.lastReview = { at: now(), verdict, lane: j.lane, mode: j.mode, model: j.model, file, posted: pub.posted, second: Boolean(second), minutes };
     delete st.retry;
@@ -104,12 +118,15 @@ for (const j of state.jobs) {
     const stopRequested = (control.stopPr ?? []).map(Number).includes(j.number);
     const stopAll = Date.parse(control.stoppedAt ?? 0) > Date.parse(j.startedAt);
     if (PLAN) { stillRunning.push(j); continue; }
-    if (pidUp(j.pid) && quiet <= 10 && !over && !stopRequested && !stopAll) { stillRunning.push(j); continue; }
+    if (pidUp(j.pid) && quiet <= QUIET_MIN && !over && !stopRequested && !stopAll) { stillRunning.push(j); continue; }
     if (pidUp(j.pid)) killTree(j.pid);
-    done = { claude: { code: null, reason: stopRequested || stopAll ? "stopped" : over ? "timeout" : quiet > 10 ? "silence" : "error" } };
-    if (!pidUp(j.pid) && !stopRequested && !stopAll && !over && quiet <= 10) done.claude.reason = "error";
+    done = { claude: { code: null, reason: stopRequested || stopAll ? "stopped" : over ? "timeout" : quiet > QUIET_MIN ? "silence" : "error" } };
+    if (!pidUp(j.pid) && !stopRequested && !stopAll && !over && quiet <= QUIET_MIN) done.claude.reason = "error";
   }
-  if (!PLAN) finish(j, done);
+  if (PLAN) continue;
+  // A finished review that must be posted waits while GitHub's limit is used up (nothing is lost: done.json stays).
+  if (cfg.post && done.claude?.reason === "ok" && activeLimit()) { stillRunning.push(j); continue; }
+  if (finish(j, done) === "defer") stillRunning.push(j);
 }
 if (!PLAN) { state.jobs = stillRunning; if ((control.stopPr ?? []).length) { writeJsonAtomic(P.control, { ...control, stopPr: [] }); control.stopPr = []; } }
 
@@ -130,7 +147,7 @@ for (const repo of cfg.repos) {
   let prs;
   try { prs = ghJson(["pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", "number,title,author,isDraft,headRefOid,updatedAt,labels,url"]); }
   catch (e) {
-    if (isLimitError(e) && !PLAN) { const lim = noteLimit(e, "reviewer"); log(`GitHub limit (${lim.bucket}) used up: checks paused until ${hhmm(lim.until)}`); state.ghLimitLogged = lim.until; save(); process.exit(0); }
+    limitStop(e);
     log(`could not list PRs of ${repo}: ${oneLine(e.message)}`); report.push({ repo, error: oneLine(e.message) }); continue;
   }
   if (!PLAN) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
@@ -155,12 +172,12 @@ async function prepare({ repo, pr, st }) {
   let { mode, since } = reviewMode(st, pr.headRefOid, true);
   let diff = "", deltaFiles = null;
   if (mode === "delta") {
-    try { diff = gh(["api", "-H", "Accept: application/vnd.github.diff", `repos/${repo}/compare/${since}...${pr.headRefOid}`]); } catch { ({ mode, since } = reviewMode(st, pr.headRefOid, false)); }
+    try { diff = gh(["api", "-H", "Accept: application/vnd.github.diff", `repos/${repo}/compare/${since}...${pr.headRefOid}`]); } catch (e) { if (isLimitError(e)) throw e; ({ mode, since } = reviewMode(st, pr.headRefOid, false)); }
     if (mode === "delta" && !diff.trim()) return { skip: "nothing changed since the last reviewed head", markReviewed: true };
   }
   if (mode === "full") {
     try { diff = gh(["pr", "diff", String(pr.number), "-R", repo]); }
-    catch (e) { return { skip: `GitHub could not give the diff (${oneLine(e.message)})` }; }
+    catch (e) { if (isLimitError(e)) throw e; return { skip: `GitHub could not give the diff (${oneLine(e.message)})` }; }
   }
   if (mode === "delta") deltaFiles = filesFromDiff(diff);
   const t = triage(files, cfg.triage, mode === "delta" ? { lines: triage(deltaFiles, cfg.triage).lines } : {});
@@ -221,7 +238,7 @@ else for (const c of candidates) {
   if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
   if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
   let p;
-  try { p = await prepare(c); } catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
+  try { p = await prepare(c); } catch (e) { limitStop(e); log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
   const row = report.find((r) => r.key === prKey(c.repo, c.pr.number));
   if (p.skip) {
     row.why = p.skip;

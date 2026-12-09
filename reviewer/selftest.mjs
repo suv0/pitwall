@@ -9,6 +9,10 @@ import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./t
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { parseCodexWeek } from "./codexmeter.mjs";
 import { mapPrompt, spentThisWeek } from "./prmap.mjs";
+import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const checks = [];
 const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
@@ -120,6 +124,42 @@ check("49 config: a string 'true' is not true, bad repo names are dropped, login
 const rv = composeReview({ head: "abcdef1234", mode: "delta", lane: "light", model: "sonnet", body: "Body", second: "Extra" });
 check("50 the saved review names the head, mode, lane, a second-look section and the marker", /abcdef1/.test(rv) && /changes since the last review/.test(rv) && /## Second look/.test(rv) && rv.trim().endsWith(MARK), rv);
 check("51 an over-long review is cut under GitHub's limit and keeps the marker", composeReview({ head: "a", mode: "full", lane: "light", model: "m", body: "x".repeat(70000) }).length < 65000);
+
+// ---- a used-up GitHub limit pauses the tick (fake gh, no real GitHub, no claude job) ----
+{
+  const root = tempDir("reviewer-limit");
+  const data = join(root, "data");
+  mkdirSync(data, { recursive: true });
+  const cfgFile = join(root, "reviewer.config.json");
+  writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: true }));
+  const gh = fakeGh(root);
+  const TICK = join(dirname(fileURLToPath(import.meta.url)), "tick.mjs");
+  const env = gh.env({ PITWALL_DATA: join(root, "pitwall") });
+  const pr = { number: 3, title: "t", author: { login: "alice" }, isDraft: false, headRefOid: "abc1234def", updatedAt: "2026-01-01T00:00:00Z", labels: [], url: "u" };
+  const rate = { "api rate_limit": { resources: { graphql: { remaining: 0, reset: Math.floor(Date.now() / 1000) + 600 } } } };
+  const limitOf = () => { try { return JSON.parse(readFileSync(join(root, "pitwall", "gh-limit.json"), "utf8")); } catch { return null; } };
+  gh.setReply({ limit: ["pr diff"], reply: { "pr list": [pr], "pr view": { files: [{ path: "a.js", additions: 3, deletions: 1 }] }, ...rate } });
+  let t = run(TICK, ["--config", cfgFile], env);
+  check("52 a limit on the diff read pauses the tick; it is not a skip", t.code === 0 && limitOf()?.who === "reviewer" && gh.calls().filter((x) => x.startsWith("pr diff")).length === 1, { t, calls: gh.calls() });
+  const stateAfter = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check("53 nothing was marked skipped or failed for that PR, and no job started", !stateAfter.prs?.["o/r#3"] && stateAfter.jobs.length === 0, stateAfter);
+  gh.clearCalls();
+  t = run(TICK, ["--config", cfgFile], env);
+  check("54 while paused the next tick makes no GitHub call", t.code === 0 && gh.calls().length === 0, gh.calls());
+  // a finished review whose post hits the limit stays queued, to be posted when the limit is over
+  const runDir = join(root, "run1");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "run.log"), JSON.stringify({ type: "result", is_error: false, result: "VERDICT: LOOKS_GOOD\nFine." }) + "\n");
+  writeFileSync(join(runDir, "done.json"), JSON.stringify({ claude: { code: 0, reason: "ok" } }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ jobs: [{ repo: "o/r", number: 3, title: "t", head: "abc1234def", lane: "light", mode: "full", model: "sonnet", runDir, pid: 1, startedAt: "2026-01-01T00:00:00Z", minutes: 20, log: join(runDir, "run.log") }] }));
+  writeFileSync(join(root, "pitwall", "gh-limit.json"), JSON.stringify({ bucket: "core", until: new Date(Date.now() - 60_000).toISOString(), since: new Date().toISOString(), who: "reviewer" })); // over
+  gh.clearCalls();
+  gh.setReply({ limit: ["pr review"], reply: { "pr list": [], ...rate } });
+  t = run(TICK, ["--config", cfgFile], env);
+  const kept = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check("55 a review that cannot be posted because of the limit is kept, not turned into a failure", t.code === 0 && kept.jobs.length === 1 && !kept.prs?.["o/r#3"]?.retry && limitOf()?.who === "reviewer", { t, kept });
+  rmDir(root);
+}
 
 rmSync(dir, { recursive: true, force: true });
 let failed = 0;

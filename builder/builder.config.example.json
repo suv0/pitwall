@@ -14,6 +14,7 @@
     "triesPerHead": 2,
     "fixRoundsPer24h": 3,
     "startsPer24h": 20,
+    "quietDeadMinutes": 10,
     "jobMinutes": { "build": 90, "fix": 45 }
   },
   "fix": { "adoptOwnPrs": false },

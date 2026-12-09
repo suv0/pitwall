@@ -154,7 +154,7 @@ if (state.job) {
   const j = state.job;
   const ageMin = (Date.now() - Date.parse(j.startedAt)) / 60_000;
   const cap = cfg.caps.jobMinutes[j.kind] ?? 60;
-  const st = jobState(j);
+  const st = jobState(j, cfg.caps.quietDeadMinutes);
   if (DRY) console.log(`a ${j.kind} job for ${j.target} is ${st.alive ? "running" : "finished"} (${Math.round(ageMin)} min); the dry run shows what would come next`);
   else if (st.alive && ageMin < cap && !st.hung) { save(); process.exit(0); }
   else {
@@ -269,11 +269,28 @@ function prNeeds(n, p) {
   return null;
 }
 
+// Open issues assigned to you (and with the configured label). Not `gh issue list --assignee X --label Y`: with both flags
+// gh switches to GitHub search, whose own small hidden limit runs out ("API rate limit already exceeded" while
+// `gh api rate_limit` shows plenty). One GraphQL query with filterBy costs a normal call and has no such limit.
+const ISSUES_Q = "query($o:String!,$r:String!,$a:String!,$l:[String!],$c:String){repository(owner:$o,name:$r){issues(first:100,after:$c,states:OPEN,filterBy:{assignee:$a,labels:$l}){pageInfo{hasNextPage endCursor} nodes{number title updatedAt author{login} labels(first:30){nodes{name}}}}}}";
+function assignedIssues() {
+  const out = [];
+  let cursor = "";
+  for (let page = 0; page < 5; page++) { // 500 issues is far more than one person has assigned
+    const args = ["api", "graphql", "-f", `query=${ISSUES_Q}`, "-f", `o=${OWNER}`, "-f", `r=${NAME}`, "-f", `a=${cfg.assignee}`];
+    if (cfg.label) args.push("-f", `l[]=${cfg.label}`);
+    if (cursor) args.push("-f", `c=${cursor}`);
+    const conn = ghJson(args).data.repository.issues;
+    for (const i of conn.nodes) out.push({ number: i.number, title: i.title, updatedAt: i.updatedAt, author: i.author, labels: i.labels.nodes });
+    if (!conn.pageInfo.hasNextPage) break;
+    cursor = conn.pageInfo.endCursor;
+  }
+  return out;
+}
+
 function nextIssue(report) {
   const first = (control.buildFirst ?? []).map(Number);
-  const args = ["issue", "list", "-R", cfg.repo, "--assignee", cfg.assignee, "--state", "open", "--limit", "100", "--json", "number,title,labels,updatedAt,author"];
-  if (cfg.label) args.push("--label", cfg.label);
-  const issues = ghJson(args);
+  const issues = assignedIssues();
   const open = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "200", "--json", "number,title,body,headRefName"]);
   const blocked = cfg.blockedLabels.map((l) => l.toLowerCase());
   const picks = [];
@@ -342,7 +359,8 @@ try {
     if (p.mergedAt || p.closedAt) continue;
     let need;
     try { need = prNeeds(n, p); }
-    catch (e) { p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
+    catch (e) { if (isLimitError(e)) throw e; // a used-up limit ends the whole check: the outer catch pauses until it refills
+      p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
     const bo = need && backoffFor(need.kind, need.target);
     if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
