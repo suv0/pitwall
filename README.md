@@ -6,7 +6,7 @@ Like an F1 pit wall: the agents drive, the panel watches the live data, and I ra
 
 It's built for my own setup, so the recording below runs in demo mode on made-up data. The panel itself decides nothing: a **brain** command prints the state as JSON and carries out a few whitelisted verbs, so you can point it at your own automation (see [Write your own brain](#write-your-own-brain)).
 
-<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, stopping one running review, the Builder page, and changing two settings" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, stopping one running review, the Builder page, Settings with a switch, a number and Reset all, and the How it works page" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
 
 ## How it works
