@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.7.0 (2026-12-09)
+
+- **Where it went.** The Accounts and limits page answers "this account is at 70%: what took it?". For every account and provider the brain reports (Claude accounts, Codex, OpenRouter) and each window (5 hours, week), a bar splits the reading by kind of job, and the PRs and issues are ranked by how much they used, with percent and dollars. Your own sessions and anything not logged show as Other, and the parts always add up to the reading.
+- **New brain call `usage --json`.** It is asked only while the page is open, at most once a minute, and never slows the main state read. See "Where it went" in `docs/state-schema.md`; a brain without it simply shows no card.
+
 ## 2.6.1 (2026-12-09)
 
 - **Do next really goes next.** A PR you pick with Do next now starts in the next free review slot even while it waits out earlier failed runs. Before, the starter reviewer kept it waiting for its retry time or a new push.

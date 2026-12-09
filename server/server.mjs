@@ -118,6 +118,7 @@ function runAp(args, timeout = 90_000) {
 }
 
 let ladderCache = { at: 0, v: null };
+let usageCache = { at: 0, v: null, none: null, busy: false };
 // The watch keeper is a scheduled task; its last run and result say whether it is alive.
 let keeperCache = { at: 0, v: null };
 function keeper() {
@@ -437,6 +438,22 @@ const server = http.createServer(async (req, res) => {
         try { ladderCache = { at: Date.now(), v: JSON.parse(r.output) }; } catch { if (!ladderCache.v) return send(res, 200, { error: r.noBrain ? "No brain is set." : "The brain gave no ladder." }); }
       }
       return send(res, 200, ladderCache.v);
+    }
+    // Where it went (2026-12-09): which jobs used each account's windows. The brain's `usage --json`, asked only when the
+    // Accounts page is open, at most once a minute; the brain keeps its own 5 minute cache. A brain without it: no section.
+    if (req.method === "GET" && url.pathname === "/api/usage") {
+      if (DEMO) return send(res, 200, demo.usage());
+      if (Date.now() - usageCache.at > 60_000 && !usageCache.busy) {
+        usageCache.busy = true;
+        try {
+          const r = await runAp(["usage", "--json"], 60_000);
+          let v = null; try { v = JSON.parse(r.output)?.usageBreakdown ?? null; } catch {}
+          if (v && Array.isArray(v.accounts)) usageCache.v = v;
+          else if (!usageCache.v) usageCache.none = r.noBrain ? "No brain is set." : "The brain gives no usage breakdown.";
+          usageCache.at = Date.now();
+        } finally { usageCache.busy = false; }
+      }
+      return send(res, 200, usageCache.v ? { usageBreakdown: usageCache.v } : { error: usageCache.none ?? "Not read yet." });
     }
     if (req.method === "GET" && url.pathname === "/api/log") {
       const kind = url.searchParams.get("kind") ?? "", id = url.searchParams.get("id") ?? "";

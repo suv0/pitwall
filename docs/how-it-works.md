@@ -53,6 +53,8 @@ The **caps** (a weekly cap and a 5 hour cap, changed in steps of 5 from 50 to 10
 
 **Right now a new job would use** lists, for each kind of job, the model and account the router would pick at this moment.
 
+**Where it went** answers "this account is at 70%: what took it?". For each account and each of its windows (5 hours, week) a bar splits the reading by kind of job (review, build, fix, merge and so on, one colour each) and grey for Other: your own sessions and anything not logged. Under the bar the PRs and issues are ranked by how much they used, with their percent and dollars. The parts always add up to the reading. When the logged jobs come to more than the reading, they are scaled down and the window says "estimated". The brain works this out from its run logs at most every 5 minutes, and only while the page is open. A brain that doesn't offer it shows no card.
+
 ### If limits run low
 
 When your brain can answer it, the Overview also shows a card called "If limits run low". It is the router's plan, one row per kind of job, with the step it would use now. The steps go in order, and a job takes the first one that works:

@@ -191,6 +191,20 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
 The starter builder (`builder/brain.mjs`) fills `accounts` itself when its config has `"router": true`: one entry per account in `core/route.config.json` with `key`, `dir`, `role: "builder"`, `doingNow` (an array), `fiveHour`, `week`, `fiveResets`, `weekResets` (epoch milliseconds) and `readAt`, taken from the usage meter cache (`core/meter.mjs`, see `core/README.md`). An account that could not be read has `usageError` (and `login: "expired"` when its login ran out). It adds no email and no `routing`.
 
+### Where it went (optional, its own call)
+
+The Accounts page can show which jobs used each account's limits: "account one is at 70%, what took it?". This is not part of `--json`: scanning run logs is slow, and `--json` must stay fast. The server calls `<brain> usage --json` only while the Accounts page is open, at most once a minute, and keeps the last good answer. A brain that doesn't know the verb (any non-JSON answer) simply gets no section.
+
+Print one object, `{ "usageBreakdown": { ... } }`:
+
+- `at`: when this was worked out. `readingAt` (optional): when the limits were read.
+- `accounts`: one entry per account or provider, in the order to show them. Each has `key`, `name` (shown as is, so the brain names its own providers), an optional `note` (one plain sentence on how the shares were worked out) and `windows`.
+- A window has `label` (such as `5 h` or `Week`), `used` (the meter reading, a fraction from 0 to 1), `resetsAt`, `items`, `other` and `estimated` (true when the shares are estimates or were scaled down to fit the reading). For a window counted in dollars, add `usedUsd` and `capUsd`, and the page writes "$1.39 of $5".
+- An item is one kind of work on one target: `label` (such as `PR 2666` or `Issue 2613`), `group` (the same for every item of one target, so a PR's review, fix and merge are listed together), `kind` (`review`, `build`, `fix`, `merge`, `chore`, or any short word), `model`, `share` (fraction of the window), `usd`, `link` (an `https:` URL or null), `runs` (how many runs) and `running` (true while one still runs).
+- `other` is the rest: your own sessions and anything not logged. The brain makes the items plus `other` add up to `used`: when the logged jobs come to more than the reading, it scales them down and sets `estimated`.
+
+The page draws one stacked bar per window, one colour per kind (the same colour on every bar) and grey for Other, then the targets ranked by share with their percent and dollars.
+
 ### Settings the brain offers (optional)
 
 ```json

@@ -393,6 +393,36 @@ export function log(kind, id) {
   return { error: "no such log" };
 }
 
+// Where it went: which jobs used each account's windows (made-up). Items + other add up to `used`, as the contract says.
+export function usage() {
+  const now = Date.now(), h = 3600e3;
+  const it = (n, kind, model, share, usd, extra = {}) => {
+    const issue = kind === "build";
+    return { label: `${issue ? "Issue" : "PR"} ${n}`, group: `storefront:${issue ? "i" : "p"}${n}`, kind, model, share, usd, link: `https://example.com/${issue ? "issues" : "pull"}/${n}`, runs: 1, running: false, ...extra };
+  };
+  const win = (label, used, resetsAt, items, extra = {}) => {
+    const sum = items.reduce((s, i) => s + i.share, 0), f = sum > used ? used / sum : 1;
+    const out = items.map((i) => ({ ...i, share: i.share * f })).sort((a, b) => b.share - a.share);
+    return { label, used, resetsAt, items: out, other: Math.max(0, used - sum * f), estimated: f < 1 || label === "Week", ...extra };
+  };
+  return { usageBreakdown: { at: new Date(now - 2 * 60e3).toISOString(), readingAt: new Date(now - 4 * 60e3).toISOString(), accounts: [
+    { key: "primary", name: "Claude primary", note: "Each job's share comes from its dollars (about 1.6% of the 5 h window per $1); the week is worked out from the 5 h share.", windows: [
+      win("5 h", 0.21, now + 2 * h, [it(418, "build", "opus", 0.062, 3.9), it(1160, "fix", "opus", 0.021, 1.31), it(1160, "merge", "sonnet", 0.006, 0.38), it(1171, "fix", "sonnet", 0.004, 0.25, { running: true })]),
+      win("Week", 0.58, now + 40 * h, [it(418, "build", "opus", 0.05, 22.4, { runs: 3 }), it(409, "build", "opus", 0.041, 18.1, { runs: 2 }), it(1160, "fix", "opus", 0.022, 9.7, { runs: 2 }), it(1102, "review", "opus", 0.018, 8.2), it(1160, "merge", "sonnet", 0.002, 0.38), it(1171, "fix", "sonnet", 0.001, 0.25, { running: true })]),
+    ] },
+    { key: "review", name: "Claude review", note: "Each job's share comes from its dollars (about 1.6% of the 5 h window per $1); the week is worked out from the 5 h share.", windows: [
+      win("5 h", 0.97, now + 1 * h, [it(1175, "review", "fable", 0.31, 19.2), it(1168, "review", "opus", 0.24, 14.8, { runs: 2 }), it(1171, "review", "opus", 0.2, 12.3), it(1160, "review", "opus", 0.14, 8.6), it(1102, "review", "sonnet", 0.05, 3.1)]),
+      win("Week", 0.71, now + 62 * h, [it(1175, "review", "fable", 0.12, 52.1, { runs: 3 }), it(1168, "review", "opus", 0.11, 47.5, { runs: 5 }), it(1171, "review", "opus", 0.09, 39.2, { runs: 3 }), it(1160, "review", "opus", 0.07, 30.4, { runs: 4 }), it(1102, "review", "sonnet", 0.03, 13.1, { runs: 2 }), it(409, "build", "opus", 0.04, 17.4)]),
+    ] },
+    { key: "codex", name: "Codex", note: "Codex logs no dollars: each rise of its meter goes to the jobs that were running at the time.", windows: [
+      win("Week", 0.12, now + 90 * h, [it(1175, "review", "gpt-6", 0.04, 0, { runs: 2 }), it(1168, "review", "gpt-6", 0.03, 0), it(1171, "review", "gpt-6", 0.02, 0)]),
+    ] },
+    { key: "openrouter", name: "OpenRouter", note: "Dollars against your $5 weekly cap.", windows: [
+      win("Week", 0.28, now + 100 * h, [{ label: "Daily summaries", group: "other:summaries", kind: "chore", model: "deepseek-v4", share: 0.08, usd: 0.4, link: null, runs: 41, running: false }, it(1175, "map", "deepseek-v4", 0.012, 0.06, { runs: 2 }), it(1168, "map", "deepseek-v4", 0.008, 0.04)], { usedUsd: 1.4, capUsd: 5 }),
+    ] },
+  ] } };
+}
+
 // Fallback ladder card: what each kind of job would use right now (made-up readings).
 export function ladder() {
   const now = Date.now(), h = 3600e3;
