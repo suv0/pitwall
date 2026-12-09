@@ -118,6 +118,8 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false },
   needs: [
     { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
       actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }] },
+    { key: "repeat-check", severity: "medium", owner: "you", text: "Repeating: reviews failed 4 times in 2 hours (check failed: GitHub request timed out).", status: "The same failure keeps coming back; retrying alone won't help.", since: T0 - 70 * MIN,
+      actions: [{ label: "Show in Activity", go: "activity", filter: "reviews" }, ...handoffButtons("5e1f0c2a9b7d")] },
     { key: "base", severity: "high", owner: "auto", text: "The review base failed to refresh.", status: "Fixing itself: retrying with a clean copy (try 2 of 3). Reviews use the last good base meanwhile.", since: T0 - 31 * MIN,
       actions: [{ label: "Show log", log: "fix:base-refresh.log" }] },
     { key: "pr-1188", severity: "medium", owner: "waiting", text: "PR 1188 has waited 2 days for a teammate's review.", status: "Waiting on a reviewer. Nothing for the builder to do until then.", since: T0 - 2 * D - 3 * H,
@@ -150,6 +152,7 @@ const RULES = [
   ["usage.pauseAt", "Usage and accounts", "", "Usage that pauses the part", "Account usage that pauses the builder or reviews.", "num", 95, { min: 50, max: 100, unit: "%", advanced: false }],
   ["usage.fallback", "Usage and accounts", "", "Step down when limits run low", "Before each job, check the 5-hour window and pick a cheaper step if needed.", "bool", true, { on: "Jobs keep going on a smaller model or fewer at once.", off: "Jobs wait until the account has room again." }],
   ["pc.guard", "PC and upkeep", "", "Watch for runaway programs", "Every 5 minutes, checks which programs keep the CPU busy.", "bool", true, { on: "A card tells you when a program hogs the CPU.", off: "Nothing watches the CPU." }],
+  ["handoff.default", "Hand-offs", "", "Fix button uses", "Every Needs you card gets Fix with Claude, Fix with Codex and Copy context. This one comes first and is the main button.", "choice", "claude", { choices: ["claude", "codex"], choiceLabels: { claude: "Claude", codex: "Codex" } }],
   ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
   ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
 ].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }));
@@ -260,6 +263,11 @@ export function activity(days) {
   return [...history, ...W.mine].filter((r) => Date.parse(r.t) >= since).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 3000);
 }
 
+// The three hand-off buttons the brain adds to a "Needs you" card, and the pack it would send (made up here).
+function handoffButtons(key) {
+  return [{ label: "Fix with Claude", verb: "handoff", args: ["claude", key], primary: true }, { label: "Fix with Codex", verb: "handoff", args: ["codex", key] }, { label: "Copy context", verb: "handoff", args: ["copy", key], copy: true }];
+}
+const DEMO_PACK = (n) => ["# Pitwall hand-off (demo)", "", "## The card", "", `- Text: ${n.text}`, "", "## Ground rules", "", "1. Back up every file before you change it.", "2. Never post anywhere without asking first.", "3. Log what you changed.", "", "## Files this code lives in", "", "- reviewer/tick.mjs", "- reviewer/runner.mjs", "", "## Activity events (last 4)", "", "12:01 reviews info check failed: GitHub request timed out", "12:31 reviews info check failed: GitHub request timed out", "", "## Related settings", "", "- Look for new PRs every (review.checkEveryMin = 5)"].join("\n");
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
 export function act(verb, args) {
   const [a, b] = args;
@@ -313,7 +321,8 @@ export function act(verb, args) {
   }
   if (verb === "set" && a.startsWith("rule.")) {
     const r = RULES.find((x) => x.key === a.slice(5)); if (!r) return { ok: false, output: "unknown setting (demo)" };
-    W.rules[r.key] = r.type === "bool" ? b === "true" : Number(b); note(`set ${r.label} ${b}`);
+    if (r.type === "choice" && !r.choices.includes(b)) return { ok: false, output: `refused: pick one of ${r.choices.join(", ")} (demo)` };
+    W.rules[r.key] = r.type === "bool" ? b === "true" : r.type === "choice" ? b : r.type === "text" ? (b === "none" ? "" : b) : Number(b); note(`set ${r.label} ${b}`);
     return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : b}. (demo)` };
   }
   if (verb === "defaults") {
@@ -325,6 +334,15 @@ export function act(verb, args) {
     const n = Number(a), was = W.reviews.some((r) => r.n === n);
     W.reviews = W.reviews.filter((r) => r.n !== n); W.waiting = W.waiting.filter((r) => r.n !== n); note(`review-stop ${a}`);
     return { ok: true, output: `${was ? "Stopped" : "Skipped"} the review of PR ${a} until its next push. (demo)` };
+  }
+  if (verb === "handoff") { // hand a card to a model: the demo only records it on the card
+    const n = W.needs.find((x) => x.actions?.some((y) => y.verb === "handoff" && y.args[1] === b));
+    if (!n) return { ok: false, output: "That card is gone. Reload and try again. (demo)" };
+    if (a === "copy") { note("copied a card's context"); return { ok: true, output: DEMO_PACK(n) }; }
+    const who = a === "codex" ? "Codex" : "Claude";
+    n.handoff = { to: a, at: iso(Date.now()), text: `Sent to ${who} at ${hhmm(Date.now())}${a === "claude" ? " (opus, primary account)" : ". Codex is working on it."}`, log: "handoff:demo.md", logLabel: "Open the pack", ...(a === "claude" ? { url: "https://claude.ai/code", urlLabel: "Open the session" } : {}) };
+    note(`sent "${n.text.slice(0, 50)}" to ${who}`);
+    return { ok: true, output: `Sent to ${who} at ${hhmm(Date.now())}. (demo: nothing started)` };
   }
   if (verb === "set") {
     const o = /^route\.openrouter\.(on|chores|drafts|weekCapUsd|cheapModel|midModel)$/.exec(a);
@@ -343,6 +361,7 @@ export function act(verb, args) {
 
 export function log(kind, id) {
   const ago = (m) => hhmm(Date.now() - m * MIN);
+  if (kind === "handoff") return { name: "handoffs/demo.md", lines: DEMO_PACK(W.needs[0] ?? { text: "a card" }).split("\n") };
   if (kind === "run" || kind === "review") {
     const what = kind === "run" ? `issue ${String(id).replace(/^run-/, "")}` : `PR ${id}`;
     return { name: kind === "run" ? `${id}/run.log` : `review-${id}.log`, lines: [
