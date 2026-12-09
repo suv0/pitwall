@@ -2,6 +2,10 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.6.1 (2026-12-09)
+
+- **Do next really goes next.** A PR you pick with Do next now starts in the next free review slot even while it waits out earlier failed runs. Before, the starter reviewer kept it waiting for its retry time or a new push.
+
 ## 2.6.0 (2026-12-09)
 
 - **Any agent, not just Claude or Codex.** The Fix buttons come from the brain: each agent it offers (Claude Code, Codex, Gemini CLI, Aider, your own script) gets its own button, and the page asks the question the brain sends before starting it. The `handoff` verb accepts any agent name the brain defines.

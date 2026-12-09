@@ -57,6 +57,7 @@ check("18 a skip label is skipped", !eligibility(pr({ labels: [{ name: "No-Revie
 const soon = new Date(Date.now() + 600_000).toISOString(), past = new Date(Date.now() - 600_000).toISOString();
 check("19 retry back-off holds the head until its time, and frees it after", !eligibility(pr(), { retry: { head: "bbb222", n: 1, until: soon } }, C).ok && eligibility(pr(), { retry: { head: "bbb222", n: 1, until: past } }, C).ok);
 check("20 after the last retry it waits for a new push", !eligibility(pr(), { retry: { head: "bbb222", n: MAX_RETRIES, until: past } }, C).ok && eligibility(pr({ headRefOid: "ccc333" }), { retry: { head: "bbb222", n: MAX_RETRIES, until: past } }, C).ok);
+check("20b a PR picked with Do next skips its retry wait and the retry cap", eligibility(pr(), { retry: { head: "bbb222", n: MAX_RETRIES, until: new Date(Date.now() + 3600_000).toISOString() } }, C, Date.now(), { picked: true }).ok);
 check("21 back-off is 15, 30, then 60 minutes", backoffMin(1) === 15 && backoffMin(2) === 30 && backoffMin(3) === 60 && backoffMin(9) === 60);
 let m = reviewMode({ lastHead: "aaa111" }, "bbb222");
 check("22 a re-review is a delta since the last reviewed head", m.mode === "delta" && m.since === "aaa111", m);

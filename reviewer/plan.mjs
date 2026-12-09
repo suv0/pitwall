@@ -6,7 +6,8 @@ export const MAX_RETRIES = 4; // after this many failed runs on one head it wait
 export const backoffMin = (n) => BACKOFF_MIN[Math.min(Math.max(n, 1), BACKOFF_MIN.length) - 1];
 
 // Is this PR to be reviewed now? st is the saved record for the PR (or undefined). Returns { ok, why }.
-export function eligibility(pr, st, cfg, nowMs = Date.now()) {
+// picked: you chose it with Do next, so earlier failures don't hold it back (one more try, now).
+export function eligibility(pr, st, cfg, nowMs = Date.now(), { picked = false } = {}) {
   const author = String(pr.author?.login ?? pr.author ?? "").toLowerCase();
   const labels = (pr.labels ?? []).map((x) => String(x.name ?? x).toLowerCase());
   if (pr.isDraft) return { ok: false, why: "draft" };
@@ -15,7 +16,7 @@ export function eligibility(pr, st, cfg, nowMs = Date.now()) {
   if (st?.lastHead === pr.headRefOid) return { ok: false, why: "this head was already reviewed" };
   if (st?.skipHead === pr.headRefOid) return { ok: false, why: "skipped from the panel until the next push" };
   const r = st?.retry;
-  if (r?.head === pr.headRefOid) {
+  if (r?.head === pr.headRefOid && !picked) {
     if (r.n >= MAX_RETRIES) return { ok: false, why: `${r.n} runs failed on this head; waits for a new push` };
     if (Date.parse(r.until) > nowMs) return { ok: false, why: `retry back-off until ${r.until}` };
   }
