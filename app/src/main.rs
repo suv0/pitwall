@@ -44,12 +44,12 @@ fn base() -> String {
     format!("http://127.0.0.1:{p}")
 }
 fn get(path: &str) -> Result<Value, String> {
-    ureq::get(&format!("{}{}", base(), path)).timeout(Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json::<Value>().map_err(|e| e.to_string())
+    ureq::get(&format!("{}{}", base(), path)).config().timeout_global(Some(Duration::from_secs(10))).build().call().map_err(|e| e.to_string())?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
 }
 fn post(verb: &str, args: &[&str]) -> String {
     let body = serde_json::json!({ "verb": verb, "args": args }).to_string();
-    match ureq::post(&format!("{}/api/do", base())).set("origin", &base()).set("content-type", "application/json").timeout(Duration::from_secs(340)).send_string(&body) {
-        Ok(r) => r.into_json::<Value>().ok().and_then(|v| v["output"].as_str().map(String::from)).unwrap_or_else(|| "Done".into()),
+    match ureq::post(&format!("{}/api/do", base())).header("origin", &base()).header("content-type", "application/json").config().timeout_global(Some(Duration::from_secs(340))).build().send(&body) {
+        Ok(mut r) => r.body_mut().read_json::<Value>().ok().and_then(|v| v["output"].as_str().map(String::from)).unwrap_or_else(|| "Done".into()),
         Err(e) => format!("Failed: {e}"),
     }
 }

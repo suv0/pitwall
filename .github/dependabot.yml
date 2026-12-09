@@ -1,24 +1,34 @@
+# One grouped pull request per ecosystem a week at most, so updates don't flood the repo.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
     groups:
       actions:
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /app
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
     groups:
       tauri-cli:
         patterns: ["*"]
   - package-ecosystem: cargo
     directory: /app
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
     groups:
       rust:
         patterns: ["*"]
         update-types: [minor, patch]
+      rust-major:
+        patterns: ["*"]
+        update-types: [major]

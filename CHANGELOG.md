@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.4.1 (2026-12-09)
+
+- **Smaller, current desktop app.** The tray app talks to the panel with ureq 3 and no TLS stack (it only calls `127.0.0.1`), on the latest Tauri CLI, Tauri build and window-state plugin. Release builds use tauri-action v1, checkout v7 and setup-node v7.
+- **Dependabot** now opens at most one grouped pull request per ecosystem a week, with major Rust updates kept apart.
+
 ## 2.4.0 (2026-12-09)
 
 - **Quick colour switch.** A button under the page list goes Dark, Light, Match system in one click, and remembers the choice. The browser bar colour now matches the theme on load and follows the system when Match system is on.
