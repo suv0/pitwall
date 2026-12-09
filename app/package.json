@@ -3,7 +3,7 @@
   "version": "2.4.0",
   "private": true,
   "devDependencies": {
-    "@tauri-apps/cli": "^2.9.6"
+    "@tauri-apps/cli": "^2.13.0"
   },
   "scripts": {
     "tauri": "tauri"
