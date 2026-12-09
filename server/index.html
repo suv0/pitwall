@@ -137,6 +137,7 @@ h2{font:600 15px var(--sans);color:var(--fg);margin:0}
 .need b{font-weight:600}.need p{margin:4px 0 0;color:var(--dim);font-size:13px}
 .need .since{font-size:13px;color:var(--dim);white-space:nowrap;text-align:right;padding-top:2px}
 .need .row{margin-top:10px}
+.need p.ho{color:var(--fg)}.need p.ho .lnk{margin-left:4px}
 .allgood{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:var(--r);background:var(--ok-bg);border:1px solid oklch(0.76 0.14 155 / .25)}
 .allgood.stale{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
 .allgood svg{width:18px;height:18px;stroke:var(--ok);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -841,20 +842,22 @@ const tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : 
 const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
+// A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
+const handoffLine = (h, ext) => !h ? "" : `<p class="ho"><span class="pill info">Handed off</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>`;
 function overview(x) {
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
   // A card button pressed in the last 3 minutes stays visibly "sent" until the controller's state catches up.
   const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
-  const btn = (a) => a.verb ? (Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
+  const btn = (a) => a.verb ? (!a.copy && Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
-      : `<button class="${a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}">${esc(a.label)}</button>`)
+      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}>${esc(a.label)}</button>`)
     : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? ext(a.url, a.label) : "";
   const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
-      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
+      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
   $("needsNote").textContent = nl.length ? `${nl.length} open` : "";
   V("needs").html = nl.length ? nl.map(card).join("")
     : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
@@ -1095,7 +1098,7 @@ const GROUP_ICON = {
 const groupIcon = (g) => { const k = Object.keys(GROUP_ICON).find((x) => g.toLowerCase().includes(x)); return `<span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24">${GROUP_ICON[k] ?? '<circle cx="12" cy="12" r="4"/>'}</svg></span>`; };
 const ruleVal = (r) => { const v = S.rules?.values?.[r.key]; return v === undefined ? r.default : v; };
 const ruleChanged = (r) => String(ruleVal(r) ?? "") !== String(r.default ?? "");
-const ruleShow = (r, v) => r.type === "bool" ? (v ? "On" : "Off") : v === "" || v == null ? "none" : `${v}${r.unit ? " " + r.unit : ""}`;
+const ruleShow = (r, v) => r.type === "bool" ? (v ? "On" : "Off") : r.type === "choice" ? (r.choiceLabels?.[v] ?? v) : v === "" || v == null ? "none" : `${v}${r.unit ? " " + r.unit : ""}`;
 const isAdv = (r) => r.advanced ?? r.type !== "bool";
 function ruleRow(r) {
   const v = ruleVal(r), changed = ruleChanged(r), k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
@@ -1106,7 +1109,8 @@ function ruleRow(r) {
   if (r.type === "bool") {
     ctrl = `<button class="tsw" id="${id}" role="switch" aria-checked="${!!v}" aria-label="${esc(r.label)}" data-set2="rule.${k}:${!v}"><span class="knob"></span></button>`;
     if (r.on || r.off) eff = `<div class="eff">${r.on ? `<div class="${v ? "now on" : ""}"><i>On</i><span>${esc(r.on)}</span></div>` : ""}${r.off ? `<div class="${!v ? "now off" : ""}"><i>Off</i><span>${esc(r.off)}</span></div>` : ""}</div>`;
-  } else if (r.type === "text") ctrl = `<span class="num"><input class="rtext" id="${id}" type="text" maxlength="80" size="26" value="${esc(v)}" data-rule="${k}" data-text="1" placeholder="none" aria-label="${esc(r.label)}"></span>`;
+  } else if (r.type === "choice") ctrl = `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}">${(r.choices ?? []).map((c) => `<button class="${c === v ? "sel" : ""}" role="radio" aria-checked="${c === v}" data-set2="rule.${k}:${esc(c)}">${esc(r.choiceLabels?.[c] ?? c)}</button>`).join("")}</span>`;
+  else if (r.type === "text") ctrl = `<span class="num"><input class="rtext" id="${id}" type="text" maxlength="80" size="26" value="${esc(v)}" data-rule="${k}" data-text="1" placeholder="none" aria-label="${esc(r.label)}"></span>`;
   else ctrl = `<span class="num"><input id="${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${k}" aria-label="${esc(r.label)}"><span class="u">${esc(r.unit ?? "")}</span></span>`;
   const hint = r.type !== "bool" && r.zeroMeans ? ` 0 means ${esc(r.zeroMeans)}.` : "";
   return `<div class="tg${r.type === "bool" ? " isb" : ""}${changed ? " chg" : ""}"><div><div class="lb2"><label for="${id}">${esc(r.label)}</label>${badge}</div><div class="sub${(r.help ?? "").length > 130 ? " long" + (subOpen.has(r.key) ? " open" : "") : ""}" data-k="${k}" title="${(r.help ?? "").length > 130 ? "Click to read all" : ""}">${esc(r.help ?? "")}${hint}${changed && r.type !== "bool" ? ` Default: ${esc(ruleShow(r, r.default))}.` : ""}</div>${eff}</div><div class="ctl">${reset}${ctrl}</div></div>`;
@@ -1284,7 +1288,7 @@ function optimistic(verb, args) {
   if (verb === "set") {
     const [key, val] = args, m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(key);
     if (m) { S.routing ??= {}; S.routing.prefs ??= {}; const p = (S.routing.prefs[m[1]] ??= { mode: "auto", weekCap: 100, fiveCap: 100 }); p[m[2]] = m[2] === "mode" ? val : Number(val); }
-    else if (key.startsWith("rule.")) { S.rules ??= {}; S.rules.values ??= {}; S.rules.values[key.slice(5)] = val === "true" ? true : val === "false" ? false : Number(val); }
+    else if (key.startsWith("rule.")) { S.rules ??= {}; S.rules.values ??= {}; S.rules.values[key.slice(5)] = val === "true" ? true : val === "false" ? false : /^\d{1,5}$/.test(val) ? Number(val) : val === "none" ? "" : val; } // text and choice values stay text
     else { S.settings ??= {}; S.settings[key] = /^\d+$/.test(val) ? Number(val) : val; }
   } else if (verb === "defaults") { if (S.rules) S.rules.values = {};
   } else if (["pause", "resume", "stop"].includes(verb)) {
@@ -1294,7 +1298,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { handoff: (a) => a[0] === "copy" ? "Building the context pack…" : `Sending this card to ${a[0] === "codex" ? "Codex" : "Claude"} with its logs, code and settings…`, defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Asking for a review of PR ${a[0]}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // What a finished action says when the controller sent no words (or only a raw prefix).
 const DONE = { defaults: "Every setting is back to its default.", pause: "Paused.", resume: "Turned on.", stop: "Stopped.", build: "Asked the builder to build it next.", review: "Review asked for.", "review-stop": "Review stopped.", set: "Saved.", note: "Note sent.", meter: "Limits read.", order: "Order saved.", sync: "Sync started.", close: "Issue closed.", hide: "Hidden.", unhide: "Unhidden.", okay: "Done.", tell: "Saved." };
@@ -1307,6 +1311,16 @@ async function callDo(verb, args) {
   finally { clearTimeout(tm); }
 }
 const failText = (e) => e.timeout ? `Timed out: ${e.message}. It may still have gone through, so check the page before trying again.` : "Failed: " + e.message + ". Check that the panel server is running.";
+// Copy text: the clipboard API needs a secure page (not http://shuvo on the phone), so fall back to selecting it in
+// the log window and copying the selection; if even that fails, the text stays open and selected for a long-press copy.
+async function copyText(text, title) {
+  const lines = text.split("\n").length, done = `Copied the context (${lines} lines). Paste it into any model.`;
+  try { if (!window.isSecureContext || !navigator.clipboard) throw 0; await navigator.clipboard.writeText(text); return toast(done, "ok"); } catch {}
+  $("dlgTitle").textContent = title; $("dlgBody").textContent = text; $("dlg").showModal(); $("dlgBody").scrollTop = 0;
+  const r = document.createRange(); r.selectNodeContents($("dlgBody")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  let ok = false; try { ok = document.execCommand("copy"); } catch {}
+  toast(ok ? done : "The context is open and selected: copy it from there.", ok ? "ok" : "");
+}
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   sent.set(key, Date.now());
@@ -1315,6 +1329,7 @@ function act(verb, args) {
     try {
       const j = await callDo(verb, args);
       if (j.ok === false) { sent.delete(key); toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
+      else if (verb === "handoff" && args[0] === "copy") { sent.delete(key); await copyText(String(j.output ?? ""), "Context pack"); }
       else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
     } catch (e) { sent.delete(key); toast(failText(e), "bad"); }
   };
@@ -1674,6 +1689,12 @@ document.addEventListener("click", async (ev) => {
     const live = (S?.watcher?.prs ?? []).find((q) => String(q.n) === part)?.status === "active";
     if (!(await ask({ title: live ? `Stop the review of PR ${part}?` : `Skip PR ${part}?`, danger: live, yes: live ? "Stop review" : "Skip it", no: "Keep it",
       body: live ? "This ends the review now and the work in progress is lost. A new push to the PR reviews it again." : "It will not be reviewed until its next push." }))) return;
+  }
+  if (verb === "handoff") { // Fix with Claude or Codex starts a model that may change files, so it asks first. Copy context just copies.
+    const [to] = part.split(",");
+    if (to !== "copy" && !(await ask({ title: `Send this card to ${to === "codex" ? "Codex" : "Claude"}?`, yes: "Send it", no: "Not now",
+      body: to === "codex" ? "Codex gets the card, its logs, the code it comes from and the related settings, and works in the background. It may change files on this PC (with backups first) and never posts anywhere. Its report shows on the card." : "A Claude Code window opens on this PC with the card, its logs, the code it comes from and the related settings. It may change files (with backups first) and never posts anywhere without you. Follow it in claude.ai/code or the phone app." }))) return;
+    return act(verb, part.split(","));
   }
   act(verb, [part]);
 });

@@ -280,6 +280,7 @@ function argsFor(verb, args) {
   // against its own list and the start time before it kills anything); restart takes one word.
   if (verb === "proc-stop" || verb === "proc-ignore") return a.length === 1 && /^\d{1,9}-\d{10,14}$/.test(a[0]) ? a : null;
   if (verb === "restart") return a.length === 1 && ["idle", "2h", "tomorrow", "snooze", "now", "later", "cancel"].includes(a[0]) ? a : null;
+  if (verb === "handoff") return a.length === 2 && ["claude", "codex", "copy"].includes(a[0]) && /^[a-f0-9]{12}$/.test(a[1]) ? a : null; // a card key only: the brain derives the card, the pack and every path
   if (verb === "fix") return a.length === 1 && a[0] === "docker" ? a : null; // ap.mjs refuses while one runs
   if (verb === "note") { // one free-text argument: control characters become spaces, 1 to 500 characters
     if (a.length !== 1) return null;
@@ -302,6 +303,7 @@ function logFile(kind, id) {
   if (kind === "builder") return join(BUILDER, "builder.log");
   if (kind === "watcher") return join(WATCHER, "watcher.log");
   if (kind === "events") return join(AP, "events.jsonl");
+  if (kind === "handoff" && /^[\w-]{1,40}(\.codex)?\.md$/.test(id)) return join(AP, "handoffs", id);
   if (kind === "fix" && /^[\w.-]+\.log$/.test(id) && !id.includes("..")) return join(AP, "fixes", id);
   if (kind === "run" && /^[\w.-]+$/.test(id) && !id.includes("..")) return join(RUNS, id, "run.log");
   if (kind === "review" && /^\d{1,6}$/.test(id)) {

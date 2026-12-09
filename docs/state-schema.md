@@ -39,6 +39,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `tell` | an issue number, then one text | Save an instruction for that issue's next build. |
 | `close` | an issue number, then one text | Close the issue with that text as a one-line comment. The page confirms first. |
 | `fix` | `docker` | Run the brain's own repair for that part. |
+| `handoff` | `claude`, `codex` or `copy`, then a card key (12 lowercase hex characters) | Hand a "Needs you" card to a model. The brain finds the card by its key in its own records (never from the page), writes a context pack, and starts the model (`claude`, `codex`) or prints the pack (`copy`, which the page copies). The page asks before `claude` and `codex`. See "Hand-offs" below. |
 | `note` | one free-text argument | Send a steering note to the running builder job. The brain appends it to a file in the job's run folder, which the job reads between steps. Only works while a job runs: otherwise refuse with a non-zero exit and a reason. |
 | `meter` | none | Read usage limits again now. |
 | `sync` | none | Start the check of your open issues now. The brain refuses a second one while one runs. |
@@ -95,7 +96,12 @@ The cards at the top of the Overview, one per thing a person may act on.
 - `severity`: `high` gives a red bar, anything else amber.
 - `owner`: who is on it. `auto` shows "Fixing itself", `waiting` shows "Waiting on someone", `you` shows "Needs you".
 - `since`: optional. Without it, the server stamps the time it first saw the card (kept in `needs-seen.json`).
-- `actions`: optional. Each one runs a verb, opens a URL, opens a log, or goes to a page.
+- `actions`: optional. Each one runs a verb, opens a URL, opens a log, or goes to a page. A verb action with `"primary": true` is drawn as the main button. One with `"copy": true` copies the verb's output to the clipboard instead of showing it (on a page that is not a secure origin, such as the phone address, the text opens selected in a window and is copied from there).
+- `handoff`: optional, the card's last hand-off to a model: `{ "to": "claude", "at": "...", "text": "Sent to Claude at 19:40 (opus, primary account)", "log": "handoff:12091940-5e1f0c.md", "logLabel": "Open the pack", "url": "https://claude.ai/code", "urlLabel": "Open the session" }`. The page shows `text` under the status with a "Handed off" mark, a log button and a link.
+
+#### Hand-offs (optional)
+
+A brain may give each `owner: "you"` card three buttons: **Fix with Claude**, **Fix with Codex** and **Copy context**, as `handoff <claude|codex|copy> <key>` verb actions (the default model's button first, with `primary`). The key stands for the card and must stay the same while the problem does (hash what the problem is, not counts or times). For the pack, the starter `ap.mjs` brain collects the card, the matching lines from its event and part logs, the source files of that part, the related settings and its pitfalls notes, plus ground rules for the model: back up files before changing them, never post anywhere without asking, and log every change. The server serves a pack or a Codex report as the log kind `handoff` with an id like `12091940-5e1f0c.md` or `12091940-5e1f0c.codex.md`, read from `handoffs/` next to the brain. A settings entry with `type: "choice"` (see Settings below) can say which model comes first.
 
 ### Health chips
 
@@ -201,7 +207,7 @@ The starter builder (`builder/brain.mjs`) fills `accounts` itself when its confi
 }
 ```
 
-Each catalog entry with a `key` and a `section` becomes a row on the Settings page: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`). `values` holds what was changed; a missing value shows the `default`, and a changed one gets a "Changed" badge and its own Reset. A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
+Each catalog entry with a `key` and a `section` becomes a row on the Settings page: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`), a short text box (`type: "text"`), or a row of buttons that picks one value (`type: "choice"`, with `choices` such as `["claude", "codex"]` and optional `choiceLabels` such as `{ "claude": "Claude" }`; the brain should refuse any other value). `values` holds what was changed; a missing value shows the `default`, and a changed one gets a "Changed" badge and its own Reset. A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
 
 Optional fields that make the page easier to read:
 

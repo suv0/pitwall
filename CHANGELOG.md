@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.5.0 (2026-12-09)
+
+- **Hand a problem to a model.** Every "Needs you" card can get **Fix with Claude**, **Fix with Codex** and **Copy context**. The brain packs the card with its log lines, the code it comes from, the related settings and ground rules (back up first, never post without asking, log every change). Claude opens as a session you can watch on the PC or the phone; Codex works in the background. The card then says when it was sent, with the pack and the session one click away, and Activity records it.
+- **Pick the main Fix button** in Settings > Hand-offs. Settings now support a choice row (`type: "choice"`).
+- **Copy works on the phone.** Where the browser has no clipboard access (plain http), the text opens selected and is copied from there.
+- Fixed: a text setting briefly showed as empty right after you changed it.
+
 ## 2.4.1 (2026-12-09)
 
 - **Smaller, current desktop app.** The tray app talks to the panel with ureq 3 and no TLS stack (it only calls `127.0.0.1`), on the latest Tauri CLI, Tauri build and window-state plugin. Release builds use tauri-action v1, checkout v7 and setup-node v7.
