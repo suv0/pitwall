@@ -1,0 +1,80 @@
+// node builder/selftest.mjs: checks of the builder's GitHub reads, limit pause and settings. Calls no real GitHub and
+// starts no claude job: `gh` is a fake (core/fakegh.cjs) that answers from a file. Exits 1 on any failure.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TICK = join(HERE, "tick.mjs"), BRAIN = join(HERE, "brain.mjs");
+const checks = [];
+const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
+const root = tempDir("builder-selftest");
+const data = join(root, "data");
+mkdirSync(data, { recursive: true });
+const cfgFile = join(root, "builder.config.json");
+const writeCfg = (extra = {}) => writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", label: "builder", dataDir: data, ...extra }));
+writeCfg();
+const gh = fakeGh(root);
+const env = (more = {}) => gh.env({ PITWALL_DATA: join(root, "pitwall"), ...more });
+const issue = (n, over = {}) => ({ number: n, title: `issue ${n}`, updatedAt: "2026-01-01T00:00:00Z", author: { login: "me" }, labels: { nodes: [{ name: "builder" }] }, ...over });
+const page = (nodes, next = null) => ({ data: { repository: { issues: { pageInfo: { hasNextPage: Boolean(next), endCursor: next }, nodes } } } });
+
+// ---- 1. issues come from one GraphQL query, not `gh issue list` (which would use GitHub search with both flags) ----
+gh.setReply({ reply: { "api graphql": page([issue(5), issue(9)]), "pr list": [] } });
+let r = run(TICK, ["--dry", "--config", cfgFile], env());
+let plan = {}; try { plan = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch {}
+let calls = gh.calls();
+check("1 dry run: the lowest eligible issue is picked", plan.wouldStart?.target === "5" && plan.report?.length === 2, { code: r.code, out: r.out.slice(0, 300), err: r.err.slice(0, 300) });
+check("2 no `issue list` call; the query filters by assignee and label", !calls.some((c) => c.startsWith("issue list")) && calls.some((c) => c.startsWith("api graphql") && c.includes("l[]=builder") && c.includes("a=me") && c.includes("filterBy")), calls);
+
+gh.clearCalls();
+gh.setReply({ reply: { "api graphql": page([issue(5)], "cur1"), "pr list": [] } });
+// a second page: the fake answers every graphql call the same, so only check that the cursor is sent on call two
+const calls2 = (() => { run(TICK, ["--dry", "--config", cfgFile], env({ })); return gh.calls().filter((c) => c.startsWith("api graphql")); })();
+check("3 a full page asks for the next one with its cursor (and stops after 5 pages)", calls2.length === 5 && calls2[1].includes("c=cur1"), calls2.length);
+
+writeCfg({ label: "" });
+gh.clearCalls(); gh.setReply({ reply: { "api graphql": page([issue(7, { labels: { nodes: [] } })]), "pr list": [] } });
+r = run(TICK, ["--dry", "--config", cfgFile], env());
+check("4 no label in the config: the query sends none", !gh.calls().some((c) => c.includes("l[]=")), gh.calls());
+writeCfg();
+
+// ---- 2. a used-up GitHub limit pauses the tick instead of being swallowed per PR ----
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 7: { title: "a", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" }, 8: { title: "b", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" } } }));
+gh.clearCalls();
+gh.setReply({ limit: ["pr view"], reply: { "api rate_limit": { resources: { graphql: { remaining: 0, reset: Math.floor(Date.now() / 1000) + 600 } } } } });
+r = run(TICK, ["--config", cfgFile], env());
+const limitFile = join(root, "pitwall", "gh-limit.json");
+let lim = null; try { lim = JSON.parse(readFileSync(limitFile, "utf8")); } catch {}
+const views = gh.calls().filter((c) => c.startsWith("pr view"));
+check("5 a limit on the first PR read ends the tick cleanly: one call, no retry, no second PR", r.code === 0 && views.length === 1, { code: r.code, views, err: r.err.slice(0, 300) });
+check("6 the pause is recorded for the builder", lim?.who === "builder" && lim.bucket === "graphql" && Date.parse(lim.until) > Date.now(), lim);
+gh.clearCalls();
+r = run(TICK, ["--config", cfgFile], env());
+check("7 while paused the next tick calls GitHub not at all", r.code === 0 && gh.calls().length === 0, gh.calls());
+const st = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+check("8 state is saved with the PRs still watched", st.prs?.[7] && st.prs?.[8] && st.ghLimitLogged, st);
+
+// ---- 3. settings the panel saves reach the config ----
+const bEnv = { ...process.env, BUILDER_CONFIG: cfgFile };
+const out = JSON.parse(run(BRAIN, ["--json"], bEnv).out);
+check("9 the brain offers a rules catalog with the caps", out.rules?.catalog?.length >= 6 && out.rules.values["builder.caps.jobMinutes.build"] === 90 && out.rules.catalog.every((x) => x.key && x.section), out.rules);
+let s = run(BRAIN, ["set", "rule.builder.caps.jobMinutes.build", "30"], bEnv);
+const saved = JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));
+check("10 set saves to settings.json", s.code === 0 && saved.caps?.jobMinutes?.build === 30, { s, saved });
+s = run(BRAIN, ["set", "rule.builder.caps.quietDeadMinutes", "25"], bEnv);
+const out2 = JSON.parse(run(BRAIN, ["--json"], bEnv).out);
+check("11 the saved values show again and the other cap is kept", out2.rules.values["builder.caps.jobMinutes.build"] === 30 && out2.rules.values["builder.caps.quietDeadMinutes"] === 25 && out2.rules.values["builder.caps.jobMinutes.fix"] === 45, out2.rules.values);
+check("12 a bad value or an unknown key is refused", run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "0"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.model", "opus"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "abc"], bEnv).code === 1);
+check("13 settings.json cannot change anything outside caps", (writeFileSync(join(data, "settings.json"), JSON.stringify({ claudeCommand: "evil", caps: { startsPer24h: 7 } })), JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values["builder.caps.startsPer24h"] === 7));
+
+// ---- 4. the self-review step is in the build prompt ----
+const prompt = readFileSync(join(HERE, "prompts", "build.md"), "utf8");
+check("14 build prompt: self-review comes before gh pr create and posts nothing", /Self-review/.test(prompt) && prompt.indexOf("Self-review") < prompt.indexOf("gh pr create") && /post no comment about the self-review/.test(prompt));
+
+rmDir(root);
+for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
+const bad = checks.filter((c) => !c.ok).length;
+console.log(`${checks.length - bad}/${checks.length} passed`);
+process.exit(bad ? 1 : 0);

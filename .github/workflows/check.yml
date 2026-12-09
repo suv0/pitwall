@@ -22,6 +22,14 @@ jobs:
           done
       - name: GitHub-limit pause selftest
         run: node core/ghlimit.selftest.mjs
+      - name: Router selftest
+        run: node core/route.selftest.mjs
+      - name: Reviewer selftest
+        run: node reviewer/selftest.mjs
+      - name: Builder selftest
+        run: node builder/selftest.mjs
+      - name: Combined brain selftest
+        run: node brains/selftest.mjs
       - name: Demo server answers
         run: |
           node server/server.mjs --demo --port 47899 &

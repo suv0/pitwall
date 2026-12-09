@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { isLimitError } from "../core/ghlimit.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
 const argv = process.argv;
@@ -22,14 +23,15 @@ const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
   blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
-  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, jobMinutes: { build: 90, fix: 45 } },
+  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45 } },
   fix: { adoptOwnPrs: false },
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "" },
   merge: { enabled: false, method: "squash" },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
-// --repo and --assignee override the file (handy for a dry run).
+// --repo and --assignee override the file (handy for a dry run). The caps changed on the panel (Settings) are saved in
+// <dataDir>/settings.json and win over the file; nothing else is read from there.
 export function loadConfig() {
   const file = resolve(flag("config") || process.env.BUILDER_CONFIG || join(HERE, "builder.config.json"));
   const raw = readJson(file, {});
@@ -46,6 +48,8 @@ export function loadConfig() {
   c.runsDir = home(c.runsDir, base) || `${c.dataDir}/runs`;
   c.lessonsDir = home(c.lessonsDir, base) || `${c.dataDir}/lessons`;
   c.rulesFile = home(c.rulesFile, base);
+  const saved = readJson(join(c.dataDir, "settings.json"), {});
+  c.caps = { ...c.caps, ...saved.caps, jobMinutes: { ...c.caps.jobMinutes, ...saved.caps?.jobMinutes } };
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
@@ -57,7 +61,7 @@ export const isTrusted = (c, login) => !!login && trustedLogins(c).includes(Stri
 
 export const paths = (c) => ({
   state: join(c.dataDir, "state.json"), log: join(c.dataDir, "builder.log"),
-  control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"),
+  control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"), settings: join(c.dataDir, "settings.json"),
 });
 
 // State belongs to one repo. If the config now names another repo, the old PR and issue numbers mean nothing: start empty.
@@ -79,11 +83,12 @@ export function appendLog(c, line, dry = false) {
 
 export function writeJsonAtomic(p, v) { writeFileSync(p + ".tmp", JSON.stringify(v, null, 2)); renameSync(p + ".tmp", p); }
 
-// Reads only. One retry rides out a slow GitHub answer.
+// Reads only. One retry rides out a slow GitHub answer, but never a rate limit: retrying only spends more of it. A limit
+// error is thrown at once, so each tick can pause (core/ghlimit.mjs) instead of swallowing it per item.
 export function gh(args) {
   for (let i = 0; ; i++) {
     try { return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 << 20, timeout: 90_000, windowsHide: true }); }
-    catch (e) { if (i >= 1) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3_000); }
+    catch (e) { if (i >= 1 || isLimitError(e)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3_000); }
   }
 }
 export const ghJson = (args) => JSON.parse(gh(args));
@@ -115,8 +120,8 @@ export function killTree(pid) {
 }
 
 // A running job is judged by the runner's heartbeat file, not by the pid alone: process numbers get reused.
-export const QUIET_DEAD_MIN = 10;
-export function jobState(j) {
+export const QUIET_DEAD_MIN = 10; // the default; caps.quietDeadMinutes in the config (or the panel's Settings) wins
+export function jobState(j, quietDeadMin = QUIET_DEAD_MIN) {
   let tail = "", logAgeMin = Infinity;
   try { tail = tailText(j.log, 4000); logAgeMin = (Date.now() - statSync(j.log).mtimeMs) / 60_000; } catch {}
   const hb = readJson(join(j.runDir, "heartbeat.json"), null);
@@ -124,7 +129,7 @@ export function jobState(j) {
   if (tail.includes('"type":"runner_exit"')) return { alive: false, why: "exited", quietMin };
   if (!pidUp(j.pid)) return { alive: false, why: "runner gone", quietMin };
   // stale: the pid is still up but the runner stopped beating. The caller must kill it before starting another job.
-  if (quietMin > QUIET_DEAD_MIN) return { alive: false, stale: true, why: `no heartbeat for ${Math.round(quietMin)} minutes`, quietMin };
+  if (quietMin > quietDeadMin) return { alive: false, stale: true, why: `no heartbeat for ${Math.round(quietMin)} minutes`, quietMin };
   // A run that wrote its result line but never exits (a leftover background wait) is closed after 3 quiet minutes.
   if (tail.includes('"type":"result"') && logAgeMin > 3) return { alive: true, hung: true, why: "wrote its result but did not exit", quietMin };
   return { alive: true, quietMin };

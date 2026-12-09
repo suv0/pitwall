@@ -82,6 +82,9 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `caps.fixRoundsPer24h` | Fix rounds per PR in 24 hours. Default 3. |
 | `caps.startsPer24h` | Job starts in 24 hours. Default 20. |
 | `caps.jobMinutes` | Time cap per job kind. A job past it is stopped. |
+| `caps.quietDeadMinutes` | A running job with no heartbeat for this many minutes is ended and counted as failed. Default 10. |
+
+The six `caps` can also be changed on the panel's Settings page (`set rule.builder.caps.<name> <number>`). The panel saves them in `<dataDir>/settings.json`, which wins over the config file from the next tick. Nothing else is read from that file.
 | `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
@@ -92,6 +95,20 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 `state.json` belongs to one repo. If you change `repo`, the next tick starts with empty state (and ends a job still running for the old repo), so old issue and PR numbers never leak into the new one. State is kept small: finished PRs are dropped after 14 days, only the last 50 alerts are kept, and issues and fix rounds not seen for 30 days are forgotten. `builder.log` rotates at 2 MB into `builder.log.1` to `builder.log.3`.
 
 Every "not starting" decision gets a reason in `state.json` (`lastReport`, `waiting`, each PR's `wait`), and the panel shows it.
+
+## GitHub limits
+
+A used-up GitHub rate limit is never retried or skipped item by item. `gh` calls fail at once on a limit, the tick records the pause in the shared `gh-limit.json` (`core/ghlimit.mjs`), logs one line, saves its state and exits. Until the limit refills, later ticks make no GitHub call, and the panel shows one card. Assigned issues are read with one GraphQL query (`repository.issues` with `filterBy`), not `gh issue list --assignee --label`: with both flags `gh` switches to GitHub's search, which has its own small hidden limit.
+
+## Running the builder and the reviewer together
+
+The panel runs one brain at a time. To see both parts, point it at the combined brain, `brains/both.mjs`. It starts `builder/brain.mjs` and `reviewer/brain.mjs`, merges their state (control switches, health chips, "Needs you" cards, limits, settings, history and activity), and sends each button to the part that owns it: `build` and `note` go to the builder, `review` and `review-stop` to the reviewer, `pause`, `resume` and `stop` with `builder` or `reviews` to that part and with `all` to both, and `set rule.builder.*` / `set rule.reviewer.*` to the matching part. If one part fails to answer, the other still shows, with a card saying which one broke.
+
+```json
+{ "brain": ["node", "/path/to/brains/both.mjs", "--builder-config", "/path/to/builder.config.json", "--reviewer-config", "/path/to/reviewer.config.json"] }
+```
+
+Both config flags are optional (without them each part uses its own `BUILDER_CONFIG` / `REVIEWER_CONFIG` or default file). Each part still needs its own scheduled tick. `node brains/selftest.mjs` checks the routing and the merge.
 
 ## Merge
 
@@ -114,6 +131,7 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | --- | --- |
 | `tick.mjs` | One scheduler tick. |
 | `runner.mjs` | Holds one `claude -p` run, writes its log and heartbeat. |
-| `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build). |
+| `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build, note, set). |
+| `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
 | `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |

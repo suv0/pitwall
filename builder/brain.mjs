@@ -6,6 +6,7 @@
 //   node builder/brain.mjs pause|resume|stop builder|all
 //   node builder/brain.mjs build <issue number>
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
+//   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
@@ -18,11 +19,39 @@ const cfg = loadConfig();
 const P = paths(cfg);
 // --config, --repo and --assignee take a value: drop both the flag and its value (or the --flag=value form).
 const REST = process.argv.slice(2).filter((a, i, all) => !/^--(config|repo|assignee)(=|$)/.test(a) && !/^--(config|repo|assignee)$/.test(all[i - 1] ?? ""));
-const [verb, arg] = REST;
+const [verb, arg, arg2] = REST;
 const control = readJson(P.control, {});
 const state = loadState(cfg); // {} when state.json belongs to another repo
 const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
 const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.control, c); };
+
+// ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
+// The generic caps of the config. A change is saved in <dataDir>/settings.json, which loadConfig merges over the file,
+// so it applies from the next tick.
+const CATALOG = [
+  { key: "builder.caps.jobMinutes.build", section: "Builder time limits", label: "Time cap for a build", help: "A build job is stopped after this long.", type: "num", default: 90, min: 5, max: 600, unit: "min" },
+  { key: "builder.caps.jobMinutes.fix", section: "Builder time limits", label: "Time cap for a fix", help: "A fix job is stopped after this long.", type: "num", default: 45, min: 5, max: 600, unit: "min" },
+  { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
+  { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
+  { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
+  { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
+];
+function setRule(key, raw) {
+  const k = String(key).replace(/^rule./, "");
+  const r = CATALOG.find((x) => x.key === k);
+  if (!r) say(false, `${key} is not a setting of this brain`);
+  const v = Number(raw);
+  if (!Number.isInteger(v) || v < r.min || v > r.max) say(false, `${k} is a whole number from ${r.min} to ${r.max}`);
+  const saved = readJson(P.settings, {});
+  let o = saved;
+  const parts = k.replace(/^builder./, "").split(".");
+  parts.slice(0, -1).forEach((p) => { o = o[p] = typeof o[p] === "object" && o[p] ? o[p] : {}; });
+  o[parts.at(-1)] = v;
+  mkdirSync(cfg.dataDir, { recursive: true });
+  writeJsonAtomic(P.settings, saved);
+  appendLog(cfg, `panel: set ${k} ${v}`);
+  say(true, `${r.label}: ${v}`);
+}
 
 // ---- verbs --------------------------------------------------------------------------------------------------------
 if (verb && verb !== "--json") {
@@ -60,6 +89,7 @@ ${text}
     appendLog(cfg, `panel: note to ${j.kind} ${j.target}`);
     say(true, `Note sent to the ${j.kind} job for ${j.target}. It reads it between steps.`);
   }
+  if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "meter") say(true, "This brain has no usage meters.");
   say(false, `${verb} is not supported by this brain`);
 }
@@ -153,6 +183,7 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
+  rules: { catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

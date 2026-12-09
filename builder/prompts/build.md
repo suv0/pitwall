@@ -7,6 +7,7 @@ Outcomes for result.json: `pr` (opened a pull request), `answered` (the issue ca
 3. Update the default branch (`git fetch`), then branch from `origin/<default branch>` with the name `<branch prefix><issue number>-<short-slug>`.
 4. Look for existing code that already does something similar and follow its style. Keep the change small and on topic.
 5. Implement it. Add or update tests beside the code you changed. Run the project's type check and the tests related to your files, and fix what you broke. CI runs the full suites.
-6. Commit with a plain message that says what changed and why. Push the branch.
-7. Open a PR ready for review with `gh pr create`: a short title, and a body that says what changed, why, how you tested it, and `Closes #<issue>`. End the body with the mark line.
-8. Write result.json with outcome `pr`, the PR number and the branch.
+6. Commit with a plain message that says what changed and why.
+7. Self-review before anything goes on GitHub. Read your own diff (`git diff origin/<default branch>...HEAD`) as a reviewer would, against the issue: does it do what the issue asks, nothing more? Look for missed cases, leftover debug code, a changed file that has nothing to do with the issue, missing or weak tests, and secrets or personal paths. Fix what you find, commit the fix, and read the diff once more. Do this locally only: post no comment about the self-review on GitHub, and do not mention it in the PR.
+8. Push the branch. Open a PR ready for review with `gh pr create`: a short title, and a body that says what changed, why, how you tested it, and `Closes #<issue>`. End the body with the mark line.
+9. Write result.json with outcome `pr`, the PR number and the branch.

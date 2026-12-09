@@ -52,7 +52,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `claudeCommand` | How `claude` is started. A full path works too. |
 | `router`, `models` | Use the usage router, or this lane-to-model table. |
 | `triage` | `wordsPaths`, `screensPaths`, `criticalPaths`, `ignorePaths` (glob lists: `**` any folders, `*` inside one folder), `criticalMinLines`, `hugeLines`, `hugeFiles`. |
-| `caps` | `minutes` per lane, `silenceMinutes`, `startsPer24h`. |
+| `caps` | `minutes` per lane, `silenceMinutes`, `quietDeadMinutes` (no heartbeat for this long: the run is ended, default 10), `startsPer24h`. |
 | `codex` | `enabled`, `weekCap` (percent), `lanes`, `alwaysLanes`, `command`, `model`, `effort`, `minutes`. |
 | `prmap` | `enabled`, `model`, `keyEnv` (the environment variable that holds the key), `weekCapUsd`, `maxDiffChars`. |
 
@@ -61,6 +61,20 @@ Settings changed on the panel are saved in `<dataDir>/settings.json` and win ove
 ## On the panel
 
 `brain.mjs` shows running reviews (lane, model, step, time against the limit), the queue, and the latest verdicts. Each review's own verdict is shown in the panel's words (`LOOKS_GOOD` as approve, `BLOCKERS` as request changes), but the reviewer only ever comments. In dry run, a card says how many reviews are saved and not posted. Settings has the main switches and caps. `pause`, `resume`, `stop`, `review <PR>` and `review-stop <PR>` work. With `"router": true` the Limits row shows the usage meter.
+
+## GitHub limits
+
+A used-up GitHub rate limit pauses the whole tick: the shared pause (`core/ghlimit.mjs`) is recorded, one line is logged, state is saved and the tick exits. This holds for the PR list, the file list and the diff reads too, so a limit is never turned into a skipped PR. A finished review that cannot be posted because of the limit waits and is posted once the limit refills.
+
+## Running the builder and the reviewer together
+
+The panel runs one brain at a time. To see both parts, point it at the combined brain, `brains/both.mjs`. It starts `builder/brain.mjs` and `reviewer/brain.mjs`, merges their state (control switches, health chips, "Needs you" cards, limits, settings, history and activity), and sends each button to the part that owns it: `build` and `note` go to the builder, `review` and `review-stop` to the reviewer, `pause`, `resume` and `stop` with `builder` or `reviews` to that part and with `all` to both, and `set rule.builder.*` / `set rule.reviewer.*` to the matching part. If one part fails to answer, the other still shows, with a card saying which one broke.
+
+```json
+{ "brain": ["node", "/path/to/brains/both.mjs", "--builder-config", "/path/to/builder.config.json", "--reviewer-config", "/path/to/reviewer.config.json"] }
+```
+
+Both config flags are optional (without them each part uses its own `BUILDER_CONFIG` / `REVIEWER_CONFIG` or default file). Each part still needs its own scheduled tick. `node brains/selftest.mjs` checks the routing and the merge.
 
 ## Files
 
