@@ -1,5 +1,12 @@
 # Pitwall
 
+[![Check](https://github.com/suv0/pitwall/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/suv0/pitwall/actions/workflows/check.yml)
+[![Latest release](https://img.shields.io/github/v/release/suv0/pitwall?sort=semver)](https://github.com/suv0/pitwall/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Windows, macOS, Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+
+**A calm control panel for background AI coding agents: what needs you, what's running, and how close each account is to its limit, from your desk or your phone.**
+
 The tray app and dashboard I built to run my AI coding agents at work: a PR review watcher, an issue builder, and a supervisor that heals both. It shows what needs me, what's running and how close each Claude, Codex and OpenRouter account is to its limit, with 14 days of history. I can pause, resume or stop each part with one click, from my desk or from my phone. It runs on Windows, macOS and Linux, and installs on a phone home screen.
 
 Like an F1 pit wall: the agents drive, the panel watches the live data, and I radio in only when something needs a person.
@@ -23,6 +30,7 @@ The **How it works** page in the panel shows this round with the lit step moving
 - **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
 - **See who and why.** Every PR and issue shows who opened it, each waiting PR says what happens to it next, and a daily job limit shows when the next job can start.
 - **Change how the agents work.** Settings lists the brain's own rules as plain settings (time limits, retries, how many reviews run at once, usage levels, pop-ups), each a number or an On/Off switch that the agents read on their next check.
+- **Dark or light.** A switch under the page list goes Dark, Light or Match system and remembers your choice; every colour pair passes WCAG AA in both.
 - **Up next and Issue sync.** Pick which reviews and builds go first and in what order; a daily sync checks your open issues against the newest docs and proposes changes for your Okay.
 - **Honest when it's not live.** If the server stops answering, the page dims and says when it last updated, instead of showing an old all-clear.
 - **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels. Add it to the home screen and it opens full screen with its own icon.
@@ -118,7 +126,7 @@ The phone door is plain HTTP over Tailscale's encrypted tunnel. For `https://<yo
 
 ## Desktop app (Windows, macOS, Linux)
 
-Installers for all three are built by GitHub Actions on every `v*` tag and attached to a draft [release](../../releases): Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
+Download the installer for your system from the [latest release](https://github.com/suv0/pitwall/releases/latest). They are built by GitHub Actions on every `v*` tag: Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
 
 ### Build it yourself
 
@@ -167,6 +175,10 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 ## The author's own setup
 
 Pitwall runs my own automation every day: a PR review watcher, an issue builder and an autopilot supervisor (`ap.mjs`). Those aren't in this repo as they are; `builder/` and `reviewer/` are generic starters built on the same practices. My `config.json` sets my own title, Bangladesh time and my repository links. The server defaults (`brain`, `paths`) still point at that setup, so anyone else sets `brain`.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: `main` only changes through pull requests that pass Check. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately as [SECURITY.md](SECURITY.md) explains. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
