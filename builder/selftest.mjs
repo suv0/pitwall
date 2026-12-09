@@ -1,6 +1,6 @@
 // node builder/selftest.mjs: checks of the builder's GitHub reads, limit pause and settings. Calls no real GitHub and
 // starts no claude job: `gh` is a fake (core/fakegh.cjs) that answers from a file. Exits 1 on any failure.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
@@ -68,6 +68,9 @@ const out2 = JSON.parse(run(BRAIN, ["--json"], bEnv).out);
 check("11 the saved values show again and the other cap is kept", out2.rules.values["builder.caps.jobMinutes.build"] === 30 && out2.rules.values["builder.caps.quietDeadMinutes"] === 25 && out2.rules.values["builder.caps.jobMinutes.fix"] === 45, out2.rules.values);
 check("12 a bad value or an unknown key is refused", run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "0"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.model", "opus"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "abc"], bEnv).code === 1);
 check("13 settings.json cannot change anything outside caps", (writeFileSync(join(data, "settings.json"), JSON.stringify({ claudeCommand: "evil", caps: { startsPer24h: 7 } })), JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values["builder.caps.startsPer24h"] === 7));
+
+const d = run(BRAIN, ["defaults"], bEnv), after = JSON.parse(run(BRAIN, ["--json"], bEnv).out), keep = JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));
+check("13b defaults puts every cap back, keeps a copy and the file's other content", d.code === 0 && after.rules.reset === true && after.rules.values["builder.caps.startsPer24h"] === 20 && keep.claudeCommand === "evil" && readdirSync(data).some((x) => x.startsWith("settings.json.bak-")));
 
 // ---- 4. the self-review step is in the build prompt ----
 const prompt = readFileSync(join(HERE, "prompts", "build.md"), "utf8");

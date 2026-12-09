@@ -44,6 +44,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `sync` | none | Start the check of your open issues now. The brain refuses a second one while one runs. |
 | `sync-apply` | `<repo>:<number>`, for example `storefront:415` (repo: 1 to 40 letters, digits, dots, dashes or underscores) | Do the one comment or issue update that the last sync proposed, after the Okay step in the page. |
 | `set` | key, then value | Change a setting. Allowed keys: the built-in `review.*`, `builder.*` and `route.*` keys, any listed in `config.json` `setKeys`, and `rule.<key>` for the brain's own settings (see Settings below; the brain checks the value against its catalog). |
+| `defaults` | none | Put every `rule.*` setting back to its default. Keep a copy of the saved values first, and leave anything that is not a setting alone. Send `"reset": true` in `rules` so the page shows its Reset all button. |
 | `log` | kind, id | Only for a custom brain, and optional: print `{"name": "...", "lines": ["..."]}` for a log the page asks for. |
 
 Rules that apply to every argument:
@@ -189,16 +190,26 @@ The starter builder (`builder/brain.mjs`) fills `accounts` itself when its confi
 ```json
 "rules": {
   "catalog": [
-    { "key": "builder.capMin.fix", "section": "Builder time limits", "label": "Time cap for a fix",
+    { "key": "builder.capMin.fix", "group": "Builder", "section": "Time limits", "label": "Time cap for a fix",
       "help": "A fix job is stopped after this long.", "type": "num", "default": 50, "min": 5, "max": 600, "unit": "min" },
-    { "key": "review.finishPopup", "section": "Reviews", "label": "Pop-up when a review ends",
-      "help": "A small window with a sound each time a review finishes.", "type": "bool", "default": true }
+    { "key": "review.finishPopup", "group": "Reviews", "section": "Reviews", "label": "Pop-up when a review ends",
+      "help": "A small window with a sound each time a review finishes.", "type": "bool", "default": true,
+      "on": "You hear and see each finished review.", "off": "Reviews finish quietly." }
   ],
-  "values": { "builder.capMin.fix": 40 }
+  "values": { "builder.capMin.fix": 40 },
+  "reset": true
 }
 ```
 
-Each catalog entry with a `key` and a `section` becomes a row on the Settings page, grouped by `section`: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`). `values` holds what was changed; a missing value shows the `default` and a changed one offers "Reset". A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
+Each catalog entry with a `key` and a `section` becomes a row on the Settings page: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`). `values` holds what was changed; a missing value shows the `default`, and a changed one gets a "Changed" badge and its own Reset. A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
+
+Optional fields that make the page easier to read:
+
+- `group`: the card the row sits in. Use a few plain groups (Builder, Reviews, Usage and accounts, ...); `section` then becomes a small heading inside the card. Without `group`, each `section` is its own card.
+- `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows both and brightens the one that is true now.
+- `advanced`: `true` folds the row under "More settings" in its card, `false` keeps it in view. Without it, switches show and numbers fold.
+
+`"reset": true` in `rules` says the brain answers `defaults`, and the page shows **Reset all to defaults**. The page lists every change first and asks before it sends the command.
 
 ### Who opened what (optional)
 
