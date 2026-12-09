@@ -2,6 +2,10 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.5.1 (2026-12-09)
+
+- **Open the pack shows all of it.** A hand-off pack opens whole (up to 600 lines), from the card at the top, and a Codex run that stopped without a report shows its own log.
+
 ## 2.5.0 (2026-12-09)
 
 - **Hand a problem to a model.** Every "Needs you" card can get **Fix with Claude**, **Fix with Codex** and **Copy context**. The brain packs the card with its log lines, the code it comes from, the related settings and ground rules (back up first, never post without asking, log every change). Claude opens as a session you can watch on the PC or the phone; Codex works in the background. The card then says when it was sent, with the pack and the session one click away, and Activity records it.
