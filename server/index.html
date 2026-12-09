@@ -156,6 +156,22 @@ details.hz[open] .chips{margin-top:8px}
 .lacc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:7px;margin-bottom:12px}
 .lacc>div{border:1px solid var(--line2);border-radius:8px;background:var(--raise);padding:8px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:3px;min-width:0}
 .lacc b{font-size:13px}.lacc .m{color:var(--dim);font-size:12.5px}
+/* where it went: one tall segmented bar per window (a colour per kind of job, grey for Other), then the jobs ranked */
+#p-accounts{--k1:#338ced;--k2:#e76624;--k3:#00a888;--k4:#d28e05;--k5:#e24d8b;--k6:#0aac23;--k7:#9887ef;--k8:#eb6263;--kt:#16181b;--ktw:#16181b;--kother:oklch(0.5 0.01 240);--ktother:#fff}
+:root[data-theme=light] #p-accounts{--k1:#257de0;--k2:#f47230;--k3:#00b894;--k4:#f2a600;--k5:#ee7fac;--k6:#008a17;--k7:#6a4ce2;--k8:#ec4647;--ktw:#fff;--kother:oklch(0.7 0.01 240);--ktother:#16181b}
+@media (prefers-color-scheme:light){:root[data-theme=auto] #p-accounts{--k1:#257de0;--k2:#f47230;--k3:#00b894;--k4:#f2a600;--k5:#ee7fac;--k6:#008a17;--k7:#6a4ce2;--k8:#ec4647;--ktw:#fff;--kother:oklch(0.7 0.01 240);--ktother:#16181b}}
+.wa{padding:12px 0;border-top:1px solid var(--line2)}.wa:first-child{border-top:0;padding-top:2px}
+.wa h3{font-size:14.5px;margin:0 0 2px}.wa .n{color:var(--dim);font-size:12.5px;margin-bottom:8px}
+.ww{margin:10px 0 4px}.ww .t{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;margin-bottom:5px}.ww .t b{font-weight:600}.ww .t .dim{font-size:12.5px}
+.wbar{display:flex;gap:2px;height:28px;border-radius:5px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line2);overflow:hidden}
+.wbar i{display:flex;align-items:center;padding-left:6px;border-radius:4px;font:600 12px/1 var(--sans);font-style:normal;white-space:nowrap;overflow:hidden;min-width:0;cursor:default}
+.s1{background:var(--k1);color:var(--ktw)}.s2{background:var(--k2);color:var(--kt)}.s3{background:var(--k3);color:var(--kt)}.s4{background:var(--k4);color:var(--kt)}.s5{background:var(--k5);color:var(--kt)}.s6{background:var(--k6);color:var(--ktw)}.s7{background:var(--k7);color:var(--ktw)}.s8{background:var(--k8);color:var(--ktw)}.s0{background:var(--kother);color:var(--ktother)}
+.wbar i:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}
+.wleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--dim);margin:6px 0 2px}.wleg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.wlist{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px 14px;font-size:13px;margin-top:8px;align-items:baseline;max-width:720px}
+.wlist .k{display:flex;gap:6px;align-items:baseline;min-width:0;flex-wrap:wrap}.wlist .k a,.wlist .k span.l{font-weight:600}.wlist .k .kd{color:var(--dim);font-size:12.5px}
+.wlist .wv{text-align:right;font-variant-numeric:tabular-nums}.wlist .wd{color:var(--dim)}
+.wmore{margin-top:6px;font-size:12.5px}
 .lrungs{display:flex;gap:6px;margin-bottom:12px}
 .lrung{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:6px 8px;font-size:12.5px;color:var(--dim);line-height:1.3}
 .lrung b{display:block;font:600 12px var(--mono);color:var(--dim)}
@@ -569,6 +585,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="grid2" id="accts"></div>
       <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a></div><div id="routing"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
+      <div class="card" id="wiwCard" hidden><div class="sh"><h2>Where it went</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><span class="note" id="wiwNote">which jobs used each limit</span></div><div id="wiw"></div></div>
       <div class="card"><div class="sh"><h2>Week used over time</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
     </section>
 
@@ -1855,6 +1872,57 @@ async function loadLadder() {
   };
   V("ladderRows").html = d.rows.map((r) => `<div class="lrow"><span class="k">${esc(r.kind)} <span>${r.lane ? esc(r.lane) + " size" : ""}</span></span><span><span class="pill ${r.rung >= 4 ? "bad" : r.rung >= 2 ? "warn" : r.rung === 1 ? "ok" : "mute"}">step ${r.rung ?? "?"}</span></span><span>${esc(r.model ?? "")}</span><span>${esc(r.account ?? "")}</span><span class="why">${esc(reason(r))}</span></div>`).join("");
 }
+// Where it went: /api/usage is the brain's `usage --json`: per account and window, which jobs used how much.
+// Asked only while the Accounts page is open, at most once a minute. A brain without it: the card stays hidden.
+const KINDS = ["review", "build", "fix", "merge", "finish", "chore", "map"]; // colour slots 1 to 7, fixed; any other kind is slot 8
+const kslot = (k) => { const i = KINDS.indexOf(k); return i < 0 ? 8 : i + 1; };
+const wpc = (x) => { const v = (x ?? 0) * 100; return v > 0 && v < 0.1 ? "<0.1%" : v < 10 ? v.toFixed(1) + "%" : Math.round(v) + "%"; };
+const wusd = (x) => (x > 0 ? "$" + (x < 10 ? x.toFixed(2) : Math.round(x)) : "");
+const wlink = (u) => (/^https:\/\/[^\s"'<>]+$/.test(String(u ?? "")) ? u : null);
+let wiwData = null, wiwAt = 0; const wiwOpen = new Set();
+function wiwWindow(a, w) {
+  const slots = new Map();
+  for (const i of w.items ?? []) { const s = kslot(i.kind), o = slots.get(s) ?? { v: 0, kinds: new Set() }; o.v += i.share ?? 0; o.kinds.add(i.kind); slots.set(s, o); }
+  const segs = [...slots].sort((x, y) => x[0] - y[0]).map(([s, o]) => ({ cls: "s" + s, v: o.v, name: [...o.kinds].join(", ") }));
+  if (w.other > 0) segs.push({ cls: "s0", v: w.other, name: "other" });
+  const bar = segs.filter((g) => g.v > 0).map((g) => `<i class="${g.cls}" tabindex="0" style="width:${Math.min(100, g.v * 100).toFixed(2)}%" title="${esc(g.name)}: ${wpc(g.v)} of the window" aria-label="${esc(g.name)}: ${wpc(g.v)}">${g.v >= 0.07 ? wpc(g.v) : ""}</i>`).join("");
+  const groups = new Map();
+  for (const i of w.items ?? []) {
+    const k = i.group ?? i.label, g = groups.get(k) ?? { label: i.label, link: wlink(i.link), share: 0, usd: 0, kinds: [], runs: 0, running: false };
+    g.share += i.share ?? 0; g.usd += i.usd ?? 0; g.runs += i.runs ?? 1; g.running ||= !!i.running;
+    if (!g.kinds.includes(i.kind)) g.kinds.push(i.kind); groups.set(k, g);
+  }
+  const ranked = [...groups.values()].sort((x, y) => y.share - x.share), id = `${a.key}|${w.label}`, all = wiwOpen.has(id), top = all ? ranked : ranked.slice(0, 5);
+  const row = (g) => `<div class="k">${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.label)}</a>` : `<span class="l">${esc(g.label)}</span>`}<span class="kd">${esc(g.kinds.join(", "))}${g.runs > 1 ? `, ${g.runs} runs` : ""}${g.running ? ", running now" : ""}</span></div><span class="wv">${wpc(g.share)}</span><span class="wv wd">${wusd(g.usd)}</span>`;
+  const dollars = w.usedUsd != null ? ` · $${Number(w.usedUsd).toFixed(2)} of $${esc(w.capUsd)}` : "";
+  return `<div class="ww"><div class="t"><b>${esc(w.label)}</b><span>${pc(w.used)} used${dollars}</span><span class="dim">${w.resetsAt && w.resetsAt <= Date.now() ? `reset at ${when(w.resetsAt)}, new reading soon` : `resets ${w.resetsAt ? when(w.resetsAt) : "?"}`}${w.estimated ? " · estimated" : ""}</span></div>
+    <div class="wbar" role="img" aria-label="${esc(a.name)} ${esc(w.label)}: ${segs.map((g) => `${g.name} ${wpc(g.v)}`).join(", ") || "nothing used"}">${bar}</div>
+    <div class="wlist">${top.map(row).join("")}${w.other > 0 ? `<div class="k"><span class="l">Other</span><span class="kd">your own sessions, anything not logged</span></div><span class="wv">${wpc(w.other)}</span><span class="wv wd"></span>` : ""}</div>
+    ${ranked.length > 5 ? `<div class="wmore"><a href="#" data-wiw="${esc(id)}">${all ? "Show the top 5" : `Show all ${ranked.length}`}</a></div>` : ""}</div>`;
+}
+function renderWiw() {
+  const d = wiwData, card = $("wiwCard");
+  if (!d || !Array.isArray(d.accounts) || !d.accounts.length) { card.hidden = true; return; }
+  card.hidden = false;
+  $("wiwNote").textContent = `worked out ${hm(d.at)} ${UI.tzLabel}`;
+  V("wiw").html = d.accounts.map((a) => {
+    const used = new Map();
+    for (const w of a.windows ?? []) for (const i of w.items ?? []) { const s = kslot(i.kind); used.set(s, [...new Set([...(used.get(s) ?? []), i.kind])]); }
+    const leg = [...used].sort((x, y) => x[0] - y[0]).map(([s, ks]) => `<span><i class="s${s}"></i>${esc(ks.join(", "))}</span>`).join("") + `<span><i class="s0"></i>other</span>`;
+    return `<div class="wa"><h3>${esc(a.name)}</h3>${a.note ? `<div class="n">${esc(a.note)}</div>` : ""}<div class="wleg">${leg}</div>${(a.windows ?? []).map((w) => wiwWindow(a, w)).join("")}</div>`;
+  }).join("");
+  // A block too narrow for its share prints none (hover and the list still give it).
+  requestAnimationFrame(() => document.querySelectorAll("#wiw .wbar i").forEach((i) => { if (i.scrollWidth > i.clientWidth + 1) i.textContent = ""; }));
+}
+async function loadUsage(force) {
+  if (route().p !== "accounts" || document.hidden || (!force && Date.now() - wiwAt < 60_000)) return;
+  wiwAt = Date.now();
+  let d; try { d = await (await fetch("/api/usage")).json(); } catch { wiwAt = Date.now() - 50_000; return; }
+  if (d?.usageBreakdown) wiwData = d.usageBreakdown; else if (d?.error === "Not read yet.") wiwAt = Date.now() - 50_000; // the server is still asking: try again in 10 s
+  renderWiw();
+}
+document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-wiw]"); if (!t) return; ev.preventDefault(); const id = t.dataset.wiw; if (wiwOpen.has(id)) wiwOpen.delete(id); else wiwOpen.add(id); renderWiw(); });
+addEventListener("hashchange", () => loadUsage()); setInterval(() => loadUsage(), 10_000); document.addEventListener("visibilitychange", () => loadUsage()); loadUsage();
 loadLadder(); setInterval(() => { if (!document.hidden) loadLadder(); }, 30_000); document.addEventListener("visibilitychange", () => { if (!document.hidden) loadLadder(); });
 const es = new EventSource("/api/events");
 es.onopen = () => { if (offline) { offline = false; lastOk = Date.now(); render(); } };
