@@ -303,7 +303,7 @@ function logFile(kind, id) {
   if (kind === "builder") return join(BUILDER, "builder.log");
   if (kind === "watcher") return join(WATCHER, "watcher.log");
   if (kind === "events") return join(AP, "events.jsonl");
-  if (kind === "handoff" && /^[\w-]{1,40}(\.codex)?\.md$/.test(id)) return join(AP, "handoffs", id);
+  if (kind === "handoff" && /^[\w-]{1,40}(\.codex\.log|\.codex\.md|\.md)$/.test(id)) return join(AP, "handoffs", id);
   if (kind === "fix" && /^[\w.-]+\.log$/.test(id) && !id.includes("..")) return join(AP, "fixes", id);
   if (kind === "run" && /^[\w.-]+$/.test(id) && !id.includes("..")) return join(RUNS, id, "run.log");
   if (kind === "review" && /^\d{1,6}$/.test(id)) {
@@ -442,7 +442,7 @@ const server = http.createServer(async (req, res) => {
         try { const j = JSON.parse(r.output); return send(res, 200, { name: String(j.name ?? kind), lines: (j.lines ?? []).map(String).slice(-400) }); } catch {}
       }
       if (!f) return send(res, 404, { error: "no such log" });
-      const raw = tailLines(f, kind === "run" || kind === "review" ? 600 : 200, 3_000_000);
+      const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
       return send(res, 200, { name: basename(f), lines });
     }
