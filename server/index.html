@@ -955,15 +955,21 @@ function buildQueueView() {
   $("bldUpNote").textContent = `in the order the builder takes them · from its check ${ago(S.builder?.checkedMin)}`;
   box.closest(".card").hidden = false;
   const picks = unList("build").map((u) => u.n), last = picks.length - 1;
-  put(box, Q.length ? Q.map((r) => {
+  // 2026-12-09: rows next to each other with the same reason show it once, above the group, not on every row.
+  const lineOf = (r) => (r.status === "stuck" ? "" : (r.when ?? "") + " ") + (r.what ?? "");
+  put(box, Q.length ? Q.map((r, k) => {
+    const ln = lineOf(r), same = (j) => Q[j] && lineOf(Q[j]) === ln && Q[j].status !== "running";
+    const grouped = r.status !== "running" && (same(k - 1) || same(k + 1));
+    let run = 0; if (grouped && !same(k - 1)) for (let j = k; same(j); j++) run++;
+    const head = run > 1 ? `<div class="skshared"${r.status === "stuck" ? ' style="color:var(--warn)"' : ""}>${esc(ln.trim())}<span class="sksub">Applies to the ${run} below.</span></div>` : "";
     const n = r.n != null ? +r.n : null, i = n != null ? picks.indexOf(n) : -1, stuck = r.status === "stuck";
     const what = r.kind === "build" || r.pr == null ? (n != null ? isL(n) : "") : prL(r.pr) + (n != null ? " · " + isL(n) : "");
     const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${r.source === "you" ? "you picked" : "auto"}</span>`;
     const btns = r.status === "running" ? "" : i >= 0
       ? `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
-    return `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"><span class="qn">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
-      + `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${esc(r.when ?? "")}</span> `}${esc(r.what ?? "")}</div></div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
+    return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"><span class="qn">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
+      + (grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${esc(r.when ?? "")}</span> `}${esc(r.what ?? "")}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
   }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
