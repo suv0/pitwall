@@ -2008,8 +2008,8 @@ function loadLadderView(d) {
   const steps = LSTEPS.map(([t, s], i) => [d.steps?.[i] ?? t, s]);
   const grp = (e) => {
     const lo = e.afters.length ? Math.min(...e.afters) : null, hi = e.afters.length ? Math.max(...e.afters) : null;
-    const after = lo == null ? "" : `after this job: ${nm(e.account)} 5 h at ${pc(lo)}${pc(hi) !== pc(lo) ? "–" + pc(hi) : ""}`;
-    return `<div class="lgrp"><b>${esc(who(e))}</b><span>${esc(cap1(e.model ?? "?"))} on ${esc(nm(e.account))}</span>${after ? `<span class="d">${esc(after)}</span>` : ""}</div>`;
+    const after = lo == null || !e.account ? "" : `after this job: ${nm(e.account)} 5 h at ${pc(lo)}${pc(hi) !== pc(lo) ? "–" + pc(hi) : ""}`;
+    return `<div class="lgrp"><b>${esc(who(e))}</b><span>${esc(cap1(e.model ?? "?"))}${e.account ? " on " + esc(nm(e.account)) : ""}</span>${after ? `<span class="d">${esc(after)}</span>` : ""}</div>`;
   };
   const all = ladderGroups(rows.filter((r) => r.rung >= 1 && !r.error));
   V("ladderSteps").html = steps.map(([t, s], i) => {

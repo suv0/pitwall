@@ -438,12 +438,12 @@ export function ladder(normal = LIMITS_NORMAL) {
   const now = Date.now(), h = 3600e3, last = usageHistory.at(-1);
   const acc = { primary: { five: 0.31, fiveResets: ENDS.five, week: last.primary.week, weekResets: ENDS.primary },
     review: { five: normal ? 0.44 : REVIEW_FIVE, fiveResets: ENDS.five, week: last.review.week, weekResets: ENDS.review } };
-  // The fullest window behind a change, as the brain sends it.
+  // The window that made jobs move (here the review 5 h), as the brain sends it on rows past step 1.
   const all = Object.entries(acc).flatMap(([k, a]) => [{ account: k, window: "5 h", used: a.five, resetsAt: a.fiveResets }, { account: k, window: "week", used: a.week, resetsAt: a.weekResets }]);
   const cause = all.reduce((m, x) => (x.used > m.used ? x : m));
   const row = (kind, lane, rung, model, account, cost, extra = {}) => {
     const after = Math.min(1, acc[account].five + cost);
-    return { kind, lane, rung, model, account, hold: false, draftOnly: null, waitUntil: null, forecast: `forecast ${account} ${Math.round(acc[account].five * 100)}% now + 0% running + ${Math.round(cost * 100)}% this job = ${Math.round(after * 100)}%`, after, cause, ...extra };
+    return { kind, lane, rung, model, account, hold: false, draftOnly: null, waitUntil: null, forecast: `forecast ${account} ${Math.round(acc[account].five * 100)}% now + 0% running + ${Math.round(cost * 100)}% this job = ${Math.round(after * 100)}%`, after, cause: rung >= 2 ? cause : null, ...extra };
   };
   const rows = normal
     ? [row("review", "words", 1, "sonnet", "review", 0.01), row("review", "light", 1, "opus", "review", 0.02), row("review", "screens", 1, "opus", "review", 0.05),
