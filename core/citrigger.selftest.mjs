@@ -75,7 +75,7 @@ let up = false;
 for (let i = 0; i < 40 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${PORT}/api/state`)).ok; } catch { await new Promise((r) => setTimeout(r, 250)); } }
 const st = up ? [await post("set", ["rule.builder.ciCommand", "calc.exe"]), await post("set", ["rule.anything.runCommand", "calc.exe"]), await post("set", ["rule.builder.ciTrigger", "empty"])] : [];
 srv.kill(); await new Promise((r) => (srv.exitCode != null ? r() : srv.once("exit", r)));
-check("13 the server refuses set on a readOnly row and on any *command key; a normal set passes", st.join() === "400,400,200", { up, st });
+check("13 the server refuses set on any key ending in command (the demo command row and any other); a normal set passes", st.join() === "400,400,200", { up, st });
 
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;

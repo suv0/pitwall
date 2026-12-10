@@ -18,6 +18,6 @@
     "jobMinutes": { "build": 90, "fix": 45 }
   },
   "fix": { "adoptOwnPrs": false },
-  "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "url": "", "waitMinutes": 10 } },
+  "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10 } },
   "merge": { "enabled": false, "method": "squash" }
 }
