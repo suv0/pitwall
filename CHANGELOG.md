@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.14.0 (2026-12-10)
+
+- **Open PRs in one line.** Under Limits on the Overview: how many of your PRs are open, and of the approved ones how many are ready to merge, stacked on another PR, or waiting on CI, plus those with changes asked, waiting for review, and drafts. It turns amber when more than three sit ready to merge.
+- **For brain authors:** each `prs` entry may carry `base` (the branch it merges into) and `ci` (`green`, `red`, `waiting` or `none`).
+
 ## 2.13.0 (2026-12-10)
 
 - **Pacing: use every paid week, not too early and not too late.** Weekly limits don't carry over, so a week that resets at 75% throws a quarter away, and one that hits 100% on day four stops work for three days. The router now judges each account's week against a goal (98% by default) at its reset: what is left, spread over the hours to the reset, is the daily budget.
