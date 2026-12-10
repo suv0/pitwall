@@ -89,7 +89,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
-| `merge.enabled`, `merge.method` | See below. |
+| `merge.enabled`, `merge.method`, `merge.whenHeld` | See below. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
 
@@ -136,6 +136,18 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 ## Merge
 
 `merge.enabled` is `false` by default, and the builder never merges until you turn it on. When on, it merges a PR only when someone other than you approved the current head, nobody's change request stands, every check is green (at least one must exist), there is no conflict and no open thread. It runs `gh pr merge --match-head-commit <head>`, so a commit pushed after the check stops the merge. It never uses `--admin`.
+
+### When a merge is held
+
+Sometimes a PR has an approval and green checks, a fix was already tried on it, and one reviewer's change request still stands: often a small point that waits on someone else's answer. `merge.whenHeld` (Settings > Merging > When a merge is held) says what happens then:
+
+| Value | What the builder does |
+| --- | --- |
+| `hold` (default) | Waits until the reviewer approves. Same as before 2.12. |
+| `ask` | Shows a Needs you card with the held point and three buttons: Merge and track, Hold, Open PR. |
+| `ai` | Starts one `held` job per commit (`prompts/held.md`). Claude reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
+
+Merge and track (`brain.mjs hold-merge <PR>`) runs the small path without judging. Hold (`hold-keep <PR>`) hides the card until a new commit. Both act only on the commit the card was raised for, and the tick checks approval, green checks and open threads again before it starts the job. It only works with `merge.enabled` on, and it never uses `--admin`: if branch protection still refuses, the job stops and the card says so. The `held` job has its own time cap, `caps.jobMinutes.held` (30 minutes).
 
 ## Lessons
 

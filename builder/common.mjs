@@ -23,12 +23,13 @@ const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
   blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
-  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45 } },
+  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
   fix: { adoptOwnPrs: false },
   // trigger: how to start CI that never ran on a PR commit (off | comment | actions | url | empty | reopen | command);
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
-  merge: { enabled: false, method: "squash" },
+  // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
+  merge: { enabled: false, method: "squash", whenHeld: "hold" },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -56,6 +57,8 @@ export function loadConfig() {
   // the config file only (2026-12-10, "Run a command").
   const { command: _c, commandTimeoutSec: _t, ...panelTrigger } = saved.ci?.trigger ?? {};
   c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
+  // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
+  if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

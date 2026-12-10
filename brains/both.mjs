@@ -5,6 +5,7 @@
 //   node brains/both.mjs [--builder-config file] [--reviewer-config file] --json
 //   node brains/both.mjs pause|resume|stop builder|reviews|all
 //   node brains/both.mjs build <issue>  |  note <text>          -> builder
+//   node brains/both.mjs hold-merge <PR>  |  hold-keep <PR>     -> builder
 //   node brains/both.mjs review <PR>  |  review-stop <PR>       -> reviewer
 //   node brains/both.mjs set rule.builder.<key> <value>         -> builder
 //   node brains/both.mjs set rule.reviewer.<key> <value>        -> reviewer

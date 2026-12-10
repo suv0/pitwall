@@ -7,6 +7,7 @@
 //   node builder/brain.mjs build <issue number>
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
+//   node builder/brain.mjs hold-merge|hold-keep <PR>           the buttons of a held-merge card (Merge and track / Hold)
 //   node builder/brain.mjs defaults                           every cap back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
@@ -42,6 +43,14 @@ const CATALOG = [
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
   ...CI_ROWS,
+  // When a merge is held (2.12): what happens to an approved, green PR that a change request still stops after a fix try.
+  { key: "builder.merge.whenHeld", section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
+    choices: ["hold", "ask", "ai"], choiceLabels: { hold: "Always hold", ask: "Always ask", ai: "AI decides" },
+    choiceHelp: {
+      hold: "The PR waits until the reviewer approves. No card.",
+      ask: "A Needs you card shows the held point with Merge and track, Hold and Open PR. Nothing merges until you press one.",
+      ai: "Claude reads the held point once per commit. Small (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges. Major (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong): it changes nothing and you get the card.",
+    } },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
@@ -122,6 +131,19 @@ ${text}
     appendLog(cfg, `panel: note to ${j.kind} ${j.target}`);
     say(true, `Note sent to the ${j.kind} job for ${j.target}. It reads it between steps.`);
   }
+  // Held-merge card buttons: they act only on the commit the card was raised for. The tick re-checks approval, green
+  // checks, open threads and the head before it starts the held job.
+  if (verb === "hold-merge" || verb === "hold-keep") {
+    if (!/^\d{1,6}$/.test(arg ?? "")) say(false, `${verb} needs a PR number`);
+    const head = state.prs?.[arg]?.holdCard?.head;
+    if (!head) say(false, `PR ${arg} has no held-merge card right now.`);
+    const [k, other] = verb === "hold-merge" ? ["holdGo", "holdKeep"] : ["holdKeep", "holdGo"];
+    const c = { ...control, [k]: { ...(control[k] ?? {}), [arg]: head } };
+    if (c[other]?.[arg]) { c[other] = { ...c[other] }; delete c[other][arg]; }
+    saveControl(c);
+    appendLog(cfg, `panel: PR ${arg} ${verb === "hold-merge" ? "merge and track" : "keep holding"} (${head.slice(0, 7)})`);
+    say(true, verb === "hold-merge" ? `PR ${arg}: the builder tracks the held point in an issue and merges on its next tick.` : `PR ${arg} keeps waiting for its reviewer. The card comes back only on a new commit.`);
+  }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
   if (verb === "meter") say(true, "This brain has no usage meters.");
@@ -155,7 +177,7 @@ function step(j) {
 const logLines = tailLines(P.log, 256 * 1024); // about the last 2 000 lines
 const builds = [], activity = [];
 for (const l of logLines) {
-  const m = /^(\S+Z) (build|fix|merge) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+  const m = /^(\S+Z) (build|fix|merge|held) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
   if (m) {
     const pr = /^ \(PR (\d+)\)/.exec(m[5]);
     builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });
@@ -177,6 +199,16 @@ const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now()
   severity: "high", owner: "you", text: a.text, status: "The builder stopped on this and waits for you.", since: a.at,
   actions: (/(?:issue|run-build)-(\d+)/.exec(k) ? [{ label: "Open issue", url: issueUrl(/(\d+)/.exec(k)[1]) }] : (/-(\d+)-/.exec(k) ? [{ label: "Open PR", url: prUrl(/-(\d+)-/.exec(k)[1]) }] : [])),
 }));
+// Held merges (merge.whenHeld): a card per PR the builder left a holdCard on, unless you pressed Hold for that commit.
+for (const [n, p] of Object.entries(state.prs ?? {})) {
+  const hc = p.holdCard;
+  if (!hc?.head || p.mergedAt || p.closedAt || control.holdKeep?.[n] === hc.head) continue;
+  const lead = hc.level === "major" ? "is held on a major point" : hc.level === "failed" ? "was judged small, but the track-and-merge did not finish" : "is approved and green but held";
+  if (control.holdGo?.[n] === hc.head) needsYou.push({ severity: "medium", owner: "auto", text: `PR ${n} ${lead}: ${hc.point}`, status: "You chose Merge and track: the builder opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges on its next tick.", since: hc.at, actions: [{ label: "Open PR", url: prUrl(n) }] });
+  else needsYou.push({ severity: "high", owner: "you", text: `PR ${n} ${lead}: ${hc.point}`, since: hc.at,
+    status: `Approved, every check green, no open thread. ${hc.level === "major" ? "Claude judged the held point major, so it did not merge." : hc.level === "ask" ? "When a merge is held is set to Always ask." : "The builder log says what stopped it."} Merge and track opens a tracking issue, tells the reviewer, dismisses the change request and merges. Hold leaves it for the reviewer.`,
+    actions: [{ label: "Merge and track", verb: "hold-merge", args: [String(n)] }, { label: "Hold", verb: "hold-keep", args: [String(n)] }, { label: "Open PR", url: prUrl(n) }] });
+}
 const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });

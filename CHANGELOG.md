@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.12.0 (2026-12-10)
+
+- **When a merge is held.** A PR with an approval and green checks that one change request still stops, after a fix was tried, no longer just waits. Settings > Merging > When a merge is held picks what happens: **Always hold** (the default, as before), **Always ask** (a Needs you card), or **AI decides**.
+- **AI decides tells small points from major ones.** Once per commit Claude reads the held point. A small one (layout at one screen size, wording, naming, a docs answer that changes little, a follow-up) gets a tracking issue, a comment to the reviewer with the issue link, the change request dismissed with that reason, and a merge pinned to the checked commit. A major one (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt) changes nothing on GitHub.
+- **A card with three buttons.** Merge and track runs the small path without judging, Hold hides the card until the next commit, Open PR opens it. Both buttons act only on the commit the card was raised for, and the builder checks approval, checks and threads again before it starts. Never `--admin`.
+- **For brain authors:** two new verbs, `hold-merge` and `hold-keep`, each with one PR number (see `docs/state-schema.md`). The combined brain sends them to the builder, and builder logs may now carry `held` jobs.
+
 ## 2.11.0 (2026-12-10)
 
 - **Limits in one line.** The Overview no longer shows the "If limits run low" table. Under the limit tiles one line says "Limits fine: every job runs normally", or names which jobs changed and why, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed: review (critical) uses Sonnet; build (critical) waits for the reset".
