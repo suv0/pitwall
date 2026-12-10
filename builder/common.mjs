@@ -25,7 +25,8 @@ const DEFAULTS = {
   blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45 } },
   fix: { adoptOwnPrs: false },
-  ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "" },
+  // trigger: how to start CI that never ran on a PR commit (off | comment | rerun | url); see builder/README.md.
+  ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", url: "", waitMinutes: 10 } },
   merge: { enabled: false, method: "squash" },
 };
 
@@ -38,7 +39,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci }, merge: { ...DEFAULTS.merge, ...raw.merge },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -50,6 +51,7 @@ export function loadConfig() {
   c.rulesFile = home(c.rulesFile, base);
   const saved = readJson(join(c.dataDir, "settings.json"), {});
   c.caps = { ...c.caps, ...saved.caps, jobMinutes: { ...c.caps.jobMinutes, ...saved.caps?.jobMinutes } };
+  c.ci.trigger = { ...c.ci.trigger, ...saved.ci?.trigger };
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

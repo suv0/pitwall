@@ -300,7 +300,10 @@ function argsFor(verb, args) {
   if (verb === "sync") return a.length === 0 ? a : null;
   if (verb === "sync-apply") return a.length === 1 && /^[\w.][\w.-]{0,39}:\d{1,6}$/.test(a[0]) ? a : null;
   // rule.* keys are the brain's rules catalog (Pitwall Settings > Rules); the brain checks each against its catalog.
-  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) || /^rule\.[\w.]{1,60}$/.test(a[0])) && /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
+  // A brain's own rule.* setting may hold a comment ("/check", "jenkins rebuild") or a web address with {placeholders}
+  // (2026-12-10, CI trigger): one line, no leading "-", up to 400 characters. The brain checks it against its catalog;
+  // execFile passes it as one argument with no shell, so spaces and & are safe.
+  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }
 

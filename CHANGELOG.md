@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.8.0 (2026-12-10)
+
+- **CI that didn't run gets started.** When a PR's latest commit has no CI check, the builder starts CI by itself, once per commit, and moves the PR on when the checks pass. Settings > CI that didn't run picks how: post a comment (for example `/check`, `/retest` or `jenkins rebuild`), re-run the commit's GitHub Actions runs, or call a URL. It is off until you pick one. If CI still hasn't started, the wait line says the CI server may be down.
+- **Waiting rows link what they wait on.** "PR 2338" or "issue 2677" in an Up next reason is now a link.
+- **Settings read what really runs.** A review model is the most a review may use; code reviews never go below Opus, and the help line says which model each kind of review runs on.
+- **Settings text boxes take a comment or a web address.** A brain setting with `textKind: "phrase"` takes one line with spaces, and `textKind: "url"` a web address of up to 400 characters (`docs/state-schema.md`, Settings).
+
 ## 2.7.0 (2026-12-09)
 
 - **Where it went.** The Accounts and limits page answers "this account is at 70%: what took it?". For every account and provider the brain reports (Claude accounts, Codex, OpenRouter) and each window (5 hours, week), a bar splits the reading by kind of job, and the PRs and issues are ranked by how much they used, with percent and dollars. Your own sessions and anything not logged show as Other, and the parts always add up to the reading.

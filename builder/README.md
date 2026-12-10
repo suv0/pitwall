@@ -88,6 +88,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
+| `ci.trigger` | Starts CI that never ran on a PR commit: `{ "method": "off", "comment": "/check", "url": "", "waitMinutes": 10 }`. `method` is `off`, `comment` (posts `comment` on the PR, for CI that listens for a phrase such as `/check`, `/retest` or `jenkins rebuild`), `rerun` (re-runs the commit's finished GitHub Actions runs that did not pass) or `url` (a POST to `url`, with `{repo}`, `{pr}`, `{sha}` and `{branch}` filled in, for a Jenkins `buildWithParameters` link or any webhook). Once per commit, after the commit sat `waitMinutes` with no check; if CI still has not started `waitMinutes` later, the wait line says the CI server may be down. Also on Settings, under CI that didn't run. |
 | `merge.enabled`, `merge.method` | See below. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |

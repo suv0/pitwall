@@ -188,6 +188,41 @@ const human = (a, body) => others(a) || (a?.login === cfg.assignee && !String(bo
 const FAIL = ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"];
 
 // Every check on a commit, from any CI: check runs (GitHub Apps) and commit statuses (older CIs).
+// CI that never started on a PR commit (ci.trigger in the config, or Settings > CI that didn't run). Once per commit,
+// after the commit sat waitMinutes with no check: post a comment, re-run the commit's GitHub Actions runs, or POST to a
+// URL. If CI still has not started waitMinutes later, the wait line says so. Returns a line for the wait, or null.
+function ciNudge(n, p, pr, head) {
+  const t = cfg.ci.trigger ?? {}, method = ["comment", "rerun", "url"].includes(t.method) ? t.method : "off";
+  const waitMin = Math.max(1, Number(t.waitMinutes) || 10);
+  if (method === "off" || pr.isDraft || pr.mergeable === "CONFLICTING") return null;
+  if (p.ciSeen?.head !== head) p.ciSeen = { head, at: now() };
+  const done = p.ciTrigger?.head === head ? p.ciTrigger : null;
+  if (done) {
+    if (done.error) return `the CI trigger (${method}) failed at ${hhmm(done.at)}: ${done.error}`;
+    return Date.now() - Date.parse(done.at) >= waitMin * 60e3 ? `CI triggered (${method}) at ${hhmm(done.at)} but still not started: the CI server may be down` : `CI triggered (${method}) at ${hhmm(done.at)}; waiting for the checks to start`;
+  }
+  const left = Math.ceil(waitMin - (Date.now() - Date.parse(p.ciSeen.at)) / 60e3);
+  if (left > 0) return `no checks yet; CI is triggered in ${left} min if none start`;
+  if (DRY) return `would trigger CI (${method}) now`;
+  const rec = { head, at: now(), method };
+  try {
+    if (method === "comment") gh(["pr", "comment", String(n), "-R", cfg.repo, "--body", String(t.comment ?? "").trim() || "/check"]);
+    else if (method === "rerun") {
+      const runs = ghJson(["run", "list", "-R", cfg.repo, "--commit", head, "--json", "databaseId,status,conclusion"]);
+      const redo = runs.filter((r) => r.status === "completed" && r.conclusion !== "success");
+      if (!redo.length) throw new Error(runs.length ? "every GitHub Actions run of this commit passed or is still going" : "GitHub Actions has no run for this commit to re-run");
+      for (const r of redo) gh(["run", "rerun", String(r.databaseId), "-R", cfg.repo]);
+    } else {
+      const url = String(t.url ?? "").replaceAll("{repo}", cfg.repo).replaceAll("{pr}", String(n)).replaceAll("{sha}", head).replaceAll("{branch}", encodeURIComponent(pr.headRefName));
+      if (!/^https?:\/\//.test(url)) throw new Error("no trigger URL set");
+      const code = execFileSync("curl", ["-s", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "-w", "%{http_code}", "-X", "POST", "--max-time", "30", url], { encoding: "utf8", windowsHide: true, timeout: 60_000 }).trim();
+      if (!/^2/.test(code)) throw new Error(`the URL answered ${code}`);
+    }
+    log(`PR ${n}: no check ${waitMin} min after ${head.slice(0, 7)}; CI triggered (${method})`);
+  } catch (e) { rec.error = String(e.message).split(/\r?\n/)[0].slice(0, 160); log(`PR ${n}: CI trigger (${method}) failed: ${rec.error}`); }
+  p.ciTrigger = rec;
+  return rec.error ? `the CI trigger (${method}) failed: ${rec.error}` : `CI triggered (${method}) just now; waiting for the checks to start`;
+}
 function readChecks(sha) {
   const out = [];
   const lines = (s) => s.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
@@ -252,6 +287,7 @@ function prNeeds(n, p) {
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
   const approved = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head) && pr.reviewDecision !== "CHANGES_REQUESTED";
   const allGreen = checks.length > 0 && checks.every((c) => c.state === "ok");
+  const ciLine = checks.length === 0 ? ciNudge(n, p, pr, head) : null;
   const pending = checks.filter((c) => c.state === "pending").length;
   if (cfg.merge.enabled && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
     return { kind: "merge", target: String(n), title: pr.title, head, branch: pr.headRefName, why: "approved on this commit, every check green, no open thread" };
@@ -262,7 +298,7 @@ function prNeeds(n, p) {
     : pr.reviewDecision === "CHANGES_REQUESTED" ? "a reviewer asked for changes: waits for that reviewer"
     : !approved ? "waits for an approval on this commit"
     : !cfg.merge.enabled ? "approved: merging is off (merge.enabled), waits for you"
-    : !checks.length ? "no checks reported yet"
+    : !checks.length ? ciLine ?? "no checks reported yet"
     : !allGreen ? `${pending} check(s) still running or red`
     : openThreads.length ? `${openThreads.length} review thread(s) still open`
     : "nothing to do";

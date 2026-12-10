@@ -760,6 +760,8 @@ const notLive = () => offline || !!S?.stale || Date.now() - lastOk > 60_000;
 const au = (kind, n, repo) => { const l = repoOf(repo) === repoOf(null) ? S?.authors?.[kind]?.[+n] : null; return l ? ` <span class="by" title="Opened by ${esc(l)}">${l === S.authors.me ? "you" : esc(l)}</span>` : ""; };
 const prL = (n, repo) => lk(linkTo(UI.links?.pr, repo, n), `PR ${+n}`) + au("pr", n, repo);
 const isL = (n, repo) => lk(linkTo(UI.links?.issue, repo, n), `issue ${+n}`) + au("issue", n, repo);
+// "PR 2338" or "issue 2677" inside a reason line becomes a link too, so a waiting row opens what it waits on (2026-12-10).
+const refsL = (t, repo) => esc(t ?? "").replace(/\b(PR|issue) #?(\d+)\b/g, (m, k, n) => lk(linkTo(k === "PR" ? UI.links?.pr : UI.links?.issue, repo, n), `${k} ${n}`));
 // A toast says what happened; a pause or resume can be undone from it.
 function toast(t, kind = "", undo = null) {
   const e = $("toast");
@@ -1130,7 +1132,7 @@ function ruleRow(r) {
     ctrl = `<button class="tsw" id="${id}" role="switch" aria-checked="${!!v}" aria-label="${esc(r.label)}" data-set2="rule.${k}:${!v}"><span class="knob"></span></button>`;
     if (r.on || r.off) eff = `<div class="eff">${r.on ? `<div class="${v ? "now on" : ""}"><i>On</i><span>${esc(r.on)}</span></div>` : ""}${r.off ? `<div class="${!v ? "now off" : ""}"><i>Off</i><span>${esc(r.off)}</span></div>` : ""}</div>`;
   } else if (r.type === "choice") ctrl = `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}">${(r.choices ?? []).map((c) => `<button class="${c === v ? "sel" : ""}" role="radio" aria-checked="${c === v}" data-set2="rule.${k}:${esc(c)}">${esc(r.choiceLabels?.[c] ?? c)}</button>`).join("")}</span>`;
-  else if (r.type === "text") ctrl = `<span class="num"><input class="rtext" id="${id}" type="text" maxlength="80" size="26" value="${esc(v)}" data-rule="${k}" data-text="1" placeholder="none" aria-label="${esc(r.label)}"></span>`;
+  else if (r.type === "text") ctrl = `<span class="num"><input class="rtext" id="${id}" type="${r.textKind === "url" ? "url" : "text"}" maxlength="${r.textKind === "url" ? 400 : 80}" size="${r.textKind === "url" ? 40 : 26}" value="${esc(v)}" data-rule="${k}" data-text="1" placeholder="none" aria-label="${esc(r.label)}"></span>`;
   else ctrl = `<span class="num"><input id="${id}" type="number" inputmode="numeric" min="${r.min ?? 0}" max="${r.max ?? 99999}" value="${esc(v)}" data-rule="${k}" aria-label="${esc(r.label)}"><span class="u">${esc(r.unit ?? "")}</span></span>`;
   const hint = r.type !== "bool" && r.zeroMeans ? ` 0 means ${esc(r.zeroMeans)}.` : "";
   return `<div class="tg${r.type === "bool" ? " isb" : ""}${changed ? " chg" : ""}"><div><div class="lb2"><label for="${id}">${esc(r.label)}</label>${badge}</div><div class="sub${(r.help ?? "").length > 130 ? " long" + (subOpen.has(r.key) ? " open" : "") : ""}" data-k="${k}" title="${(r.help ?? "").length > 130 ? "Click to read all" : ""}">${esc(r.help ?? "")}${hint}${changed && r.type !== "bool" ? ` Default: ${esc(ruleShow(r, r.default))}.` : ""}</div>${eff}</div><div class="ctl">${reset}${ctrl}</div></div>`;
@@ -1399,7 +1401,7 @@ function buildQueueView() {
     const ln = lineOf(r), same = (j) => Q[j] && lineOf(Q[j]) === ln && Q[j].status !== "running";
     const grouped = r.status !== "running" && (same(k - 1) || same(k + 1));
     let run = 0; if (grouped && !same(k - 1)) for (let j = k; same(j); j++) run++;
-    const head = run > 1 ? `<div class="skshared"${r.status === "stuck" ? ' style="color:var(--warn)"' : ""}>${esc(ln.trim())}<span class="sksub">Applies to the ${run} below.</span></div>` : "";
+    const head = run > 1 ? `<div class="skshared"${r.status === "stuck" ? ' style="color:var(--warn)"' : ""}>${refsL(ln.trim(), r.repo)}<span class="sksub">Applies to the ${run} below.</span></div>` : "";
     const n = r.n != null ? +r.n : null, i = n != null ? picks.indexOf(n) : -1, stuck = r.status === "stuck";
     const what = r.kind === "build" || r.pr == null ? (n != null ? isL(n) : "") : prL(r.pr) + (n != null ? " · " + isL(n) : "");
     const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${r.source === "you" ? "you picked" : "auto"}</span>`;
@@ -1407,7 +1409,7 @@ function buildQueueView() {
       ? `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
     return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"><span class="qn">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
-      + (grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${esc(r.when ?? "")}</span> `}${esc(r.what ?? "")}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
+      + (grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
   }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
