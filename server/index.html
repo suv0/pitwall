@@ -1125,7 +1125,7 @@ const groupIcon = (g) => { const k = Object.keys(GROUP_ICON).find((x) => g.toLow
 const ruleVal = (r) => { const v = S.rules?.values?.[r.key]; return v === undefined ? r.default : v; };
 const ruleChanged = (r) => String(ruleVal(r) ?? "") !== String(r.default ?? "");
 const ruleShow = (r, v) => r.type === "bool" ? (v ? "On" : "Off") : r.type === "choice" ? (r.choiceLabels?.[v] ?? v) : v === "" || v == null ? "none" : `${v}${r.unit ? " " + r.unit : ""}`;
-const isAdv = (r) => r.advanced ?? r.type !== "bool";
+const isAdv = (r) => r.advanced ?? r.type === "num"; // only numbers fold by default; switches, choices and text boxes show (docs/state-schema.md, Settings)
 function ruleRow(r) {
   const v = ruleVal(r), changed = ruleChanged(r), k = esc(r.key), id = "r-" + k.replace(/\./g, "-");
   const dv = r.default === "" ? "none" : r.default;
