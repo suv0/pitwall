@@ -551,7 +551,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
       <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a></div><div class="list" id="running"></div></div>
-      <div><div class="sh"><h2>Limits</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
+      <div><div class="sh"><h2>Limits</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div><div class="lline" id="prLine" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">what runs where</span></div><div id="places"></div></div>
       <div class="k2" id="kpis"></div>
@@ -877,7 +877,27 @@ const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
 const handoffLine = (h, ext) => !h ? "" : `<p class="ho"><span class="pill info">Handed off</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>`;
+// Open PRs (2.14.0): one line under Limits, from the brain's `prs` (yours, open). Approved ones split into ready to merge,
+// stacked on another PR, and waiting on CI, so a pile of unmerged PRs is visible at a glance.
+function prLine() {
+  const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
+  if (!el) return;
+  if (!ps) { el.hidden = true; return; }
+  const open = ps.filter((p) => !p.draft), drafts = ps.length - open.length;
+  const appr = open.filter((p) => p.decision === "APPROVED");
+  const stacked = appr.filter((p) => p.base && !["development", "main", "master", "staging"].includes(p.base));
+  const ci = appr.filter((p) => !stacked.includes(p) && (p.ci === "waiting" || p.ci === "red" || p.ci === "none"));
+  const ready = appr.length - stacked.length - ci.length;
+  const changes = open.filter((p) => p.decision === "CHANGES_REQUESTED").length, review = open.length - appr.length - changes;
+  const parts = [`${appr.length} approved` + (appr.length ? ` (${[ready ? `${ready} ready to merge` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", ci.length ? `${ci.length} waiting on CI` : ""].filter(Boolean).join(", ")})` : ""),
+    changes ? `${changes} with changes asked` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
+  const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
+  const link = repo ? `<a href="https://github.com/${repo}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
+  el.innerHTML = `<div class="allgood ${ready > 3 ? "stale" : ""}">${ICON[ready > 3 ? "warn" : "ok"]}<span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
+  el.hidden = false;
+}
 function overview(x) {
+  try { prLine(); } catch {}
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
