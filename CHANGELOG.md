@@ -2,6 +2,10 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.9.0 (2026-12-10)
+
+- **Reorder long Up next lists in one move.** Drag one of your picks onto another (a line shows where it lands), or type its new position in the box on its row and press Enter. The arrows stay for one-step moves. Builds and reviews both have it, and on a phone the position box does the job.
+
 ## 2.8.0 (2026-12-10)
 
 - **CI that didn't run gets started.** When a PR's latest commit has no CI check, the builder starts CI by itself, once per commit, and moves the PR on when the checks pass. Settings > CI that didn't run picks how: post a comment (for example `/check`, `/retest` or `jenkins rebuild`), re-run the commit's GitHub Actions runs, or call a URL. It is off until you pick one. If CI still hasn't started, the wait line says the CI server may be down.
