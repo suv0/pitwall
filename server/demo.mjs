@@ -3,6 +3,7 @@
 // page always looks "live". Actions change only this in-memory state; nothing is written to disk.
 
 import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
+import { ciRows } from "../core/citrigger.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -100,7 +101,7 @@ for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
 }
 
 // ---- live state ----------------------------------------------------------------------------------
-const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false },
+const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "builder.ciTrigger": "comment", "builder.ciCommand": "node C:/ci/start-ci.mjs {pr}" },
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
@@ -156,6 +157,9 @@ const RULES = [
   ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
   ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
 ].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }));
+// When CI didn't run: the same rows a real brain sends (core/citrigger.mjs), after the Limits rows.
+RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciRows({ group: "Builder", section: "CI that didn't run", setIn: "the builder's config.json, ciCommand",
+  keys: { method: "builder.ciTrigger", comment: "builder.ciTriggerText", workflow: "builder.ciTriggerWorkflow", url: "builder.ciTriggerUrl", command: "builder.ciCommand", wait: "builder.ciTriggerWaitMin" } }));
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
@@ -327,13 +331,14 @@ export function act(verb, args) {
   }
   if (verb === "set" && a.startsWith("rule.")) {
     const r = RULES.find((x) => x.key === a.slice(5)); if (!r) return { ok: false, output: "unknown setting (demo)" };
+    if (r.readOnly) return { ok: false, output: `refused: ${r.label} is set in ${r.setIn}, never from the panel (demo)` };
     if (r.type === "choice" && !r.choices.includes(b)) return { ok: false, output: `refused: pick one of ${r.choices.join(", ")} (demo)` };
     W.rules[r.key] = r.type === "bool" ? b === "true" : r.type === "choice" ? b : r.type === "text" ? (b === "none" ? "" : b) : Number(b); note(`set ${r.label} ${b}`);
-    return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : b}. (demo)` };
+    return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : r.choiceLabels?.[b] ?? b}. (demo)` };
   }
   if (verb === "defaults") {
     const n = Object.keys(W.rules).filter((k) => W.rules[k] !== RULES.find((r) => r.key === k)?.default).length;
-    W.rules = {}; note("set every setting back to its default");
+    W.rules = { "builder.ciCommand": W.rules["builder.ciCommand"] }; note("set every setting back to its default");
     return { ok: true, output: n ? `${n} setting${n === 1 ? "" : "s"} back to default. (demo)` : "Every setting is already at its default. (demo)" };
   }
   if (verb === "review-stop") {

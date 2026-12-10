@@ -88,7 +88,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
-| `ci.trigger` | Starts CI that never ran on a PR commit: `{ "method": "off", "comment": "/check", "url": "", "waitMinutes": 10 }`. `method` is `off`, `comment` (posts `comment` on the PR, for CI that listens for a phrase such as `/check`, `/retest` or `jenkins rebuild`), `rerun` (re-runs the commit's finished GitHub Actions runs that did not pass) or `url` (a POST to `url`, with `{repo}`, `{pr}`, `{sha}` and `{branch}` filled in, for a Jenkins `buildWithParameters` link or any webhook). Once per commit, after the commit sat `waitMinutes` with no check; if CI still has not started `waitMinutes` later, the wait line says the CI server may be down. Also on Settings, under CI that didn't run. |
+| `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
 | `merge.enabled`, `merge.method` | See below. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
@@ -96,6 +96,28 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 `state.json` belongs to one repo. If you change `repo`, the next tick starts with empty state (and ends a job still running for the old repo), so old issue and PR numbers never leak into the new one. State is kept small: finished PRs are dropped after 14 days, only the last 50 alerts are kept, and issues and fix rounds not seen for 30 days are forgotten. `builder.log` rotates at 2 MB into `builder.log.1` to `builder.log.3`.
 
 Every "not starting" decision gets a reason in `state.json` (`lastReport`, `waiting`, each PR's `wait`), and the panel shows it.
+
+## CI that didn't run
+
+Sometimes a PR commit gets no CI check at all: a webhook was lost, the CI server was down, or the CI only starts when asked. With `ci.trigger` the builder starts CI itself, once per commit, after the commit sat `waitMinutes` with no check. If CI still has not started `waitMinutes` later, the wait line says the CI server may be down. Settings shows the same choice under **CI that didn't run**, with only the picked method's own box under it.
+
+```json
+"ci": { "trigger": { "method": "comment", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10 } }
+```
+
+| `method` | What it does | Uses |
+| --- | --- | --- |
+| `off` | Nothing (the default). | |
+| `comment` | Posts a comment on the PR, for CI bots that listen to a phrase: `/check`, `/retest` (Prow), `/azp run` (Azure Pipelines), `jenkins rebuild`. | `comment` |
+| `actions` | GitHub Actions: re-runs the commit's finished runs that did not pass. If the commit has no run at all, starts `workflow` (a file such as `ci.yml` with a `workflow_dispatch` trigger) on the PR branch. | `workflow` (optional) |
+| `url` | A POST to `url`: a Jenkins `buildWithParameters` link, a Buildkite or GitLab trigger, any webhook. `{repo}`, `{pr}`, `{sha}` and `{branch}` are filled in. Keep tokens out of Settings: `{env:PITWALL_CI_TOKEN}` reads an environment variable of the builder (only names that start with `PITWALL_`, so a URL typed on the panel can't send `GH_TOKEN` anywhere). | `url` |
+| `empty` | Pushes an empty commit to the PR branch through the GitHub API, so any CI that runs on push starts. It is a new commit: an approval on the old one no longer counts for merging, and reviewers may look again. The builder never starts CI again for its own empty commit. | |
+| `reopen` | Closes the PR and opens it again, for CIs that start on "reopened" (GitHub Actions' `pull_request` does by default). Watchers get a notification. | |
+| `command` | Runs `command` on this PC. | `command`, `commandTimeoutSec` |
+
+`rerun` from 2.8 still works and means `actions`.
+
+**Run a command, safely.** `command` is an argument list, such as `["node", "C:/ci/start-ci.mjs", "{pr}"]`, and it is read **only from this config file**: the panel shows it but can never set it (the brain refuses, the panel server refuses, and `settings.json` can't hold it). It runs with no shell, so `|`, `&&` and quotes mean nothing. `"{pr}"`, `"{sha}"`, `"{branch}"` or `"{repo}"` is filled in only when it is a whole argument, never inside a longer one, because a branch name may hold `;` or `$( )`; the same values are in `PITWALL_PR`, `PITWALL_SHA`, `PITWALL_BRANCH`, `PITWALL_REPO` and `PITWALL_PR_URL`. It is stopped after `commandTimeoutSec` (120 by default), and its last 20 output lines go to the builder log. On Windows, run `node`, `powershell -File` or an `.exe`: a `.cmd` or `.bat` needs a shell, so it is refused.
 
 ## GitHub limits
 
