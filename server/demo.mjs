@@ -130,6 +130,10 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   baseStatus: "building",
   mine: [], // the visitor's own clicks, shown under "Your actions"
 };
+// `--limits normal` (or PITWALL_DEMO_LIMITS=normal): the review account has room and every job runs on step 1.
+// Default: the review account's 5 hours is nearly full, so some jobs move down the fallback steps.
+const LIMITS_NORMAL = (process.argv.includes("--limits") && process.argv[process.argv.indexOf("--limits") + 1] === "normal") || process.env.PITWALL_DEMO_LIMITS === "normal";
+const REVIEW_FIVE = LIMITS_NORMAL ? 0.44 : 0.97;
 const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D, five: T0 + 2.4 * H };
 
 // Settings the demo brain offers (the real brain sends its own catalog). Each: group (the card it sits in), section
@@ -224,7 +228,7 @@ export function state() {
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
     accounts: [
       acc("primary", "builder@example.com", "builder", last.primary.week, 0.31, job ? [`${job.kind} ${job.target}`] : []),
-      acc("review", "reviews@example.com", "reviews", last.review.week, 0.44, W.reviews.map((r) => `review ${r.n}`)),
+      acc("review", "reviews@example.com", "reviews", last.review.week, REVIEW_FIVE, W.reviews.map((r) => `review ${r.n}`)),
     ],
     routing: {
       prefs: { ...W.prefs, openrouter: W.openrouter }, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
@@ -428,15 +432,33 @@ export function usage() {
   ] } };
 }
 
-// Fallback ladder card: what each kind of job would use right now (made-up readings).
-export function ladder() {
-  const now = Date.now(), h = 3600e3;
-  const row = (kind, lane, rung, model, account, extra = {}) => ({ kind, lane, rung, model, account, hold: false, draftOnly: null, waitUntil: null, forecast: "forecast " + account + " 21% now + 3% running + 4% this job = 28%", ...extra });
-  return { at: new Date(now - 4 * 60e3).toISOString(),
-    accounts: [{ key: "primary", five: 0.21, fiveResets: now + 2 * h, week: 0.58, weekResets: now + 40 * h }, { key: "review", five: 0.97, fiveResets: now + 1 * h, week: 0.71, weekResets: now + 62 * h }],
-    codex: { week: 0.12, weekResets: now + 90 * h },
-    rows: [row("review", "words", 1, "sonnet", "primary"), row("review", "light", 1, "opus", "primary"), row("review", "screens", 2, "opus", "primary", { hold: true, forecast: "forecast primary 21% now + 3% running + 4% this job = 28%" }),
-      row("review", "critical", 3, "opus", "primary"), row("review", "design", 4, "fable", "review", { hold: true, draftOnly: "codex" }),
-      row("build", "words", 1, "opus", "primary"), row("build", "light", 1, "opus", "primary"), row("build", "critical", 5, "fable", "primary", { hold: true, waitUntil: now + 1 * h }),
-      row("fix", "words", 1, "sonnet", "primary"), row("fix", "light", 1, "opus", "primary"), row("fix", "critical", 1, "fable", "primary"), row("merge", null, 1, "sonnet", "primary")] };
+// If limits run low (`<brain> ladder --json`): what each kind of job would use right now, from the same readings
+// as the demo's meters. Degraded unless `--limits normal` (see LIMITS_NORMAL).
+export function ladder(normal = LIMITS_NORMAL) {
+  const now = Date.now(), h = 3600e3, last = usageHistory.at(-1);
+  const acc = { primary: { five: 0.31, fiveResets: ENDS.five, week: last.primary.week, weekResets: ENDS.primary },
+    review: { five: normal ? 0.44 : REVIEW_FIVE, fiveResets: ENDS.five, week: last.review.week, weekResets: ENDS.review } };
+  // The fullest window behind a change, as the brain sends it.
+  const all = Object.entries(acc).flatMap(([k, a]) => [{ account: k, window: "5 h", used: a.five, resetsAt: a.fiveResets }, { account: k, window: "week", used: a.week, resetsAt: a.weekResets }]);
+  const cause = all.reduce((m, x) => (x.used > m.used ? x : m));
+  const row = (kind, lane, rung, model, account, cost, extra = {}) => {
+    const after = Math.min(1, acc[account].five + cost);
+    return { kind, lane, rung, model, account, hold: false, draftOnly: null, waitUntil: null, forecast: `forecast ${account} ${Math.round(acc[account].five * 100)}% now + 0% running + ${Math.round(cost * 100)}% this job = ${Math.round(after * 100)}%`, after, cause, ...extra };
+  };
+  const rows = normal
+    ? [row("review", "words", 1, "sonnet", "review", 0.01), row("review", "light", 1, "opus", "review", 0.02), row("review", "screens", 1, "opus", "review", 0.05),
+      row("review", "critical", 1, "opus", "review", 0.07), row("review", "design", 1, "opus", "review", 0.08),
+      row("build", "words", 1, "opus", "primary", 0.1), row("build", "light", 1, "opus", "primary", 0.1), row("build", "critical", 1, "fable", "primary", 0.16),
+      row("fix", "words", 1, "sonnet", "primary", 0.01), row("fix", "light", 1, "opus", "primary", 0.02), row("fix", "critical", 1, "fable", "primary", 0.06), row("merge", null, 1, "sonnet", "primary", 0.01)]
+    : [row("review", "words", 1, "sonnet", "primary", 0.01), row("review", "light", 1, "opus", "primary", 0.04), row("review", "screens", 2, "opus", "primary", 0.05, { hold: true }),
+      row("review", "critical", 3, "sonnet", "primary", 0.03), row("review", "design", 4, "fable", "review", 0.14, { hold: true, draftOnly: "codex" }),
+      row("build", "words", 1, "opus", "primary", 0.1), row("build", "light", 1, "opus", "primary", 0.1), row("build", "critical", 5, "fable", "primary", 0.16, { hold: true, waitUntil: ENDS.five }),
+      row("fix", "words", 1, "sonnet", "primary", 0.01), row("fix", "light", 1, "opus", "primary", 0.02), row("fix", "critical", 1, "fable", "primary", 0.06), row("merge", null, 1, "sonnet", "primary", 0.01)];
+  // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
+  const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });
+  const forecasts = [fc("primary", "Primary", "5 h", acc.primary.five, acc.primary.fiveResets, null), fc("primary", "Primary", "week", acc.primary.week, acc.primary.weekResets, 0.95 / 168),
+    fc("review", "Review", "5 h", acc.review.five, acc.review.fiveResets, 0.02), fc("review", "Review", "week", acc.review.week, acc.review.weekResets, 0.62 / 168),
+    fc("codex", "Codex", "week", last.codex, ENDS.codex, 0.5 / 168)];
+  return { at: new Date(W.usageAt).toISOString(), accounts: Object.entries(acc).map(([key, a]) => ({ key, ...a })),
+    codex: { week: last.codex, weekResets: ENDS.codex }, rows, forecasts, names: { primary: "Primary", review: "Review", codex: "Codex" } };
 }

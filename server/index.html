@@ -152,10 +152,6 @@ details.hz summary::-webkit-details-marker{display:none}
 details.hz summary .t::after{content:" · show all"}
 details.hz[open] summary .t::after{content:" · hide"}
 details.hz[open] .chips{margin-top:8px}
-/* fallback ladder: which step each kind of job would use now */
-.lacc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:7px;margin-bottom:12px}
-.lacc>div{border:1px solid var(--line2);border-radius:8px;background:var(--raise);padding:8px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.lacc b{font-size:13px}.lacc .m{color:var(--dim);font-size:12.5px}
 /* where it went: one tall segmented bar per window (a colour per kind of job, grey for Other), then the jobs ranked */
 #p-accounts{--k1:#338ced;--k2:#e76624;--k3:#00a888;--k4:#d28e05;--k5:#e24d8b;--k6:#0aac23;--k7:#9887ef;--k8:#eb6263;--kt:#16181b;--ktw:#16181b;--kother:oklch(0.5 0.01 240);--ktother:#fff}
 :root[data-theme=light] #p-accounts{--k1:#257de0;--k2:#f47230;--k3:#00b894;--k4:#f2a600;--k5:#ee7fac;--k6:#008a17;--k7:#6a4ce2;--k8:#ec4647;--ktw:#fff;--kother:oklch(0.7 0.01 240);--ktother:#16181b}
@@ -172,18 +168,22 @@ details.hz[open] .chips{margin-top:8px}
 .wlist .k{display:flex;gap:6px;align-items:baseline;min-width:0;flex-wrap:wrap}.wlist .k a,.wlist .k span.l{font-weight:600}.wlist .k .kd{color:var(--dim);font-size:12.5px}
 .wlist .wv{text-align:right;font-variant-numeric:tabular-nums}.wlist .wd{color:var(--dim)}
 .wmore{margin-top:6px;font-size:12.5px}
-.lrungs{display:flex;gap:6px;margin-bottom:12px}
-.lrung{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:6px 8px;font-size:12.5px;color:var(--dim);line-height:1.3}
-.lrung b{display:block;font:600 12px var(--mono);color:var(--dim)}
-.lrung.on{border-color:var(--accent);color:var(--fg);background:var(--raise)}.lrung.on b{color:var(--accent)}
-.lrows{display:flex;flex-direction:column}
-.lrow{display:grid;grid-template-columns:130px 62px 90px 80px 1fr;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line2);font-size:13.5px}
-.lrow:first-child{border-top:0}.lrow .k{font-weight:600}.lrow .k span{color:var(--dim);font-weight:500}
-.lrow .why{color:var(--dim);font-size:13px;min-width:0}
-@media (max-width:820px){
-  .lrungs{display:grid;grid-template-columns:1fr 1fr 1fr}
-  .lrow{grid-template-columns:1fr auto auto auto;row-gap:2px;column-gap:7px}.lrow .why{grid-column:1/-1}
-}
+/* If limits run low: one status line on the Overview, the steps on Accounts and limits */
+.lline{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.lline .allgood{padding:10px 14px;flex-wrap:wrap;row-gap:2px}.lline .allgood>span:first-of-type{flex:1 1 260px;min-width:0}
+.lline .allgood.bad{background:var(--bad-bg);border-color:oklch(0.7 0.17 25 / .3)}.lline .allgood.bad svg{stroke:var(--bad)}.lline .allgood.stale svg{stroke:var(--warn)}
+.lline .allgood.mute{background:var(--raise);border-color:var(--line2)}.lline .allgood.mute svg{stroke:var(--dim)}
+.lline .allgood a{font-size:13px;white-space:nowrap}
+.lpace{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.lpace .allgood{padding:10px 14px}
+.lsteps{list-style:none;margin:0;padding:0}
+.lstep{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:10px;padding:10px 0;border-top:1px solid var(--line2)}
+.lstep:first-child{border-top:0}
+.lstep .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font:600 12.5px var(--mono);color:var(--dim)}
+.lstep.on .n{border-color:var(--accent);color:var(--accent)}
+.lstep h3{font-size:14px;margin:2px 0 0}.lstep p{margin:2px 0 0;color:var(--dim);font-size:13px}
+.lstep:not(.on) h3{color:var(--dim);font-weight:600}
+.lgrp{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:13.5px;margin-top:6px}
+.lgrp b{font-weight:600}.lgrp .d{color:var(--dim);font-size:13px}
 /* places: what runs where */
 .pgrp+.pgrp{margin-top:14px}
 .pgrp .gh{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:13px;color:var(--dim)}
@@ -551,10 +551,9 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
       <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a></div><div class="list" id="running"></div></div>
-      <div><div class="sh"><h2>Limits</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div></div>
+      <div><div class="sh"><h2>Limits</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><a class="note" href="#accounts">5 hours and week used, per account</a></div><div class="mrow" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">what runs where</span></div><div id="places"></div></div>
-      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote">what each job would use now</span></div><div class="lacc" id="ladderAcc"></div><div class="lrungs" id="ladderRungs"></div><div class="lrows" id="ladderRows"></div></div>
       <div class="k2" id="kpis"></div>
       <div class="grid2">
         <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes asked</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div><div class="chsum" id="chRevSum"></div></div>
@@ -594,6 +593,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
+      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
       <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a></div><div id="routing"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
       <div class="card" id="wiwCard" hidden><div class="sh"><h2>Where it went</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a><span class="note" id="wiwNote">which jobs used each limit</span></div><div id="wiw"></div></div>
@@ -1933,29 +1933,96 @@ document.addEventListener("click", async (ev) => {
 $("dlgClose").onclick = () => $("dlg").close();
 poll();
 
-// If limits run low: /api/ladder is the router's dry run per job kind; shown as step, model, account and a plain reason.
-const STEPS = ["Same model, account with most room", "Fewer jobs at once", "One model step down", "Codex drafts, Claude checks", "Wait for the reset"];
+// If limits run low: /api/ladder is the brain's `ladder --json` (docs/state-schema.md): the router's dry run per job kind,
+// plus an optional pace forecast per account window. The Overview gets one status line; Accounts and limits gets the steps.
+// A brain without the verb: no line, no card. A brain without `forecasts`: no pace lines.
+const LSTEPS = [["Normal", "The job's usual model, on the account with the most room."],
+  ["Fewer jobs at once", "The job fits only once running jobs finish, so nothing new starts yet."],
+  ["A cheaper model", "The usual model would not fit, so the job uses the next model down."],
+  ["Codex drafts, Claude checks", "No Claude account has room: Codex writes a draft and Claude checks it after the reset."],
+  ["Wait for the reset", "No room anywhere: the job waits until a limit resets."]];
+const cap1 = (t) => { const x = String(t ?? ""); return x.charAt(0).toUpperCase() + x.slice(1); };
+const KIND_N = { review: "Review jobs", build: "Build jobs", fix: "Fix jobs", merge: "Merges", finish: "Finish jobs" };
+// Rows that share step, kind, model, account and the step's extra (draft tool, wait time) become one group; sizes are joined.
+function ladderGroups(rows) {
+  const g = new Map();
+  for (const r of rows) {
+    const k = [r.rung, r.kind, r.model, r.account, r.draftOnly ?? "", r.waitUntil ?? ""].join("|");
+    if (!g.has(k)) g.set(k, { ...r, lanes: [], afters: [] });
+    const e = g.get(k); if (r.lane) e.lanes.push(r.lane); if (typeof r.after === "number") e.afters.push(r.after);
+  }
+  return [...g.values()];
+}
+function loadLadderView(d) {
+  const nm = (k) => d.names?.[k] ?? cap1(k);
+  const rows = d.rows.filter((r) => r && typeof r === "object");
+  const bad = rows.filter((r) => r.error || !(r.rung >= 1));
+  const moved = ladderGroups(rows.filter((r) => r.rung >= 2 && !r.error)).sort((a, b) => b.rung - a.rung); // the worst change first
+  const wnd = (w) => (w === "week" ? "week" : "5 h");
+  const cause = (c) => c && typeof c.used === "number" ? `${nm(c.account)} ${wnd(c.window)} is at ${pc(c.used)}${c.resetsAt ? `, resets ${when(c.resetsAt)}` : ""}` : "an account is nearly full";
+  const who = (e) => `${KIND_N[e.kind] ?? cap1(e.kind) + " jobs"}${e.lanes.length ? ` (${e.lanes.join(", ")})` : ""}`;
+  const moveLine = (e) => {
+    const c = cause(e.cause);
+    if (e.rung === 2) return `${who(e)} start only once running jobs finish: ${c}.`;
+    if (e.rung === 3) return `${who(e)} use ${cap1(e.model)} now: ${c}.`;
+    if (e.rung === 4) return `${who(e)}: ${cap1(e.draftOnly ?? "another tool")} drafts, Claude checks after the reset: ${c}.`;
+    return `${who(e)} wait for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}: ${c}.`;
+  };
+  const kindLow = (e) => `${e.kind}${e.lanes.length ? ` (${e.lanes.join(", ")})` : ""}`;
+  const movePhrase = (e) => e.rung === 2 ? `${kindLow(e)} waits for running jobs` : e.rung === 3 ? `${kindLow(e)} uses ${cap1(e.model)}`
+    : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
+  // Pace: shown only when a window would run out before it resets.
+  const short = (Array.isArray(d.forecasts) ? d.forecasts : []).filter((f) => f && f.runsOutAt && f.resetsAt && f.runsOutAt < f.resetsAt)
+    .sort((a, b) => a.runsOutAt - b.runsOutAt);
+  const paceTail = (f) => `At the recent pace it ${f.limit < 1 ? `reaches its ${pc(f.limit)} cap` : "runs out"} ${f.runsOutAt <= Date.now() + 60e3 ? "now" : "about " + when(f.runsOutAt)}, before the reset.`;
+  const paceLine = (f) => `${f.name ?? nm(f.account)} ${wnd(f.window)} is at ${pc(f.used)} and resets ${when(f.resetsAt)}. ${paceTail(f)}`;
+  const line = (cls, icon, text, link) => `<div class="allgood ${cls}">${ICON[icon]}<span>${esc(text)}</span>${link ?? ""}</div>`;
+  const more = '<a href="#accounts">details</a>';
+
+  // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
+  const ov = [];
+  if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
+  else {
+    // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
+    const byCause = new Map();
+    for (const e of moved) { const k = e.cause ? `${e.cause.account}|${e.cause.window}` : "?"; if (!byCause.has(k)) byCause.set(k, []); byCause.get(k).push(e); }
+    const paced = new Set(); // a pace warning about the same window joins that line instead of repeating the reading
+    for (const [k, es] of byCause) {
+      const worst = es[0].rung >= 4, f = short.find((x) => `${x.account}|${wnd(x.window)}` === k);
+      if (f) paced.add(f);
+      const text = (es.length === 1 ? moveLine(es[0]) : `${cap1(cause(es[0].cause))}, so ${es.length} kinds of job changed: ${es.map(movePhrase).join("; ")}.`) + (f ? " " + paceTail(f) : "");
+      ov.push(line(worst ? "bad" : "stale", worst ? "bad" : "warn", text, more));
+    }
+    for (const f of short) if (!paced.has(f)) ov.push(line("stale", "warn", paceLine(f), more));
+    if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
+  }
+  const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
+  V("limitLine").html = ov.length ? ov.slice(0, 3).join("") + extra : line("", "ok", "Limits fine: every job runs normally.", "");
+  $("limitLine").hidden = false;
+
+  // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
+  $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
+  V("ladderPace").html = Array.isArray(d.forecasts)
+    ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : line("", "ok", "At the recent pace, every limit lasts until it resets."))
+    : "";
+  const steps = LSTEPS.map(([t, s], i) => [d.steps?.[i] ?? t, s]);
+  const grp = (e) => {
+    const lo = e.afters.length ? Math.min(...e.afters) : null, hi = e.afters.length ? Math.max(...e.afters) : null;
+    const after = lo == null ? "" : `after this job: ${nm(e.account)} 5 h at ${pc(lo)}${pc(hi) !== pc(lo) ? "–" + pc(hi) : ""}`;
+    return `<div class="lgrp"><b>${esc(who(e))}</b><span>${esc(cap1(e.model ?? "?"))} on ${esc(nm(e.account))}</span>${after ? `<span class="d">${esc(after)}</span>` : ""}</div>`;
+  };
+  const all = ladderGroups(rows.filter((r) => r.rung >= 1 && !r.error));
+  V("ladderSteps").html = steps.map(([t, s], i) => {
+    const here = all.filter((e) => e.rung === i + 1);
+    return `<li class="lstep${here.length ? " on" : ""}"><span class="n">${i + 1}</span><div><h3>${esc(t)}</h3><p>${esc(s)}</p>${here.map(grp).join("")}</div></li>`;
+  }).join("") + (bad.length ? `<li class="lstep"><span class="n">?</span><div><h3>Not checked</h3><p>${esc(bad.map((r) => `${r.kind}${r.lane ? " " + r.lane : ""}${r.error ? ": " + r.error : ""}`).join("; "))}</p></div></li>` : "");
+}
 async function loadLadder() {
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
-  const card = $("ladderCard"); if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; ladderOk = false; if (S) accounts(S.extra ?? {}); return; }
+  const card = $("ladderCard");
+  if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; $("limitLine").hidden = true; ladderOk = false; if (S) accounts(S.extra ?? {}); return; }
   card.hidden = false; ladderOk = true; if (S) accounts(S.extra ?? {});
-  const nm = { primary: "Primary account", review: "Review account" };
-  $("ladderNote").textContent = `reading from ${hm(d.at)} ${UI.tzLabel}`;
-  V("ladderAcc").html = [...d.accounts.map((a) => `<div><b>${esc(nm[a.key] ?? a.key)}</b><span><span class="pill ${tone(a.five)}">5 h ${pc(a.five)}</span> <span class="pill ${tone(a.week)}">week ${pc(a.week)}</span></span><span class="m">5 h resets ${hm(a.fiveResets)}, week resets ${when(a.weekResets)}</span></div>`),
-    `<div><b>Codex</b><span><span class="pill ${tone(d.codex?.week)}">week ${pc(d.codex?.week)}</span></span><span class="m">week resets ${when(d.codex?.weekResets)}</span></div>`].join("");
-  const used = new Set(d.rows.map((r) => r.rung));
-  V("ladderRungs").html = STEPS.map((t, i) => `<div class="lrung${used.has(i + 1) ? " on" : ""}"><b>Step ${i + 1}</b>${esc(t)}</div>`).join("");
-  const reason = (r) => {
-    if (r.error) return "could not read: " + r.error;
-    const tot = /= (\d+%)/.exec(r.forecast ?? "")?.[1];
-    if (r.rung === 1) return tot ? `fits, ${tot} of the window after this job` : "fits";
-    if (r.rung === 2) return "fits once running jobs end: start nothing more now";
-    if (r.rung === 3) return "too big for the first-choice model, one step down";
-    if (r.rung === 4) return "no room on either account: Codex drafts, Claude checks after the reset";
-    if (r.rung === 5) return r.waitUntil ? `no room: waits for the reset at ${hm(r.waitUntil)} ${UI.tzLabel}` : "no room: waits for the reset";
-    return "no forecast, router default";
-  };
-  V("ladderRows").html = d.rows.map((r) => `<div class="lrow"><span class="k">${esc(r.kind)} <span>${r.lane ? esc(r.lane) + " size" : ""}</span></span><span><span class="pill ${r.rung >= 4 ? "bad" : r.rung >= 2 ? "warn" : r.rung === 1 ? "ok" : "mute"}">step ${r.rung ?? "?"}</span></span><span>${esc(r.model ?? "")}</span><span>${esc(r.account ?? "")}</span><span class="why">${esc(reason(r))}</span></div>`).join("");
+  loadLadderView(d);
 }
 // Where it went: /api/usage is the brain's `usage --json`: per account and window, which jobs used how much.
 // Asked only while the Accounts page is open, at most once a minute. A brain without it: the card stays hidden.

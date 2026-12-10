@@ -57,7 +57,9 @@ The **caps** (a weekly cap and a 5 hour cap, changed in steps of 5 from 50 to 10
 
 ### If limits run low
 
-When your brain can answer it, the Overview also shows a card called "If limits run low". It is the router's plan, one row per kind of job, with the step it would use now. The steps go in order, and a job takes the first one that works:
+When your brain can answer it, the Overview shows one line under the limit tiles. Most of the time it says "Limits fine: every job runs normally". When a limit is nearly full it names the jobs that now run differently and why, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed". It also warns when, at the recent pace, a limit would run out before it resets.
+
+The **If limits run low** card on the Accounts and limits page shows the full plan. It lists the steps below, each with the jobs that use it now, and how full the account will be after the job. The steps go in order, and a job takes the first one that works:
 
 - **Step 1**: the model the job asks for, on the account with the most room.
 - **Step 2**: fewer jobs at once. Jobs already running finish, and nothing more starts for now.

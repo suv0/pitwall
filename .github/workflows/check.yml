@@ -36,6 +36,8 @@ jobs:
         run: node server/buildlog.selftest.mjs
       - name: Usage breakdown demo selftest
         run: node server/usage.selftest.mjs
+      - name: If limits run low demo selftest (a normal and a degraded case)
+        run: node server/ladder.selftest.mjs
       - name: Colour contrast (WCAG AA, both themes)
         run: node scripts/contrast.mjs
       - name: Demo server answers

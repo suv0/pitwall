@@ -205,6 +205,21 @@ Print one object, `{ "usageBreakdown": { ... } }`:
 
 The page draws one stacked bar per window, one colour per kind (the same colour on every bar) and grey for Other, then the targets ranked by share with their percent and dollars.
 
+### If limits run low (optional, its own call)
+
+The Overview shows one line under the limit tiles: "Limits fine: every job runs normally", or which jobs run differently and why, or that a window will run out before it resets. The Accounts and limits page lists the fallback steps in plain words, with the jobs that use each step now. Both come from `<brain> ladder --json`, which the server calls at most every 30 seconds and keeps the last good answer. A brain that doesn't know the verb (any non-JSON answer) gets no line and no card; the Overview tiles stay.
+
+Print one object:
+
+- `at`: when the limits were read.
+- `rows`: what the router would pick now for each kind of job, one row per kind and size. A row has `kind` (`review`, `build`, `fix`, `merge` or any short word), `lane` (the size, or null), `rung` (the step, 1 to 5), `model`, `account` (an account key), and optionally `draftOnly` (the tool that drafts on step 4), `waitUntil` (when a step 5 job may start), `after` (the account's 5 hour use after this job, a fraction) and `cause` (`account`, `window` `"5 h"` or `"week"`, `used`, `resetsAt`: the fullest window, the reason jobs move down). A row that could not be worked out has `error` instead, and the page says it could not be checked, never "fine".
+- The steps are: 1 the usual model on the account with the most room, 2 fewer jobs at once, 3 one model step down, 4 another tool drafts and Claude checks after the reset, 5 wait for the reset. `steps` (optional, five short names) renames them.
+- `names` (optional): a display name per account key, such as `{ "primary": "Primary" }`.
+- `forecasts` (optional): one entry per account window: `account`, `name`, `window` (`"5 h"` or `"week"`), `used`, `limit` (where the router stops, 1 unless capped), `resetsAt`, `perHour` (the recent rise per hour, or null), `runsOutAt` (when it reaches `limit` at that pace, or null) and `basisHours` (how many hours of readings the pace comes from). The page warns only when `runsOutAt` comes before `resetsAt`. Send null rather than guess when there are too few readings. Leave `forecasts` out and the page shows no pace lines.
+- `accounts` and `codex` (the readings) are accepted for older pages and not needed.
+
+Values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
+
 ### Settings the brain offers (optional)
 
 ```json
