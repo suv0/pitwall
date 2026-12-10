@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.11.0 (2026-12-10)
+
+- **Limits in one line.** The Overview no longer shows the "If limits run low" table. Under the limit tiles one line says "Limits fine: every job runs normally", or names which jobs changed and why, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed: review (critical) uses Sonnet; build (critical) waits for the reset".
+- **A warning before a limit runs out.** When your brain sends a pace forecast, the line also warns when a window would run out before it resets: "Primary week is at 89% and resets 13 Dec 10:00. At the recent pace it runs out about today 18:30". It stays quiet when the pace is fine.
+- **The steps, in plain words, on Accounts and limits.** The five fallback steps are listed with one sentence each, and the jobs sit under the step they use now. Jobs with the same answer are grouped, with "after this job: Primary 5 h at 32%" instead of a percent of a window.
+- **For brain authors: `ladder --json` is documented.** Rows can add `after` and `cause`, and the answer can add `forecasts`, `names` and `steps`. A brain without them hides those parts. See `docs/state-schema.md`. The demo shows a degraded case; `--limits normal` shows the everyday one.
+
 ## 2.10.0 (2026-12-10)
 
 - **When CI didn't run: one dropdown, only the boxes you need.** Settings > CI that didn't run is now a dropdown, and only the picked method's own box shows under it, indented. A sentence under the dropdown says what the picked method does.
