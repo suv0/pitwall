@@ -50,6 +50,14 @@ export const commandEnv = (v) => ({ PITWALL_REPO: String(v.repo), PITWALL_PR: St
 // What the Settings page shows for a command (read-only): the arguments, quoted when they hold a space.
 export const commandText = (cmd) => (Array.isArray(cmd) ? cmd.map((a) => (/[\s"]/.test(String(a)) ? JSON.stringify(String(a)) : String(a))).join(" ") : "");
 
+// A comment that only asks CI to run is not a person asking for work: the configured phrase, or a bare slash command
+// such as /check, /retest or /azp run. The builder posts these itself (method comment), so counting them as a "new
+// comment" would queue a fix job on every PR it nudged (2026-12-10, found live on 25 PRs).
+export function isCiPhrase(body, phrase = "") {
+  const b = String(body ?? "").trim(), p = String(phrase ?? "").trim();
+  return !!b && ((!!p && b === p) || /^\/[\w-]+(\s+[\w-]+)?$/.test(b));
+}
+
 const oneLine = (x) => String(x ?? "").split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 160) ?? "";
 const tail = (x, n = 20) => String(x ?? "").split(/\r?\n/).filter((l) => l.trim()).slice(-n);
 

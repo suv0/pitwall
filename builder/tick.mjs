@@ -16,7 +16,7 @@ import { routeNow } from "../core/route.mjs"; // used only when the config has "
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
-import { METHOD_WORD, normMethod, startCi } from "../core/citrigger.mjs";
+import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
 if (process.platform !== "win32") {
@@ -185,7 +185,9 @@ const person = (a) => !!a?.login && a.login !== cfg.assignee && !isBot(a.login);
 // "others" are people the builder may act on: not you, not a bot, and listed in trustedAuthors. Comments from anyone else are ignored.
 const others = (a) => person(a) && isTrusted(cfg, a.login);
 // Your own words count too: the jobs post as you, so a comment of yours without the mark is you speaking.
-const human = (a, body) => others(a) || (a?.login === cfg.assignee && !String(body ?? "").includes(MARK));
+// A comment that only starts CI (the trigger phrase, or a bare /check, /retest, /azp run) is nobody asking for work:
+// the builder posts the phrase itself when CI didn't run (core/citrigger.mjs isCiPhrase).
+const human = (a, body) => !isCiPhrase(body, cfg.ci.trigger?.comment) && (others(a) || (a?.login === cfg.assignee && !String(body ?? "").includes(MARK)));
 const FAIL = ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"];
 
 // Every check on a commit, from any CI: check runs (GitHub Apps) and commit statuses (older CIs).
