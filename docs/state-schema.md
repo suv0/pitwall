@@ -221,7 +221,7 @@ The page draws one stacked bar per window, one colour per kind (the same colour 
 }
 ```
 
-Each catalog entry with a `key` and a `section` becomes a row on the Settings page: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`), a short text box (`type: "text"`), or a row of buttons that picks one value (`type: "choice"`, with `choices` such as `["claude", "codex"]` and optional `choiceLabels` such as `{ "claude": "Claude" }`; the brain should refuse any other value). `values` holds what was changed; a missing value shows the `default`, and a changed one gets a "Changed" badge and its own Reset. A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
+Each catalog entry with a `key` and a `section` becomes a row on the Settings page: the label, the help line, and a number box (`type: "num"`, with `min`, `max`, `unit` and an optional `zeroMeans` such as "no limit") or an On/Off switch (`type: "bool"`), a short text box (`type: "text"`; add `textKind: "phrase"` for one line with spaces such as a comment, or `textKind: "url"` for a web address of up to 400 characters, which the server passes on as one argument with no shell), or a row of buttons that picks one value (`type: "choice"`, with `choices` such as `["claude", "codex"]` and optional `choiceLabels` such as `{ "claude": "Claude" }`; the brain should refuse any other value). `values` holds what was changed; a missing value shows the `default`, and a changed one gets a "Changed" badge and its own Reset. A change sends `set rule.<key> <value>`, and the brain saves it where its agents read it.
 
 Optional fields that make the page easier to read:
 

@@ -67,6 +67,13 @@ s = run(BRAIN, ["set", "rule.builder.caps.quietDeadMinutes", "25"], bEnv);
 const out2 = JSON.parse(run(BRAIN, ["--json"], bEnv).out);
 check("11 the saved values show again and the other cap is kept", out2.rules.values["builder.caps.jobMinutes.build"] === 30 && out2.rules.values["builder.caps.quietDeadMinutes"] === 25 && out2.rules.values["builder.caps.jobMinutes.fix"] === 45, out2.rules.values);
 check("12 a bad value or an unknown key is refused", run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "0"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.model", "opus"], bEnv).code === 1 && run(BRAIN, ["set", "rule.builder.caps.startsPer24h", "abc"], bEnv).code === 1);
+// 12b: the CI trigger settings (choice and text): saved under ci.trigger, bad values refused, off by default.
+const ciVals = () => JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values;
+const ciDefault = ciVals()["builder.ci.trigger.method"];
+const ciSet = [["method", "comment"], ["comment", "jenkins rebuild"], ["url", "https://ci.example/job/x/build?pr={pr}&sha={sha}"], ["waitMinutes", "15"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
+const ciNow = ciVals();
+const ciBad = [["method", "always"], ["url", "javascript:alert(1)"], ["comment", "two\nlines"], ["waitMinutes", "0"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
+check("12b CI trigger: off by default, choice and text saved, bad values refused", ciDefault === "off" && ciSet.every((c) => c === 0) && ciNow["builder.ci.trigger.method"] === "comment" && ciNow["builder.ci.trigger.comment"] === "jenkins rebuild" && /\{pr\}/.test(ciNow["builder.ci.trigger.url"]) && ciNow["builder.ci.trigger.waitMinutes"] === 15 && ciBad.every((c) => c === 1), { ciDefault, ciSet, ciNow, ciBad });
 check("13 settings.json cannot change anything outside caps", (writeFileSync(join(data, "settings.json"), JSON.stringify({ claudeCommand: "evil", caps: { startsPer24h: 7 } })), JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values["builder.caps.startsPer24h"] === 7));
 
 const d = run(BRAIN, ["defaults"], bEnv), after = JSON.parse(run(BRAIN, ["--json"], bEnv).out), keep = JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));

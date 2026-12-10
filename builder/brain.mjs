@@ -35,14 +35,22 @@ const CATALOG = [
   { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
+  { key: "builder.ci.trigger.method", section: "CI that didn't run", label: "When CI didn't run", help: "A PR whose latest commit has no CI check gets CI started this way, once per commit. Comment posts the text below; Re-run re-runs the commit's GitHub Actions runs; URL sends a POST to the address below.", type: "choice", choices: ["off", "comment", "rerun", "url"], choiceLabels: { off: "Off", comment: "Post a comment", rerun: "Re-run GitHub Actions", url: "Call a URL" }, default: "off", advanced: false },
+  { key: "builder.ci.trigger.comment", section: "CI that didn't run", label: "Comment that starts CI", help: "Used with Post a comment. Examples: /check, /retest, jenkins rebuild.", type: "text", textKind: "phrase", default: "/check" },
+  { key: "builder.ci.trigger.url", section: "CI that didn't run", label: "URL that starts CI", help: "Used with Call a URL. {repo}, {pr}, {sha} and {branch} are filled in.", type: "text", textKind: "url", default: "" },
+  { key: "builder.ci.trigger.waitMinutes", section: "CI that didn't run", label: "Wait before starting CI", help: "Minutes a commit sits with no CI check before CI is started, and again before the builder says it still hasn't started.", type: "num", default: 10, min: 1, max: 240, unit: "min" },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
   const k = String(key).replace(/^rule./, "");
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
-  const v = Number(raw);
-  if (!Number.isInteger(v) || v < r.min || v > r.max) say(false, `${k} is a whole number from ${r.min} to ${r.max}`);
+  const text = String(raw ?? "");
+  const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
+  let v;
+  if (r.type === "choice") { v = text; if (!r.choices.includes(v)) say(false, `${k} is one of ${r.choices.join(", ")}`); }
+  else if (r.type === "text") { v = text === "none" ? "" : text; if (v && !(TEXT_OK[r.textKind] ?? TEXT_OK.phrase).test(v)) say(false, r.textKind === "url" ? `${k} is a web address starting with http:// or https://` : `${k} is one line of up to 80 characters`); }
+  else { v = Number(text); if (!Number.isInteger(v) || v < r.min || v > r.max) say(false, `${k} is a whole number from ${r.min} to ${r.max}`); }
   const saved = readJson(P.settings, {});
   let o = saved;
   const parts = k.replace(/^builder./, "").split(".");
