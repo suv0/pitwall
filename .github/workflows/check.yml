@@ -26,6 +26,8 @@ jobs:
         run: node core/route.selftest.mjs
       - name: Reviewer selftest
         run: node reviewer/selftest.mjs
+      - name: CI trigger selftest (every method, command refused from the panel)
+        run: node core/citrigger.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
       - name: Combined brain selftest

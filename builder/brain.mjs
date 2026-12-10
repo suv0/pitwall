@@ -13,6 +13,7 @@
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
+import { ciRows, commandText } from "../core/citrigger.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
@@ -29,22 +30,25 @@ const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJ
 // ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
 // The generic caps of the config. A change is saved in <dataDir>/settings.json, which loadConfig merges over the file,
 // so it applies from the next tick.
+// When CI didn't run (core/citrigger.mjs ciRows): the method is a dropdown, and each method's own box shows under it
+// (showWhen). The command is readOnly: set in the config file only; setRule refuses it, and so does the panel server.
+const CI_KEY = "builder.ci.trigger.method";
+const CI_ROWS = ciRows({ section: "CI that didn't run", keys: { method: CI_KEY, comment: "builder.ci.trigger.comment", workflow: "builder.ci.trigger.workflow", url: "builder.ci.trigger.url", command: "builder.ci.trigger.command", wait: "builder.ci.trigger.waitMinutes" },
+  setIn: "the builder's config file, ci.trigger.command, for example [\"node\", \"start-ci.mjs\", \"{pr}\"]" });
 const CATALOG = [
   { key: "builder.caps.jobMinutes.build", section: "Builder time limits", label: "Time cap for a build", help: "A build job is stopped after this long.", type: "num", default: 90, min: 5, max: 600, unit: "min" },
   { key: "builder.caps.jobMinutes.fix", section: "Builder time limits", label: "Time cap for a fix", help: "A fix job is stopped after this long.", type: "num", default: 45, min: 5, max: 600, unit: "min" },
   { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
-  { key: "builder.ci.trigger.method", section: "CI that didn't run", label: "When CI didn't run", help: "A PR whose latest commit has no CI check gets CI started this way, once per commit. Comment posts the text below; Re-run re-runs the commit's GitHub Actions runs; URL sends a POST to the address below.", type: "choice", choices: ["off", "comment", "rerun", "url"], choiceLabels: { off: "Off", comment: "Post a comment", rerun: "Re-run GitHub Actions", url: "Call a URL" }, default: "off", advanced: false },
-  { key: "builder.ci.trigger.comment", section: "CI that didn't run", label: "Comment that starts CI", help: "Used with Post a comment. Examples: /check, /retest, jenkins rebuild.", type: "text", textKind: "phrase", default: "/check" },
-  { key: "builder.ci.trigger.url", section: "CI that didn't run", label: "URL that starts CI", help: "Used with Call a URL. {repo}, {pr}, {sha} and {branch} are filled in.", type: "text", textKind: "url", default: "" },
-  { key: "builder.ci.trigger.waitMinutes", section: "CI that didn't run", label: "Wait before starting CI", help: "Minutes a commit sits with no CI check before CI is started, and again before the builder says it still hasn't started.", type: "num", default: 10, min: 1, max: 240, unit: "min" },
+  ...CI_ROWS,
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
   const k = String(key).replace(/^rule./, "");
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
+  if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
   const text = String(raw ?? "");
   const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
   let v;
@@ -68,7 +72,7 @@ function setRule(key, raw) {
 function resetRules() {
   const saved = readJson(P.settings, {});
   const gone = [];
-  for (const r of CATALOG) {
+  for (const r of CATALOG.filter((x) => !x.readOnly)) {
     const parts = r.key.replace(/^builder./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
     if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
@@ -213,7 +217,7 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
-  rules: { reset: true, catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
+  rules: { reset: true, catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

@@ -303,6 +303,10 @@ function argsFor(verb, args) {
   // A brain's own rule.* setting may hold a comment ("/check", "jenkins rebuild") or a web address with {placeholders}
   // (2026-12-10, CI trigger): one line, no leading "-", up to 400 characters. The brain checks it against its catalog;
   // execFile passes it as one argument with no shell, so spaces and & are safe.
+  // A setting that runs something on this PC (a command line) is never set from the panel, which is reachable over
+  // Tailscale: refuse any rule key the brain marks readOnly, and any whose last part names a command, whatever the
+  // brain says (2026-12-10, CI trigger "Run a command"; the brain refuses it too).
+  if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
   if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }

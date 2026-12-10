@@ -74,6 +74,42 @@ const ciSet = [["method", "comment"], ["comment", "jenkins rebuild"], ["url", "h
 const ciNow = ciVals();
 const ciBad = [["method", "always"], ["url", "javascript:alert(1)"], ["comment", "two\nlines"], ["waitMinutes", "0"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
 check("12b CI trigger: off by default, choice and text saved, bad values refused", ciDefault === "off" && ciSet.every((c) => c === 0) && ciNow["builder.ci.trigger.method"] === "comment" && ciNow["builder.ci.trigger.comment"] === "jenkins rebuild" && /\{pr\}/.test(ciNow["builder.ci.trigger.url"]) && ciNow["builder.ci.trigger.waitMinutes"] === 15 && ciBad.every((c) => c === 1), { ciDefault, ciSet, ciNow, ciBad });
+// 12c: the 2.10 methods. The method row is a dropdown with every method; each method's own row shows only for it
+// (showWhen); the command is readOnly and never set from the panel, not even through settings.json.
+const cat = JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.catalog, row = (k) => cat.find((r) => r.key === "builder.ci.trigger." + k);
+check("12c method row: a dropdown with every method, Off first", row("method").dropdown === true && row("method").choices.join() === "off,comment,actions,url,empty,reopen,command" && row("method").default === "off", row("method"));
+check("12d each method's row shows only for it, the wait for every method but Off", row("comment").showWhen.is.join() === "comment" && row("workflow").showWhen.is.join() === "actions" && row("url").showWhen.is.join() === "url" && row("command").showWhen.is.join() === "command" && !row("waitMinutes").showWhen.is.includes("off") && row("waitMinutes").showWhen.is.length === 6 && cat.filter((r) => r.showWhen).every((r) => r.showWhen.key === "builder.ci.trigger.method"), cat.filter((r) => r.showWhen).map((r) => [r.key, r.showWhen]));
+const cmdSet = run(BRAIN, ["set", "rule.builder.ci.trigger.command", "calc.exe"], bEnv), wfSet = run(BRAIN, ["set", "rule.builder.ci.trigger.workflow", "ci.yml"], bEnv), acts = run(BRAIN, ["set", "rule.builder.ci.trigger.method", "actions"], bEnv);
+check("12e the command is readOnly: set refused, the workflow and new methods saved", row("command").readOnly === true && cmdSet.code === 1 && /never from the panel/.test(cmdSet.out) && wfSet.code === 0 && acts.code === 0 && !JSON.stringify(JSON.parse(readFileSync(join(data, "settings.json"), "utf8"))).includes("calc"), { cmdSet, wfSet: wfSet.code, acts: acts.code });
+writeCfg({ ci: { trigger: { method: "rerun", command: ["node", "ok.mjs", "{pr}"] } } });
+const keepS = readFileSync(join(data, "settings.json"), "utf8");
+writeFileSync(join(data, "settings.json"), JSON.stringify({ ci: { trigger: { method: "command", command: ["calc.exe"], commandTimeoutSec: 9999 } } }));
+const inj = JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values;
+check("12f settings.json can't set the command: the config file's command shows, read-only", inj["builder.ci.trigger.command"] === "node ok.mjs {pr}" && inj["builder.ci.trigger.method"] === "command", inj);
+writeFileSync(join(data, "settings.json"), JSON.stringify({}));
+check("12g 2.8's \"rerun\" reads as GitHub Actions", JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values["builder.ci.trigger.method"] === "actions");
+writeFileSync(join(data, "settings.json"), keepS); writeCfg();
+// 12h: a comment that only starts CI (the trigger phrase, or a bare /check, /retest, /azp run) is not a new comment
+// asking for work: the builder posts it itself (found live: its own /check queued a fix job on 25 PRs).
+const ciPr = (body) => {
+  writeCfg({ ci: { trigger: { method: "comment", comment: "jenkins rebuild" } } });
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { title: "pr 9", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" } } }));
+  const sha = "d".repeat(40);
+  gh.setReply({ reply: {
+    "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, pullRequest: { reviewThreads: { nodes: [] } } } } },
+    "pr list": [],
+    "pr view": { number: 9, title: "pr 9", state: "OPEN", isDraft: false, headRefOid: sha, headRefName: "feat/x", reviewDecision: "REVIEW_REQUIRED", mergeable: "MERGEABLE", reviews: [], statusCheckRollup: [],
+      comments: [{ author: { login: "me" }, body, createdAt: "2026-02-01T00:00:00Z" }] },
+    "api --paginate repos/o/r/commits": JSON.stringify({ name: "build", status: "COMPLETED", conclusion: "success", url: "https://ci/x", slug: "jenkins", startedAt: "2026-02-01T00:00:00Z", completedAt: "2026-02-01T00:01:00Z" }) + "\n",
+    "api repos/o/r/commits": "",
+  } });
+  const r9 = run(TICK, ["--dry", "--config", cfgFile], env({ PITWALL_DATA: join(root, "pitwall-12h") })); // no GitHub-limit pause from test 6
+  let p9 = {}; try { p9 = JSON.parse(r9.out.slice(r9.out.indexOf("{"))); } catch {}
+  return { fix: p9.wouldStart?.kind === "fix" && p9.wouldStart?.target === "9", need: p9.report?.find((x) => x.pr === 9)?.need ?? null, err: r9.err.slice(0, 300) };
+};
+const ciQuiet = ["/check", "/azp run", "jenkins rebuild"].map(ciPr), ciAsk = ciPr("please rename the helper");
+check("12h a CI trigger comment (/check, /azp run, the configured phrase) is not a new comment; a real ask still is", ciQuiet.every((x) => !x.fix && !/new comment/.test(x.need ?? "")) && ciAsk.fix && /new comment/.test(ciAsk.need ?? ""), { ciQuiet, ciAsk });
+writeCfg();
 check("13 settings.json cannot change anything outside caps", (writeFileSync(join(data, "settings.json"), JSON.stringify({ claudeCommand: "evil", caps: { startsPer24h: 7 } })), JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values["builder.caps.startsPer24h"] === 7));
 
 const d = run(BRAIN, ["defaults"], bEnv), after = JSON.parse(run(BRAIN, ["--json"], bEnv).out), keep = JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));

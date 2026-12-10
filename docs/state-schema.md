@@ -227,7 +227,11 @@ Optional fields that make the page easier to read:
 
 - `group`: the card the row sits in. Use a few plain groups (Builder, Reviews, Usage and accounts, ...); `section` then becomes a small heading inside the card. Without `group`, each `section` is its own card.
 - `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows both and brightens the one that is true now.
-- `advanced`: `true` folds the row under "More settings" in its card, `false` keeps it in view. Without it, switches show and numbers fold.
+- `advanced`: `true` folds the row under "More settings" in its card, `false` keeps it in view. Without it, numbers fold and switches, choices and text boxes show.
+- `dropdown`: `true` shows a `choice` as a drop-down list instead of a row of buttons. Use it when there are more than about four choices.
+- `choiceHelp`: one sentence per choice, such as `{ "empty": "Pushes an empty commit ..." }`. The page shows the sentence for the choice picked now, under the help line.
+- `showWhen`: `{ "key": "<another row's key>", "is": ["comment"] }` shows the row only while that other row holds one of the listed values. The page puts it right under that row, indented, never under "More settings". A hidden row keeps its value, and **Reset all to defaults** still covers it. Use it for a box that only matters for one choice, such as the comment text under a method picker. An unknown `key` shows the row always.
+- `readOnly`: `true` shows the value as text with no box, and `setIn` says where to change it (for example "the builder's config file, ci.trigger.command"). Use it for anything that runs on the PC, such as a command line: the page never sends a change for it, the server refuses `set` for a row the brain marks `readOnly` and for any key whose last part ends in `command`, and the brain must refuse it too.
 
 `"reset": true` in `rules` says the brain answers `defaults`, and the page shows **Reset all to defaults**. The page lists every change first and asks before it sends the command.
 

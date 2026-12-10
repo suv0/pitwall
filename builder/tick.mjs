@@ -16,6 +16,7 @@ import { routeNow } from "../core/route.mjs"; // used only when the config has "
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
+import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
 if (process.platform !== "win32") {
@@ -184,44 +185,38 @@ const person = (a) => !!a?.login && a.login !== cfg.assignee && !isBot(a.login);
 // "others" are people the builder may act on: not you, not a bot, and listed in trustedAuthors. Comments from anyone else are ignored.
 const others = (a) => person(a) && isTrusted(cfg, a.login);
 // Your own words count too: the jobs post as you, so a comment of yours without the mark is you speaking.
-const human = (a, body) => others(a) || (a?.login === cfg.assignee && !String(body ?? "").includes(MARK));
+// A comment that only starts CI (the trigger phrase, or a bare /check, /retest, /azp run) is nobody asking for work:
+// the builder posts the phrase itself when CI didn't run (core/citrigger.mjs isCiPhrase).
+const human = (a, body) => !isCiPhrase(body, cfg.ci.trigger?.comment) && (others(a) || (a?.login === cfg.assignee && !String(body ?? "").includes(MARK)));
 const FAIL = ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"];
 
 // Every check on a commit, from any CI: check runs (GitHub Apps) and commit statuses (older CIs).
-// CI that never started on a PR commit (ci.trigger in the config, or Settings > CI that didn't run). Once per commit,
-// after the commit sat waitMinutes with no check: post a comment, re-run the commit's GitHub Actions runs, or POST to a
-// URL. If CI still has not started waitMinutes later, the wait line says so. Returns a line for the wait, or null.
+// CI that never started on a PR commit (ci.trigger in the config, or Settings > When CI didn't run). Once per commit,
+// after the commit sat waitMinutes with no check, CI is started the chosen way (core/citrigger.mjs: a comment, GitHub
+// Actions, a URL, an empty commit, close and reopen, or a command from the config file). If CI still has not started
+// waitMinutes later, the wait line says so. Returns a line for the wait, or null.
 function ciNudge(n, p, pr, head) {
-  const t = cfg.ci.trigger ?? {}, method = ["comment", "rerun", "url"].includes(t.method) ? t.method : "off";
+  const t = cfg.ci.trigger ?? {}, method = normMethod(t.method), word = METHOD_WORD[method];
   const waitMin = Math.max(1, Number(t.waitMinutes) || 10);
   if (method === "off" || pr.isDraft || pr.mergeable === "CONFLICTING") return null;
   if (p.ciSeen?.head !== head) p.ciSeen = { head, at: now() };
   const done = p.ciTrigger?.head === head ? p.ciTrigger : null;
   if (done) {
-    if (done.error) return `the CI trigger (${method}) failed at ${hhmm(done.at)}: ${done.error}`;
-    return Date.now() - Date.parse(done.at) >= waitMin * 60e3 ? `CI triggered (${method}) at ${hhmm(done.at)} but still not started: the CI server may be down` : `CI triggered (${method}) at ${hhmm(done.at)}; waiting for the checks to start`;
+    if (done.error) return `the CI trigger (${done.word ?? word}) failed at ${hhmm(done.at)}: ${done.error}`;
+    return Date.now() - Date.parse(done.at) >= waitMin * 60e3 ? `CI triggered (${done.word ?? word}) at ${hhmm(done.at)} but still not started: the CI server may be down` : `CI triggered (${done.word ?? word}) at ${hhmm(done.at)}; waiting for the checks to start`;
   }
   const left = Math.ceil(waitMin - (Date.now() - Date.parse(p.ciSeen.at)) / 60e3);
   if (left > 0) return `no checks yet; CI is triggered in ${left} min if none start`;
-  if (DRY) return `would trigger CI (${method}) now`;
-  const rec = { head, at: now(), method };
+  if (DRY) return `would trigger CI (${word}) now`;
+  const rec = { head, at: now(), method, word };
   try {
-    if (method === "comment") gh(["pr", "comment", String(n), "-R", cfg.repo, "--body", String(t.comment ?? "").trim() || "/check"]);
-    else if (method === "rerun") {
-      const runs = ghJson(["run", "list", "-R", cfg.repo, "--commit", head, "--json", "databaseId,status,conclusion"]);
-      const redo = runs.filter((r) => r.status === "completed" && r.conclusion !== "success");
-      if (!redo.length) throw new Error(runs.length ? "every GitHub Actions run of this commit passed or is still going" : "GitHub Actions has no run for this commit to re-run");
-      for (const r of redo) gh(["run", "rerun", String(r.databaseId), "-R", cfg.repo]);
-    } else {
-      const url = String(t.url ?? "").replaceAll("{repo}", cfg.repo).replaceAll("{pr}", String(n)).replaceAll("{sha}", head).replaceAll("{branch}", encodeURIComponent(pr.headRefName));
-      if (!/^https?:\/\//.test(url)) throw new Error("no trigger URL set");
-      const code = execFileSync("curl", ["-s", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "-w", "%{http_code}", "-X", "POST", "--max-time", "30", url], { encoding: "utf8", windowsHide: true, timeout: 60_000 }).trim();
-      if (!/^2/.test(code)) throw new Error(`the URL answered ${code}`);
-    }
-    log(`PR ${n}: no check ${waitMin} min after ${head.slice(0, 7)}; CI triggered (${method})`);
-  } catch (e) { rec.error = String(e.message).split(/\r?\n/)[0].slice(0, 160); log(`PR ${n}: CI trigger (${method}) failed: ${rec.error}`); }
+    const made = startCi({ ...t, method, repo: cfg.repo, pr: n, sha: head, branch: pr.headRefName }, { gh, log });
+    // An empty commit is a new head: record it as already started, so its own missing CI never starts another one.
+    if (made.head) { rec.head = made.head; rec.from = head; p.ciSeen = { head: made.head, at: rec.at }; }
+    log(`PR ${n}: no check ${waitMin} min after ${head.slice(0, 7)}; CI triggered (${word})${made.head ? `, new commit ${made.head.slice(0, 7)}` : ""}`);
+  } catch (e) { rec.error = String(e.message).split(/\r?\n/)[0].slice(0, 160); log(`PR ${n}: CI trigger (${word}) failed: ${rec.error}`); }
   p.ciTrigger = rec;
-  return rec.error ? `the CI trigger (${method}) failed: ${rec.error}` : `CI triggered (${method}) just now; waiting for the checks to start`;
+  return rec.error ? `the CI trigger (${word}) failed: ${rec.error}` : `CI triggered (${word}) just now; waiting for the checks to start`;
 }
 function readChecks(sha) {
   const out = [];

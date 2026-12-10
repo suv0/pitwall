@@ -25,8 +25,9 @@ const DEFAULTS = {
   blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45 } },
   fix: { adoptOwnPrs: false },
-  // trigger: how to start CI that never ran on a PR commit (off | comment | rerun | url); see builder/README.md.
-  ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", url: "", waitMinutes: 10 } },
+  // trigger: how to start CI that never ran on a PR commit (off | comment | actions | url | empty | reopen | command);
+  // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
+  ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
   merge: { enabled: false, method: "squash" },
 };
 
@@ -51,7 +52,10 @@ export function loadConfig() {
   c.rulesFile = home(c.rulesFile, base);
   const saved = readJson(join(c.dataDir, "settings.json"), {});
   c.caps = { ...c.caps, ...saved.caps, jobMinutes: { ...c.caps.jobMinutes, ...saved.caps?.jobMinutes } };
-  c.ci.trigger = { ...c.ci.trigger, ...saved.ci?.trigger };
+  // settings.json is written by the panel, so it never sets what runs on this PC: command and its timeout come from
+  // the config file only (2026-12-10, "Run a command").
+  const { command: _c, commandTimeoutSec: _t, ...panelTrigger } = saved.ci?.trigger ?? {};
+  c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
