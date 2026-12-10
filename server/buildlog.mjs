@@ -4,7 +4,7 @@
 // Outcomes seen in builder logs: fixed, pr, merged (also "merged <sha>"), nothing to do, held, failed, timed out, skipped, answered.
 // "timed out" and "nothing to do" are two words, so they are matched whole and saved as "timed" and "nothing",
 // the names the page already has labels for.
-const ENDED = /^(\S+Z) (build|fix|merge|finish) (\d+) ended: (timed out|nothing to do|\S+?)(?::|\b)(.*?)(?: after (\d+) min)?$/;
+const ENDED = /^(\S+Z) (build|fix|merge|finish|held) (\d+) ended: (timed out|nothing to do|\S+?)(?::|\b)(.*?)(?: after (\d+) min)?$/;
 const WORDS = { "timed out": "timed", "nothing to do": "nothing" };
 
 export function parseBuildLine(l) {

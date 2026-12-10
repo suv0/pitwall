@@ -119,6 +119,49 @@ check("13b defaults puts every cap back, keeps a copy and the file's other conte
 const prompt = readFileSync(join(HERE, "prompts", "build.md"), "utf8");
 check("14 build prompt: self-review comes before gh pr create and posts nothing", /Self-review/.test(prompt) && prompt.indexOf("Self-review") < prompt.indexOf("gh pr create") && /post no comment about the self-review/.test(prompt));
 
+// ---- 5. when a merge is held (merge.whenHeld, 2.12) ----
+// PR 9: someone else approved this head, every check green, no thread, a fix tried on this head, one change request stands.
+const hsha = "e".repeat(40);
+const heldPr = (mode, prState = {}) => {
+  writeCfg({ merge: { enabled: true, method: "squash", whenHeld: mode } });
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { title: "pr 9", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-03-01T00:00:00Z", fixedHead: hsha, ...prState } } }));
+  gh.setReply({ reply: {
+    "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, pullRequest: { reviewThreads: { nodes: [] } } } } },
+    "pr list": [],
+    "pr view": { number: 9, title: "pr 9", state: "OPEN", isDraft: false, headRefOid: hsha, headRefName: "feat/x", reviewDecision: "CHANGES_REQUESTED", mergeable: "MERGEABLE", statusCheckRollup: [], comments: [],
+      reviews: [{ author: { login: "rev1" }, state: "CHANGES_REQUESTED", body: "hold for the design answer", submittedAt: "2026-02-01T00:00:00Z", commit: { oid: hsha } },
+        { author: { login: "rev2" }, state: "APPROVED", body: "", submittedAt: "2026-02-02T00:00:00Z", commit: { oid: hsha } }] },
+    "api --paginate repos/o/r/commits": JSON.stringify({ name: "build", status: "completed", conclusion: "success", url: "https://ci/x", slug: "jenkins", startedAt: "2026-02-01T00:00:00Z", completedAt: "2026-02-01T00:01:00Z" }) + "\n",
+    "api repos/o/r/commits": "",
+  } });
+  const r = run(TICK, ["--dry", "--config", cfgFile], env({ PITWALL_DATA: join(root, "pitwall-15") }));
+  let o = {}; try { o = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch {}
+  return { start: o.wouldStart ?? null, need: o.report?.find((x) => x.pr === 9)?.need ?? null, err: r.err.slice(0, 300) };
+};
+const hHold = heldPr("hold"), hAi = heldPr("ai"), hNoFix = heldPr("ai", { fixedHead: null }), hJudged = heldPr("ai", { holdJudgedHead: hsha });
+check("15 held merge: hold waits, ai starts one held job per head and only after a fix try", !hHold.start && /reviewer asked for changes/.test(hHold.need ?? "") && hAi.start?.kind === "held" && hAi.start?.target === "9" && hAi.start?.reviewers?.join() === "rev1"
+  && !hNoFix.start && hJudged.start?.kind !== "held", { hHold, hAi, hNoFix, hJudged });
+// The card and its buttons: a major point leaves a card; Merge and track queues the small path for that head only.
+writeCfg({ merge: { enabled: true, method: "squash", whenHeld: "ai" } });
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { title: "pr 9", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-03-01T00:00:00Z", fixedHead: hsha, holdJudgedHead: hsha, holdCard: { head: hsha, level: "major", point: "waits on the payout rule", at: "2026-03-01T00:00:00Z" } } } }));
+const card = JSON.parse(run(BRAIN, ["--json"], bEnv).out).needsYou.find((x) => /PR 9 is held on a major point/.test(x.text));
+const go = run(BRAIN, ["hold-merge", "9"], bEnv), noCard = run(BRAIN, ["hold-merge", "8"], bEnv), badArg = run(BRAIN, ["hold-keep", "x9"], bEnv);
+const ctlNow = JSON.parse(readFileSync(join(data, "control.json"), "utf8"));
+const cardAfter = JSON.parse(run(BRAIN, ["--json"], bEnv).out).needsYou.find((x) => /PR 9/.test(x.text));
+check("16 a major point shows a card with Merge and track, Hold and Open PR; the buttons act on that head only", card?.actions?.map((a) => a.verb ?? a.label).join() === "hold-merge,hold-keep,Open PR"
+  && go.code === 0 && ctlNow.holdGo?.["9"] === hsha && noCard.code === 1 && badArg.code === 1 && cardAfter?.owner === "auto", { card, go, noCard, ctlNow, cardAfter });
+const hTrack = heldPr("ai", { holdJudgedHead: hsha, holdCard: { head: hsha, level: "major", point: "x" } });
+check("17 after Merge and track the tick starts the held job on the small path", hTrack.start?.kind === "held" && hTrack.start?.track === true, hTrack);
+run(BRAIN, ["hold-keep", "9"], bEnv);
+const kept = JSON.parse(run(BRAIN, ["--json"], bEnv).out).needsYou.find((x) => /PR 9/.test(x.text));
+const hKept = heldPr("ai", { holdJudgedHead: hsha, holdCard: { head: hsha, level: "major", point: "x" } });
+check("18 Hold hides the card and starts nothing for that head", !kept && !hKept.start, { kept, hKept });
+writeFileSync(join(data, "control.json"), "{}"); writeCfg();
+const whSet = run(BRAIN, ["set", "rule.builder.merge.whenHeld", "ai"], bEnv), whBad = run(BRAIN, ["set", "rule.builder.merge.whenHeld", "always"], bEnv);
+const whSaved = JSON.parse(readFileSync(join(data, "settings.json"), "utf8")).merge?.whenHeld, whRow = JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules;
+check("19 When a merge is held: a dropdown, Always hold by default, saved from the panel, bad value refused", whRow.catalog.find((r) => r.key === "builder.merge.whenHeld")?.default === "hold" && whSet.code === 0 && whBad.code === 1 && whSaved === "ai" && whRow.values["builder.merge.whenHeld"] === "ai", { whSet, whBad, whSaved });
+check("20 held prompt: small path dismisses and merges pinned to the head, never --admin; major changes nothing", (() => { const h = readFileSync(join(HERE, "prompts", "held.md"), "utf8"); return /match-head-commit/.test(h) && /Never `--admin`/.test(h) && /Change nothing on GitHub/.test(h); })());
+
 rmDir(root);
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;

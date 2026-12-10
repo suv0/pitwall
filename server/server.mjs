@@ -271,6 +271,9 @@ function argsFor(verb, args) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  // Held merges (2.12): the Merge and track and Hold buttons of a held-merge card take one PR number. The brain acts only
+  // on the commit the card was raised for, and its tick re-checks approval, green checks and open threads first.
+  if (["hold-merge", "hold-keep"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   // Next in line (2026-12-07): okay takes Needs review off an issue, hide/unhide edit the builder's skip list,
   // tell saves an instruction for an issue's next build, close closes it with a one-line comment. The brain
   // re-checks each issue on GitHub and refuses what does not fit (closed, not assigned, a bot report).

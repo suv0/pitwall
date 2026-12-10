@@ -33,6 +33,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `review` | a PR number (1 to 6 digits) | Review this PR next. |
 | `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
 | `build` | an issue number | Build this issue next. |
+| `hold-merge` / `hold-keep` | a PR number | The buttons of a held-merge card: track the held point in an issue and merge (Merge and track), or leave the PR for its reviewer (Hold). The brain acts only on the commit the card was raised for. |
 | `order` | `build` or `review`, then `none` or up to 50 numbers separated by commas, for example `build 409,418` | Put the queued builds or reviews in this order (`none` empties the list). The brain refuses a number that isn't queued. |
 | `okay` | an issue number | Take the "needs review" hold off an issue, so it can be built. The brain checks the issue on GitHub and refuses what doesn't fit. |
 | `hide` / `unhide` | an issue number | Add the issue to the builder's skip list, or take it off. |

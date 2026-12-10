@@ -15,9 +15,9 @@
     "fixRoundsPer24h": 3,
     "startsPer24h": 20,
     "quietDeadMinutes": 10,
-    "jobMinutes": { "build": 90, "fix": 45 }
+    "jobMinutes": { "build": 90, "fix": 45, "held": 30 }
   },
   "fix": { "adoptOwnPrs": false },
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10 } },
-  "merge": { "enabled": false, "method": "squash" }
+  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold" }
 }
