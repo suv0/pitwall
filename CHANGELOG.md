@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.15.0 (2026-12-10)
+
+- **Stuck checks get pushed again.** Checks that started but stay pending with no change for `ci.trigger.stuckMinutes` (30) get the CI trigger again, up to 3 times per commit. After the third try you get one alert that the CI server may be down. An empty-commit trigger re-triggers by comment instead, so the approval on the commit stays.
+- **Stacked PRs wait.** A PR whose base is another PR's branch is never merged into that branch. It waits, with no card, until its base PR merges and GitHub moves it to the default branch.
+
 ## 2.14.0 (2026-12-10)
 
 - **Open PRs in one line.** Under Limits on the Overview: how many of your PRs are open, and of the approved ones how many are ready to merge, stacked on another PR, or waiting on CI, plus those with changes asked, waiting for review, and drafts. It turns amber when more than three sit ready to merge.
