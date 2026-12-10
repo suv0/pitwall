@@ -226,6 +226,29 @@ function ciNudge(n, p, pr, head) {
   p.ciTrigger = rec;
   return rec.error ? `the CI trigger (${word}) failed: ${rec.error}` : `CI triggered (${word}) just now; waiting for the checks to start`;
 }
+// Checks that started but stay pending with no change for ci.trigger.stuckMinutes (30) get the same trigger again, at
+// most 3 times per commit and stuckMinutes apart; after the third try one alert says the CI server may be down (2.15).
+function ciUnstick(n, p, pr, head, pending) {
+  const t = cfg.ci.trigger ?? {}, method = normMethod(t.method), word = METHOD_WORD[method];
+  const stuckMin = Math.max(5, Number(t.stuckMinutes) || 30), tries = 3;
+  if (method === "off" || pr.isDraft || pr.mergeable === "CONFLICTING" || !pending.length) return null;
+  const sig = pending.map((c) => c.name).sort().join("|");
+  if (p.ciPend?.head !== head || p.ciPend.sig !== sig) { const same = p.ciPend?.head === head; p.ciPend = { head, sig, since: now(), tries: same ? p.ciPend.tries ?? 0 : 0, lastTry: same ? p.ciPend.lastTry ?? null : null }; return null; }
+  const quiet = (Date.now() - Date.parse(p.ciPend.since)) / 60e3, sinceTry = p.ciPend.lastTry ? (Date.now() - Date.parse(p.ciPend.lastTry)) / 60e3 : Infinity;
+  if (quiet < stuckMin || sinceTry < stuckMin) return null;
+  if (p.ciPend.tries >= tries) {
+    alert(`ci-stuck-${n}-${head.slice(0, 7)}`, `PR ${n} (${pr.title}): ${pending.length} check(s) stayed pending through ${tries} re-triggers. The CI server may be down.`);
+    return `${pending.length} check(s) pending since ${hhmm(p.ciPend.since)} after ${tries} re-triggers: the CI server may be down`;
+  }
+  if (DRY) return `would re-trigger stuck CI (${word}) now`;
+  try {
+    // An empty commit would start a new head and lose the approval on this one: a stuck run is re-triggered by comment.
+    startCi({ ...t, method: method === "empty" ? "comment" : method, repo: cfg.repo, pr: n, sha: head, branch: pr.headRefName }, { gh, log });
+    p.ciPend.tries += 1; p.ciPend.lastTry = now();
+    log(`PR ${n}: ${pending.length} check(s) pending with no change for ${Math.round(quiet)} min; CI re-triggered (${word}), try ${p.ciPend.tries} of ${tries}`);
+    return `stuck checks re-triggered (${word}), try ${p.ciPend.tries} of ${tries}`;
+  } catch (e) { p.ciPend.lastTry = now(); const err = String(e.message).split(/\r?\n/)[0].slice(0, 160); log(`PR ${n}: stuck CI re-trigger failed: ${err}`); return `stuck CI re-trigger failed: ${err}`; }
+}
 function readChecks(sha) {
   const out = [];
   const lines = (s) => s.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
@@ -247,7 +270,10 @@ function realChecks(all) {
   return list;
 }
 
-const PRF = "number,title,state,isDraft,headRefOid,headRefName,reviewDecision,mergeable,mergedAt,closedAt,statusCheckRollup,reviews,comments";
+// The repository's default branch, read once when first needed (the PR checks run before the job setup below).
+let mainBranchName = null;
+const mainBranch = () => { if (mainBranchName) return mainBranchName; try { mainBranchName = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch { return "main"; } return mainBranchName; };
+const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergedAt,closedAt,statusCheckRollup,reviews,comments";
 const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TRIES;
 function fixCapped(n, p, need) {
   const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
@@ -290,9 +316,12 @@ function prNeeds(n, p) {
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
   const approved = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head) && pr.reviewDecision !== "CHANGES_REQUESTED";
   const allGreen = checks.length > 0 && checks.every((c) => c.state === "ok");
-  const ciLine = checks.length === 0 ? ciNudge(n, p, pr, head) : null;
+  const ciLine = checks.length === 0 ? ciNudge(n, p, pr, head) : ciUnstick(n, p, pr, head, checks.filter((c) => c.state === "pending"));
   const pending = checks.filter((c) => c.state === "pending").length;
-  if (cfg.merge.enabled && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
+  // A PR stacked on another open PR's branch is never merged (it would land in that branch): it waits, with no card,
+  // until its base PR merges and GitHub moves it to the default branch.
+  const stacked = pr.baseRefName && pr.baseRefName !== mainBranch();
+  if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
     return { kind: "merge", target: String(n), title: pr.title, head, branch: pr.headRefName, why: "approved on this commit, every check green, no open thread" };
   // When a merge is held (merge.whenHeld, 2.12): someone else approved THIS head, every check is green, no conflict,
   // no open thread, a fix was already tried on this head, and only a change request still stands. "hold" waits for the
