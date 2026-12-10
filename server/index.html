@@ -226,12 +226,16 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
 .bqtag{font-size:12.5px;padding:1px 7px;border-radius:9px;margin:0 7px 0 0;vertical-align:1px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}.bqtag.you{color:var(--info);border-color:var(--info)}.bqwhen{font-weight:600}.bqrun .qn{color:var(--ok)}
-.unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap}
+.unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap;align-items:center}
+.unrow[draggable=true]{cursor:grab}.unrow.dragging{opacity:.45}.unrow.drop-before{box-shadow:inset 0 2px 0 var(--info)}.unrow.drop-after{box-shadow:inset 0 -2px 0 var(--info)}
+.ungrip{color:var(--dim);cursor:grab;user-select:none;padding:2px 2px 0 0;font-size:14px;line-height:1}
+.unpos{width:3.6em!important;min-width:0!important;flex:none;padding:4px 4px;font:600 12.5px var(--mono);text-align:center;background:var(--bg2,transparent);color:inherit;border:1px solid var(--line2);border-radius:7px}
 #cfm ul{margin:0 0 12px;padding-left:18px;max-height:220px;overflow-y:auto;font-size:13px}#cfm li{margin:3px 0}
 #cfm textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
 #cfm .err{color:var(--bad);font-size:13.5px;min-height:1em;margin:6px 0 0}
 #cfm .row{margin-top:14px}
 @media (max-width:820px){.skact{justify-content:flex-start;flex-basis:100%}.skact button{padding:7px 12px}}
+@media (max-width:820px){.unrow{flex-wrap:wrap}.unrow .skmain{flex:1 1 calc(100% - 48px)}.unrow .skact{flex:1 1 100%;justify-content:flex-end;padding-left:28px}}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
 
@@ -750,7 +754,7 @@ function put(el, html) {
   el._h = html; el.innerHTML = html;
   if (keep) el.querySelector(keep)?.focus({ preventScroll: true });
 }
-const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-do", "data-set2", "data-dn", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
+const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-do", "data-set2", "data-dn", "data-unpos", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
 const V = (id) => ({ set html(h) { put(id, h); } }); // V("id").html = "..." is put("id", "...")
 const num = (d, k) => Number(d?.[k]) || 0;
 const plural = (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`; // "1 issue", "2 issues"
@@ -1406,21 +1410,23 @@ function buildQueueView() {
     const what = r.kind === "build" || r.pr == null ? (n != null ? isL(n) : "") : prL(r.pr) + (n != null ? " · " + isL(n) : "");
     const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${r.source === "you" ? "you picked" : "auto"}</span>`;
     const btns = r.status === "running" ? "" : i >= 0
-      ? `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
+      ? unPos("build", n, i, last + 1) + `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
-    return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"><span class="qn">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
+    return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
       + (grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
   }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
+  const typing = document.activeElement?.matches?.(".unpos") && $(kind === "build" ? "bldUp" : "revUp")?.contains(document.activeElement);
+  if (typing) return; // the 5-second refresh would wipe the number being typed
   if (kind === "build" && S?.buildQueue) return buildQueueView();
   const box = $(kind === "build" ? "bldUp" : "revUp");
   if (kind === "build") { $("bldUpH").textContent = "Up next"; $("bldUpNote").textContent = "builds you picked, in your order"; }
   box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
-  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow"><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
-    + `<div class="skact"><button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
+  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
+    + `<div class="skact">${unPos(kind, u.n, i, L.length)}<button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
     : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
 }
 function unSet(kind, nums) { // optimistic: the page shows the new order at once; the brain's answer follows
@@ -1437,6 +1443,53 @@ function unSet(kind, nums) { // optimistic: the page shows the new order at once
   }
   render();
 }
+// 2026-12-10 (Shuvo: "arrows are fine for two, a long list needs drag and drop, with a number"): each of your picks has a
+// position box (type a number, Enter) and can be dragged onto another pick; both save the whole order at once.
+const unPos = (kind, n, i, len) => `<input class="unpos" type="number" inputmode="numeric" min="1" max="${len}" value="${i + 1}" data-unpos="${kind}:${n}" aria-label="Position of ${kind === "build" ? "issue" : "PR"} ${n} (1 to ${len})" title="Type a position and press Enter">`;
+async function unMove(kind, n, to) {
+  const nums = unList(kind).map((u) => u.n), i = nums.indexOf(n);
+  if (i < 0) return;
+  to = Math.max(0, Math.min(nums.length - 1, to));
+  if (to === i) return render();
+  const before = nums.slice();
+  nums.splice(i, 1); nums.splice(to, 0, n);
+  unSet(kind, nums);
+  const a = await skAct("order", [kind, nums.join(",")], true);
+  if (!a.ok) unSet(kind, before);
+  else toast(`${kind === "build" ? "Issue" : "PR"} ${n} is now number ${to + 1} of your picks.`, "ok");
+}
+document.addEventListener("change", (ev) => {
+  const t = ev.target.closest?.("[data-unpos]"); if (!t) return;
+  const [kind, num] = t.dataset.unpos.split(":"), v = Math.round(Number(t.value));
+  t.blur();
+  if (!Number.isFinite(v) || v < 1) return render();
+  unMove(kind, +num, v - 1);
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.matches?.("[data-unpos]")) ev.target.blur(); });
+let unDrag = null;
+const dropMark = (row, where) => { document.querySelectorAll(".drop-before,.drop-after").forEach((e) => e.classList.remove("drop-before", "drop-after")); if (row && where) row.classList.add("drop-" + where); };
+document.addEventListener("dragstart", (ev) => {
+  const row = ev.target.closest?.("[data-drag]"); if (!row) return;
+  const [kind, num] = row.dataset.drag.split(":"); unDrag = { kind, n: +num };
+  row.classList.add("dragging"); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", row.dataset.drag);
+});
+document.addEventListener("dragover", (ev) => {
+  const row = ev.target.closest?.("[data-drag]"); if (!unDrag || !row) return dropMark(null);
+  const [kind, num] = row.dataset.drag.split(":"); if (kind !== unDrag.kind || +num === unDrag.n) return dropMark(null);
+  ev.preventDefault(); ev.dataTransfer.dropEffect = "move";
+  const r = row.getBoundingClientRect(); dropMark(row, ev.clientY < r.top + r.height / 2 ? "before" : "after");
+});
+document.addEventListener("drop", (ev) => {
+  const row = ev.target.closest?.("[data-drag]"), d = unDrag; unDrag = null;
+  const where = row?.classList.contains("drop-before") ? "before" : row?.classList.contains("drop-after") ? "after" : null;
+  dropMark(null); document.querySelectorAll(".dragging").forEach((e) => e.classList.remove("dragging"));
+  if (!d || !row || !where) return;
+  ev.preventDefault();
+  const nums = unList(d.kind).map((u) => u.n).filter((x) => x !== d.n), at = nums.indexOf(+row.dataset.drag.split(":")[1]);
+  if (at < 0) return;
+  unMove(d.kind, d.n, where === "before" ? at : at + 1);
+});
+document.addEventListener("dragend", () => { unDrag = null; dropMark(null); document.querySelectorAll(".dragging").forEach((e) => e.classList.remove("dragging")); });
 document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-dn],[data-un]"); if (!t) return;
   ev.preventDefault();
