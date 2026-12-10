@@ -142,6 +142,8 @@ fn open(app: &AppHandle, page: Option<&str>) {
     let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse().unwrap()))
         .title("Pitwall").inner_size(1440.0, 960.0).min_inner_size(420.0, 500.0)
         .initialization_script(INIT)
+        // Tauri's file-drop handler swallows the page's own drag and drop on Windows (Up next reordering, 2.9.0).
+        .disable_drag_drop_handler()
         .on_navigation(move |u| {
             let s = u.as_str();
             if s.starts_with(&base()) || s.starts_with("about:") { true } else { let _ = app2.opener().open_url(s, None::<&str>); false }

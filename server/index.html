@@ -1435,7 +1435,7 @@ function unSet(kind, nums) { // optimistic: the page shows the new order at once
   if (S.control) S.control[key] = nums;
   if (kind === "build" && S.builder) S.builder.buildFirst = nums;
   if (kind === "build" && S.buildQueue) { // move your queued picks into the new order in the slots they held; a removed one leaves
-    const Q = S.buildQueue, mine = (r) => r.source === "you" && r.status === "queued" && r.n != null;
+    const Q = S.buildQueue, mine = (r) => r.source === "you" && r.status !== "running" && r.n != null; // waiting (stuck) picks move too (2026-12-10)
     const slots = Q.map((r, i) => (mine(r) ? i : -1)).filter((i) => i >= 0), byN = new Map(Q.filter(mine).map((r) => [+r.n, r]));
     const order = nums.map((x) => byN.get(+x)).filter(Boolean), out = Q.slice();
     slots.forEach((at, k) => { out[at] = order[k] ?? null; });

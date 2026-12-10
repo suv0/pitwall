@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.9.1 (2026-12-10)
+
+- **Dragging works in the desktop app.** The app's file-drop handler took every drag on Windows, so Up next rows could not be dragged there. It is off now; the page handles drags itself.
+- **A typed position moves the row at once.** Picks that are waiting (Won't start) now move on the page right away too, not only at the next refresh.
+
 ## 2.9.0 (2026-12-10)
 
 - **Reorder long Up next lists in one move.** Drag one of your picks onto another (a line shows where it lands), or type its new position in the box on its row and press Enter. The arrows stay for one-step moves. Builds and reviews both have it, and on a phone the position box does the job.
