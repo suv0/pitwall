@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.13.0 (2026-12-10)
+
+- **Pacing: use every paid week, not too early and not too late.** Weekly limits don't carry over, so a week that resets at 75% throws a quarter away, and one that hits 100% on day four stops work for three days. The router now judges each account's week against a goal (98% by default) at its reset: what is left, spread over the hours to the reset, is the daily budget.
+- **Too fast slows down, behind speeds up.** An account spending faster than its budget gets jobs last, and when every account is too fast the work goes light. An account whose leftover would expire gets jobs first and runs them on the ceiling model. At the goal an account starts nothing new; the 5 h caps and the reserve account for your own sessions stay as they were.
+- **See it on Accounts and limits.** One line per week: on pace, too fast (with the spend and the budget per day), behind (how much would expire), or at its goal. Behind and at-goal lines also show on the Overview.
+- **For brain authors:** the meter now appends each reading to `usage-history.jsonl` in the data folder, `core/pace.mjs` turns it into a plan, and `ladder --json` may send `pacing` (see `docs/state-schema.md`). Settings: `pace` in the route config (`enabled`, `target`, `fastAt`, `behindBy`, `liftModel`). Set `pace.enabled` to false for the fixed week caps.
+
 ## 2.12.0 (2026-12-10)
 
 - **When a merge is held.** A PR with an approval and green checks that one change request still stops, after a fix was tried, no longer just waits. Settings > Merging > When a merge is held picks what happens: **Always hold** (the default, as before), **Always ask** (a Needs you card), or **AI decides**.

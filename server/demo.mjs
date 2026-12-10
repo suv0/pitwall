@@ -454,11 +454,20 @@ export function ladder(normal = LIMITS_NORMAL) {
       row("review", "critical", 3, "sonnet", "primary", 0.03), row("review", "design", 4, "fable", "review", 0.14, { hold: true, draftOnly: "codex" }),
       row("build", "words", 1, "opus", "primary", 0.1), row("build", "light", 1, "opus", "primary", 0.1), row("build", "critical", 5, "fable", "primary", 0.16, { hold: true, waitUntil: ENDS.five }),
       row("fix", "words", 1, "sonnet", "primary", 0.01), row("fix", "light", 1, "opus", "primary", 0.02), row("fix", "critical", 1, "fable", "primary", 0.06), row("merge", null, 1, "sonnet", "primary", 0.01)];
+  // Pacing (2.13.0): the same three weeks judged against a 98% goal at the reset, from the same slopes.
+  function demoPacing(acc, last, now) {
+    const one = (key, name, used, resetsAt, perHour) => {
+      const hoursLeft = Math.max(0.5, (resetsAt - now) / h), goal = 0.98, budget = Math.max(0, goal - used) / hoursLeft, projected = Math.min(1, used + perHour * hoursLeft);
+      const state = used >= goal ? "out" : perHour > budget * 1.25 && used > (1 - hoursLeft / 168) * goal ? "fast" : projected < goal - 0.05 ? "behind" : "on";
+      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, why: state };
+    };
+    return { target: 0.98, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 0.5 / 168)] };
+  }
   // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
   const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });
   const forecasts = [fc("primary", "Primary", "5 h", acc.primary.five, acc.primary.fiveResets, null), fc("primary", "Primary", "week", acc.primary.week, acc.primary.weekResets, 0.95 / 168),
     fc("review", "Review", "5 h", acc.review.five, acc.review.fiveResets, 0.02), fc("review", "Review", "week", acc.review.week, acc.review.weekResets, 0.62 / 168),
     fc("codex", "Codex", "week", last.codex, ENDS.codex, 0.5 / 168)];
   return { at: new Date(W.usageAt).toISOString(), accounts: Object.entries(acc).map(([key, a]) => ({ key, ...a })),
-    codex: { week: last.codex, weekResets: ENDS.codex }, rows, forecasts, names: { primary: "Primary", review: "Review", codex: "Codex" } };
+    codex: { week: last.codex, weekResets: ENDS.codex }, rows, forecasts, pacing: demoPacing(acc, last, now), names: { primary: "Primary", review: "Review", codex: "Codex" } };
 }

@@ -30,6 +30,8 @@ export const DEFAULTS = {
   staleMinutes: 70, // a reading older than this is ignored
   waitIfResetWithinMinutes: 15,
   draftTool: { enabled: false, name: "", kinds: ["review"] }, // rung 4: another tool drafts while Claude is out
+  // Pacing (core/pace.mjs): end each week near `target`% at its reset, slow when spending too fast, spend more when behind.
+  pace: { enabled: true, target: 98, fastAt: 125, behindBy: 5, liftModel: true },
 };
 
 const isObj = (x) => x != null && typeof x === "object" && !Array.isArray(x);

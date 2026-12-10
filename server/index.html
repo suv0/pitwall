@@ -1978,6 +1978,14 @@ function loadLadderView(d) {
   const paceLine = (f) => `${f.name ?? nm(f.account)} ${wnd(f.window)} is at ${pc(f.used)} and resets ${when(f.resetsAt)}. ${paceTail(f)}`;
   const line = (cls, icon, text, link) => `<div class="allgood ${cls}">${ICON[icon]}<span>${esc(text)}</span>${link ?? ""}</div>`;
   const more = '<a href="#accounts">details</a>';
+  // Pacing (2.13.0): each paid week against its goal. A brain without `pacing` gets no lines.
+  const pw = Array.isArray(d.pacing?.windows) ? d.pacing.windows : [];
+  const perDay = (x) => x == null ? "?" : Math.round(x * 2400) + "%";
+  const pacingText = (w) => w.state === "fast" ? `${w.name} week is spending too fast: ${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}. Fewer jobs at once and cheaper models until it slows.`
+    : w.state === "behind" ? `${w.name} week is behind: at this rate about ${pc(w.expires)} expires unused at the reset ${when(w.resetsAt)}. ${(d.accounts ?? []).some((a) => a.key === w.key) ? "It gets jobs first, on the Settings model." : "It gets more of the work."}`
+    : w.state === "out" ? `${w.name} week reached its ${pc(w.goal)} goal. New work there waits for the reset ${when(w.resetsAt)}; money and critical work may use the reserve.`
+    : `${w.name} week is on pace (${pc(w.used)} now, goal ${pc(w.goal)} by ${when(w.resetsAt)}).`;
+  const pacingLine = (w) => line(w.state === "out" ? "bad" : w.state === "on" ? "" : "stale", w.state === "out" ? "bad" : w.state === "on" ? "ok" : "warn", pacingText(w));
 
   // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
   const ov = [];
@@ -1994,6 +2002,7 @@ function loadLadderView(d) {
       ov.push(line(worst ? "bad" : "stale", worst ? "bad" : "warn", text, more));
     }
     for (const f of short) if (!paced.has(f)) ov.push(line("stale", "warn", paceLine(f), more));
+    for (const w of pw) if (w.state === "behind" || w.state === "out") ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
@@ -2002,9 +2011,9 @@ function loadLadderView(d) {
 
   // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
   $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
-  V("ladderPace").html = Array.isArray(d.forecasts)
-    ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : line("", "ok", "At the recent pace, every limit lasts until it resets."))
-    : "";
+  V("ladderPace").html = pw.map(pacingLine).join("") + (Array.isArray(d.forecasts)
+    ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : pw.length ? "" : line("", "ok", "At the recent pace, every limit lasts until it resets."))
+    : "");
   const steps = LSTEPS.map(([t, s], i) => [d.steps?.[i] ?? t, s]);
   const grp = (e) => {
     const lo = e.afters.length ? Math.min(...e.afters) : null, hi = e.afters.length ? Math.max(...e.afters) : null;

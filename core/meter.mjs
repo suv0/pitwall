@@ -17,6 +17,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dataDir, loadRouteConfig } from "./config.mjs";
+import { recordReading } from "./pace.mjs";
 
 export const cacheFile = () => `${dataDir()}/usage.json`;
 export const readCache = () => { try { return JSON.parse(readFileSync(cacheFile(), "utf8")); } catch { return null; } };
@@ -63,6 +64,7 @@ export async function readUsage({ force = false, config, ttlMinutes = 30 } = {})
   const out = { at: new Date().toISOString(), accounts: {} };
   cfg.accounts.forEach((a, i) => { out.accounts[a.key] = { label: a.label, configDir: a.configDir, ...reads[i], readAt: out.at }; });
   try { mkdirSync(dataDir(), { recursive: true }); const f = cacheFile(); writeFileSync(f + ".tmp", JSON.stringify(out, null, 1)); renameSync(f + ".tmp", f); } catch {}
+  recordReading(out); // the raw material for pacing (core/pace.mjs)
   return out;
 }
 
