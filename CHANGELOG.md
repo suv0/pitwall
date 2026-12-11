@@ -2,6 +2,11 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.16.0 (2026-12-11)
+
+- Fold green, clean stacked PRs into their open base PR, notify its human reviewers and request their review again. Enabled by default when merging is on; refused folds wait for a new commit.
+- Let an explicitly configured local tool build or fix matching jobs, with kind/size allow-lists, Claude-usage routing, optional tool allowance caps and a timed runner that shares the usual logs and results. Off by default; executable settings stay local.
+
 ## 2.15.0 (2026-12-10)
 
 - **Stuck checks get pushed again.** Checks that started but stay pending with no change for `ci.trigger.stuckMinutes` (30) get the CI trigger again, up to 3 times per commit. After the third try you get one alert that the CI server may be down. An empty-commit trigger re-triggers by comment instead, so the approval on the commit stays.

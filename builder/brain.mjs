@@ -43,6 +43,7 @@ const CATALOG = [
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
   ...CI_ROWS,
+  { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
   // When a merge is held (2.12): what happens to an approved, green PR that a change request still stops after a fix try.
   { key: "builder.merge.whenHeld", section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
     choices: ["hold", "ask", "ai"], choiceLabels: { hold: "Always hold", ask: "Always ask", ai: "AI decides" },
@@ -61,7 +62,8 @@ function setRule(key, raw) {
   const text = String(raw ?? "");
   const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
   let v;
-  if (r.type === "choice") { v = text; if (!r.choices.includes(v)) say(false, `${k} is one of ${r.choices.join(", ")}`); }
+  if (r.type === "bool") { if (!/^(true|false)$/.test(text)) say(false, `${k} is On or Off`); v = text === "true"; }
+  else if (r.type === "choice") { v = text; if (!r.choices.includes(v)) say(false, `${k} is one of ${r.choices.join(", ")}`); }
   else if (r.type === "text") { v = text === "none" ? "" : text; if (v && !(TEXT_OK[r.textKind] ?? TEXT_OK.phrase).test(v)) say(false, r.textKind === "url" ? `${k} is a web address starting with http:// or https://` : `${k} is one line of up to 80 characters`); }
   else { v = Number(text); if (!Number.isInteger(v) || v < r.min || v > r.max) say(false, `${k} is a whole number from ${r.min} to ${r.max}`); }
   const saved = readJson(P.settings, {});
@@ -168,9 +170,11 @@ function step(j) {
         if (part.type === "tool_use") return `${part.name}${part.input?.command ? `: ${String(part.input.command).slice(0, 80)}` : part.input?.file_path ? `: ${part.input.file_path}` : ""}`;
         if (part.type === "text" && part.text?.trim()) return part.text.trim().replace(/\s+/g, " ").slice(0, 100);
       }
-    } catch {}
+    } catch {
+      if (j.builder === "other" && l.trim()) return l.trim().replace(/\s+/g, " ").slice(0, 100);
+    }
   }
-  return "starting";
+  return j.builder === "other" ? `${j.tool ?? "Other builder"} is running; see log` : "starting";
 }
 
 // builder.log: "<ISO> <kind> <n> ended: <outcome>[ (PR n)][: note][ after <m> min]" is one finished job.
@@ -241,7 +245,7 @@ const out = {
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {
-    job: running ? { kind: running.kind, target: running.target, title: running.title, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
+    job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
     openPrs,
   },
   health: [

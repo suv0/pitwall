@@ -62,6 +62,9 @@ export async function readUsage({ force = false, config, ttlMinutes = 30 } = {})
   if (!force && cached?.at && Date.now() - Date.parse(cached.at) < ttlMinutes * 60_000 && Object.keys(cached.accounts ?? {}).join(",") === keys) return cached;
   const reads = await Promise.all(cfg.accounts.map((a) => probe(a, { claudeCommand: cfg.claudeCommand || "claude" })));
   const out = { at: new Date().toISOString(), accounts: {} };
+  // An external meter may add optional tool windows. Preserve their original age when refreshing Claude,
+  // so an old other-tool allowance never becomes fresh just because we probed a Claude account.
+  if (cached?.tools) out.tools = Object.fromEntries(Object.entries(cached.tools).map(([key, value]) => [key, { ...value, at: value.at ?? cached.at }]));
   cfg.accounts.forEach((a, i) => { out.accounts[a.key] = { label: a.label, configDir: a.configDir, ...reads[i], readAt: out.at }; });
   try { mkdirSync(dataDir(), { recursive: true }); const f = cacheFile(); writeFileSync(f + ".tmp", JSON.stringify(out, null, 1)); renameSync(f + ".tmp", f); } catch {}
   recordReading(out); // the raw material for pacing (core/pace.mjs)

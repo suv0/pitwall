@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { OTHER_DEFAULTS } from "./other-builder.mjs";
 
 export const CORE_DIR = dirname(fileURLToPath(import.meta.url));
 const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
@@ -30,6 +31,7 @@ export const DEFAULTS = {
   staleMinutes: 70, // a reading older than this is ignored
   waitIfResetWithinMinutes: 15,
   draftTool: { enabled: false, name: "", kinds: ["review"] }, // rung 4: another tool drafts while Claude is out
+  otherBuilder: OTHER_DEFAULTS, // local config only; the panel cannot set executable configuration
   // Pacing (core/pace.mjs): end each week near `target`% at its reset, slow when spending too fast, spend more when behind.
   pace: { enabled: true, target: 98, fastAt: 125, behindBy: 5, liftModel: true },
 };

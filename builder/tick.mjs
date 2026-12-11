@@ -11,10 +11,11 @@
 //   node tick.mjs --dry     read GitHub, print what it would start and why each item is skipped, start nothing
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig, now, paths, pidUp, readJson, slash, tailText, trustedLogins, writeJsonAtomic } from "./common.mjs";
 import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
+import { OTHER_PROMPT, sizeFromLabels } from "../core/other-builder.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
@@ -100,7 +101,7 @@ function finishJob(code) {
   const result = readJson(join(j.runDir, "result.json"), null);
   const tail = tailText(j.log, 20000);
   const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
-  if (limit && !result) {
+  if (limit && !result && j.builder !== "other") {
     state.pausedUntil = new Date(Number(limit[1] ?? limit[2]) * 1000 + 60_000).toISOString();
     log(`${j.kind} ${j.target} hit the Claude usage limit: paused until ${state.pausedUntil}, not counted as a try [retryable: Claude usage limit]`);
     undoStart(j);
@@ -119,7 +120,7 @@ function finishJob(code) {
     else { retryMin = backoffMin(n); state.retry[rkey] = { n, until: new Date(Date.now() + retryMin * 60_000).toISOString(), reason }; }
   } else delete state.retry[rkey];
   const retry = cls === "retryable";
-  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
+  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", tool: j.tool ?? null, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
   state.history = [entry, ...state.history].slice(0, 30);
   if (result?.alert) alert(`run-${j.kind}-${j.target}-${String(j.head ?? j.issueUpdatedAt ?? "").slice(0, 10)}`, `${j.kind === "build" ? "Issue" : "PR"} ${j.target} (${j.title}): ${oneLine(result.alert)}`);
   if (j.kind === "build") {
@@ -172,7 +173,8 @@ if (state.job) {
       log(`${j.kind} ${j.target} counted as ended: ${st.why}`);
       if (pidUp(j.pid)) killTree(j.pid);
     }
-    finishJob(st.alive && !st.hung ? "timeout" : 0);
+    const exit = tailText(j.log, 4000).match(/"type":"runner_exit","code":("timeout"|-?\d+|null)/);
+    finishJob(st.alive && !st.hung ? "timeout" : exit ? JSON.parse(exit[1]) : 0);
     save();
   }
 }
@@ -273,7 +275,7 @@ function realChecks(all) {
 // The repository's default branch, read once when first needed (the PR checks run before the job setup below).
 let mainBranchName = null;
 const mainBranch = () => { if (mainBranchName) return mainBranchName; try { mainBranchName = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch { return "main"; } return mainBranchName; };
-const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergedAt,closedAt,statusCheckRollup,reviews,comments";
+const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergedAt,closedAt,statusCheckRollup,reviews,comments,labels";
 const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TRIES;
 function fixCapped(n, p, need) {
   const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
@@ -286,14 +288,18 @@ function fixCapped(n, p, need) {
 function prNeeds(n, p) {
   const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", PRF]);
   p.title = pr.title; p.decision = pr.reviewDecision || "REVIEW_REQUIRED";
-  if (pr.state === "MERGED") { p.mergedAt ??= pr.mergedAt; return null; }
+  if (pr.state === "MERGED") {
+    if (p.foldAttempt?.head === pr.headRefOid && p.foldAttempt.baseBranch === pr.baseRefName && !p.foldDoneHead && !DRY) completeFold(p.foldAttempt);
+    p.mergedAt ??= pr.mergedAt; return null;
+  }
   if (pr.state === "CLOSED") { p.closedAt ??= pr.closedAt ?? now(); return null; }
   if (pr.isDraft) { p.wait = "draft: stays with whoever is writing it"; return null; }
   p.branch ??= pr.headRefName; p.wait = null;
   const head = pr.headRefOid;
   const since = Date.parse(p.handledAt ?? p.openedAt);
-  const q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved first:comments(first:1){nodes{author{login}}} last:comments(last:1){nodes{author{login} body createdAt}}}}}}}";
-  const threads = ghJson(["api", "graphql", "-f", `query=${q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `n=${n}`]).data.repository.pullRequest.reviewThreads.nodes;
+  const q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved first:comments(first:1){nodes{author{login}}} last:comments(last:1){nodes{author{login} body createdAt}}}}}}}";
+  const threadPage = ghJson(["api", "graphql", "-f", `query=${q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `n=${n}`]).data.repository.pullRequest.reviewThreads;
+  const threads = threadPage.nodes;
   const lastOf = (t) => t.last.nodes[0];
   // Your reply in somebody else's thread is your answer to them, not a new ask.
   const answeredByMe = (t) => lastOf(t)?.author?.login === cfg.assignee && others(t.first.nodes[0]?.author);
@@ -311,15 +317,14 @@ function prNeeds(n, p) {
   const fixKey = `fix:${head}`;
   const why = [newThreads && `${newThreads} new thread(s)`, newReview && "new review", newComment && "new comment", failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
   if (why.length && !outOfTries(p, fixKey))
-    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, why: why.join(", ") });
+    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, why: why.join(", ") });
   // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
   const approved = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head) && pr.reviewDecision !== "CHANGES_REQUESTED";
   const allGreen = checks.length > 0 && checks.every((c) => c.state === "ok");
   const ciLine = checks.length === 0 ? ciNudge(n, p, pr, head) : ciUnstick(n, p, pr, head, checks.filter((c) => c.state === "pending"));
   const pending = checks.filter((c) => c.state === "pending").length;
-  // A PR stacked on another open PR's branch is never merged (it would land in that branch): it waits, with no card,
-  // until its base PR merges and GitHub moves it to the default branch.
+  // Stacks are folded separately below; ordinary merges still need a current-head approval.
   const stacked = pr.baseRefName && pr.baseRefName !== mainBranch();
   if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
     return { kind: "merge", target: String(n), title: pr.title, head, branch: pr.headRefName, why: "approved on this commit, every check green, no open thread" };
@@ -330,6 +335,24 @@ function prNeeds(n, p) {
   const lastBy = new Map();
   for (const r of pr.reviews) if (r.author?.login && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) lastBy.set(r.author.login, r);
   const crBy = [...lastBy.values()].filter((r) => r.state === "CHANGES_REQUESTED").map((r) => r.author.login);
+  if (stacked) {
+    const unresolved = threads.filter((t) => !t.isResolved).length;
+    const kept = control.holdKeep?.[n] === head || p.holdCard?.head === head;
+    p.wait = !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
+      : !cfg.merge.foldStacked ? "stacked PR: folding is off; waits for its base PR to merge"
+      : p.foldAttempt?.head === head ? p.foldAttempt.wait
+      : kept ? "stacked PR is held on this commit"
+      : pr.reviewDecision === "CHANGES_REQUESTED" || crBy.length ? "stacked PR: a reviewer asked for changes; waits for that reviewer"
+      : pr.mergeable !== "MERGEABLE" ? "stacked PR: merge conflict or mergeability not known yet"
+      : unresolved || threadPage.pageInfo?.hasNextPage ? "stacked PR: review threads still open or not all could be checked"
+      : !allGreen ? ciLine ?? "stacked PR: waits for every check to be green"
+      : null;
+    if (p.wait) return null;
+    const bases = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--head", pr.baseRefName, "--limit", "400", "--json", "number,headRefName,isCrossRepository,author"]);
+    const base = bases.find((b) => b.number !== Number(n) && b.headRefName === pr.baseRefName && b.isCrossRepository === false);
+    if (!base) { p.wait = `stacked PR: base branch ${pr.baseRefName} has no open PR in this repository`; return null; }
+    return { kind: "fold", target: String(n), title: pr.title, head, branch: pr.headRefName, baseBranch: pr.baseRefName, basePr: base.number, baseAuthor: base.author?.login, why: `green and clean; folded into PR ${base.number}` };
+  }
   const approvedByOther = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head && !crBy.includes(r.author.login));
   const held = cfg.merge.enabled && pr.reviewDecision === "CHANGES_REQUESTED" && crBy.length > 0 && approvedByOther && allGreen && !conflict && openThreads.length === 0 && p.fixedHead === head;
   const mode = cfg.merge.whenHeld, ctl = held ? readControl() : {}, heldKey = `held:${head}`;
@@ -399,7 +422,7 @@ function nextIssue(report) {
       : (rec.tries ?? 0) >= MAX_TRIES && unchanged ? `failed ${rec.tries} times; waits for an issue update`
       : null;
     report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible" });
-    if (!reason) picks.push({ kind: "build", target: String(n), title: i.title, issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
+    if (!reason) picks.push({ kind: "build", target: String(n), title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
   }
   return picks[0] ?? null;
 }
@@ -430,6 +453,45 @@ function doMerge(m) {
   }
 }
 
+function doFold(m) {
+  const p = state.prs[m.target];
+  // Persist before the write. Even an interrupted or refused request must not run twice on this head.
+  p.foldAttempt = { ...m, at: now(), wait: "fold refused or interrupted on this commit; waits for a new commit" };
+  save();
+  const once = (args) => execFileSync("gh", args, { encoding: "utf8", windowsHide: true, timeout: 90_000, stdio: "pipe" });
+  try {
+    const current = ghJson(["pr", "view", m.target, "-R", cfg.repo, "--json", "headRefOid,baseRefName,state"]);
+    if (current.state !== "OPEN" || current.headRefOid !== m.head || current.baseRefName !== m.baseBranch) throw new Error("the PR head or base changed since the checks");
+    once(["pr", "merge", m.target, "-R", cfg.repo, "--squash", "--match-head-commit", m.head]);
+    if (ghJson(["api", `repos/${cfg.repo}/pulls/${m.target}`, "--jq", ".merged"]) !== true) {
+      p.wait = p.foldAttempt.wait = "fold submitted; GitHub has not confirmed it merged yet";
+      log(`PR ${m.target}: ${p.wait}`); save(); return;
+    }
+  } catch (e) {
+    p.wait = p.foldAttempt.wait = `fold refused on this commit: ${oneLine(String(e.stderr || e.message))}; waits for a new commit`;
+    log(`merge ${m.target} ended: ${p.wait} after 0 min`); save(); return;
+  }
+  completeFold(m);
+}
+
+function completeFold(m) {
+  const p = state.prs[m.target];
+  p.mergedAt = now(); p.foldDoneHead = m.head;
+  p.wait = p.foldAttempt.wait = `folded into PR ${m.basePr}`;
+  state.history = [{ at: now(), kind: "merge", target: m.target, title: m.title, outcome: "merged", pr: m.basePr, note: p.wait, minutes: 0 }, ...state.history].slice(0, 30);
+  log(`merge ${m.target} ended: folded into PR ${m.basePr} after 0 min`);
+  save();
+  const once = (args) => execFileSync("gh", args, { encoding: "utf8", windowsHide: true, timeout: 90_000, stdio: "pipe" });
+  // Notification failures never turn a successful fold into another merge attempt.
+  try {
+    const reviews = ghJson(["api", "--paginate", `repos/${cfg.repo}/pulls/${m.basePr}/reviews?per_page=100`, "--slurp"]).flat();
+    const reviewers = [...new Set(reviews.map((r) => r.user).filter((u) => u?.type === "User" && u.login && !isBot(u.login) && u.login.toLowerCase() !== m.baseAuthor?.toLowerCase()).map((u) => u.login))];
+    const mentions = reviewers.map((r) => `@${r}`).join(" ");
+    once(["pr", "comment", String(m.basePr), "-R", cfg.repo, "--body", `${mentions ? mentions + " " : ""}This PR now also carries PR ${m.target} (${oneLine(m.title)}), folded in; please look at the new commits.\n\n${MARK}`]);
+    if (reviewers.length) once(["api", `repos/${cfg.repo}/pulls/${m.basePr}/requested_reviewers`, "--method", "POST", ...reviewers.flatMap((r) => ["-f", `reviewers[]=${r}`])]);
+  } catch (e) { alert(`fold-notify-${m.target}-${m.head}`, `PR ${m.target} folded into PR ${m.basePr}, but asking its reviewers to look again failed: ${oneLine(String(e.stderr || e.message))}`); }
+}
+
 let job = null;
 const report = [];
 // A used-up GitHub limit pauses the GitHub check until it refills, logged once (core/ghlimit.mjs).
@@ -451,7 +513,7 @@ try {
     const bo = need && backoffFor(need.kind, need.target);
     if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
-    if (need?.kind === "merge") { if (!DRY) doMerge(need); else job ??= need; }
+    if (["merge", "fold"].includes(need?.kind)) { if (!DRY) { if (need.kind === "fold") doFold(need); else doMerge(need); } else job ??= need; }
     else if (need && !job) job = need;
   }
   if (!job) job = nextIssue(report);
@@ -486,7 +548,10 @@ if (routed?.hold) {
 }
 delete state.holdLoggedFor;
 const MODEL = routed?.model || cfg.model;
+const BUILDER = routed?.builder === "other" ? "other" : "claude";
 const jobEnv = { ...process.env };
+// The detached runner starts in builder/, while a relative route path belongs to this tick's original cwd.
+if (jobEnv.PITWALL_ROUTE_CONFIG) jobEnv.PITWALL_ROUTE_CONFIG = resolve(jobEnv.PITWALL_ROUTE_CONFIG);
 if (routed?.configDir) jobEnv.CLAUDE_CONFIG_DIR = routed.configDir;
 if (routed?.tokenEnv && process.env[routed.tokenEnv]) jobEnv.CLAUDE_CODE_OAUTH_TOKEN = process.env[routed.tokenEnv];
 
@@ -525,6 +590,7 @@ const header = [
   job.kind !== "build" ? `PR facts: branch ${job.branch}, head ${job.head}.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
+  BUILDER === "other" ? OTHER_PROMPT : "",
   "",
 ].join("\n");
 const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";
@@ -540,9 +606,9 @@ try {
   writeJsonAtomic(join(runDir, "receipt.json"), buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: MODEL, account: routed?.account ?? null, slot: slash(cfg.checkout), head, runDir }));
 } catch (e) { log("receipt not written: " + oneLine(String(e.message).split(/\r?\n/)[0])); }
 // The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
-const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
+const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? ""], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
 child.unref();
-state.job = { ...job, pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
+state.job = { ...job, builder: BUILDER, ...(BUILDER === "other" ? { tool: routed.tool } : {}), pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
 state.starts.push(now());
 if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
