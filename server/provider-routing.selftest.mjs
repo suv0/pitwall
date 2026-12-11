@@ -61,7 +61,7 @@ const ctx = {
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   when: (v) => String(v),
 };
-const [render, peerControl] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl]`, ctx);
+const [render, peerControl, hidesLimits] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
 render();
 assert.match(element("providerSettings").html, /Who does what/);
 assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 4);
@@ -101,6 +101,17 @@ assert.match(element("providerSettings").html, /chosen by your brain/);
 assert.ok(!/Live:/.test(element("providerSummary").html) && /Builder:/.test(element("providerSummary").html), "only the roles the brain sent");
 assert.equal(element("ladderCard").hidden, false, "read-only keeps the fallback ladder");
 assert.equal(peerControl(), false, "read-only keeps the account and Codex controls");
+// keepLimits: the pickers are offered and obeyed, and the brain's own limit controls stay on the page.
+const kl = structuredClone(demo.state().providerRouting); kl.keepLimits = true;
+state.providerRouting = kl; element("ladderCard").hidden = false; element("limitLine").hidden = false;
+render();
+assert.ok((element("providerSettings").html.match(/<select /g) ?? []).length > 0, "keepLimits still offers role pickers");
+assert.equal(peerControl(), true);
+assert.equal(hidesLimits(), false, "keepLimits keeps the account and Codex controls");
+assert.equal(element("ladderCard").hidden, false, "keepLimits keeps the fallback ladder");
+assert.equal(element("limitLine").hidden, false, "keepLimits keeps the limits line");
+state.providerRouting = structuredClone(demo.state().providerRouting);
+assert.equal(hidesLimits(), true, "without keepLimits the pickers replace the limit controls");
 state.providerRouting = { readOnly: true, decisions: ro.decisions };
 render();
 assert.equal(element("providerSummary").hidden, false, "decisions alone show");
