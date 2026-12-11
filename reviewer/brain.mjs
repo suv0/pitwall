@@ -13,6 +13,9 @@
 // Use the same --config / REVIEWER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
+import { loadRouteConfig } from '../core/config.mjs';
+import { routingState } from '../core/route.mjs';
+import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
 
@@ -78,6 +81,10 @@ function resetRules() {
 
 // ---- verbs ---------------------------------------------------------------------------------------------------------------
 if (verb && verb !== "--json") {
+  if (verb === 'set' && String(arg).startsWith('route.')) {
+    try { say(true, setRoleSetting(loadRouteConfig(), arg, arg2)); } catch (e) { say(false, e.message); }
+  }
+  if (verb === 'defaults') resetRoleSettings();
   if (["pause", "resume", "stop"].includes(verb)) {
     if (arg !== "reviews" && arg !== "all") say(false, `this brain has only the reviews part, not "${arg}"`);
     const c = { ...control, state: verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped", since: now() };
@@ -154,12 +161,13 @@ function prKeyOf(j) { return `${j.repo}#${j.number}`; }
 const values = Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^reviewer\./, "").split(".").reduce((o, p) => o?.[p], cfg)]).filter(([, v]) => v !== undefined));
 
 const out = {
+  ...(cfg.router ? { providerRouting: routingState() } : {}),
   control: { reviews: { state: ctl, since: control.since ?? null }, reviewFirst: (control.reviewFirst ?? []).map(Number) },
   reviews: {
     headline: ctl !== "on" ? `Reviewer ${ctl}` : running.length ? `Reviewing ${running.length} PR${running.length === 1 ? "" : "s"}${queued.length ? ` · ${queued.length} waiting` : ""}` : queued.length ? `${queued.length} waiting to start` : "Nothing to review",
     checkedMin, held: 0,
   },
-  watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, title: j.title, status: "active", step: step(j), lane: j.lane, model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
+  watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, title: j.title, status: "active", step: step(j), lane: j.lane, provider: j.provider ?? j.account ?? null, builder: j.builder ?? 'claude', model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
   upNext: { review: queued.slice(0, 8).map((r) => ({ n: Number(String(r.key).split("#")[1]), title: r.title ?? "", why: r.wait ?? "Starts on the next tick.", stuck: false })) },
   health: [
     { name: "Reviewer tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },

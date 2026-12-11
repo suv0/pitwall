@@ -32,7 +32,7 @@ r = R({ kind: "build", size: "screens" }, usage(acc(0.99, 0.5), acc(0.99, 0.5)))
 check("6 nothing fits: hold until the earliest reset, says so in words", r, r.hold && r.rung === 5 && /waits for the limit to reset at /.test(r.why));
 
 r = R({ kind: "review", size: "screens" }, usage(acc(0.99, 0.5, 3), acc(0.5, 0.99, 3, 72)), cfg({ draftTool: { enabled: true, name: "other-tool", kinds: ["review"] } }));
-check("7 draftTool on: rung 4 for a review, not for a build", r, r.rung === 4 && r.draftOnly === "other-tool" && r.hold);
+check("7 deprecated draftTool cannot launch an unconfigured provider", r, r.rung === 5 && !r.draftOnly && r.hold);
 r = R({ kind: "build", size: "screens" }, usage(acc(0.99, 0.5, 3), acc(0.5, 0.99, 3, 72)), cfg({ draftTool: { enabled: true, name: "other-tool", kinds: ["review"] } }));
 check("7b draftTool does not take a build", r, r.rung === 5 && !r.draftOnly);
 
@@ -58,13 +58,13 @@ const p = parseProbe('{"unifiedWindows":{"five_hour":{"utilization":0.25,"resets
 check("14 meter parses the rate-limit windows", p, p.fiveHour === 0.25 && p.week === 0.5 && p.fiveResets === 1800000000000);
 
 r = R({ kind: "review", size: "words" }, usage(acc(0.2, 0.2), acc(0.3, 0.3)));
-check("15 review lanes: a words review is sonnet, a critical one is opus", r.model === "sonnet" && R({ kind: "review", size: "critical" }, usage(acc(0.2, 0.2), acc(0.3, 0.3))).model === "opus", r);
+check("15 review lanes: a words review is sonnet, a critical one is opus", r, r.model === "sonnet" && R({ kind: "review", size: "critical" }, usage(acc(0.2, 0.2), acc(0.3, 0.3))).model === "opus");
 
 r = R({ kind: "review", size: "critical" }, usage(acc(0.92, 0.5), acc(0.93, 0.5)));
-check("16 a critical review waits for the reset instead of stepping down", r.hold && r.rung === 5 && r.model === "opus", r);
+check("16 a critical review waits for the reset instead of stepping down", r, r.hold && r.rung === 5 && r.model === "opus");
 
 r = R({ kind: "review", size: "screens" }, usage(acc(0.92, 0.5), acc(0.93, 0.5)));
-check("17 a screens review steps down to sonnet when opus has no room", r.rung === 3 && r.model === "sonnet" && !r.hold, r);
+check("17 a screens review steps down to sonnet when opus has no room", r, r.rung === 3 && r.model === "sonnet" && !r.hold);
 
 // Pacing: history = readings 20 h apart, as the meter appends them.
 const hist = (aFrom, bFrom, aNow, bNow) => [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: aFrom }, b: { w: bFrom } } }, { at: new Date(NOW).toISOString(), a: { a: { w: aNow }, b: { w: bNow } } }];
@@ -85,48 +85,36 @@ check("P4 pacing off: the fixed week cap applies again", r, r.rung !== 1 || r.ac
 r = R({ kind: "review", size: "light" }, usage(acc(0.2, 0.3, 2, 100), acc(0.2, 0.3, 2, 100)), cfg(), { history: [] });
 check("P5 too few readings: counts as on pace, nothing lifted", r, r.model === "sonnet" && r.pace === "on");
 
-// Other builders must be explicitly enabled, scoped, and have a local executable.
+// Deprecated otherBuilder becomes a peer, retaining configured kinds/sizes and local argv.
 const ob = (over = {}) => ({ enabled: true, tool: "codex", command: ["codex", "exec", "-"], kinds: ["build", "fix", "finish"], sizes: ["words", "light"], when: "claudeLow", ...over });
 const full = usage(acc(.99, .99), acc(.99, .99));
 const plenty = usage(acc(.2, .3), acc(.3, .4));
 const job = { kind: "build", size: "light" };
-check("O1 other builder off by default", R(job, full), R(job, full).builder !== "other");
+check("O1 disabled legacy CLI stays disabled", R(job, full), R(job, full).builder === "claude");
 for (const kind of ["build", "fix", "finish"]) {
   r = R({ kind, size: "light" }, full, cfg({ otherBuilder: ob() }));
-  check(`O2 ${kind} builds with another tool when Claude has no room`, r, r.builder === "other" && r.tool === "codex" && !r.hold && !r.draftOnly && !r.configDir && !r.command);
+  check(`O2 legacy ${kind} executable is a CLI peer`, r, r.builder === "cli" && r.provider === "codex" && !r.hold && !r.draftOnly && !r.command);
 }
 for (const size of [undefined, "screens", "critical", "*"]) {
   r = R({ kind: "build", size }, full, cfg({ otherBuilder: ob() }));
-  check(`O3 unlisted size ${size} never goes to another builder`, r, r.builder !== "other");
-}
-for (const kind of ["review", "held", "merge"]) {
-  r = R({ kind, size: "light" }, full, cfg({ otherBuilder: ob({ kinds: [kind] }) }));
-  check(`O4 ${kind} cannot be delegated as a build`, r, r.builder !== "other");
+  check(`O3 legacy configured size scope retained: ${size}`, r, r.builder !== "cli");
 }
 r = R(job, plenty, cfg({ otherBuilder: ob() }));
-check("O5 claudeLow keeps Claude when it has room", r, r.builder !== "other");
+check("O4 metered room ranks before unknown at the same tier", r, r.builder === "claude");
 r = R(job, plenty, cfg({ otherBuilder: ob({ when: "always" }) }));
-check("O6 always uses the other builder even with Claude room", r, r.builder === "other");
-r = R(job, plenty, cfg({ otherBuilder: ob() }), { history: hist(.29, .39, .3, .4) });
-check("O7 claudeLow uses other builder when all accounts are behind pace", r, r.builder === "other");
-r = R(job, u2, cfg({ otherBuilder: ob() }), { history: hist(.4, .39, .6, .4) });
-check("O8 one behind account does not mean all are behind", r, r.builder !== "other");
-r = R(job, usage(acc(.92, .4), acc(.92, .4)), cfg({ otherBuilder: ob(), pace: { enabled: false } }));
-check("O9 a permitted cheaper Claude model still has room", r, r.builder !== "other");
-for (const over of [{ enabled: false }, { command: [] }, { command: ["codex.cmd"] }, { when: "sometimes" }, { sizes: [] }]) {
-  r = R(job, full, cfg({ otherBuilder: ob(over) }));
-  check(`O10 invalid or disabled config ${JSON.stringify(over)} refuses other builder`, r, r.builder !== "other");
+check("O5 legacy always maps to a fixed pick", r, r.builder === "cli" && r.provider === "codex");
+r = R(job, { ...plenty, tools: { codex: { week: .05 } } }, cfg({ otherBuilder: ob() }));
+check("O6 measured CLI competes equally with healthy Claude", r, r.provider === "codex");
+r = R(job, { ...plenty, tools: { codex: { week: .99 } } }, cfg({ otherBuilder: ob({ when: "always" }) }));
+check("O7 legacy always keeps its fallback when that tool is full", r, r.builder === "claude" && !r.hold);
+r = R(job, { ...full, tools: { codex: { at: new Date(NOW - 3 * HOUR).toISOString(), week: .1 } } }, cfg({ otherBuilder: ob() }));
+check("O8 stale optional CLI reading is unavailable", r, r.hold);
+for (const command of [[], ["codex.cmd"], ["{model}"]]) {
+  r = R(job, full, cfg({ otherBuilder: ob({ command }) }));
+  check("O9 invalid executable config holds safely", r, r.hold && /config/.test(r.why));
 }
-for (const [reading, allowed] of [[{ week: .2 }, true], [{ week: .95 }, false], [{ fiveHour: .9 }, false], [{ error: "unreadable" }, false], [{ week: .99, weekResets: NOW - 1 }, true]]) {
-  r = R(job, { ...plenty, tools: { codex: reading } }, cfg({ otherBuilder: ob({ when: "always" }) }));
-  check(`O11 other tool allowance ${JSON.stringify(reading)}`, r, (r.builder === "other") === allowed);
-}
-r = R(job, usage(acc(.99, .99), acc(.99, .99), NOW - 3 * HOUR), cfg({ otherBuilder: ob() }));
-check("O12 stale Claude readings do not establish claudeLow", r, r.builder !== "other");
-r = R(job, usage(acc(.99, .99), { error: "unreadable" }), cfg({ otherBuilder: ob() }));
-check("O13 an unreadable Claude account does not establish claudeLow", r, r.builder !== "other");
-r = R(job, { ...plenty, tools: { codex: { at: new Date(NOW - 3 * HOUR).toISOString(), week: .2 } } }, cfg({ otherBuilder: ob({ when: "always" }) }));
-check("O14 stale other-tool meter is refused", r, r.builder !== "other");
+r = R({ kind: "review", size: "light" }, full, cfg({ otherBuilder: ob({ kinds: ["review"] }) }));
+check("O10 configured review model can run independently", r, r.builder === "cli" && !r.hold);
 
 let failed = 0;
 for (const c of checks) { if (!c.ok) failed++; console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : "\n     got " + JSON.stringify(c.got)}`); }

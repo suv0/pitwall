@@ -18,6 +18,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dataDir, loadRouteConfig } from "./config.mjs";
 import { recordReading } from "./pace.mjs";
+import { providersFor } from './providers.mjs';
+import { readProviderUsage } from './provider-meter.mjs';
 
 export const cacheFile = () => `${dataDir()}/usage.json`;
 export const readCache = () => { try { return JSON.parse(readFileSync(cacheFile(), "utf8")); } catch { return null; } };
@@ -58,17 +60,22 @@ export function parseProbe(out, timedOut = false, timeoutMs = 0) {
 export async function readUsage({ force = false, config, ttlMinutes = 30 } = {}) {
   const cfg = config ?? loadRouteConfig();
   const cached = readCache();
-  const keys = cfg.accounts.map((a) => a.key).join(",");
-  if (!force && cached?.at && Date.now() - Date.parse(cached.at) < ttlMinutes * 60_000 && Object.keys(cached.accounts ?? {}).join(",") === keys) return cached;
-  const reads = await Promise.all(cfg.accounts.map((a) => probe(a, { claudeCommand: cfg.claudeCommand || "claude" })));
+  const accounts = providersFor(cfg).filter((p) => p.meter === 'claude').map((p) => ({ key: p.id, label: p.label, configDir: p.configDir, tokenEnv: p.tokenEnv }));
+  const keys = accounts.map((a) => a.key).join(",");
+  if (!force && cached?.at && Date.now() - Date.parse(cached.at) < ttlMinutes * 60_000 && Object.keys(cached.accounts ?? {}).join(",") === keys) {
+    const out = readProviderUsage(cfg, cached); recordReading(out); return out;
+  }
+  const reads = await Promise.all(accounts.map((a) => probe(a, { claudeCommand: cfg.claudeCommand || "claude" })));
   const out = { at: new Date().toISOString(), accounts: {} };
   // An external meter may add optional tool windows. Preserve their original age when refreshing Claude,
   // so an old other-tool allowance never becomes fresh just because we probed a Claude account.
   if (cached?.tools) out.tools = Object.fromEntries(Object.entries(cached.tools).map(([key, value]) => [key, { ...value, at: value.at ?? cached.at }]));
-  cfg.accounts.forEach((a, i) => { out.accounts[a.key] = { label: a.label, configDir: a.configDir, ...reads[i], readAt: out.at }; });
+  if (cached?.providers) out.providers = Object.fromEntries(Object.entries(cached.providers).filter(([key]) => !accounts.some((a) => a.key === key)).map(([key, value]) => [key, { ...value, at: value.at ?? value.readAt ?? cached.at }]));
+  accounts.forEach((a, i) => { out.accounts[a.key] = { label: a.label, configDir: a.configDir, ...reads[i], readAt: out.at }; });
   try { mkdirSync(dataDir(), { recursive: true }); const f = cacheFile(); writeFileSync(f + ".tmp", JSON.stringify(out, null, 1)); renameSync(f + ".tmp", f); } catch {}
-  recordReading(out); // the raw material for pacing (core/pace.mjs)
-  return out;
+  const combined = readProviderUsage(cfg, out);
+  recordReading(combined); // the raw material for pacing, including measured CLI providers
+  return combined;
 }
 
 if (/meter\.mjs$/.test(process.argv[1] ?? "")) {

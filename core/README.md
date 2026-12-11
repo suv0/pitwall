@@ -1,91 +1,133 @@
-# core: usage meter and router
+# core: provider routing and usage
 
-Two small, dependency-free scripts that decide **which Claude model and which Claude account a background job runs on**, from what is left of each account's 5-hour and weekly limits.
+The shared router picks a provider and model for a job, using its required tools, model tier and available capacity. Claude accounts, Codex, OpenRouter and any locally configured CLI are peers: any suitable provider can build, review, handle quick tasks or take live work.
 
-- `meter.mjs` reads the usage of one or more accounts.
-- `route.mjs` turns a job (`kind`, `size`) plus that reading into a model, an account, and a "hold until" time when nothing has room.
+- `providers.mjs` reads local provider definitions and prepares safe runner arguments.
+- `meter.mjs` reads Claude subscription usage; other providers can use a local meter file or report unknown room.
+- `route.mjs` chooses a provider and model, or explains why the job must wait.
+- `provider-settings.mjs` validates the role choices saved from the panel.
 
-Any brain can use them. The starter builder does when its config has `"router": true`.
+Any brain can use these modules. Set `"router": true` in the starter builder or reviewer to use them.
 
-## Meter
+## Configure providers locally
 
-```
-node core/meter.mjs --json [--force] [--config core/route.config.json]
-node core/meter.mjs --show        # the cache only, never calls claude
-```
+Copy [`route.config.example.json`](route.config.example.json) to `route.config.json`, or set `PITWALL_ROUTE_CONFIG` to your own file. The example's model names, tiers, tools and commands are configuration examples, not a claim that those models are available on your account. Keep only providers you have installed and signed in to; replace the CLI paths and check their permissions before enabling routing.
 
-For each account in the config it runs one tiny headless call (`claude -p ok --model haiku`, no tools, no MCP servers, nothing saved) with `CLAUDE_CONFIG_DIR` set to the account's folder. Claude Code's stream output includes the account's rate-limit windows, which the meter parses. This works for any subscription login; an API-key login has no windows and reads as an error. The call costs a few tokens, so the result is cached in `usage.json` in the Pitwall data folder (`$PITWALL_DATA`, else the panel's default) for 30 minutes.
+Each entry in `providers` has:
 
-Cache shape (fractions 0 to 1, times in epoch milliseconds):
+| Field | Meaning |
+| --- | --- |
+| `id`, `label` | A unique ID using letters, digits, dash, underscore or dot; a readable name for the panel. |
+| `kind` | `claude` for the Claude runner, or `cli` for a local command. |
+| `models` | Objects with `id`, an editable `tier` from 1 to 4, and optional `kinds` to limit which job kinds that model can take. Model IDs may contain `/` and `:`. |
+| `tools` | The capabilities available to this provider, such as `read`, `edit`, `shell` or `pen`. These declarations do not install or grant tools. |
+| `meter` | `"claude"`, `"unknown"`, or `{ "kind": "file", "path": "/path/to/usage.json" }`. A CLI without a meter has unknown room. |
+| `configDir`, `tokenEnv` | For Claude: the login folder, and optionally the name of an environment variable holding `CLAUDE_CODE_OAUTH_TOKEN`. Never put the token itself in this file. |
+| `command`, `input`, `timeoutSeconds` | For a CLI: an argument array, `"stdin"` or `"file"` input, and a run timeout. See [CLI execution](#cli-execution). |
+
+Tiers describe the capability you need, not a fixed ranking of companies. Set them for the models you actually use. Optional model `kinds` narrow eligibility; a provider's name does not reserve a role for it.
+
+## Who does what
+
+Every role defaults to Auto:
 
 ```json
-{ "at": "2026-01-01T12:00:00Z",
-  "accounts": { "main": { "label": "Main account", "configDir": "/home/me/.claude",
-    "fiveHour": 0.31, "week": 0.52, "fiveResets": 1767268800000, "weekResets": 1767700000000, "readAt": "..." } } }
+"roles": { "builder": "auto", "reviewer": "auto", "quick": "auto", "live": "auto" }
 ```
 
-A failed read has `error` instead of numbers (and `loginExpired: true` when the login needs renewing). `readUsage({ force })` is the same thing as a function.
+You can instead fix a role to a locally configured pair:
 
-## Router
-
+```json
+"roles": {
+  "builder": { "provider": "codex", "model": "gpt-6.1-sol", "fallbackToAuto": false },
+  "reviewer": "auto", "quick": "auto", "live": "auto"
+}
 ```
+
+A fixed role uses the model you chose regardless of Auto's tier table, but waits if it lacks room, required tools or kind/size eligibility. `fallbackToAuto` is off by default; turn it on only if you want Auto to choose another eligible pair when the fixed pick cannot run. Settings > Who does what offers the same choices, with the fallback switch visible only for a fixed pick. Overview summarizes the roles. A role applies only to jobs the brain routes; choosing Live does not start an interactive session.
+
+The panel selects from locally defined pairs. It cannot add providers, models, tools, executable paths, meter paths or commands. Role overrides are kept separately in `route-settings.json` in the Pitwall data folder and validated again when read.
+
+## Requirements and Auto
+
+`requirements` is a table by job kind, then size or lane; `"*"` matches the remaining kinds or sizes. Each entry has a desired `tier`, a minimum `floor` and `needs`, the tools the job requires:
+
+```json
+"requirements": {
+  "build": { "light": { "tier": 3, "floor": 3, "needs": [] }, "critical": { "tier": 4, "floor": 4, "needs": [] } },
+  "review": { "screens": { "tier": 4, "floor": 4, "needs": ["pen"] } },
+  "quick": { "*": { "tier": 1, "floor": 1, "needs": [] } },
+  "live": { "*": { "tier": 4, "floor": 4, "needs": [] } }
+}
+```
+
+These examples include the default floors for light builds, critical builds, screen reviews, quick tasks and live work. Build, fix and finish share the default tier policy. Add tool requirements for your own workflow; declaring a tool on a provider means you have made it available to that runner.
+
+Auto first excludes models that do not accept the job kind, providers missing required tools, and providers with no usable capacity. It chooses the lowest available tier meeting the desired tier, then prefers known room, suitable pacing and remaining capacity. Configuration order breaks ties. An unmetered provider has **unknown** room and ranks after a metered provider at the same tier.
+
+If no provider meets the desired tier, Auto can step down only as far as the job's floor. When none fits, it waits and reports the earliest usable reset when known. It never raises a small job's tier merely to consume unused allowance. Required tools still apply to fixed picks and every fallback.
+
+The `rung` field remains for existing brain displays: a normal choice, pacing advice, a step down or a wait. Providers compete in the same selection; there is no separate draft-only provider rung.
+
+## Usage and pacing
+
+```sh
+node core/meter.mjs --json [--force] [--config core/route.config.json]
+node core/meter.mjs --show
+```
+
+For Claude subscription accounts the meter makes a small headless Haiku call with no tools or MCP servers, using the account's `CLAUDE_CONFIG_DIR`. Its rate-limit windows are cached in `usage.json` in the Pitwall data folder (`PITWALL_DATA`, otherwise the panel default) for 30 minutes. API-key logins do not provide subscription windows. Failed reads carry an error; expired logins also carry `loginExpired`.
+
+A local file meter contains one reading:
+
+```json
+{ "at": "2026-12-11T12:00:00Z", "fiveHour": 0.31, "week": 0.52,
+  "fiveResets": 1796994000000, "weekResets": 1797595200000 }
+```
+
+Usage values are fractions from 0 to 1, reset times are epoch milliseconds, and `at` is required. Your meter writes this file; Pitwall does not invent an allowance for a provider. Custom brains can also supply `usage.providers[providerId]`. A stale, failed or unreadable configured meter makes that provider unavailable. It is not silently treated as unmetered. Explicit `meter: "unknown"` allows routing with unknown room.
+
+`caps` sets percentage limits (`fiveHour`, `week`, optional `byModel`), and `reserve` can preserve room on an account for your own sessions. `staleMinutes` limits reading age. Weekly pacing spreads remaining allowance toward a target at reset and can prefer a provider whose allowance would expire unused. It does not change the job's required tier or tools.
+
+## CLI execution
+
+`command` is a local argument list, for example `["node", "/path/to/agent.mjs", "--model", "{model}", "--prompt", "{promptFile}"]`. With `input: "file"`, a whole `{promptFile}` argument is required. `input: "stdin"` sends the prompt on standard input instead.
+
+Only whole arguments are substituted: `{model}`, `{promptFile}`, `{cwd}`, `{runDir}`, `{kind}`, `{size}` and `{provider}`. `--model={model}` stays literal. The runner resolves the provider from local config again, uses no shell, and enforces `timeoutSeconds` (default 5400, range 1–36000) plus the job's own cap. On Windows use a native executable or `node` with a CLI script; `.cmd` and `.bat` shims are refused, including when found through PATH.
+
+The provider must implement the job's result contract and have the tools, credentials and folder access the job needs. Prompts describe unavailable tools without assuming every provider shares another provider's tools or skills. Declaring `tools` describes access you have configured; it does not install or enable tools or grant credentials. The builder's existing `allowedTools` and `claudeArgs` configure Claude execution.
+
+For a Claude peer doing tool-dependent reviews, set local `reviewAllowedTools` to the actual allowed tool names and optionally `reviewMcpConfig` to a local MCP config path. The reviewer otherwise retains its read-only defaults. For example, a provider advertising `pen` needs the matching Pencil tool names in `reviewAllowedTools`; the router and runner refuse a screen review without this binding. These fields cannot be set from the panel and are omitted from its state.
+
+## Router API
+
+```sh
 node core/route.mjs <kind> [size] [--json] [--config file] [--running N]
 ```
 
-`route({ kind, size }, { usage, config, now, running })` is a pure function. It returns:
-
-```json
-{ "model": "sonnet", "account": "main", "configDir": "...", "rung": 1, "hold": false,
-  "why": "fits; main 5 h 31%, week 52%", "waitUntil": null }
-```
-
-When it holds: `hold: true`, `waitUntil` is the ISO time of the earliest reset, and `why` says "waits for the limit to reset at <time>".
-
-### The ladder
-
-| Rung | What happens |
-| --- | --- |
-| 1 | The model the table asks for, on the account with the most room. |
-| 2 | Fewer jobs at once. Advice only (`advice` text when the account is close to its caps); the router never holds for it. |
-| 3 | One model step down at a time, never below `floor`, never for a size in `noStepDown`. A cheaper model may fill an account further (`caps.byModel`). |
-| 4 | Another tool builds when `otherBuilder` permits the kind/size and its usage has room: `builder: "other"`, `tool`, `hold: false`. Otherwise another tool may draft (`draftTool.enabled`, off by default): Claude is held and `draftOnly` names that tool. |
-| 5 | Wait: hold until the earliest reset (a reset within `waitIfResetWithinMinutes` waits instead of drafting). |
-
-No fresh reading (older than `staleMinutes`) or no readable account gives rung 0: the table's model on the first account, not held. A broken meter never stops work by itself. A window whose reset time has passed counts as empty.
-
-## Config
-
-Copy `route.config.example.json` to `route.config.json` (or set `PITWALL_ROUTE_CONFIG`). Every key is optional; the defaults are one account at `~/.claude` and the table below.
-
-| Key | Meaning |
-| --- | --- |
-| `accounts` | `{ key, label, configDir, tokenEnv? }` each. `configDir` is `CLAUDE_CONFIG_DIR`. `tokenEnv` names an environment variable that holds a long-lived `CLAUDE_CODE_OAUTH_TOKEN` for unattended runs. |
-| `models` | The ladder, cheapest first, for example `["haiku","sonnet","opus"]`. |
-| `first` | First choice per kind, then size. `"*"` matches any size or kind. A model above `ceiling` is clipped to it. |
-| `ceiling`, `floor` | Highest model ever picked; lowest model rung 3 steps down to. |
-| `noStepDown` | Sizes that never step down (they wait instead), for example `["critical"]`. |
-| `caps` | Percent at which an account is full for new jobs: `fiveHour`, `week`, and per-model `byModel`. |
-| `reserve` | `{ account, fiveHour, week }`: an account kept for your own sessions. Jobs use it only while it is under these percentages. |
-| `staleMinutes`, `waitIfResetWithinMinutes` | How old a reading may be; how soon a reset is worth waiting for. |
-| `draftTool` | `{ enabled, name, kinds }` for rung 4. |
-| `otherBuilder` | Local executable config, off by default: `{ enabled, tool, command, input, kinds, sizes, when, timeoutSeconds, caps }`. See [the builder guide](../builder/README.md#another-tool-can-build) for defaults, eligibility, allowance readings and safe argv templates. Never accept it from the panel. |
-
-Sizes are yours to define; the examples use `words`, `light`, `screens` and `critical`. A job with no size uses `"*"`.
-
-## How a brain uses it
+`route({ kind, size }, { usage, config, now, running })` is the pure selection function. `routeNow(job)` reads configured usage before selecting. Results include `provider`, `model`, `account`, `builder` (`"claude"` or `"cli"`), `rung`, `hold`, `why` and `waitUntil`. A held job may have no reset time when the problem is configuration or unknown availability; always show `why`.
 
 ```js
 import { routeNow } from "../core/route.mjs";
-const r = await routeNow({ kind: "build", size: "light" });   // reads the meter (cached), then routes
-if (r.hold) { /* wait; say "waits for the limit to reset at " + r.waitUntil */ }
-else if (r.builder === "other") { /* use the locally configured runner; r.tool names it, no command is sent */ }
-else spawn("claude", ["-p", "--model", r.model, ...], { env: { ...process.env, CLAUDE_CONFIG_DIR: r.configDir } });
+const selected = await routeNow({ kind: "build", size: "light" });
+if (selected.hold) {
+  // Show selected.why and wait; do not start a runner.
+} else {
+  // Pass selected.provider and selected.model to your runner.
+  // Resolve CLI arguments from local config, never from panel state.
+}
 ```
 
-### Starter builder
+`routingState()` returns a safe provider inventory and role choices for the panel, including representative Auto routes. See [the brain contract](../docs/state-schema.md) for the public state. `providerInvocation(config, route, { promptFile, runDir, cwd })` prepares `{ file, args, stdin, timeoutMs }` for a CLI runner. Commands, login folders and meter paths are never part of the public inventory.
 
-Add `"router": true` to the builder config. Each tick then asks the router before starting a job: the job gets `r.model` and `CLAUDE_CONFIG_DIR` of the chosen account (and `CLAUDE_CODE_OAUTH_TOKEN` from `tokenEnv`). On a hold the tick starts nothing, sets "waits for the limit to reset at <time>" as the builder's waiting line, and logs it once per reset time. `node builder/tick.mjs --dry` prints the route. `builder/brain.mjs` adds `accounts` from the meter cache, so the Limits row on Overview works. Without `"router"` nothing changes.
+## Existing configurations
+
+Old `accounts`, string `models`, `first`, `ceiling`, `floor` and `noStepDown` remain readable. A Claude-only configuration with no new provider or role choices keeps its existing routing outcomes; you do not need to migrate just to update Pitwall. Its legacy no-reading behavior also remains: use the configured model and first account with rung 0. This exception is distinct from the unavailable configured-meter rule for peer routing.
+
+An enabled `otherBuilder` is adapted to a tier 3 CLI provider, retaining its kind and size allow-lists. Its executable settings stay local. The old `when` field is deprecated: `always` migrates to a fixed Builder pick with Auto fallback when no role override exists; `claudeLow` joins ordinary Auto selection. Move it to `providers` to declare its models, tiers and tools directly, and use model `kinds` plus job `requirements` for eligibility. `draftTool` is deprecated; peer routing has no draft-only rung 4.
+
+The starter builder and reviewer still support their own model settings with `router: false`. With routing enabled, they pass the chosen provider to the runner and retain their normal logs and results. A provider choice does not change the builder's merge rules or the reviewer's posting policy.
 
 ## Check
 
-`node core/route.selftest.mjs` runs the scenario checks with made-up usage and exits 1 on a failure.
+Run the core selftests listed in [the Check workflow](../.github/workflows/check.yml), including provider configuration, role settings and routing scenarios. They use local fixtures and made-up usage.

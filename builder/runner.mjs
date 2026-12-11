@@ -1,4 +1,4 @@
-// node runner.mjs <prompt file> <log file> <model> <checkout dir> [claude|other] [kind] [size]
+// node runner.mjs <prompt file> <log file> <model> <checkout dir> [claude|cli] [kind] [size] [provider]
 // Started detached by tick.mjs. Streams one local tool's output, writes a heartbeat every 20 seconds,
 // and appends the shared runner_exit line when it ends. Then it asks for a new tick.
 import { spawn } from "node:child_process";
@@ -6,9 +6,12 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
 import { HERE, killCommandTree, loadConfig } from "./common.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
-import { otherInvocation } from "../core/other-builder.mjs";
+import { providerInvocation, providersFor } from "../core/providers.mjs";
+import { requirementFor } from "../core/peer-route.mjs";
 
-const [promptFile, logFile, model, cwd, builder = "claude", kind, size] = process.argv.slice(2);
+const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId] = process.argv.slice(2);
+const builder = requestedBuilder === "other" ? "cli" : requestedBuilder;
+const provider = providerId || (requestedBuilder === "other" ? model : "");
 const c = loadConfig();
 const args = ["-p", ...(model ? ["--model", model] : []), "--output-format", "stream-json", "--verbose", "--allowedTools", c.allowedTools.join(","), ...c.claudeArgs.map(String)];
 const logLine = (o) => { try { appendFileSync(logFile, `\n${JSON.stringify(o)}\n`); } catch {} };
@@ -28,15 +31,24 @@ function findOnWindows(cmd) {
 }
 const quote = (a) => (/^[\w@+=:,./\-]+$/.test(a) ? a : `"${String(a).replace(/"/g, '""')}"`);
 function launch() {
-  const opts = { cwd: cwd || process.cwd(), windowsHide: true, env: process.env, shell: false };
-  if (builder === "other") {
-    const config = loadRouteConfig().otherBuilder;
-    if (config.tool !== model) throw new Error("the other builder changed since routing; route the job again");
-    const invocation = otherInvocation(config, { kind, size }, { promptFile, runDir: dirname(logFile), cwd: opts.cwd });
+  if (!["claude", "cli"].includes(builder)) throw new Error("unknown provider execution kind");
+  const opts = { cwd: cwd || process.cwd(), windowsHide: true, env: { ...process.env }, shell: false };
+  const config = provider || builder === "cli" ? loadRouteConfig() : null;
+  const selected = config ? providersFor(config).find((p) => p.id === provider) : null;
+  const selectedModel = selected?.models.find((m) => m.id === model);
+  if (config && (!selected || selected.kind !== builder || !selectedModel || (selectedModel.kinds && !selectedModel.kinds.includes(kind)) || (selectedModel.sizes && !selectedModel.sizes.includes(size)))) throw new Error("the selected provider or model changed since routing; route the job again");
+  if (config && (config.providers || config.requirements)) {
+    const missing = requirementFor({ kind, size }, config).needs.filter((tool) => !selected.tools.includes(tool));
+    if (missing.length) throw new Error(`the selected provider no longer has required tools: ${missing.join(", ")}; route the job again`);
+  }
+  if (builder === "cli") {
+    const invocation = providerInvocation(config, { provider, model, builder, kind, size }, { promptFile, runDir: dirname(logFile), cwd: opts.cwd });
     const file = process.platform === "win32" ? findOnWindows(invocation.file) ?? invocation.file : invocation.file;
-    if (/\.(cmd|bat)$/i.test(file)) throw new Error("other builder batch shims require a shell; configure node and the CLI's script or a native executable");
+    if (/\.(cmd|bat)$/i.test(file)) throw new Error("provider batch shims require a shell; configure node and the CLI's script or a native executable");
     return { child: spawn(file, invocation.args, opts), stdin: invocation.stdin, timeoutMs: Math.min(invocation.timeoutMs, (c.caps.jobMinutes[kind] ?? 60) * 60_000) };
   }
+  if (selected?.configDir) opts.env.CLAUDE_CONFIG_DIR = selected.configDir;
+  if (selected?.tokenEnv && process.env[selected.tokenEnv]) opts.env.CLAUDE_CODE_OAUTH_TOKEN = process.env[selected.tokenEnv];
   if (process.platform !== "win32") return { child: spawn(c.claudeCommand, args, opts), stdin: true };
   const file = findOnWindows(c.claudeCommand);
   if (!file || /\.(exe|com)$/i.test(file)) return { child: spawn(file ?? c.claudeCommand, args, opts), stdin: true };
@@ -52,7 +64,7 @@ function finish(code) {
   clearTimeout(commandTimer);
   // The parser recognizes a terminal turn even when this tool doesn't emit Claude stream-json.
   // result.json remains authoritative; a clean exit with no file counts as a final failed turn.
-  if (builder === "other") logLine({ type: "result", is_error: code !== 0 });
+  if (builder === "cli") logLine({ type: "result", is_error: code !== 0 });
   logLine({ type: "runner_exit", code });
   // A new tick right away instead of waiting for the scheduler (tick.mjs has its own lock, so a double start just exits).
   try { spawn(process.execPath, [join(HERE, "tick.mjs")], { detached: true, stdio: "ignore", windowsHide: true, env: process.env }).unref(); } catch {}

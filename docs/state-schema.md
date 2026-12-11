@@ -53,7 +53,7 @@ Rules that apply to every argument:
 
 - Every argument is a plain string. The brain is started without a shell, so nothing is expanded.
 - Text arguments (`tell`, `close`, `note`) are 1 to 500 characters. Control characters become spaces, and a text that starts with `-` is refused, so it can never read as an option.
-- A `set` value is 1 to 80 characters: it starts with a letter, digit, dot or underscore, and may continue with letters, digits, `. _ - / :`. That lets a model name such as `vendor/model:free` through. A value never starts with `-`.
+- A legacy `set` value is 1 to 80 characters: it starts with a letter, digit, dot or underscore, and may continue with letters, digits, `. _ - / :`. That lets a model name such as `vendor/model:free` through. A value never starts with `-`. Provider role picks instead must exactly match `auto` or a provider/model pair in the local route config.
 - A call that doesn't match its row is answered with "not allowed" and the brain is not started.
 
 ## The state
@@ -194,7 +194,44 @@ The starter builder (`builder/brain.mjs`) fills `accounts` itself when its confi
 
 The starter builder's Settings catalog also offers boolean `builder.merge.foldStacked` (default `true`), under Merging. It only acts when `merge.enabled` is on in the local builder config. Stacks fold into a same-repository open base PR with the ordinary green-check rule, known clean mergeability, no draft, unresolved thread, standing change request or hold; separate approval is not required. Fold attempts are saved once per head, and history/logs say `folded into PR N`. Refusals wait for a new commit. The base's earlier human reviewers are notified and requested again.
 
-Shared routing may return `{ builder: "other", tool, model: tool, account: null, configDir: "", rung: 4, hold: false, why, waitUntil: null }` for an enabled, explicitly listed build/fix/finish kind and size; normal routes have `builder: "claude"`. The runner reads `otherBuilder` executable configuration only from the local route config file, with no shell and a timeout. No command or argv is sent in route results. Brains must refuse panel writes to `otherBuilder`, including command, input, timeout and parent-object keys; the server refuses every set key containing an `otherBuilder` path component. Saved panel settings cannot override it. Starter jobs get a size only from exactly one size matched by local `sizeLabels`; missing/ambiguous sizes never default to light. Running jobs and history may include `builder` and `tool` provenance. Other-tool runs share `result.json`, heartbeat and `runner_exit` with Claude, so consumers do not need a separate completion parser. See [the builder guide](../builder/README.md#another-tool-can-build).
+Shared routing returns the selected `provider`, `model`, `account`, `builder` (`claude` or `cli`), `rung`, `hold`, `why` and `waitUntil`. Every configured provider is eligible for every role when its models and tools meet the job's requirements. Runners resolve commands and arguments again from the local route config, run without a shell, and enforce the configured timeout. No command or argv belongs in panel state. CLI runs use the same `result.json`, heartbeat and `runner_exit` contract as Claude runs. Running jobs and history may carry `provider`, `builder` and `tool` provenance.
+
+Existing account-only configs still work. Deprecated `otherBuilder` configs are adapted into a CLI provider with their existing kinds and sizes; older brains may still return `builder: "other"`. Starter jobs get a size only from exactly one label matched by local `sizeLabels`; missing or ambiguous sizes do not default to light. See [the builder guide](../builder/README.md#provider-routing).
+
+### Who does what (optional)
+
+`providerRouting` adds four role choices to Settings and one summary line to Overview. Starter brains obtain it from `routingState({ config, usage, now, history })` in `core/route.mjs`:
+
+```json
+"providerRouting": {
+  "providers": [
+    {
+      "id": "main", "label": "Claude", "kind": "claude",
+      "models": [{ "id": "opus", "tier": 4 }, { "id": "sonnet", "tier": 3 }],
+      "tools": ["pen", "browser"], "room": "room available"
+    },
+    {
+      "id": "coding", "label": "Coding CLI", "kind": "cli",
+      "models": [{ "id": "coding-model", "tier": 4 }],
+      "tools": ["browser"], "room": "unknown"
+    }
+  ],
+  "roles": {
+    "builder": { "pick": "auto", "fallbackToAuto": false, "auto": { "provider": "main", "model": "opus", "hold": false, "why": "meets the job requirements" } },
+    "reviewer": { "pick": "coding/coding-model", "fallbackToAuto": false, "auto": { "provider": "main", "model": "opus", "hold": false } },
+    "quick": { "pick": "auto", "fallbackToAuto": false, "auto": { "provider": "main", "model": "sonnet", "hold": false } },
+    "live": { "pick": "auto", "fallbackToAuto": false, "auto": { "provider": "main", "model": "opus", "hold": false } }
+  }
+}
+```
+
+- `providers` is a read-only inventory in configured order. It exposes only `id`, `label`, `kind`, `models` (`id`, tier 1–4), `tools` and plain-text `room`. Unknown or stale meter readings must say unknown, not claim available room. Commands, arguments, meter paths, account folders and credentials are omitted.
+- All four roles default to `auto`. A fixed pick is `<provider>/<model>`; a model may itself contain `/`. `fallbackToAuto` defaults to false and appears only for fixed picks. A fixed choice waits when it cannot serve the job unless fallback is enabled. A removed fixed provider/model stays visible as unavailable rather than silently becoming Auto.
+- `auto` is the router's result for a representative job with that role set to Auto. It describes what Auto would choose now, including `hold`, `why` and `waitUntil` when it would wait. A real job still checks its own size, required tools and model restrictions.
+- The page sends only `set route.roles.<builder|reviewer|quick|live>.pick <auto|provider/model>` or `set route.roles.<role>.fallbackToAuto <on|off>`. The server validates the key and pair against the local route config before starting the brain; starter brains validate again. Custom brains must enforce the same boundary. Setting fallback requires a fixed pick.
+- Provider commands, paths, models, tiers, tools and meters are edited locally, never through panel settings, `setKeys`, `rule.*`, or saved role overrides. Role overrides are saved separately in `route-settings.json` under the Pitwall data folder; the local provider config remains authoritative.
+
+With `providerRouting`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
 
 ### Where it went (optional, its own call)
 
@@ -218,7 +255,7 @@ Print one object:
 
 - `at`: when the limits were read.
 - `rows`: what the router would pick now for each kind of job, one row per kind and size. A row has `kind` (`review`, `build`, `fix`, `merge` or any short word), `lane` (the size, or null), `rung` (the step, 1 to 5; 0 means no fresh reading, so the router used its default and the page says it can't tell), `model`, `account` (an account key), and optionally `draftOnly` (the tool that drafts on step 4), `waitUntil` (when a step 5 job may start), `after` (the account's 5 hour use after this job, a fraction) and `cause` (rows past step 1: `account`, `window` `"5 h"` or `"week"`, `used`, `resetsAt`: the window of the job's usual account that made it move; null when the brain can't tell, and the page says "an account is nearly full"). A row that could not be worked out has `error` instead, and the page says it could not be checked, never "fine".
-- The steps are: 1 the usual model on the account with the most room, 2 fewer jobs at once, 3 one model step down, 4 another tool drafts and Claude checks after the reset, 5 wait for the reset. `steps` (optional, five short names) renames them.
+- The legacy steps are: 1 the usual model on the account with the most room, 2 fewer jobs at once, 3 one model step down, 4 the brain's configured fallback, 5 wait for the reset. `steps` (optional, five short names) renames them. `draftOnly` still describes a draft when an older brain explicitly requests that behavior; it is not a restriction on provider roles.
 - `names` (optional): a display name per account key, such as `{ "primary": "Primary" }`.
 - `prs` (optional, top level): your open PRs, each `{ n, title, url, decision, draft, base, ci }` (`decision` as GitHub gives it, `base` the branch it merges into, `ci` one of `green`, `red`, `waiting`, `none`). The Overview shows one line counting them. Leave it out and there is no line.
 - `pacing` (optional): `{ "target": 0.98, "windows": [...] }`, one window per paid week (an account, or another tool such as Codex): `key`, `name`, `state` (`"on"`, `"fast"` spending faster than its budget, `"behind"` its leftover would expire, `"out"` at its goal), `used`, `goal`, `line` (where an even spend would be now), `perHour` (the recent spend, or null), `budgetPerHour` (what is left to the goal over the hours to the reset), `projected` (where it ends at the recent pace), `expires` (the share that would go unused), `hoursLeft`, `resetsAt` and `why`. The Accounts page shows one line per window, and the Overview shows the behind and out ones. Leave it out and the page shows the `forecasts` lines only.

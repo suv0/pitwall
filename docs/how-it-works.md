@@ -32,26 +32,26 @@ Each card has buttons. A button can run a command (for example "Build again now"
 
 ## Running now
 
-The Overview lists what is running at this moment: every review in progress, and the builder's one job. A row shows the PR or issue, which model on which account does it, the step it is on, and how long it has run. A progress bar compares the time with the usual time.
+The Overview lists what is running at this moment: every review in progress, and the builder's one job. A row shows the PR or issue, which provider and model does it, the step it is on, and how long it has run. A progress bar compares the time with the usual time.
 
 A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link opens what the job has done so far.
 
 ## Accounts and limits
 
-Your Claude accounts, Codex and OpenRouter each have a limit. Claude has two: use over the last 5 hours, and use over the week. The Overview shows one tile per account. The Limits page (Accounts and limits in the menu) shows the detail.
+Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Limits page (Accounts and limits in the menu) shows the detail.
 
-For each Claude account the page shows two bars, one for 5 hours and one for the week, and when each resets. Buttons set how the router treats the account:
+For each Claude account the page shows two bars, one for 5 hours and one for the week, and when each resets. A brain that offers account preferences can also show these buttons:
 
 - **Auto**: the router decides.
 - **Prefer**: use this account whenever it has room.
 - **Avoid**: use it only when the other account has no room.
 - **Off**: never use it.
 
-The **caps** (a weekly cap and a 5 hour cap, changed in steps of 5 from 50 to 100 percent) keep an account from being filled up. A mark on the bar shows the cap. Codex has a weekly cap too. OpenRouter has a weekly dollar cap and switches for the kinds of job it may take, and it never gives a verdict on a review. When it is off or over its cap, Claude does the job instead.
+The **caps** keep an account from being filled up. A mark on the bar shows the cap. Some brains also report weekly or dollar caps for other providers. All configured providers are peers: any can produce a review or take another role when its model and tools meet the job's requirements.
 
 **Read limits now** reads all accounts again. It takes one to three minutes and works at most once every five minutes. Without a press the limits are read about every 30 minutes. A chart shows each account's weekly use over the last 7 days.
 
-**Right now a new job would use** lists, for each kind of job, the model and account the router would pick at this moment.
+**Who does what** on Settings lists Builder, Reviewer, Quick and Live. Each role can use Auto or a fixed provider/model, and the Overview summarizes those choices. The provider list shows configured models, their tiers and available room; Auto previews show representative choices and the reasons for them. Live is a routing choice for brains that run live work, not a button that starts a session.
 
 **Where it went** answers "this account is at 70%: what took it?". For each account and each of its windows (5 hours, week) a bar splits the reading by kind of job (review, build, fix, merge and so on, one colour each) and grey for Other: your own sessions and anything not logged. Under the bar the PRs and issues are ranked by how much they used, with their percent and dollars. The parts always add up to the reading. When the logged jobs come to more than the reading, they are scaled down and the window says "estimated". The brain works this out from its run logs at most every 5 minutes, and only while the page is open. A brain that doesn't offer it shows no card.
 
@@ -59,15 +59,11 @@ The **caps** (a weekly cap and a 5 hour cap, changed in steps of 5 from 50 to 10
 
 When your brain can answer it, the Overview shows one line under the limit tiles. Most of the time it says "Limits fine: every job runs normally". When a limit is nearly full it names the jobs that now run differently and why, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed". It also warns when, at the recent pace, a limit would run out before it resets.
 
-The **If limits run low** card on the Accounts and limits page shows the full plan. It lists the steps below, each with the jobs that use it now, and how full the account will be after the job. The steps go in order, and a job takes the first one that works:
+With provider routing, Auto checks the tools and model tier the job needs, then compares suitable providers using capacity and pacing. It prefers the lowest available tier that meets the requirement. Known room comes before unknown room at the same tier. It can step down only to the job's configured floor, and otherwise waits with a reason and a reset time when known. It does not raise a small job's tier just to spend unused allowance.
 
-- **Step 1**: the model the job asks for, on the account with the most room.
-- **Step 2**: fewer jobs at once. Jobs already running finish, and nothing more starts for now.
-- **Step 3**: one model step down, for example from the strongest model to the next one. Some kinds of job never step down.
-- **Step 4**: another tool, such as Codex, writes a draft, and Claude checks it after the reset. This step is off unless you turn it on.
-- **Step 5**: wait for the reset. A job waits only when nothing else fits.
+A fixed role keeps its chosen provider/model and waits if it cannot run. The **Fall back to Auto** switch appears only for a fixed pick and is off by default. No provider is restricted to drafts because of its name, and screen reviews still need a provider configured with the required design tools.
 
-If the usage cannot be read at all, the router does not stop work. It uses the model the table names, on the first account.
+A provider configured with a meter waits when that reading is stale or unreadable. A provider explicitly configured without a meter may run with unknown room. Older Claude-only configurations keep their existing behavior, including their default choice when usage cannot be read. Brains may still send an **If limits run low** card with their own step names; the job's reason explains its actual route.
 
 ## Health
 
@@ -164,7 +160,7 @@ Below it, one card per group (for example Builder, Reviews, Usage and accounts).
 
 A setting you changed gets an amber edge and a **Changed** badge, and **Reset** next to it puts that one back. **Reset all to defaults** lists every change first and asks before it does anything. The brain keeps a copy of your current values, so a reset can be undone by hand.
 
-"Models and jobs at once" sets how many reviews run side by side and which model each kind of job uses. The router only picks the account. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
+**Who does what** chooses Auto or a configured provider/model for Builder, Reviewer, Quick and Live. Fixed picks show their optional fallback switch; Auto picks show what would be chosen now. Commands, login folders, meter files, model tiers and tools are configured only on the PC, never from the panel. Older brains can keep their own model settings. Other settings control how many jobs run side by side. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
 
 A change is saved at once. The agents read it on their next check, so a running job is not changed halfway.
 

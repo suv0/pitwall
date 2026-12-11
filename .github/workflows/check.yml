@@ -24,6 +24,12 @@ jobs:
         run: node core/ghlimit.selftest.mjs
       - name: Router selftest
         run: node core/route.selftest.mjs
+      - name: Provider peer routing selftest
+        run: node core/providers.selftest.mjs
+      - name: Provider settings and brain refusals
+        run: node core/provider-settings.selftest.mjs
+      - name: Provider dashboard and server refusals
+        run: node server/provider-routing.selftest.mjs
       - name: Reviewer selftest
         run: node reviewer/selftest.mjs
       - name: CI trigger selftest (every method, command refused from the panel)

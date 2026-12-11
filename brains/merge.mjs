@@ -12,6 +12,7 @@ export function route(verb, args) {
     return { error: `this brain has the parts "builder" and "reviews" (or "all"), not "${part}"` };
   }
   if (verb === "set") {
+    if (/^route\.roles\.(builder|reviewer|quick|live)\.(pick|fallbackToAuto)$/.test(args[0] ?? '')) return [{ name: 'builder', args: ['set', ...args] }];
     const m = /^(?:rule\.)?(builder|reviewer)\./.exec(args[0] ?? "");
     return m ? [{ name: m[1], args: ["set", ...args] }] : { error: `${args[0]} is not a setting of this brain (rule.builder.* or rule.reviewer.*)` };
   }
@@ -37,6 +38,8 @@ function mergeValue(a, b) {
 export function mergeStates(b, r) {
   const out = {};
   for (const k of new Set([...Object.keys(b), ...Object.keys(r)])) out[k] = mergeValue(b[k], r[k]);
+  // Both starter brains expose the same local route catalog; do not concatenate provider models.
+  if (b.providerRouting || r.providerRouting) out.providerRouting = b.providerRouting ?? r.providerRouting;
   // needsYou: the same card from both (the shared GitHub-limit card) shows once, high severity first.
   const seen = new Set();
   out.needsYou = [...(b.needsYou ?? []), ...(r.needsYou ?? [])].filter((c) => !seen.has(c.text) && seen.add(c.text)).sort((x, y) => (y.severity === "high") - (x.severity === "high"));

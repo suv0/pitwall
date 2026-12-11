@@ -1,13 +1,17 @@
 // node runner.mjs <run folder>
 // Started detached by tick.mjs. Reads <run folder>/job.json and runs, in order:
-//   1. one headless `claude -p` review (read-only tools, hooks off), log in run.log
+//   1. the selected local provider's review, log in run.log
 //   2. optionally one `codex exec` second look (read-only sandbox), answer in codex.md, log in codex.log
 // Each step has a hard time limit and is killed after `silenceMinutes` without any output. A heartbeat file is
 // written every 20 seconds. At the end it writes done.json; the next tick reads it.
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, extname, isAbsolute, join } from "node:path";
-import { killTree } from "../builder/common.mjs";
+import { killCommandTree } from "../builder/common.mjs";
+import { loadRouteConfig } from "../core/config.mjs";
+import { providerInvocation, providersFor } from "../core/providers.mjs";
+import { parseRun } from "./plan.mjs";
+import { requirementFor } from "../core/peer-route.mjs";
 
 const runDir = process.argv[2];
 const job = JSON.parse(readFileSync(join(runDir, "job.json"), "utf8"));
@@ -25,24 +29,29 @@ function findOnWindows(cmd) {
   return null;
 }
 const quote = (a) => (/^[\w@+=:,./\\-]+$/.test(a) ? a : `"${String(a).replace(/"/g, '""')}"`);
-function launch(command, args, opts) {
+function launch(command, args, opts, cli = false) {
+  if (cli && /\.(cmd|bat)$/i.test(command)) throw new Error("provider batch shims require a shell; configure node and the CLI script or a native executable");
   if (process.platform !== "win32") return spawn(command, args, opts); // same process group as the runner, so one group kill from the tick reaches it
   const file = findOnWindows(command);
+  if (cli) {
+    if (/\.(cmd|bat)$/i.test(file ?? "")) throw new Error("provider batch shims require a shell; configure node and the CLI script or a native executable");
+    return spawn(file ?? command, args, opts);
+  }
   if (!file || /\.(exe|com)$/i.test(file)) return spawn(file ?? command, args, opts);
   return spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `"${[file, ...args].map(quote).join(" ")}"`], { ...opts, windowsVerbatimArguments: true });
 }
 
 // One step: stdin text in, output appended to logFile. Resolves { code, reason } where reason is ok, timeout, silence or error.
-function step({ name, command, args, stdin, logFile, minutes, silenceMinutes }) {
+function step({ name, command, args, stdin, logFile, minutes, silenceMinutes, cli = false, env = process.env, onOutput }) {
   return new Promise((resolve) => {
     let reason = null, child, last = Date.now();
-    try { child = launch(command, args, { cwd: job.cwd, windowsHide: true, env: process.env }); }
+    try { child = launch(command, args, { cwd: job.cwd, windowsHide: true, env, shell: false }, cli); }
     catch (e) { note(logFile, { type: "runner_error", step: name, message: String(e.message) }); return resolve({ code: 127, reason: "error" }); }
-    const stop = (why) => { if (reason) return; reason = why; note(logFile, { type: "runner_kill", step: name, reason: why }); if (child.pid) killTree(child.pid); };
+    const stop = (why) => { if (reason) return; reason = why; note(logFile, { type: "runner_kill", step: name, reason: why }); if (child.pid) killCommandTree(child.pid); };
     const limit = setTimeout(() => stop("timeout"), minutes * 60_000);
     const watch = setInterval(() => { if (Date.now() - last > silenceMinutes * 60_000) stop("silence"); }, 30_000);
     const out = (d) => { last = Date.now(); try { appendFileSync(logFile, d); } catch {} };
-    child.stdout?.on("data", out); child.stderr?.on("data", out);
+    child.stdout?.on("data", (d) => { out(d); onOutput?.(d); }); child.stderr?.on("data", out);
     child.stdin?.on("error", () => {});
     child.on("error", (e) => { note(logFile, { type: "runner_error", step: name, message: String(e.message) }); stop("error"); });
     child.on("close", (code) => { clearTimeout(limit); clearInterval(watch); resolve({ code, reason: reason ?? (code === 0 ? "ok" : "error") }); });
@@ -51,20 +60,60 @@ function step({ name, command, args, stdin, logFile, minutes, silenceMinutes }) 
 }
 
 const result = { startedAt: new Date().toISOString() };
-const claude = await step({
-  name: "claude", command: job.claudeCommand, logFile: join(runDir, "run.log"), minutes: job.minutes, silenceMinutes: job.silenceMinutes,
-  stdin: readFileSync(join(runDir, "prompt.md"), "utf8"),
-  args: ["-p", "--model", job.model, "--output-format", "stream-json", "--verbose", "--settings", join(runDir, "settings.json"),
-    "--strict-mcp-config", "--no-session-persistence", ...(job.addDir ? ["--add-dir", job.addDir] : []), "--allowedTools", "Read,Grep,Glob"],
-});
-result.claude = claude;
-if (claude.reason === "ok" && job.codex) {
+const cli = job.builder === "cli", logFile = join(runDir, "run.log");
+async function primaryReview() {
+  try {
+    if (job.builder && !["claude", "cli"].includes(job.builder)) throw new Error("unknown provider execution kind");
+    const config = job.provider || cli ? loadRouteConfig() : null;
+    const provider = config ? providersFor(config).find((p) => p.id === job.provider) : null;
+    const route = { ...job, kind: "review" };
+    const model = provider?.models.find((m) => m.id === job.model);
+    if (config && (!provider || provider.kind !== (cli ? "cli" : "claude") || !model || (model.kinds && !model.kinds.includes("review")) || (model.sizes && !model.sizes.includes(job.size)))) throw new Error("the selected provider or model changed since routing; route the review again");
+    const needs = config && (config.providers || config.requirements || job.needs?.length) ? requirementFor(route, config).needs : [];
+    const missing = needs.filter((tool) => !provider.tools.includes(tool));
+    if (missing.length) throw new Error(`the selected provider no longer has required tools: ${missing.join(", ")}; route the review again`);
+    if (!cli && needs.some((tool) => !["read", "edit", "shell"].includes(tool)) && !provider?.reviewAllowedTools?.length) throw new Error("the selected Claude provider needs local reviewAllowedTools for the required review capabilities");
+    const promptFile = join(runDir, "prompt.md"), prompt = readFileSync(promptFile, "utf8");
+    if (cli) {
+      const invocation = providerInvocation(config, route, { promptFile, runDir, cwd: job.cwd });
+      let output = "";
+      const primary = await step({ name: job.provider, command: invocation.file, args: invocation.args, stdin: invocation.stdin ? prompt : undefined, logFile, minutes: Math.min(job.minutes, invocation.timeoutMs / 60_000), silenceMinutes: job.silenceMinutes, cli: true, onOutput: (d) => { output = (output + d.toString()).slice(-400_000); } });
+      let answer = "";
+      if (primary.reason === "ok") {
+        try { const file = join(runDir, "primary.md"); if (statSync(file).size <= 400_000) answer = readFileSync(file, "utf8").trim(); } catch {}
+        const parsed = parseRun(output);
+        answer ||= parsed.result || (/^\s*VERDICT:/i.test(output) ? output.trim() : "");
+        if (parsed.error || !answer) primary.reason = "error";
+      }
+      note(logFile, { type: "result", is_error: primary.reason !== "ok" || !answer, result: answer });
+      return primary;
+    }
+    const env = { ...process.env };
+    if (provider?.configDir) env.CLAUDE_CONFIG_DIR = provider.configDir;
+    if (provider?.tokenEnv && process.env[provider.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[provider.tokenEnv];
+    const reviewTools = config?.providers ? provider.reviewAllowedTools ?? [] : [];
+    const mcpArgs = config?.providers && provider.reviewMcpConfig ? ["--strict-mcp-config", "--mcp-config", provider.reviewMcpConfig] : reviewTools.length ? [] : ["--strict-mcp-config"];
+    return await step({
+      name: "claude", command: job.claudeCommand, logFile, minutes: job.minutes, silenceMinutes: job.silenceMinutes, env,
+      stdin: prompt,
+      args: ["-p", "--model", job.model, "--output-format", "stream-json", "--verbose", "--settings", join(runDir, "settings.json"),
+        ...mcpArgs, "--no-session-persistence", ...(job.addDir ? ["--add-dir", job.addDir] : []), "--allowedTools", ["Read", "Grep", "Glob", ...reviewTools].join(",")],
+    });
+  } catch (e) {
+    note(logFile, { type: "runner_error", step: job.provider || "primary", message: String(e.message) });
+    return { code: 127, reason: "error" };
+  }
+}
+const primary = await primaryReview();
+result.primary = primary;
+if (!cli) result.claude = primary;
+if (primary.reason === "ok" && job.codex) {
   const c = job.codex;
   const args = ["exec", ...(c.model ? ["-m", c.model] : []), ...(c.effort ? ["-c", `model_reasoning_effort=${c.effort}`] : []), "-s", "read-only", "-C", job.cwd, "--skip-git-repo-check", "-o", join(runDir, "codex.md"), "-"];
   result.codex = await step({ name: "codex", command: c.command, args, logFile: join(runDir, "codex.log"), minutes: c.minutes, silenceMinutes: job.silenceMinutes, stdin: readFileSync(join(runDir, "codex-prompt.md"), "utf8") });
 }
 clearInterval(hb);
 result.endedAt = new Date().toISOString();
-note(join(runDir, "run.log"), { type: "runner_exit", code: claude.code });
+note(join(runDir, "run.log"), { type: "runner_exit", code: primary.code });
 writeFileSync(join(runDir, "done.json"), JSON.stringify(result));
 setTimeout(() => process.exit(0), 300);

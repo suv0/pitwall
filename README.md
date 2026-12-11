@@ -29,6 +29,7 @@ The **How it works** page in the panel shows this round with the lit step moving
 - **Needs you first.** Only things a person can act on, each with who is on it (fixing itself, waiting on someone, needs you) and one safe button. When every health check is fine they fold into one line.
 - **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
 - **See who and why.** Every PR and issue shows who opened it, each waiting PR says what happens to it next, and a daily job limit shows when the next job can start.
+- **Choose who does what.** Builder, Reviewer, Quick and Live can use Auto or a configured provider/model. Claude, Codex, OpenRouter and other local CLIs are peers; Auto considers tools, model tiers, capacity and pacing. Fixed picks wait unless you turn on fallback.
 - **Change how the agents work.** Settings lists the brain's own rules as plain settings (time limits, retries, how many reviews run at once, usage levels, pop-ups), each a number or an On/Off switch that the agents read on their next check.
 - **Dark or light.** A switch under the page list goes Dark, Light or Match system and remembers your choice; every colour pair passes WCAG AA in both.
 - **Up next and Issue sync.** Pick which reviews and builds go first and in what order; a daily sync checks your open issues against the newest docs and proposes changes for your Okay.
@@ -76,7 +77,7 @@ Then point the panel at it in `config.json` (next section) and start `node serve
 
 ## Use it with your own repo
 
-The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder (it builds issues into PRs and answers review comments and failing checks) that uses `gh` and the `claude` CLI, with a `brain.mjs` that feeds the panel.
+The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder that builds issues into PRs and answers review comments and failing checks. It uses `gh` and a coding provider, with a `brain.mjs` that feeds the panel. Setup starts with Claude; enable the [shared provider router](core/README.md) to choose from your locally configured providers.
 
 Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. With no brain set, it opens on **Setup**, four steps with a button each:
 
@@ -89,7 +90,9 @@ To keep the panel server itself running: on Windows run `scripts/install-task.ps
 
 **A starter reviewer too.** [`reviewer/`](reviewer/README.md) reviews your open PRs on a schedule with token-saving defaults: it sorts each PR into a lane and picks a model for it, reviews only what changed since the last review, lightens huge PRs, and can add a Codex second look under one weekly cap. It is a dry run until you set `"post": true`. Try it with `node reviewer/tick.mjs --plan`.
 
-Read the builder's [Safety section](builder/README.md) before you turn it on: it runs Claude with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
+Read the builder's [Safety section](builder/README.md) before you turn it on: it runs a coding provider with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
+
+**Provider choices stay local.** Define providers, models, editable tiers, tools, meters and CLI argument lists in the route config. Settings > Who does what can select only a pair already defined there. Auto chooses suitable providers; a fixed pair waits if unavailable unless fallback is on. Existing Claude account configurations still work, and enabled `otherBuilder` configurations become peer providers. See [core/README.md](core/README.md) for examples and compatibility. Quick and Live are available to brains that route those kinds of work; the starters do not launch interactive sessions.
 
 Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
 
@@ -145,6 +148,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 - **Local only.** The server listens on 127.0.0.1. It refuses any request whose `Host` isn't exactly `127.0.0.1:<port>`, which blocks DNS-rebinding pages. It refuses a POST whose `Origin` doesn't match.
 - **No framing.** Every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so another site can't put the panel in a hidden frame and trick a click.
 - **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs in the [Verbs table](docs/state-schema.md#verbs), and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
+- **Local provider configuration.** The panel can pick known provider/model pairs, but cannot supply commands, tools, login folders or meter paths. Runners resolve executable settings locally, pass argument arrays without a shell and enforce timeouts.
 - **No dangerous buttons.** There's no approve, merge or dismiss. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
 - **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its six steps (check, save, clone, dry, enable, disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
@@ -164,6 +168,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | `server/door.mjs` | The phone door on the Tailscale address. |
 | `builder/` | The starter issue builder and its brain ([README](builder/README.md)). |
 | `reviewer/` | The starter PR reviewer and its brain: lanes, delta re-reviews, an optional Codex second look ([README](reviewer/README.md)). |
+| `core/` | Shared provider routing, role choices, usage meters and pacing ([README](core/README.md)). |
 | `examples/minimal-brain.mjs` | A small working brain (GitHub PRs and CI through `gh`). |
 | `docs/state-schema.md` | The brain contract. |
 | `docs/how-it-works.md` | What each part does and what each button does. Also shown in the panel. |

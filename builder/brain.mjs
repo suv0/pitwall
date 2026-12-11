@@ -14,6 +14,9 @@
 // Use the same --config / BUILDER_CONFIG as the scheduled tick if your config is not next to tick.mjs.
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
+import { loadRouteConfig } from '../core/config.mjs';
+import { routingState } from '../core/route.mjs';
+import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
@@ -99,6 +102,10 @@ function resetRules() {
 
 // ---- verbs --------------------------------------------------------------------------------------------------------
 if (verb && verb !== "--json") {
+  if (verb === 'set' && String(arg).startsWith('route.')) {
+    try { say(true, setRoleSetting(loadRouteConfig(), arg, arg2)); } catch (e) { say(false, e.message); }
+  }
+  if (verb === 'defaults') resetRoleSettings();
   if (["pause", "resume", "stop"].includes(verb)) {
     if (arg !== "builder" && arg !== "all") say(false, `this brain has only the builder part, not "${arg}"`);
     const next = verb === "resume" ? "on" : verb === "pause" ? "paused" : "stopped";
@@ -171,10 +178,10 @@ function step(j) {
         if (part.type === "text" && part.text?.trim()) return part.text.trim().replace(/\s+/g, " ").slice(0, 100);
       }
     } catch {
-      if (j.builder === "other" && l.trim()) return l.trim().replace(/\s+/g, " ").slice(0, 100);
+      if (["other", "cli"].includes(j.builder) && l.trim()) return l.trim().replace(/\s+/g, " ").slice(0, 100);
     }
   }
-  return j.builder === "other" ? `${j.tool ?? "Other builder"} is running; see log` : "starting";
+  return ["other", "cli"].includes(j.builder) ? `${j.provider ?? j.tool ?? "CLI provider"} is running; see log` : "starting";
 }
 
 // builder.log: "<ISO> <kind> <n> ended: <outcome>[ (PR n)][: note][ after <m> min]" is one finished job.
@@ -210,7 +217,7 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
   const lead = hc.level === "major" ? "is held on a major point" : hc.level === "failed" ? "was judged small, but the track-and-merge did not finish" : "is approved and green but held";
   if (control.holdGo?.[n] === hc.head) needsYou.push({ severity: "medium", owner: "auto", text: `PR ${n} ${lead}: ${hc.point}`, status: "You chose Merge and track: the builder opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges on its next tick.", since: hc.at, actions: [{ label: "Open PR", url: prUrl(n) }] });
   else needsYou.push({ severity: "high", owner: "you", text: `PR ${n} ${lead}: ${hc.point}`, since: hc.at,
-    status: `Approved, every check green, no open thread. ${hc.level === "major" ? "Claude judged the held point major, so it did not merge." : hc.level === "ask" ? "When a merge is held is set to Always ask." : "The builder log says what stopped it."} Merge and track opens a tracking issue, tells the reviewer, dismisses the change request and merges. Hold leaves it for the reviewer.`,
+    status: `Approved, every check green, no open thread. ${hc.level === "major" ? "The selected model judged the held point major, so it did not merge." : hc.level === "ask" ? "When a merge is held is set to Always ask." : "The builder log says what stopped it."} Merge and track opens a tracking issue, tells the reviewer, dismisses the change request and merges. Hold leaves it for the reviewer.`,
     actions: [{ label: "Merge and track", verb: "hold-merge", args: [String(n)] }, { label: "Hold", verb: "hold-keep", args: [String(n)] }, { label: "Open PR", url: prUrl(n) }] });
 }
 const checkedMin = min(state.checkedAt);
@@ -242,10 +249,11 @@ const meterAccounts = () => {
 const accounts = meterAccounts();
 
 const out = {
+  ...(cfg.router ? { providerRouting: routingState() } : {}),
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {
-    job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
+    job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", provider: running.provider ?? running.account ?? null, model: running.model ?? null, account: running.account ?? null, tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
     openPrs,
   },
   health: [

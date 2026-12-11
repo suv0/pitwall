@@ -1,33 +1,79 @@
 {
-  "accounts": [
-    { "key": "main", "label": "Main account", "configDir": "~/.claude" },
-    { "key": "second", "label": "Second account", "configDir": "~/.claude-second", "tokenEnv": "" }
+  "providers": [
+    {
+      "id": "claude-main",
+      "label": "Claude account",
+      "kind": "claude",
+      "configDir": "~/.claude",
+      "tokenEnv": "",
+      "models": [
+        { "id": "haiku", "tier": 1 },
+        { "id": "sonnet", "tier": 3 },
+        { "id": "opus", "tier": 4 },
+        { "id": "fable", "tier": 4 }
+      ],
+      "meter": "claude",
+      "tools": ["read", "edit", "shell", "pen"],
+      "reviewAllowedTools": ["mcp__pencil__batch_get", "mcp__pencil__get_screenshot"]
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "kind": "cli",
+      "models": [
+        { "id": "gpt-6-sol", "tier": 3 },
+        { "id": "gpt-6.1-sol", "tier": 4 },
+        { "id": "gpt-6-astra", "tier": 4 }
+      ],
+      "meter": "unknown",
+      "tools": ["read", "edit", "shell"],
+      "command": ["node", "/path/to/codex/bin/codex.js", "-a", "never", "exec", "--model", "{model}", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "{runDir}", "-"],
+      "input": "stdin",
+      "timeoutSeconds": 5400
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "kind": "cli",
+      "models": [
+        { "id": "google/flash", "tier": 1 },
+        { "id": "moonshotai/kimi", "tier": 2 },
+        { "id": "qwen/qwen-max", "tier": 2 }
+      ],
+      "meter": "unknown",
+      "tools": [],
+      "command": ["node", "/path/to/openrouter-agent.mjs", "--model", "{model}", "--prompt", "{promptFile}", "--run-dir", "{runDir}"],
+      "input": "file",
+      "timeoutSeconds": 5400
+    }
   ],
-  "models": ["haiku", "sonnet", "opus"],
-  "first": {
-    "review": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
-    "build": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
-    "fix": { "words": "sonnet", "light": "sonnet", "screens": "opus", "critical": "opus", "*": "opus" },
-    "merge": { "*": "sonnet" },
-    "*": { "*": "sonnet" }
+  "roles": { "builder": "auto", "reviewer": "auto", "quick": "auto", "live": "auto" },
+  "requirements": {
+    "build": {
+      "light": { "tier": 3, "floor": 3, "needs": ["read", "edit", "shell"] },
+      "critical": { "tier": 4, "floor": 4, "needs": ["read", "edit", "shell"] },
+      "*": { "tier": 3, "floor": 3, "needs": ["read", "edit", "shell"] }
+    },
+    "fix": {
+      "critical": { "tier": 4, "floor": 4, "needs": ["read", "edit", "shell"] },
+      "*": { "tier": 3, "floor": 3, "needs": ["read", "edit", "shell"] }
+    },
+    "finish": {
+      "critical": { "tier": 4, "floor": 4, "needs": ["read", "edit", "shell"] },
+      "*": { "tier": 3, "floor": 3, "needs": ["read", "edit", "shell"] }
+    },
+    "review": {
+      "words": { "tier": 2, "floor": 2, "needs": [] },
+      "screens": { "tier": 4, "floor": 4, "needs": ["pen"] },
+      "critical": { "tier": 4, "floor": 4, "needs": [] },
+      "*": { "tier": 3, "floor": 3, "needs": [] }
+    },
+    "quick": { "*": { "tier": 1, "floor": 1, "needs": [] } },
+    "live": { "*": { "tier": 4, "floor": 4, "needs": [] } },
+    "*": { "*": { "tier": 3, "floor": 3, "needs": [] } }
   },
-  "ceiling": "opus",
-  "floor": "sonnet",
-  "noStepDown": ["critical"],
-  "caps": { "fiveHour": 90, "week": 95, "byModel": { "sonnet": { "fiveHour": 94, "week": 97 }, "haiku": { "fiveHour": 97, "week": 99 } } },
-  "reserve": { "account": "main", "fiveHour": 60, "week": 60 },
+  "caps": { "fiveHour": 90, "week": 95 },
+  "reserve": { "account": "claude-main", "fiveHour": 60, "week": 60 },
   "staleMinutes": 70,
-  "waitIfResetWithinMinutes": 15,
-  "draftTool": { "enabled": false, "name": "", "kinds": ["review"] },
-  "otherBuilder": {
-    "enabled": false,
-    "tool": "codex",
-    "command": ["codex", "-a", "never", "exec", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "{runDir}", "-"],
-    "input": "stdin",
-    "kinds": ["build", "fix", "finish"],
-    "sizes": ["words", "light"],
-    "when": "claudeLow",
-    "timeoutSeconds": 5400,
-    "caps": { "fiveHour": 90, "week": 95 }
-  }
+  "waitIfResetWithinMinutes": 15
 }

@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { OTHER_DEFAULTS } from "./other-builder.mjs";
+import { readRoleSettings } from "./provider-settings.mjs";
 
 export const CORE_DIR = dirname(fileURLToPath(import.meta.url));
 const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
@@ -30,7 +31,7 @@ export const DEFAULTS = {
   reserve: { account: "", fiveHour: 60, week: 60 }, // account kept for your own sessions: used only while under these
   staleMinutes: 70, // a reading older than this is ignored
   waitIfResetWithinMinutes: 15,
-  draftTool: { enabled: false, name: "", kinds: ["review"] }, // rung 4: another tool drafts while Claude is out
+  draftTool: { enabled: false, name: "", kinds: ["review"] }, // deprecated; no executable means no runnable provider
   otherBuilder: OTHER_DEFAULTS, // local config only; the panel cannot set executable configuration
   // Pacing (core/pace.mjs): end each week near `target`% at its reset, slow when spending too fast, spend more when behind.
   pace: { enabled: true, target: 98, fastAt: 125, behindBy: 5, liftModel: true },
@@ -52,5 +53,10 @@ export function loadRouteConfig(file) {
   const c = merge(DEFAULTS, raw);
   if (!Array.isArray(raw.accounts) || !raw.accounts.length) c.accounts = DEFAULTS.accounts;
   c.accounts = c.accounts.filter((a) => a && a.key).map((a) => ({ key: String(a.key), label: a.label || String(a.key), configDir: expand(a.configDir || "~/.claude"), tokenEnv: a.tokenEnv || "" }));
+  if (Array.isArray(c.providers)) c.providers = c.providers.map((p) => ({ ...p,
+    ...(p.kind === 'claude' ? { configDir: expand(p.configDir || '~/.claude') } : {}),
+    ...(p.reviewMcpConfig ? { reviewMcpConfig: expand(isAbsolute(p.reviewMcpConfig) || /^~/.test(p.reviewMcpConfig) ? p.reviewMcpConfig : resolve(dirname(f), p.reviewMcpConfig)) } : {}),
+    ...(p.meter?.kind === 'file' ? { meter: { ...p.meter, path: expand(isAbsolute(p.meter.path) || /^~/.test(p.meter.path) ? p.meter.path : resolve(dirname(f), p.meter.path)) } } : {}) }));
+  c.roles = { ...c.roles, ...readRoleSettings(c) };
   return c;
 }
