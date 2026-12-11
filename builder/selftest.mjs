@@ -175,7 +175,7 @@ const foldReplies = (pr, threads = [], base = [foldBase], green = true) => ({
   "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [] }, pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } },
   "api --paginate repos/o/r/commits": JSON.stringify({ name: "CI", status: "completed", conclusion: green ? "success" : "failure" }) + "\n",
   "api repos/o/r/commits": "",
-  "api --paginate repos/o/r/pulls/10/reviews": [{ user: { login: "reviewer", type: "User" } }, { user: { login: "robot[bot]", type: "Bot" } }, { user: { login: "base-author", type: "User" } }, { user: { login: "reviewer", type: "User" } }],
+  "api --paginate repos/o/r/pulls/10/reviews": [{ user: { login: "reviewer", type: "User" } }, { user: { login: "bob", type: "User" } }, { user: { login: "robot[bot]", type: "Bot" } }, { user: { login: "base-author", type: "User" } }, { user: { login: "reviewer", type: "User" } }],
   "pr merge": "", "pr comment": "", "api repos/o/r/pulls/10/requested_reviewers": "",
   "api repos/o/r/pulls/11": true,
 });
@@ -189,7 +189,7 @@ const foldRun = ({ pr = {}, threads = [], base, green, merge = {}, rec = {}, con
 };
 let folded = foldRun();
 check("F1 green clean stack folds without separate approval, pinned squash", folded.calls.some((x) => x.includes(`pr merge 11 -R o/r --squash --match-head-commit ${fsha}`)) && folded.state.prs[11].mergedAt && folded.state.history.some((x) => /folded into PR 10/.test(x.note)), folded);
-check("F2 base reviewers notified once, bots and base author excluded", folded.calls.filter((x) => x.startsWith("pr comment 10 ")).length === 1 && folded.calls.some((x) => /pr comment 10 .*@reviewer/.test(x) && !/@robot|@base-author/.test(x)) && folded.calls.some((x) => x.includes("requested_reviewers") && x.includes("reviewers[]=reviewer")), folded.calls);
+check("F2 base reviewers notified once (including bob), bots and base author excluded", folded.calls.filter((x) => x.startsWith("pr comment 10 ")).length === 1 && folded.calls.some((x) => /pr comment 10 .*@reviewer/.test(x) && x.includes("@bob") && !/@robot|@base-author/.test(x)) && folded.calls.some((x) => x.includes("requested_reviewers") && x.includes("reviewers[]=reviewer") && x.includes("reviewers[]=bob")), folded.calls);
 folded = foldRun({ reset: false });
 check("F3 a successful fold never runs twice on the same head", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
 for (const [name, opts] of [

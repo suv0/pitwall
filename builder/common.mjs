@@ -22,7 +22,7 @@ const home = (p, base) => {
 const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
-  blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
+  blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
   fix: { adoptOwnPrs: false },
   sizeLabels: { "size:words": "words", "size:light": "light", "size:screens": "screens", "size:critical": "critical" },
