@@ -5,7 +5,7 @@ export const ROLES = ['builder', 'reviewer', 'quick', 'live'];
 const idOK = (s) => typeof s === 'string' && /^[a-zA-Z0-9_][\w.-]{0,63}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
 const modelOK = (s) => typeof s === 'string' && /^[\w][\w./:-]{0,159}$/.test(s);
 const tierOf = (m, i, n) => ({ haiku: 1, sonnet: 3, opus: 4, fable: 4 }[m] ?? Math.max(1, Math.min(4, Math.round(1 + i * 3 / Math.max(1, n - 1)))));
-export const roleFor = ({ role, kind }) => ROLES.includes(role) ? role : ['build', 'fix', 'finish'].includes(kind) ? 'builder' : kind === 'review' ? 'reviewer' : kind === 'live' ? 'live' : 'quick';
+export const roleFor = ({ role, kind }) => ROLES.includes(role) ? role : ['build', 'fix', 'finish', 'check'].includes(kind) ? 'builder' : kind === 'review' ? 'reviewer' : kind === 'live' ? 'live' : 'quick';
 
 export function providersFor(config) {
   let list = config.providers;
@@ -20,7 +20,7 @@ export function providersFor(config) {
   }
   if (!Array.isArray(list) || !list.length) throw new Error('provider config needs a nonempty providers list');
   const seen = new Set();
-  return list.map((p) => {
+  list = list.map((p) => {
     if (!p || !idOK(p.id) || seen.has(p.id) || !['claude', 'cli'].includes(p.kind)) throw new Error('provider config has an invalid or duplicate provider');
     seen.add(p.id);
     const models = p.models ?? (config.models ?? []).filter((m) => m?.provider === p.id);
@@ -29,11 +29,16 @@ export function providersFor(config) {
     const normalized = models.map((m) => {
       if (!m || !modelOK(m.id) || names.has(m.id) || !Number.isInteger(m.tier) || m.tier < 1 || m.tier > 4 || (m.provider && m.provider !== p.id)) throw new Error(`provider config: invalid model on ${p.id}`);
       if (m.kinds !== undefined && (!Array.isArray(m.kinds) || !m.kinds.every(idOK))) throw new Error(`provider config: invalid kinds on ${p.id}`);
+      // Optional engine field: how well the model does each work category, 0-10 (see config.engine in core/README.md).
+      if (m.capability !== undefined && (!m.capability || typeof m.capability !== 'object' || Array.isArray(m.capability) || !Object.entries(m.capability).every(([k, v]) => idOK(k) && Number.isFinite(v) && v >= 0 && v <= 10))) throw new Error(`provider config: invalid capability on ${p.id}`);
       names.add(m.id); return { ...m, provider: p.id };
     });
     if (p.tools !== undefined && (!Array.isArray(p.tools) || !p.tools.every(idOK))) throw new Error(`provider config: invalid tools on ${p.id}`);
     if (p.reviewAllowedTools !== undefined && (!Array.isArray(p.reviewAllowedTools) || !p.reviewAllowedTools.every((t) => typeof t === 'string' && /^[\w*().:\/-]+$/.test(t)))) throw new Error(`provider config: invalid reviewAllowedTools on ${p.id}`);
     if (p.reviewMcpConfig !== undefined && (typeof p.reviewMcpConfig !== 'string' || !p.reviewMcpConfig.trim() || p.reviewMcpConfig.includes('\0'))) throw new Error(`provider config: invalid reviewMcpConfig on ${p.id}`);
+    // Optional engine fields: the share of the provider's tightest window one small job of a kind uses, and who checks its work.
+    if (p.jobCost !== undefined && (!p.jobCost || typeof p.jobCost !== 'object' || Array.isArray(p.jobCost) || !Object.entries(p.jobCost).every(([k, v]) => idOK(k) && Number.isFinite(v) && v >= 0 && v <= 1))) throw new Error(`provider config: invalid jobCost on ${p.id}`);
+    if (p.checkedBy !== undefined && (![p.checkedBy].flat().length || ![p.checkedBy].flat().every((id) => idOK(id) && id !== p.id))) throw new Error(`provider config: invalid checkedBy on ${p.id}`);
     const meter = p.meter ?? (p.kind === 'claude' ? 'claude' : 'unknown');
     if (meter !== 'claude' && meter !== 'unknown' && !(meter?.kind === 'file' && typeof meter.path === 'string' && meter.path.trim())) throw new Error(`provider config: invalid meter on ${p.id}`);
     if (meter === 'claude' && p.kind !== 'claude') throw new Error(`provider config: Claude meter requires a Claude account`);
@@ -45,8 +50,12 @@ export function providersFor(config) {
         || (out.input === 'file' && !p.command.includes('{promptFile}')) || !Number.isFinite(out.timeoutSeconds) || out.timeoutSeconds < 1 || out.timeoutSeconds > 36000)
         throw new Error(`provider config: invalid local command, input or timeout for ${p.id}`);
     }
+    if (p.checkedBy !== undefined) out.checkedBy = [p.checkedBy].flat();
     return out;
   });
+  // checkedBy names other configured providers only.
+  for (const p of list) if (p.checkedBy && !p.checkedBy.every((id) => list.some((q) => q.id === id))) throw new Error(`provider config: checkedBy on ${p.id} names an unknown provider`);
+  return list;
 }
 
 export function rolePick(config, role) {
@@ -60,7 +69,7 @@ export function rolePick(config, role) {
 export function providerInvocation(config, route, { promptFile, runDir, cwd }) {
   const p = providersFor(config).find((p) => p.id === route.provider);
   const m = p?.models.find((m) => m.id === route.model);
-  if (!p || p.kind !== 'cli' || route.builder !== 'cli' || !m || (m.kinds && !m.kinds.includes(route.kind)) || (m.sizes && !m.sizes.includes(route.size))) throw new Error('selected CLI provider/model is no longer configured for this job; route again');
+  if (!p || p.kind !== 'cli' || route.builder !== 'cli' || !m || (m.kinds && !m.kinds.includes(route.kind) && !(route.kind === 'check' && m.kinds.some((k) => ['build', 'fix', 'finish'].includes(k)))) || (m.sizes && !m.sizes.includes(route.size))) throw new Error('selected CLI provider/model is no longer configured for this job; route again');
   const values = { promptFile, runDir, cwd, kind: route.kind, size: route.size ?? '', model: route.model, provider: p.id };
   const [file, ...args] = p.command.map((a) => /^\{\w+\}$/.test(a) ? (Object.hasOwn(values, a.slice(1, -1)) ? String(values[a.slice(1, -1)]) : (() => { throw new Error(`unknown provider command placeholder ${a}`); })()) : a);
   return { file, args, stdin: p.input === 'stdin', timeoutMs: p.timeoutSeconds * 1000 };

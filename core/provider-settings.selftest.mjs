@@ -64,7 +64,7 @@ try {
   for (const brain of ['builder/brain.mjs', 'reviewer/brain.mjs', 'brains/both.mjs']) {
     const run = (...args) => spawnSync(process.execPath, [brain, ...args], { env, encoding: 'utf8', windowsHide: true, timeout: 20000 });
     const valid = run('set', 'route.roles.live.pick', 'cli/vendor/model:free'); assert.equal(valid.status, 0, valid.stdout + valid.stderr);
-    for (const args of [['route.roles.builder.command', 'node'], ['route.roles.builder.pick', 'cli/missing'], ['route.providers.path', '/tmp']]) assert.notEqual(run('set', ...args).status, 0);
+    for (const args of [['route.roles.builder.command', 'node'], ['route.roles.builder.pick', 'cli/missing'], ['route.providers.path', '/tmp'], ['route.engine.minCapability', '0'], ['route.providers.cli.checkedBy', 'main'], ['route.jobCost', '0']]) assert.notEqual(run('set', ...args).status, 0);
     const state = run('--json'); assert.equal(state.status, 0, state.stdout + state.stderr);
     const json = JSON.parse(state.stdout); assert.equal(json.providerRouting.providers.length, 1); assert.equal(json.providerRouting.roles.live.pick, 'cli/vendor/model:free');
   }

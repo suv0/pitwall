@@ -1,15 +1,16 @@
-// node runner.mjs <prompt file> <log file> <model> <checkout dir> [claude|cli] [kind] [size] [provider]
+// node runner.mjs <prompt file> <log file> <model> <checkout dir> [claude|cli] [kind] [size] [provider] [nopush]
 // Started detached by tick.mjs. Streams one local tool's output, writes a heartbeat every 20 seconds,
 // and appends the shared runner_exit line when it ends. Then it asks for a new tick.
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
 import { HERE, killCommandTree, loadConfig } from "./common.mjs";
+import { noPushEnv } from "./jobkit.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
 
-const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId] = process.argv.slice(2);
+const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId, pushMode] = process.argv.slice(2);
 const builder = requestedBuilder === "other" ? "cli" : requestedBuilder;
 const provider = providerId || (requestedBuilder === "other" ? model : "");
 const c = loadConfig();
@@ -33,10 +34,14 @@ const quote = (a) => (/^[\w@+=:,./\-]+$/.test(a) ? a : `"${String(a).replace(/"/
 function launch() {
   if (!["claude", "cli"].includes(builder)) throw new Error("unknown provider execution kind");
   const opts = { cwd: cwd || process.cwd(), windowsHide: true, env: { ...process.env }, shell: false };
+  // checkedBy: only the job's own process refuses pushes; this runner's env (and the tick it starts next) stays clean.
+  if (pushMode === "nopush") Object.assign(opts.env, noPushEnv(opts.env));
   const config = provider || builder === "cli" ? loadRouteConfig() : null;
   const selected = config ? providersFor(config).find((p) => p.id === provider) : null;
   const selectedModel = selected?.models.find((m) => m.id === model);
-  if (config && (!selected || selected.kind !== builder || !selectedModel || (selectedModel.kinds && !selectedModel.kinds.includes(kind)) || (selectedModel.sizes && !selectedModel.sizes.includes(size)))) throw new Error("the selected provider or model changed since routing; route the job again");
+  // A check job (checkedBy) runs on a model configured for building work.
+  const kindOK = (m) => !m.kinds || m.kinds.includes(kind) || (kind === "check" && m.kinds.some((k) => ["build", "fix", "finish"].includes(k)));
+  if (config && (!selected || selected.kind !== builder || !selectedModel || !kindOK(selectedModel) || (selectedModel.sizes && !selectedModel.sizes.includes(size)))) throw new Error("the selected provider or model changed since routing; route the job again");
   if (config && (config.providers || config.requirements)) {
     const missing = requirementFor({ kind, size }, config).needs.filter((tool) => !selected.tools.includes(tool));
     if (missing.length) throw new Error(`the selected provider no longer has required tools: ${missing.join(", ")}; route the job again`);

@@ -6,9 +6,12 @@
 import { DEFAULTS, loadRouteConfig } from "./config.mjs";
 import { readCache, readUsage } from "./meter.mjs";
 import { pacePlan, readHistory, SLOWNESS } from "./pace.mjs";
-import { roleFor, rolePick } from './providers.mjs';
+import { providersFor, roleFor, rolePick } from './providers.mjs';
+import { dirname } from "node:path";
 import { peerRoute, peerState } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dataDir } from "./config.mjs";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const iso = (ms) => new Date(ms).toISOString();
@@ -98,7 +101,7 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
 export function route(job, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = { ...DEFAULTS, ...config };
   try {
-    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
+    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
     return peerRoute(job, { usage, config: cfg, now, running, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {
@@ -107,10 +110,39 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
 }
 
 // Read-only dashboard data: never probes a CLI and never includes executable configuration.
-export function routingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30) } = {}) {
+export function routingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30), recent } = {}) {
   const cfg = { ...DEFAULTS, ...config };
-  try { return peerState(cfg, readProviderUsage(cfg, usage), now, history, route); }
+  try { const st = peerState(cfg, readProviderUsage(cfg, usage), now, history, route); const decisions = cfg.engine ? decisionsState({ config: cfg, usage, now, history, recent }) : null; return decisions ? { ...st, decisions } : st; }
   catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
+}
+
+// ---- Provider engine view (config.engine): what sample jobs would get now, and the last real decisions. --------------
+// The panel shows them in Who does what as providerRouting.decisions (docs/state-schema.md).
+export const SAMPLE_JOBS = [{ kind: "build" }, { kind: "fix", size: "light" }, { kind: "fix", size: "critical" }, { kind: "build", size: "critical" }, { kind: "fix", size: "screens" }];
+export const decisionsFile = () => `${dataDir()}/provider-decisions.jsonl`;
+const nameOf = (config, provider, model) => { try { return providersFor(config).find((p) => p.id === provider)?.models.find((m) => m.id === model)?.name ?? model; } catch { return model; } };
+export const decisionBrief = (config, r) => ({ provider: r.provider ?? null, providerLabel: r.accountLabel ?? r.provider ?? null, model: r.model ?? null, modelName: r.model ? nameOf(config, r.provider, r.model) : null, hold: !!r.hold, why: r.why ?? null, candidates: r.candidates ?? [] });
+// Appends one routed job (engine on) to the decisions log; trims it past 2 MB. Never throws.
+export function recordDecision(r, target = null, { file = decisionsFile(), config = loadRouteConfig(), at = new Date().toISOString() } = {}) {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, JSON.stringify({ at, target: target == null ? null : String(target), kind: r.kind, lane: r.size ?? null, ...decisionBrief(config, r) }) + "\n");
+    if (statSync(file).size > 2_000_000) writeFileSync(file, readFileSync(file, "utf8").trim().split("\n").slice(-2000).join("\n") + "\n");
+  } catch {}
+}
+// { now: [one line per sample job], recent: [newest first, up to 15] }, or null when the config has no engine. Pure apart
+// from reading the decisions log; never throws.
+// `recent`: pass a list to use instead of the log (the demo does).
+export function decisionsState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30), file = decisionsFile(), limit = 15, recent: given } = {}) {
+  const cfg = { ...DEFAULTS, ...config };
+  if (!cfg.engine) return null;
+  try {
+    const u = readProviderUsage(cfg, usage);
+    const rows = SAMPLE_JOBS.map((job) => ({ kind: job.kind, lane: job.size ?? null, ...decisionBrief(cfg, route(job, { usage: u, config: cfg, now, history })) }));
+    let recent = Array.isArray(given) ? given.slice(0, limit) : [];
+    if (!Array.isArray(given)) try { recent = readFileSync(file, "utf8").trim().split("\n").slice(-limit).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse(); } catch {}
+    return { now: rows, recent };
+  } catch (e) { return { now: [], recent: [], error: `Route config needs attention: ${e.message}` }; }
 }
 
 // Convenience for a brain: read the meter (cached) and route. Never throws; any failure gives the no-reading answer.

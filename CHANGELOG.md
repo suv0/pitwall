@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.18.0 (2026-12-11)
+
+- **Why each job goes where.** Settings > Who does what and the Overview line show sample jobs (a light fix, a critical build, a screen fix) with the provider and model each would get and why, plus recent decisions with the time and the issue or PR. Open a line to see every provider compared, with its score or why it could not take the job.
+- **Brains that route by themselves.** A brain can send `readOnly`: the panel shows its picks and reasons without role pickers and keeps the account buttons, the Codex cap and the fallback ladder.
+- **Provider engine (optional).** With `engine` in the route config, models carry `capability` per kind of work (0 to 10). Weak models are skipped, heavy work takes each provider's top model, a job needs room for its size (`jobCost` x `sizeRoom`), and providers are ranked by capability x pace. Without it, routing is unchanged.
+- **Checked providers.** `checkedBy` names who must check a provider's work before it is pushed. The provider is picked only when a checker has room; it commits only (git refuses its push through its own environment), then a check job on the checker reviews, fixes, pushes and opens the PR.
+
 ## 2.17.0 (2026-12-11)
 
 - **Providers are peers.** Claude accounts, Codex, OpenRouter and other configured CLIs can take any suitable role. Auto considers required tools, editable model tiers, capacity and pacing, steps down only to the job's floor, and waits when no provider fits.

@@ -231,7 +231,26 @@ Existing account-only configs still work. Deprecated `otherBuilder` configs are 
 - The page sends only `set route.roles.<builder|reviewer|quick|live>.pick <auto|provider/model>` or `set route.roles.<role>.fallbackToAuto <on|off>`. The server validates the key and pair against the local route config before starting the brain; starter brains validate again. Custom brains must enforce the same boundary. Setting fallback requires a fixed pick.
 - Provider commands, paths, models, tiers, tools and meters are edited locally, never through panel settings, `setKeys`, `rule.*`, or saved role overrides. Role overrides are saved separately in `route-settings.json` under the Pitwall data folder; the local provider config remains authoritative.
 
-With `providerRouting`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
+Two optional fields (2.18.0) let a brain explain its choices:
+
+```json
+"providerRouting": {
+  "readOnly": true,
+  "providers": [ ... ], "roles": { "builder": { "pick": "auto", "auto": { "provider": "codex", "model": "gpt-6.1-sol", "hold": false, "why": "..." } } },
+  "decisions": {
+    "now": [{ "kind": "fix", "lane": "light", "label": "Light fix", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.1-sol high",
+              "hold": false, "why": "Best fit with room: 8 of 10 at light work, on pace.", "candidates": ["Codex gpt-6.1-sol: 8 of 10 at light work, score 8 (...)", "Claude review: no room (...)"] }],
+    "recent": [{ "at": "2026-12-11T05:12:08Z", "target": "2794", "kind": "fix", "lane": "light", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.1-sol high", "hold": false, "why": "...", "candidates": ["..."] }]
+  }
+}
+```
+
+- `decisions.now`: sample jobs routed now, in the order to show them. `recent`: the last real decisions, newest first (the page shows what it is sent; 15 is a good number). Each row has `kind`, optional `lane` and `label` (the page writes "Light fix" from them when `label` is missing), `provider`, `providerLabel`, `model`, `modelName` (shown instead of `model` when present), `hold` (true: no provider has room), `why` (one plain sentence) and `candidates` (one plain line per provider compared: its score, or why it could not take the job). Recent rows add `at` (ISO time, shown in the page's zone) and `target` (the issue or PR number, or null). All text is shown as text, never as HTML.
+- The Overview line lists the role summary and the sample jobs, with Recent decisions folded; Settings > Who does what shows both in full. Each row opens to its candidates.
+- `readOnly: true`: the brain picks providers by itself. The page shows only the roles sent, as text with their `auto` choice and `why`, offers no role pickers or fallback switches, and keeps the account buttons, the Codex cap and the fallback ladder, which still steer that brain. Without `readOnly`, `roles` means the panel controls the roles, as below.
+- Starter brains send `decisions` from `routingState()` when the route config has an `engine` (see [the core guide](../core/README.md#provider-engine-optional)); `recent` comes from `provider-decisions.jsonl` in the Pitwall data folder, which the starter builder appends to. `decisions` may be sent with or without `roles`.
+
+With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
 
 ### Where it went (optional, its own call)
 

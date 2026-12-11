@@ -4,7 +4,7 @@
 
 import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
 import { ciRows } from "../core/citrigger.mjs";
-import { routingState } from "../core/route.mjs";
+import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 
 export const UI = {
@@ -229,10 +229,17 @@ export function state() {
     watch: { alive: true, lastRunMin: 1 },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
-    providerRouting: routingState({ config: routeConfig(), now, history: [], usage: { at: iso(W.usageAt), providers: {
-      primary: { week: last.primary.week, fiveHour: 0.31, weekResets: ENDS.primary, fiveResets: now + 2 * H },
-      review: { week: last.review.week, fiveHour: REVIEW_FIVE, weekResets: ENDS.review, fiveResets: now + H },
-    } } }),
+    providerRouting: (() => {
+      const usage = { at: iso(W.usageAt), providers: {
+        primary: { week: last.primary.week, fiveHour: 0.31, weekResets: ENDS.primary, fiveResets: now + 2 * H },
+        review: { week: last.review.week, fiveHour: REVIEW_FIVE, weekResets: ENDS.review, fiveResets: now + H },
+        codex: { week: last.codex, weekResets: ENDS.codex },
+      } };
+      // Recent decisions: the same engine on a few past jobs (a real brain reads them from its decisions log).
+      const recent = [[14, "418", "build", "light"], [52, "1203", "fix", "screens"], [118, "409", "fix", "critical"], [205, "1196", "finish", "light"]]
+        .map(([min, target, kind, size]) => ({ at: iso(T0 - min * MIN), target, kind, lane: size, ...decisionBrief(routeConfig(), route({ kind, size }, { config: routeConfig(), usage, now, history: [] })) }));
+      return routingState({ config: routeConfig(), now, history: [], usage, recent });
+    })(),
     accounts: [
       acc("primary", "builder@example.com", "builder", last.primary.week, 0.31, job ? [`${job.kind} ${job.target}`] : []),
       acc("review", "reviews@example.com", "reviews", last.review.week, REVIEW_FIVE, W.reviews.map((r) => `review ${r.n}`)),
@@ -381,7 +388,7 @@ export function act(verb, args) {
         return { ok: true, output: `${a} = ${b} (demo)` };
       } catch (e) { return { ok: false, output: e.message }; }
     }
-    if (/(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|stdin|input)(\.|$)/i.test(a)) return { ok: false, output: "Provider configuration is local-only." };
+    if (/(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|stdin|input|engine|capability|checkedBy|jobCost)(\.|$)/i.test(a)) return { ok: false, output: "Provider configuration is local-only." };
     const o = /^route\.openrouter\.(on|chores|drafts|weekCapUsd|cheapModel|midModel)$/.exec(a);
     const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);
     if (o) W.openrouter[o[1]] = o[1] === "weekCapUsd" ? Number(b) : b;
@@ -397,12 +404,15 @@ export function act(verb, args) {
 }
 
 // Fake local configuration: commands are never executed in demo mode or sent to the page.
+// The provider engine is on: how good each model is per kind of work (0-10), and Codex's work is checked by Claude.
+const CAP = { opus: { words: 9, light: 9, screens: 9, design: 9, critical: 9 }, sonnet: { words: 9, light: 8, screens: 7, design: 7, critical: 6 }, haiku: { words: 7, light: 5 } };
 export function routeConfig() {
   return {
+    engine: { minCapability: 8 },
     providers: [
-      { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4 }, { id: "sonnet", tier: 3 }, { id: "haiku", tier: 1 }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
-      { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4 }, { id: "sonnet", tier: 3 }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
-      { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4 }, { id: "gpt-6.1-mini", tier: 2 }], tools: ["browser"], meter: "unknown", command: ["codex", "exec", "-m", "{model}", "-"] },
+      { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }, { id: "haiku", tier: 1, capability: CAP.haiku }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
+      { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
+      { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4, capability: { words: 8, light: 9, critical: 9 } }, { id: "gpt-6.1-mini", tier: 2, capability: { words: 8, light: 7 } }], tools: ["browser"], meter: "unknown", checkedBy: ["primary", "review"], jobCost: { build: 0.03, fix: 0.01, finish: 0.015 }, command: ["codex", "exec", "-m", "{model}", "-"] },
       { id: "openrouter", label: "OpenRouter", kind: "cli", models: [{ id: "fast-small", tier: 1 }, { id: "mid-coder", tier: 3 }], tools: [], meter: "unknown", command: ["example-llm", "--model", "{model}", "--prompt", "{promptFile}"] },
     ],
     roles: W.providerRoles,

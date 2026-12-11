@@ -7,7 +7,23 @@ export const BACKOFF_MIN = [15, 30, 60];
 export const MAX_RETRYABLE_IN_ROW = 4; // then the end counts as final (burns a try), so nothing loops forever
 export const backoffMin = (n) => BACKOFF_MIN[Math.min(Math.max(n, 1), BACKOFF_MIN.length) - 1];
 
-const SUCCESS = new Set(["pr", "answered", "skipped", "fixed", "nothing to do", "nothing-to-do", "merged"]);
+const SUCCESS = new Set(["pr", "answered", "skipped", "fixed", "nothing to do", "nothing-to-do", "merged", "committed"]);
+
+// A provider with checkedBy commits only. Git reads these through the job's own environment: every push URL (any remote,
+// any URL typed on the command line) is rewritten to a helper that does not exist, so the push fails; fetch is unchanged.
+// It adds to any GIT_CONFIG_COUNT entries already set. This guards against a mistake, not against a job that clears its env.
+export const NO_PUSH_HELPER = "pitwall-push-refused-checked-by-another-provider";
+// Takes a refusal back out of an environment that inherited one (the last entry, as noPushEnv adds it).
+export function withoutNoPush(env = {}) {
+  const out = { ...env }, n = Number(out.GIT_CONFIG_COUNT) || 0;
+  if (n && out[`GIT_CONFIG_KEY_${n - 1}`] === `url.${NO_PUSH_HELPER}::.pushInsteadOf`) { delete out[`GIT_CONFIG_KEY_${n - 1}`]; delete out[`GIT_CONFIG_VALUE_${n - 1}`]; if (n === 1) delete out.GIT_CONFIG_COUNT; else out.GIT_CONFIG_COUNT = String(n - 1); }
+  delete out.PITWALL_NO_PUSH;
+  return out;
+}
+export function noPushEnv(env = {}) {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  return { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${NO_PUSH_HELPER}::.pushInsteadOf`, [`GIT_CONFIG_VALUE_${n}`]: "", PITWALL_NO_PUSH: "1" };
+}
 const INFRA = [
   [/Cannot connect to the Docker daemon|docker daemon is not running|error during connect:[^\n]*docker|dockerDesktop/i, "stack or Docker down"],
   [/overloaded_error|usage_limit_reached|rate_limit_error|"status":\s*529|API Error: (?:5\d\d|Connection)/i, "Claude usage or API limit"],
