@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
 import { otherInvocation, sizeFromLabels } from "../core/other-builder.mjs";
 import { pidUp } from "./common.mjs";
+import { NO_PUSH_HELPER, noPushEnv } from "./jobkit.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TICK = join(HERE, "tick.mjs"), BRAIN = join(HERE, "brain.mjs");
@@ -359,6 +361,56 @@ const liveLog = join(root, "live-other.log"); writeFileSync(liveLog, "Compiling 
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { pid: process.pid, kind: "build", target: "4", title: "live build", builder: "cli", provider: "test-tool", tool: "test-tool", log: liveLog, runDir: root, startedAt: new Date().toISOString() } }));
 const liveJob = JSON.parse(run(BRAIN, ["--json"], bEnv).out).builderDetail.job;
 check("O10 plain-output builder shows its current step and provenance", liveJob?.step === "Compiling the change" && liveJob.builder === "cli" && liveJob.provider === "test-tool", liveJob);
+
+// checkedBy: a provider whose work another provider checks before it is pushed.
+// C1 the job's own environment refuses every push (git config through env), and fetch still works.
+{
+  const bare = join(root, "nopush-remote.git"), work = join(root, "nopush-work");
+  const git = (args, cwd, extra = {}) => spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra } });
+  git(["init", "-q", "--bare", bare], root); git(["init", "-q", work], root);
+  git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], work); git(["remote", "add", "origin", bare], work);
+  const refused = git(["push", "origin", "HEAD:refs/heads/b"], work, ((e0) => ({ ...e0, ...noPushEnv(e0) }))({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "t" }));
+  const byUrl = git(["push", bare, "HEAD:refs/heads/c"], work, noPushEnv({}));
+  const fetched = git(["fetch", "origin"], work, noPushEnv({}));
+  const branches = git(["branch", "--list"], bare).stdout.trim();
+  const env2 = noPushEnv({ GIT_CONFIG_COUNT: "1" });
+  check("C1 a checked job's push is refused by git (named remote and a typed URL), fetch works, earlier env config kept", refused.status !== 0 && byUrl.status !== 0 && new RegExp(NO_PUSH_HELPER).test(refused.stderr) && fetched.status === 0 && !branches && env2.GIT_CONFIG_COUNT === "2" && env2.GIT_CONFIG_KEY_1, { refused: refused.stderr, byUrl: byUrl.stderr, fetched: fetched.stderr, branches });
+}
+// C2 real tick -> runner: a fixed pick on a checked CLI provider gets the no-push environment and the commit-only line,
+// and its "committed" end queues a check on the checker.
+const checkData = join(root, "check-meter"); mkdirSync(checkData, { recursive: true });
+writeFileSync(join(checkData, "usage.json"), JSON.stringify({ at: new Date().toISOString(), accounts: { main: { fiveHour: .2, week: .2 } } }));
+writeFileSync(routeFile, JSON.stringify({ providers: [
+  { id: "tool", label: "Test tool", kind: "cli", meter: "unknown", checkedBy: "main", models: [{ id: "m", tier: 4 }], command: [process.execPath, "-e", 'const fs=require("node:fs");fs.writeFileSync(process.argv[1]+"/../../control.json",JSON.stringify({state:"paused"}));fs.writeFileSync(process.argv[1]+"/result.json",JSON.stringify({outcome:"committed",branch:"b7",note:"committed only",env:{count:process.env.GIT_CONFIG_COUNT,noPush:process.env.PITWALL_NO_PUSH}}))', "{runDir}"] },
+  { id: "main", label: "Main", kind: "claude", configDir: root, models: [{ id: "opus", tier: 4 }] }], roles: { builder: { provider: "tool", model: "m" } } }));
+writeCfg({ router: true, checkout: root, claudeCommand: "pitwall-no-claude-selftest" });
+writeFileSync(join(data, "control.json"), "{}");
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
+rmDir(join(data, "runs")); mkdirSync(join(data, "runs"));
+gh.setReply({ reply: { "api graphql": page([issue(7, { labels: { nodes: [{ name: "builder" }, { name: "size:light" }] } })]), "pr list": [], "repo view": { defaultBranchRef: { name: "main" } }, "issue view": { updatedAt: "2026-01-01T00:00:00Z" } } });
+const checkEnv = env({ PITWALL_ROUTE_CONFIG: routeFile, PITWALL_DATA: checkData });
+writeFileSync(join(data, "control.json"), JSON.stringify({ state: "on" }));
+run(TICK, ["--config", cfgFile], checkEnv);
+let cst = {};
+for (let i = 0; i < 50; i++) { cst = JSON.parse(readFileSync(join(data, "state.json"), "utf8")); if (!cst.job && cst.history?.length) break; await new Promise((r) => setTimeout(r, 200)); }
+const cRun = readdirSync(join(data, "runs"))[0] ?? "";
+let cResult = {}, cPrompt = ""; try { cResult = JSON.parse(readFileSync(join(data, "runs", cRun, "result.json"), "utf8")); cPrompt = readFileSync(join(data, "runs", cRun, "prompt.md"), "utf8"); } catch {}
+check("C2 a checked provider runs with push refused, is told to commit only, and its commit queues the check", cResult.env?.noPush === "1" && Number(cResult.env?.count) >= 1 && /Push: do not push/.test(cPrompt) && /Main opus checks your work/.test(cPrompt)
+  && cst.history?.[0]?.outcome === "committed" && cst.checks?.[0]?.checkBy?.provider === "main" && cst.checks[0].branch === "b7" && cst.checks[0].madeBy === "tool/m", { cResult, cst });
+for (let i = 0; i < 50; i++) { let tp; try { tp = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {} if (!tp || !pidUp(tp)) break; await new Promise((r) => setTimeout(r, 100)); }
+// C3 the queued check starts before anything new, on the checker, with no new routing.
+const dryCheck = JSON.parse(run(TICK, ["--dry", "--config", cfgFile], checkEnv).out || "{}");
+check("C3 the next job is the check, on the checker, before new work", dryCheck.wouldStart?.kind === "check" && dryCheck.wouldStart.checkOf === "build" && dryCheck.route?.provider === "main" && dryCheck.route.model === "opus", dryCheck);
+// C4 a finished check ends the original job's bookkeeping (a build that opened a PR) and leaves the queue.
+const ckDir = join(root, "check-run"); mkdirSync(ckDir, { recursive: true });
+writeFileSync(join(ckDir, "result.json"), JSON.stringify({ outcome: "pr", pr: 31, branch: "b7", note: "checked and opened" }));
+writeFileSync(join(ckDir, "run.log"), '{"type":"runner_exit","code":0}\n');
+writeFileSync(join(data, "state.json"), JSON.stringify({ ...cst, job: { kind: "check", checkOf: "build", target: "7", title: "issue 7", madeBy: "tool/m", builder: "claude", provider: "main", model: "opus", runDir: ckDir, log: join(ckDir, "run.log"), pid: 999999, startedAt: new Date().toISOString(), issueUpdatedAt: "2026-01-01T00:00:00Z" } }));
+writeFileSync(join(data, "control.json"), JSON.stringify({ state: "paused" }));
+run(TICK, ["--config", cfgFile], checkEnv);
+const ckAfter = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+check("C4 a finished check records the build as done by the checker and empties the queue", !ckAfter.job && !ckAfter.checks?.length && ckAfter.history?.[0]?.kind === "build" && ckAfter.history[0].checked === "tool/m" && ckAfter.history[0].outcome === "pr" && ckAfter.prs?.[31], ckAfter);
+for (let i = 0; i < 50; i++) { let tp; try { tp = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {} if (!tp || !pidUp(tp)) break; await new Promise((r) => setTimeout(r, 100)); }
 
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;

@@ -25,6 +25,7 @@ assert.equal(demo.act("set", ["route.roles.builder.fallbackToAuto", "on"]).ok, t
 assert.equal(demo.state().providerRouting.roles.builder.fallbackToAuto, true);
 assert.equal(demo.act("set", ["route.roles.builder.pick", "missing/model"]).ok, false);
 assert.equal(demo.act("set", ["route.providers.command", "node"]).ok, false);
+for (const key of ["route.engine.minCapability", "route.providers.codex.checkedBy", "route.capability", "route.jobCost"]) assert.equal(demo.act("set", [key, "0"]).ok, false, `demo refuses ${key}`);
 assert.equal(demo.state().providerRouting.roles.builder.pick, pick, "refusal keeps the saved selection");
 
 const { validateRoleSetting } = await import("../core/provider-settings.mjs");
@@ -45,6 +46,7 @@ for (const [key, value] of [
   ["route.roles.builder.command", "node"], ["route.providers.command", "node"], ["providers.shell", "node"],
   ["rule.route.providers.command", "node"], ["route.roles", "auto"], ["route.roles.builder", "auto"],
   ["route.roles.builder.pick", "../../program"], ["route.otherBuilder.command", "node"],
+  ["route.engine.minCapability", "0"], ["rule.route.providers.checkedBy", "x"], ["route.capability", "9"], ["route.jobCost", "1"], ["engine", "{}"],
   ["rule.reviewMcpConfig", "/tmp/server.json"], ["rule.reviewAllowedTools", "Bash"], ["rule.timeoutSeconds", "30"], ["route.reviewMcpConfig", "server.json"],
 ]) assert.equal(argsFor("set", [key, value]), null, `server refuses ${key}=${value}`);
 
@@ -54,11 +56,12 @@ assert.ok(fragment.startsWith("// Provider routing:"), "page has provider routin
 const nodes = new Map();
 const element = (id) => { if (!nodes.has(id)) nodes.set(id, { html: "", hidden: false }); return nodes.get(id); };
 const state = structuredClone(demo.state());
-const render = runInNewContext(`${fragment}\nproviderRoutingView`, {
+const ctx = {
   S: state, $: element, V: element, document: { activeElement: null },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   when: (v) => String(v),
-});
+};
+const [render, peerControl] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl]`, ctx);
 render();
 assert.match(element("providerSettings").html, /Who does what/);
 assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 4);
@@ -76,6 +79,31 @@ assert.match(element("providerSettings").html, /Unavailable: removed · missing/
 state.providerRouting.roles.builder.pick = "auto";
 render();
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
+// Provider engine: why each job goes where, recent decisions, every provider compared; all escaped.
+assert.match(element("providerSummary").html, /Right now a new job would go to/);
+assert.match(element("providerSummary").html, /Light fix/);
+assert.match(element("providerSettings").html, /Why each job goes where/);
+assert.match(element("providerSettings").html, /Recent decisions \(4\)/);
+assert.match(element("providerSettings").html, /checks it before it is pushed/);
+assert.match(element("providerSettings").html, /<ul class="pcands"/);
+state.providerRouting.decisions.recent[0].candidates = ['<img src=x onerror=alert(1)>'];
+state.providerRouting.decisions.now[0].why = '<b onclick=x>why</b>';
+render();
+assert.ok(!element("providerSettings").html.includes("<img src=x") && !element("providerSummary").html.includes("<b onclick"), "decision text is escaped");
+assert.equal(peerControl(), true, "a brain that offers roles hands control to the panel");
+// A brain that routes by itself: readOnly shows its picks and reasons, offers no pickers, keeps the older controls.
+const ro = structuredClone(demo.state().providerRouting); ro.readOnly = true; delete ro.roles.live;
+state.providerRouting = ro; element("ladderCard").hidden = false;
+render();
+assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 0, "read-only offers no role pickers");
+assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
+assert.match(element("providerSettings").html, /chosen by your brain/);
+assert.ok(!/Live:/.test(element("providerSummary").html) && /Builder:/.test(element("providerSummary").html), "only the roles the brain sent");
+assert.equal(element("ladderCard").hidden, false, "read-only keeps the fallback ladder");
+assert.equal(peerControl(), false, "read-only keeps the account and Codex controls");
+state.providerRouting = { readOnly: true, decisions: ro.decisions };
+render();
+assert.equal(element("providerSummary").hidden, false, "decisions alone show");
 delete state.providerRouting;
 render();
 assert.equal(element("providerSettings").hidden, true, "old brains hide provider controls");

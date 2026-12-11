@@ -24,6 +24,10 @@ Each entry in `providers` has:
 | `meter` | `"claude"`, `"unknown"`, or `{ "kind": "file", "path": "/path/to/usage.json" }`. A CLI without a meter has unknown room. |
 | `configDir`, `tokenEnv` | For Claude: the login folder, and optionally the name of an environment variable holding `CLAUDE_CODE_OAUTH_TOKEN`. Never put the token itself in this file. |
 | `command`, `input`, `timeoutSeconds` | For a CLI: an argument array, `"stdin"` or `"file"` input, and a run timeout. See [CLI execution](#cli-execution). |
+| `checkedBy` | Optional. A provider ID, or a list of them, that must check this provider's work before it is pushed. See [Checked providers](#checked-providers). |
+| `jobCost` | Optional, used by the [provider engine](#provider-engine-optional). The share (0 to 1) of this provider's tightest window that one small job of a kind uses, for example `{ "build": 0.03, "fix": 0.01 }`. |
+
+A model may also carry `capability`, how well it does each kind of work from 0 to 10, for example `{ "words": 8, "light": 9, "critical": 9 }`. It is used only when `engine` is set.
 
 Tiers describe the capability you need, not a fixed ranking of companies. Set them for the models you actually use. Optional model `kinds` narrow eligibility; a provider's name does not reserve a role for it.
 
@@ -66,6 +70,35 @@ These examples include the default floors for light builds, critical builds, scr
 Auto first excludes models that do not accept the job kind, providers missing required tools, and providers with no usable capacity. It chooses the lowest available tier meeting the desired tier, then prefers known room, suitable pacing and remaining capacity. Configuration order breaks ties. An unmetered provider has **unknown** room and ranks after a metered provider at the same tier.
 
 If no provider meets the desired tier, Auto can step down only as far as the job's floor. When none fits, it waits and reports the earliest usable reset when known. It never raises a small job's tier merely to consume unused allowance. Required tools still apply to fixed picks and every fallback.
+
+## Provider engine (optional)
+
+Without `engine` in the route config, Auto works exactly as above. With it, Auto also asks how good each model is at this kind of work and how big the job is:
+
+```json
+"engine": { "minCapability": 8, "paceWeight": { "behind": 1.25, "on": 1, "fast": 0.6, "out": 0 }, "sizeRoom": { "small": 1, "medium": 2, "large": 4 }, "heavyTakesTop": true }
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `minCapability` | `0` | A model whose `capability` for the job's category is below this is skipped. A model with a `capability` map but no entry for the category counts as 0; a model with no map counts as exactly `minCapability`. |
+| `paceWeight` | as above | Multiplies the capability by the provider's weekly pace: a provider that would leave room unused gets more work, one spending fast gets less, one at its goal none. |
+| `sizeRoom` | as above | A job needs `jobCost[kind] x sizeRoom[scale]` of room left. No `jobCost`: no extra room is needed. |
+| `jobScale` | build large; fix, finish, check and review medium; others small | A job's scale by kind. Text-only (`words`) jobs are always small. A job may set `scale` itself. |
+| `heavyTakesTop` | `true` | Heavy work (critical, or large) takes each provider's top model: highest tier, then highest capability. |
+| `defaultCategory` | `"light"` | The category of a job with no lane. |
+
+The job's category is its lane (`words`, `light`, `screens`, `design`, `critical` or your own); a job may set `category` and `heavy` itself. Each provider offers one model: its top model for heavy work, otherwise its lowest tier that meets the job's tier, the most capable on a tie. Providers are then ranked by capability x pace weight. The tier floor and required tools still apply, and so do fixed picks. Each routed job carries `category`, `scale`, `heavy` and `candidates`: one plain line per provider with its score or why it could not take the job.
+
+## Checked providers
+
+A provider with `checkedBy` (for example a CLI whose work you want a Claude account to review) is chosen only when one of the named providers has room for the check after it. Its route carries `checkBy` with the checker's provider and model (its strongest model that fits). The starter builder then:
+
+1. runs the checked provider with git told, through that job's own environment, to refuse every push (any remote, any URL; fetch still works) and a prompt line that says to commit only and end with outcome `committed`;
+2. queues a check job for the checker, which starts before any new work, reads the diff and the first run's notes, fixes what it finds, and is the only one that pushes and opens the PR (`builder/prompts/check.md`);
+3. records the original build, fix or finish as done when the check ends, with `checked` naming who did the first pass.
+
+The push refusal guards against mistakes. It is not a sandbox: a program that clears its own environment, or a remote with its own `pushurl`, can still push. Add a pre-push hook that refuses when `PITWALL_NO_PUSH=1` if you need more.
 
 The `rung` field remains for existing brain displays: a normal choice, pacing advice, a step down or a wait. Providers compete in the same selection; there is no separate draft-only provider rung.
 

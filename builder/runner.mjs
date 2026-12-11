@@ -36,7 +36,9 @@ function launch() {
   const config = provider || builder === "cli" ? loadRouteConfig() : null;
   const selected = config ? providersFor(config).find((p) => p.id === provider) : null;
   const selectedModel = selected?.models.find((m) => m.id === model);
-  if (config && (!selected || selected.kind !== builder || !selectedModel || (selectedModel.kinds && !selectedModel.kinds.includes(kind)) || (selectedModel.sizes && !selectedModel.sizes.includes(size)))) throw new Error("the selected provider or model changed since routing; route the job again");
+  // A check job (checkedBy) runs on a model configured for building work.
+  const kindOK = (m) => !m.kinds || m.kinds.includes(kind) || (kind === "check" && m.kinds.some((k) => ["build", "fix", "finish"].includes(k)));
+  if (config && (!selected || selected.kind !== builder || !selectedModel || !kindOK(selectedModel) || (selectedModel.sizes && !selectedModel.sizes.includes(size)))) throw new Error("the selected provider or model changed since routing; route the job again");
   if (config && (config.providers || config.requirements)) {
     const missing = requirementFor({ kind, size }, config).needs.filter((tool) => !selected.tools.includes(tool));
     if (missing.length) throw new Error(`the selected provider no longer has required tools: ${missing.join(", ")}; route the job again`);
