@@ -2,6 +2,10 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.19.0
+
+- Who does what: a brain can turn on the role pickers and keep its limit controls (`providerRouting.keepLimits`). Account steering, the Codex week cap, the fallback ladder and model ceilings stay on the page while Builder, Reviewer and Quick follow your picks.
+
 ## 2.18.0 (2026-12-11)
 
 - **Why each job goes where.** Settings > Who does what and the Overview line show sample jobs (a light fix, a critical build, a screen fix) with the provider and model each would get and why, plus recent decisions with the time and the issue or PR. Open a line to see every provider compared, with its score or why it could not take the job.

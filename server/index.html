@@ -1077,7 +1077,7 @@ function orCard(u, p, v) {
   const L = { ...OR_LABELS, ...(v?.labels ?? {}) }, lab = (k) => [esc(L[k]?.[0] ?? OR_LABELS[k][0]), esc(L[k]?.[1] ?? OR_LABELS[k][1])];
   const head = `<div class="row"><h2>OpenRouter</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
   const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
-  if (peerControl()) return `<div class="card acct">${head}${left}<div class="small dim">Choose its roles in <a href="#settings">Who does what</a>.</div></div>`;
+  if (hidesLimits()) return `<div class="card acct">${head}${left}<div class="small dim">Choose its roles in <a href="#settings">Who does what</a>.</div></div>`;
   if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
   const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg sw" role="radiogroup" aria-label="${label}">${["on", "off"].map((o) => `<button class="${p[k] === o ? "sel " + (o === "on" ? "on" : "stopped") : ""}" role="radio" aria-checked="${p[k] === o}" data-set2="route.openrouter.${k}:${o}">${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
   const sel = (k, opts, label, sub) => `<div class="set"><div><label for="or-${k}">${label}</label><div class="sub">${sub}</div></div><select id="or-${k}" data-set="route.openrouter.${k}">${["auto", ...opts].map((o) => `<option value="${esc(o)}" ${p[k] === o ? "selected" : ""}>${o === "auto" ? "Auto (list order)" : esc(o)}</option>`).join("")}</select></div>`;
@@ -1107,19 +1107,19 @@ function accounts(x) {
       <div class="small dim">${esc(a.email ?? "")} · ${(a.doingNow ?? []).length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
-      ${peerControl() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
+      ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
       <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`}
       ${a.loginExpires ? `<div class="small dim">Token valid until ${esc(a.loginExpires)}</div>` : ""}${fix}</div>`;
   };
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u ? (S.accounts ?? []).map(acct).join("")
-    + `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${peerControl() ? 'Choose its roles in <a href="#settings">Who does what</a>.' : "Runs the jobs your brain assigns to this provider."}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${peerControl() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
+    + `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${hidesLimits() ? 'Choose its roles in <a href="#settings">Who does what</a>.' : "Runs the jobs your brain assigns to this provider."}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${peerControl() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
     + orCard(u, pf.openrouter, S.openrouter)
     : `<div class="empty">No reading yet. Press Read limits now.</div>`;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
-  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = peerControl();
+  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = hidesLimits();
   V("routing").html = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `Limits read ${m == null ? "?" : ago(m)} (every 30 min).`;
@@ -1269,6 +1269,9 @@ function providerAutoText(r) {
 // The panel controls roles only when the brain offers them. A brain that routes by itself sends readOnly: its picks,
 // reasons and decisions show, and the older account and Codex controls stay (they still steer that brain).
 function peerControl() { return !!S?.providerRouting?.roles && !S.providerRouting.readOnly; }
+// keepLimits: a brain that obeys the role picks but still reads its own limit controls (account steering, Codex week cap,
+// fallback ladder, model ceilings) keeps them on the page. Without it, role pickers replace those controls.
+function hidesLimits() { return peerControl() && !S.providerRouting.keepLimits; }
 const LANE_WORD = { words: "Text-only", light: "Light", screens: "Screen", design: "Design", critical: "Critical" };
 function jobLabel(d) {
   if (d.label) return d.label;
@@ -1294,7 +1297,7 @@ function providerRoutingView() {
   box.hidden = summary.hidden = !show;
   if (!show) return;
   const ro = !!data.readOnly, roles = data.roles ?? {};
-  if (!ro && data.roles) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
+  if (!ro && data.roles && !data.keepLimits) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
   const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => !ro || roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
   V("providerSummary").html = `<div>${roleLine}${roleLine ? " · " : ""}<a href="#settings">Who does what</a></div>${decisionsBlock(data.decisions, true)}`;
   if (document.activeElement?.matches?.("select") && document.activeElement.closest("#providerSettings")) return;
@@ -1321,7 +1324,7 @@ function settings() {
   const RK = { haiku: 0, sonnet: 1, opus: 2, fable: 3 }, cap = (m, c) => (RK[c] != null && RK[c] < RK[m] ? c : m), floor = (m) => (RK[m] < RK.opus ? "opus" : m), Cap = (m) => m[0].toUpperCase() + m.slice(1);
   const revSub = (c) => `Code reviews run on ${Cap(floor(cap("opus", c)))} (never below Opus). Text-only reviews run on ${Cap(cap("sonnet", c))}.`;
   const critSub = (c) => `Critical and design reviews run on ${Cap(floor(cap("fable", c)))} (never below Opus).`;
-  V("settings").html = peerControl()
+  V("settings").html = hidesLimits()
     ? `<div class="sh"><h2>Jobs at once</h2></div>` + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
     : `<div class="sh"><h2>Models and jobs at once</h2>${qh("settings", "Settings")}<span class="note">each model is the most a job may use; code reviews never go below Opus</span></div>`
     + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
@@ -2125,7 +2128,7 @@ function loadLadderView(d) {
   }).join("") + (bad.length ? `<li class="lstep"><span class="n">?</span><div><h3>Not checked</h3><p>${esc(bad.map((r) => `${r.kind}${r.lane ? " " + r.lane : ""}${r.error ? ": " + r.error : ""}`).join("; "))}</p></div></li>` : "");
 }
 async function loadLadder() {
-  if (S && peerControl()) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
+  if (S && hidesLimits()) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
   const card = $("ladderCard");
   if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; $("limitLine").hidden = true; ladderOk = false; if (S) accounts(S.extra ?? {}); return; }

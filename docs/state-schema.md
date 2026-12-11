@@ -250,7 +250,7 @@ Two optional fields (2.18.0) let a brain explain its choices:
 - `readOnly: true`: the brain picks providers by itself. The page shows only the roles sent, as text with their `auto` choice and `why`, offers no role pickers or fallback switches, and keeps the account buttons, the Codex cap and the fallback ladder, which still steer that brain. Without `readOnly`, `roles` means the panel controls the roles, as below.
 - Starter brains send `decisions` from `routingState()` when the route config has an `engine` (see [the core guide](../core/README.md#provider-engine-optional)); `recent` comes from `provider-decisions.jsonl` in the Pitwall data folder, which the starter builder appends to. `decisions` may be sent with or without `roles`.
 
-With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
+With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. Add `keepLimits: true` when the brain obeys the role picks but still reads those controls itself: the page then shows the role pickers and keeps the limit controls too. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
 
 ### Where it went (optional, its own call)
 
