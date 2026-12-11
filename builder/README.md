@@ -142,6 +142,7 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 ### Fold stacked PRs
 
 With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch.
+The base PR records the last fold time and can merge only with a current-head approval submitted strictly after that fold; older approvals no longer count.
 
 The stacked PR must be ready, have at least one real check and every selected check green (the same configured CI rule as ordinary merges), known clean mergeability, no unresolved review thread of any author, no standing changes request and no hold. More than one page of review threads waits rather than assuming unseen threads are resolved. The fold always uses squash, even if normal merges use another method, and pins `--match-head-commit` to the checked head. Branch protection still applies.
 

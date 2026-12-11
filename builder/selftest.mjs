@@ -215,11 +215,41 @@ const foldSet = run(BRAIN, ["set", "rule.builder.merge.foldStacked", "false"], b
 check("F8 folding is a boolean Settings option", foldSet.code === 0 && ciVals()["builder.merge.foldStacked"] === false && run(BRAIN, ["set", "rule.builder.merge.foldStacked", "maybe"], bEnv).code === 1, foldSet);
 writeFileSync(join(data, "settings.json"), "{}");
 folded = foldRun({ merged: false });
-check("F9 a queued or unconfirmed fold is not reported as merged or notified", !folded.state.prs[11].mergedAt && !folded.state.history.length && !folded.calls.some((x) => x.startsWith("pr comment")), folded);
+check("F9 a queued or unconfirmed fold is not reported as merged or notified", !folded.state.prs[11].mergedAt && !folded.state.prs[10]?.lastFoldAt && !folded.state.history.length && !folded.calls.some((x) => x.startsWith("pr comment")), folded);
 folded = foldRun({ reset: false });
 check("F10 an unconfirmed fold still is not re-submitted on the same head", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
 folded = foldRun({ reset: false, pr: { state: "MERGED", mergedAt: new Date().toISOString() } });
 check("F11 a confirmed queued fold later records history and asks reviewers without merging twice", folded.state.prs[11].mergedAt && folded.state.history?.[0]?.note === "folded into PR 10" && !folded.calls.some((x) => x.startsWith("pr merge")) && folded.calls.some((x) => x.startsWith("pr comment 10")), folded);
+const foldedBaseState = folded.state.prs[10];
+const freshWait = "a stacked PR was folded in: waits for a fresh approval of the new commits";
+check("F12 a confirmed fold saves its time and fresh-approval wait on the base PR", foldedBaseState?.lastFoldAt === folded.state.prs[11].mergedAt && foldedBaseState?.wait === freshWait
+  && foldedBaseState?.openedAt === foldedBaseState?.lastFoldAt && foldedBaseState?.handledAt === foldedBaseState?.lastFoldAt && foldedBaseState?.branch === foldPr.baseRefName, foldedBaseState);
+const foldTime = Date.parse(foldedBaseState?.lastFoldAt);
+const olderApproval = new Date(foldTime - 1000).toISOString(), newerApproval = new Date(foldTime + 1000).toISOString();
+const baseMergeRun = (submittedAt, rec = foldedBaseState) => {
+  writeCfg({ merge: { enabled: true } });
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 10: { openedAt: "2026-01-01", handledAt: "2099-01-01", ...rec } } }));
+  gh.clearCalls(); gh.setReply({ reply: foldReplies({ ...foldPr, number: 10, headRefName: "feature", baseRefName: "main", reviewDecision: "APPROVED",
+    reviews: [{ author: { login: "reviewer" }, state: "APPROVED", commit: { oid: fsha }, submittedAt }] }, [], []) });
+  const res = run(TICK, ["--config", cfgFile], env({ PITWALL_DATA: join(root, "fold-meter") }));
+  return { res, calls: gh.calls(), state: JSON.parse(readFileSync(join(data, "state.json"), "utf8")) };
+};
+const baseOlder = baseMergeRun(olderApproval);
+check("F13 base PR with only an older current-head approval cannot merge after a fold", baseOlder.res.code === 0 && !baseOlder.calls.some((x) => x.startsWith("pr merge")) && baseOlder.state.prs[10].wait === freshWait, baseOlder);
+for (const [name, submittedAt] of [["equal to fold time", foldedBaseState.lastFoldAt], ["missing", undefined], ["invalid", "unknown"]]) {
+  const result = baseMergeRun(submittedAt);
+  check(`F14 approval time ${name} cannot bypass the fold guard`, result.res.code === 0 && !result.calls.some((x) => x.startsWith("pr merge")) && result.state.prs[10].wait === freshWait, result);
+}
+const baseNewer = baseMergeRun(newerApproval);
+check("F15 a newer current-head approval lets the folded base merge", baseNewer.res.code === 0 && baseNewer.calls.some((x) => x.includes(`pr merge 10 -R o/r --squash --match-head-commit ${fsha}`)) && baseNewer.state.prs[10].mergedAt, baseNewer);
+for (const [name, submittedAt] of [["older", olderApproval], ["undated", undefined]]) {
+  const result = baseMergeRun(submittedAt, {});
+  check(`F16 no fold keeps the existing merge behavior with an ${name} approval`, result.res.code === 0 && result.calls.some((x) => x.startsWith("pr merge 10 ")) && result.state.prs[10].mergedAt, result);
+}
+const baseRefolded = baseMergeRun(newerApproval, { ...foldedBaseState, lastFoldAt: new Date(foldTime + 2000).toISOString() });
+check("F17 approval after an earlier fold cannot approve a later fold", baseRefolded.res.code === 0 && !baseRefolded.calls.some((x) => x.startsWith("pr merge")) && baseRefolded.state.prs[10].wait === freshWait, baseRefolded);
+const heldAfterFold = heldPr("ai", { lastFoldAt: "2026-02-03T00:00:00Z" });
+check("F18 an older approval cannot start a held merge after a fold", !heldAfterFold.start && heldAfterFold.need === freshWait, heldAfterFold);
 check("O1 panel refuses other-builder commands and timeout", ["route.otherBuilder.command", "builder.otherBuilder.command", "route.otherBuilder.timeoutSeconds"].every((k) => run(BRAIN, ["set", `rule.${k}`, "evil"], bEnv).code === 1));
 
 const otherJob = { kind: "build", size: "light" };

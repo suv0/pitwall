@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## 2.16.0 (2026-12-11)
 
+- After a stacked PR is folded in, the base PR waits for an approval of its current head submitted after the last fold.
 - Fold green, clean stacked PRs into their open base PR, notify its human reviewers and request their review again. Enabled by default when merging is on; refused folds wait for a new commit.
 - Let an explicitly configured local tool build or fix matching jobs, with kind/size allow-lists, Claude-usage routing, optional tool allowance caps and a timed runner that shares the usual logs and results. Off by default; executable settings stay local.
 

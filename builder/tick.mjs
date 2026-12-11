@@ -320,7 +320,10 @@ function prNeeds(n, p) {
     return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, why: why.join(", ") });
   // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
-  const approved = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head) && pr.reviewDecision !== "CHANGES_REQUESTED";
+  const approvalOnHead = (r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head
+    && (!p.lastFoldAt || Date.parse(r.submittedAt) > Date.parse(p.lastFoldAt));
+  const freshApproval = pr.reviews.some(approvalOnHead);
+  const approved = freshApproval && pr.reviewDecision !== "CHANGES_REQUESTED";
   const allGreen = checks.length > 0 && checks.every((c) => c.state === "ok");
   const ciLine = checks.length === 0 ? ciNudge(n, p, pr, head) : ciUnstick(n, p, pr, head, checks.filter((c) => c.state === "pending"));
   const pending = checks.filter((c) => c.state === "pending").length;
@@ -353,7 +356,7 @@ function prNeeds(n, p) {
     if (!base) { p.wait = `stacked PR: base branch ${pr.baseRefName} has no open PR in this repository`; return null; }
     return { kind: "fold", target: String(n), title: pr.title, head, branch: pr.headRefName, baseBranch: pr.baseRefName, basePr: base.number, baseAuthor: base.author?.login, why: `green and clean; folded into PR ${base.number}` };
   }
-  const approvedByOther = pr.reviews.some((r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head && !crBy.includes(r.author.login));
+  const approvedByOther = pr.reviews.some((r) => approvalOnHead(r) && !crBy.includes(r.author.login));
   const held = cfg.merge.enabled && pr.reviewDecision === "CHANGES_REQUESTED" && crBy.length > 0 && approvedByOther && allGreen && !conflict && openThreads.length === 0 && p.fixedHead === head;
   const mode = cfg.merge.whenHeld, ctl = held ? readControl() : {}, heldKey = `held:${head}`;
   const point = `changes requested by ${crBy.join(", ")}`;
@@ -369,6 +372,7 @@ function prNeeds(n, p) {
     : failing ? `${bad.length} check(s) red, a fix was already tried on this commit`
     : instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them`
     : conflict ? "merge conflict, a fix was already tried on this commit"
+    : p.lastFoldAt && !freshApproval ? "a stacked PR was folded in: waits for a fresh approval of the new commits"
     : pr.reviewDecision === "CHANGES_REQUESTED" ? "a reviewer asked for changes: waits for that reviewer"
     : !approved ? "waits for an approval on this commit"
     : !cfg.merge.enabled ? "approved: merging is off (merge.enabled), waits for you"
@@ -477,6 +481,9 @@ function doFold(m) {
 function completeFold(m) {
   const p = state.prs[m.target];
   p.mergedAt = now(); p.foldDoneHead = m.head;
+  const base = state.prs[m.basePr] ??= { openedAt: p.mergedAt, handledAt: p.mergedAt, branch: m.baseBranch };
+  base.lastFoldAt = p.mergedAt;
+  base.wait = "a stacked PR was folded in: waits for a fresh approval of the new commits";
   p.wait = p.foldAttempt.wait = `folded into PR ${m.basePr}`;
   state.history = [{ at: now(), kind: "merge", target: m.target, title: m.title, outcome: "merged", pr: m.basePr, note: p.wait, minutes: 0 }, ...state.history].slice(0, 30);
   log(`merge ${m.target} ended: folded into PR ${m.basePr} after 0 min`);
