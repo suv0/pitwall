@@ -19,7 +19,7 @@ import { sizeFromLabels } from "../core/other-builder.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { missingToolsPrompt } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
-import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, noPushEnv } from "./jobkit.mjs";
+import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
@@ -572,14 +572,14 @@ delete state.holdLoggedFor;
 const MODEL = routed?.model || cfg.model;
 const BUILDER = routed?.builder === "cli" || routed?.builder === "other" ? "cli" : "claude";
 const PROVIDER = routed?.provider || (routed?.builder === "other" ? routed.tool : "");
-const jobEnv = { ...process.env };
+const jobEnv = withoutNoPush(process.env); // a refusal never carries over from the job that started this tick
 // The detached runner starts in builder/, while a relative route path belongs to this tick's original cwd.
 if (jobEnv.PITWALL_ROUTE_CONFIG) jobEnv.PITWALL_ROUTE_CONFIG = resolve(jobEnv.PITWALL_ROUTE_CONFIG);
 if (routed?.configDir) jobEnv.CLAUDE_CONFIG_DIR = routed.configDir;
 if (routed?.tokenEnv && process.env[routed.tokenEnv]) jobEnv.CLAUDE_CODE_OAUTH_TOKEN = process.env[routed.tokenEnv];
-// checkedBy: this provider commits only; its push is refused through its own environment, and the check job pushes.
+// checkedBy: this provider commits only; the runner refuses its push through that one child's environment (never its own,
+// so the next tick and the check job can push), and the check job pushes.
 const CHECK_BY = job.kind !== "check" && routed?.checkBy ? routed.checkBy : null;
-if (CHECK_BY) Object.assign(jobEnv, noPushEnv(jobEnv));
 
 // Caps: job starts in a rolling 24 hours.
 state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
@@ -634,7 +634,7 @@ try {
   writeJsonAtomic(join(runDir, "receipt.json"), { ...buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: MODEL, account: routed?.account ?? null, slot: slash(cfg.checkout), head, runDir }), provider: PROVIDER || null, builder: BUILDER });
 } catch (e) { log("receipt not written: " + oneLine(String(e.message).split(/\r?\n/)[0])); }
 // The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
-const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? "", PROVIDER], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
+const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? "", PROVIDER, CHECK_BY ? "nopush" : ""], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
 child.unref();
 state.job = { ...job, ...(CHECK_BY ? { checkBy: CHECK_BY } : {}), builder: BUILDER, provider: PROVIDER || null, ...(BUILDER === "cli" ? { tool: PROVIDER } : {}), pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
 state.starts.push(now());

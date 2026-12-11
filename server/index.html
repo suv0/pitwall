@@ -1119,7 +1119,7 @@ function accounts(x) {
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
-  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = !!S.providerRouting;
+  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = peerControl();
   V("routing").html = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `Limits read ${m == null ? "?" : ago(m)} (every 30 min).`;

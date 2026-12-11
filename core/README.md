@@ -81,7 +81,7 @@ Without `engine` in the route config, Auto works exactly as above. With it, Auto
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `minCapability` | `0` | A model whose `capability` for the job's category is below this is skipped. A model with a `capability` map but no entry for the category counts as 0; a model with no map counts as exactly `minCapability`. |
+| `minCapability` | `0` | A model whose `capability` for the job's category is below this is skipped. A model with a `capability` map but no entry for the category counts as 0; a model with no map counts as `minCapability` (at least 1). |
 | `paceWeight` | as above | Multiplies the capability by the provider's weekly pace: a provider that would leave room unused gets more work, one spending fast gets less, one at its goal none. |
 | `sizeRoom` | as above | A job needs `jobCost[kind] x sizeRoom[scale]` of room left. No `jobCost`: no extra room is needed. |
 | `jobScale` | build large; fix, finish, check and review medium; others small | A job's scale by kind. Text-only (`words`) jobs are always small. A job may set `scale` itself. |

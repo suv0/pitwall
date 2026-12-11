@@ -89,7 +89,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   const pick = rolePick(config, role);
   if (pick !== 'auto' && (!pick || typeof pick !== 'object' || typeof pick.provider !== 'string' || typeof pick.model !== 'string' || (pick.fallbackToAuto !== undefined && typeof pick.fallbackToAuto !== 'boolean') || Object.keys(pick).some((k) => !['provider', 'model', 'fallbackToAuto'].includes(k)))) throw new Error('invalid fixed role config');
   const eng = engineFor(config), cls = eng ? classifyJob(job, eng) : null;
-  const capOf = (m) => !eng ? null : m.capability ? m.capability[cls.category] ?? 0 : eng.minCapability;
+  const capOf = (m) => !eng ? null : m.capability ? m.capability[cls.category] ?? 0 : Math.max(eng.minCapability, 1); // no map: neutral
   const topOf = (p) => [...p.models].sort((a, b) => b.tier - a.tier || (capOf(b) ?? 0) - (capOf(a) ?? 0))[0];
   const base = { kind: job.kind, size: job.size ?? job.lane ?? null, role, model: null, provider: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, ...(cls ?? {}) };
   const pairs = rows.flatMap((row) => row.p.models.map((m) => {
@@ -108,10 +108,11 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
     if (role === 'reviewer' && config.providers && row.p.kind === 'claude' && needed.needs.some((t) => !['read', 'edit', 'shell'].includes(t)) && !row.p.reviewAllowedTools?.length) return 'required reviewer tools need local reviewAllowedTools';
     if (m.kinds && !m.kinds.includes(job.kind)) return `model is not configured for ${job.kind}`;
     if (m.sizes && !m.sizes.includes(job.size)) return 'model is not configured for this size';
-    if (eng && capOf(m) < eng.minCapability) return `not strong enough for ${cls.category} work`;
-    if (eng && cls.heavy && eng.heavyTakesTop && topOf(row.p) !== m) return 'heavy work takes its top model';
     return '';
   };
+  // Engine filters apply to Auto only: a fixed role pick keeps the model you chose.
+  const skipped = ({ row, m }) => !eng ? '' : capOf(m) < eng.minCapability ? `not strong enough for ${cls.category} work` : cls.heavy && eng.heavyTakesTop && topOf(row.p) !== m ? 'heavy work takes its top model' : '';
+  const unfit = (x) => incompatible(x) || skipped(x);
   // checkedBy: another provider checks this provider's work before it is pushed. It must have room now, at the floor tier
   // or above; its strongest fitting model does the check. Providers without checkedBy need no checker.
   const checkerFor = (row) => {
@@ -142,7 +143,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
     if (pick.fallbackToAuto !== true) return { ...hold(x ? [x] : [], why, x), ...(!x ? { provider: pick.provider, model: pick.model, account: pick.provider } : {}) };
     fallback = `${why}; fallback to Auto enabled. `;
   }
-  const eligible = pairs.filter((x) => !incompatible(x));
+  const eligible = pairs.filter((x) => !unfit(x));
   const order = (a, b) => Number(a.row.unknown) - Number(b.row.unknown)
     || (SLOWNESS[a.row.pace?.state] ?? 1) - (SLOWNESS[b.row.pace?.state] ?? 1)
     || (a.row.pace?.state === 'behind' && b.row.pace?.state === 'behind' ? (b.row.pace.expires ?? 0) - (a.row.pace.expires ?? 0) : 0)
@@ -160,10 +161,10 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   const sorted = candidates.sort(eng ? (a, b) => Number(a.row.unknown) - Number(b.row.unknown) || score(b) - score(a) || order(a, b) : order);
   // Engine: one plain line per provider, with its score or why it can't take the job (the panel shows them).
   const lines = !eng ? null : rows.map((row) => {
-    const mine = pairs.filter((y) => y.row === row), compat = mine.filter((y) => !incompatible(y)), fit = compat.filter((y) => y.fits);
+    const mine = pairs.filter((y) => y.row === row), compat = mine.filter((y) => !unfit(y)), fit = compat.filter((y) => y.fits);
     const c = sorted.find((y) => y.row === row);
     if (c) return `${row.p.label} ${c.m.id}: ${capOf(c.m)} of 10 at ${cls.category} work, score ${score(c)} (${row.summary})`;
-    if (!compat.length) return `${row.p.label}: ${mine.map(incompatible).find(Boolean) ?? 'no model'}`;
+    if (!compat.length) return `${row.p.label}: ${mine.map(unfit).find(Boolean) ?? 'no model'}`;
     if (!fit.length) return `${row.p.label}: ${compat.find((y) => y.small)?.small ?? `no room (${row.summary})`}`;
     if (fit.every(unchecked)) return `${row.p.label}: no provider that checks its work has room`;
     if (row.pace?.state && !(eng.paceWeight[row.pace.state] > 0)) return `${row.p.label}: ${row.summary}`;
@@ -177,7 +178,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
     return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}`, tier < needed.tier ? 3 : 1, extra);
   }
   const waiting = eligible.filter((x) => x.m.tier >= needed.floor);
-  const exclusions = [...new Set(pairs.map((x) => incompatible(x) ? `${x.row.p.label}: ${incompatible(x)}` : x.fits && unchecked(x) ? `${x.row.p.label}: no provider that checks its work has room` : '').filter(Boolean))];
+  const exclusions = [...new Set(pairs.map((x) => unfit(x) ? `${x.row.p.label}: ${unfit(x)}` : x.fits && unchecked(x) ? `${x.row.p.label}: no provider that checks its work has room` : '').filter(Boolean))];
   return hold(waiting, `${fallback}No provider fits tier ${needed.tier} (floor ${needed.floor})${needed.needs.length ? ` with ${needed.needs.join(', ')}` : ''}; ${[...rows.map((r) => `${r.p.label}: ${r.summary}`), ...exclusions].join('; ')}`, null, extra);
 }
 

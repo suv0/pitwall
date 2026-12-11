@@ -13,6 +13,13 @@ const SUCCESS = new Set(["pr", "answered", "skipped", "fixed", "nothing to do", 
 // any URL typed on the command line) is rewritten to a helper that does not exist, so the push fails; fetch is unchanged.
 // It adds to any GIT_CONFIG_COUNT entries already set. This guards against a mistake, not against a job that clears its env.
 export const NO_PUSH_HELPER = "pitwall-push-refused-checked-by-another-provider";
+// Takes a refusal back out of an environment that inherited one (the last entry, as noPushEnv adds it).
+export function withoutNoPush(env = {}) {
+  const out = { ...env }, n = Number(out.GIT_CONFIG_COUNT) || 0;
+  if (n && out[`GIT_CONFIG_KEY_${n - 1}`] === `url.${NO_PUSH_HELPER}::.pushInsteadOf`) { delete out[`GIT_CONFIG_KEY_${n - 1}`]; delete out[`GIT_CONFIG_VALUE_${n - 1}`]; if (n === 1) delete out.GIT_CONFIG_COUNT; else out.GIT_CONFIG_COUNT = String(n - 1); }
+  delete out.PITWALL_NO_PUSH;
+  return out;
+}
 export function noPushEnv(env = {}) {
   const n = Number(env.GIT_CONFIG_COUNT) || 0;
   return { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: `url.${NO_PUSH_HELPER}::.pushInsteadOf`, [`GIT_CONFIG_VALUE_${n}`]: "", PITWALL_NO_PUSH: "1" };

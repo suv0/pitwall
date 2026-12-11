@@ -376,15 +376,19 @@ check("O10 plain-output builder shows its current step and provenance", liveJob?
   const env2 = noPushEnv({ GIT_CONFIG_COUNT: "1" });
   check("C1 a checked job's push is refused by git (named remote and a typed URL), fetch works, earlier env config kept", refused.status !== 0 && byUrl.status !== 0 && new RegExp(NO_PUSH_HELPER).test(refused.stderr) && fetched.status === 0 && !branches && env2.GIT_CONFIG_COUNT === "2" && env2.GIT_CONFIG_KEY_1, { refused: refused.stderr, byUrl: byUrl.stderr, fetched: fetched.stderr, branches });
 }
-// C2 real tick -> runner: a fixed pick on a checked CLI provider gets the no-push environment and the commit-only line,
-// and its "committed" end queues a check on the checker.
+// C2-C3 the real chain, tick -> runner -> tick -> runner -> tick: a fixed pick on a checked CLI provider runs with its push
+// refused and the commit-only line; its commit queues a check; the next tick starts the check on the checker before new
+// work, and the checker's push goes through (the refusal never leaks into the runner's own env or the next job).
 const checkData = join(root, "check-meter"); mkdirSync(checkData, { recursive: true });
-writeFileSync(join(checkData, "usage.json"), JSON.stringify({ at: new Date().toISOString(), accounts: { main: { fiveHour: .2, week: .2 } } }));
+const chainBare = join(root, "chain-remote.git"), chainWork = join(root, "chain-work");
+for (const args of [["init", "-q", "--bare", chainBare], ["init", "-q", chainWork]]) execFileSync("git", args, { cwd: root, windowsHide: true });
+execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: chainWork, windowsHide: true });
+const toolJs = 'const fs=require("node:fs");fs.writeFileSync(process.argv[1]+"/result.json",JSON.stringify({outcome:"committed",branch:"b7",note:"committed only",env:{count:process.env.GIT_CONFIG_COUNT,noPush:process.env.PITWALL_NO_PUSH}}))';
+const checkerJs = 'const fs=require("node:fs"),cp=require("node:child_process");const [dir,bare,work]=process.argv.slice(1);const p=cp.spawnSync("git",["push",bare,"HEAD:refs/heads/checked"],{cwd:work,encoding:"utf8"});fs.writeFileSync(dir+"/../../control.json",JSON.stringify({state:"paused"}));fs.writeFileSync(dir+"/result.json",JSON.stringify({outcome:"pr",pr:32,branch:"b7",note:"checked and opened",push:p.status,pushErr:p.stderr,env:{noPush:process.env.PITWALL_NO_PUSH??null,count:process.env.GIT_CONFIG_COUNT??null}}))';
 writeFileSync(routeFile, JSON.stringify({ providers: [
-  { id: "tool", label: "Test tool", kind: "cli", meter: "unknown", checkedBy: "main", models: [{ id: "m", tier: 4 }], command: [process.execPath, "-e", 'const fs=require("node:fs");fs.writeFileSync(process.argv[1]+"/../../control.json",JSON.stringify({state:"paused"}));fs.writeFileSync(process.argv[1]+"/result.json",JSON.stringify({outcome:"committed",branch:"b7",note:"committed only",env:{count:process.env.GIT_CONFIG_COUNT,noPush:process.env.PITWALL_NO_PUSH}}))', "{runDir}"] },
-  { id: "main", label: "Main", kind: "claude", configDir: root, models: [{ id: "opus", tier: 4 }] }], roles: { builder: { provider: "tool", model: "m" } } }));
+  { id: "tool", label: "Test tool", kind: "cli", meter: "unknown", checkedBy: "checker", models: [{ id: "m", tier: 4 }], command: [process.execPath, "-e", toolJs, "{runDir}"] },
+  { id: "checker", label: "Checker", kind: "cli", meter: "unknown", models: [{ id: "c1", tier: 4 }], command: [process.execPath, "-e", checkerJs, "{runDir}", chainBare, chainWork] }], roles: { builder: { provider: "tool", model: "m" } } }));
 writeCfg({ router: true, checkout: root, claudeCommand: "pitwall-no-claude-selftest" });
-writeFileSync(join(data, "control.json"), "{}");
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
 rmDir(join(data, "runs")); mkdirSync(join(data, "runs"));
 gh.setReply({ reply: { "api graphql": page([issue(7, { labels: { nodes: [{ name: "builder" }, { name: "size:light" }] } })]), "pr list": [], "repo view": { defaultBranchRef: { name: "main" } }, "issue view": { updatedAt: "2026-01-01T00:00:00Z" } } });
@@ -392,15 +396,14 @@ const checkEnv = env({ PITWALL_ROUTE_CONFIG: routeFile, PITWALL_DATA: checkData 
 writeFileSync(join(data, "control.json"), JSON.stringify({ state: "on" }));
 run(TICK, ["--config", cfgFile], checkEnv);
 let cst = {};
-for (let i = 0; i < 50; i++) { cst = JSON.parse(readFileSync(join(data, "state.json"), "utf8")); if (!cst.job && cst.history?.length) break; await new Promise((r) => setTimeout(r, 200)); }
-const cRun = readdirSync(join(data, "runs"))[0] ?? "";
-let cResult = {}, cPrompt = ""; try { cResult = JSON.parse(readFileSync(join(data, "runs", cRun, "result.json"), "utf8")); cPrompt = readFileSync(join(data, "runs", cRun, "prompt.md"), "utf8"); } catch {}
-check("C2 a checked provider runs with push refused, is told to commit only, and its commit queues the check", cResult.env?.noPush === "1" && Number(cResult.env?.count) >= 1 && /Push: do not push/.test(cPrompt) && /Main opus checks your work/.test(cPrompt)
-  && cst.history?.[0]?.outcome === "committed" && cst.checks?.[0]?.checkBy?.provider === "main" && cst.checks[0].branch === "b7" && cst.checks[0].madeBy === "tool/m", { cResult, cst });
+for (let i = 0; i < 150; i++) { cst = JSON.parse(readFileSync(join(data, "state.json"), "utf8")); if (!cst.job && cst.history?.length >= 2) break; await new Promise((r) => setTimeout(r, 200)); }
 for (let i = 0; i < 50; i++) { let tp; try { tp = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {} if (!tp || !pidUp(tp)) break; await new Promise((r) => setTimeout(r, 100)); }
-// C3 the queued check starts before anything new, on the checker, with no new routing.
-const dryCheck = JSON.parse(run(TICK, ["--dry", "--config", cfgFile], checkEnv).out || "{}");
-check("C3 the next job is the check, on the checker, before new work", dryCheck.wouldStart?.kind === "check" && dryCheck.wouldStart.checkOf === "build" && dryCheck.route?.provider === "main" && dryCheck.route.model === "opus", dryCheck);
+const cRuns = readdirSync(join(data, "runs")).sort(), readRun = (prefix, file) => { const d = cRuns.find((x) => x.startsWith(prefix)); try { return readFileSync(join(data, "runs", d, file), "utf8"); } catch { return ""; } };
+const toolRes = JSON.parse(readRun("build-7", "result.json") || "{}"), toolPrompt = readRun("build-7", "prompt.md"), checkRes = JSON.parse(readRun("check-7", "result.json") || "{}");
+const chainBranches = execFileSync("git", ["branch", "--list"], { cwd: chainBare, encoding: "utf8", windowsHide: true });
+check("C2 a checked provider runs with push refused, is told to commit only, and its commit queues the check", toolRes.env?.noPush === "1" && Number(toolRes.env?.count) >= 1 && /Push: do not push/.test(toolPrompt) && /Checker c1 checks your work/.test(toolPrompt) && cst.history?.some((h) => h.outcome === "committed" && h.provider === "tool"), { toolRes, cst });
+check("C3 the next tick runs the check on the checker, whose push goes through, and records the build as checked", checkRes.push === 0 && checkRes.env?.noPush === null && checkRes.env?.count === null && /checked/.test(chainBranches)
+  && cst.history?.[0]?.kind === "build" && cst.history[0].outcome === "pr" && cst.history[0].checked === "tool/m" && cst.history[0].provider === "checker" && !cst.checks?.length && cst.prs?.[32], { checkRes, chainBranches, cst });
 // C4 a finished check ends the original job's bookkeeping (a build that opened a PR) and leaves the queue.
 const ckDir = join(root, "check-run"); mkdirSync(ckDir, { recursive: true });
 writeFileSync(join(ckDir, "result.json"), JSON.stringify({ outcome: "pr", pr: 31, branch: "b7", note: "checked and opened" }));

@@ -101,7 +101,7 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
 export function route(job, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = { ...DEFAULTS, ...config };
   try {
-    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
+    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
     return peerRoute(job, { usage, config: cfg, now, running, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {

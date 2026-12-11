@@ -158,6 +158,11 @@ for (const [name, over] of [["capability above 10", { providers: [{ ...eProvider
   check(`E13 refused: ${name}`, r, r.hold && /config/i.test(r.why));
 }
 
+r = eRun({ kind: "build", size: "critical" }, onP, onP, fresh, { roles: { builder: { provider: "codex", model: "codex-strong" } } });
+check("E14 a fixed pick keeps its model: engine filters apply to Auto only", r, r.provider === "codex" && r.model === "codex-strong" && !r.hold && r.checkBy);
+r = route({ kind: "build", size: "light" }, { usage: usage(acc(0.2, 0.3), acc(0.5, 0.5)), config: cfg({ engine: { minCapability: 0 } }), now: NOW, history: [] });
+check("E15 engine on an accounts-only config routes through the engine (candidates), not the legacy table", r, !r.hold && Array.isArray(r.candidates) && r.candidates.length === 2);
+
 let failed = 0;
 for (const c of checks) { if (!c.ok) failed++; console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : "\n     got " + JSON.stringify(c.got)}`); }
 console.log(failed ? `${failed} of ${checks.length} failed` : `all ${checks.length} passed`);
