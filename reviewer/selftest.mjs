@@ -3,7 +3,8 @@
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULTS, loadConfig } from "./common.mjs";
+import { DEFAULTS, loadConfig, pidUp } from "./common.mjs";
+import { killCommandTree } from "../builder/common.mjs";
 import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, MARK, MAX_RETRIES, modelFor, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
@@ -159,6 +160,93 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
   t = run(TICK, ["--config", cfgFile], env);
   const kept = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
   check("55 a review that cannot be posted because of the limit is kept, not turned into a failure", t.code === 0 && kept.jobs.length === 1 && !kept.prs?.["o/r#3"]?.retry && limitOf()?.who === "reviewer", { t, kept });
+  rmDir(root);
+}
+
+// ---- selected peer providers run locally, without falling back to Claude ----
+{
+  const root = tempDir("reviewer-providers"), runner = join(dirname(fileURLToPath(import.meta.url)), "runner.mjs");
+  const routeFile = join(root, "route.json"), program = join(root, "provider.mjs");
+  writeFileSync(program, `import {writeFileSync,readFileSync} from 'node:fs';
+const [dir,model,provider,promptFile]=process.argv.slice(2); let prompt='';
+if(promptFile) prompt=readFileSync(promptFile,'utf8'); else for await(const chunk of process.stdin) prompt+=chunk;
+writeFileSync(dir+'/received.json',JSON.stringify({model,provider,prompt}));
+console.log('VERDICT: CONCERNS\\nThe selected CLI reviewed this change.');`);
+  const peer = { id: "test-cli", kind: "cli", models: [{ id: "peer-model", tier: 2 }], tools: [], command: [process.execPath, program, "{runDir}", "{model}", "{provider}"], input: "stdin", timeoutSeconds: 5 };
+  const runPeer = (name, changes = {}, providerChanges = {}) => {
+    const runDir = join(root, name); mkdirSync(runDir);
+    writeFileSync(join(runDir, "prompt.md"), "Review this exact change.");
+    writeFileSync(join(runDir, "settings.json"), "{}");
+    writeFileSync(join(runDir, "job.json"), JSON.stringify({ provider: peer.id, builder: "cli", kind: "review", size: "light", model: "peer-model", cwd: root, minutes: 1, silenceMinutes: 1, claudeCommand: "pitwall-no-claude-selftest", ...changes }));
+    writeFileSync(routeFile, JSON.stringify({ providers: [{ ...peer, ...providerChanges }] }));
+    const res = run(runner, [runDir], { ...process.env, PITWALL_ROUTE_CONFIG: routeFile, PITWALL_DATA: join(root, "pitwall") }, 10000);
+    const read = (file) => { try { return readFileSync(join(runDir, file), "utf8"); } catch { return ""; } };
+    return { runDir, res, done: JSON.parse(read("done.json") || "{}"), received: JSON.parse(read("received.json") || "{}"), log: read("run.log"), childPid: Number(read("child.pid")) };
+  };
+  for (const input of ["stdin", "file"]) {
+    const r = runPeer(input, {}, { input, command: [...peer.command, ...(input === "file" ? ["{promptFile}"] : [])] });
+    check(`P1 selected reviewer CLI receives ${input}, model and provider and returns the primary review`, r.res.code === 0 && r.done.primary?.reason === "ok" && !r.done.claude && r.received.model === "peer-model" && r.received.provider === "test-cli" && r.received.prompt === "Review this exact change." && /selected CLI reviewed/.test(parseRun(r.log).result), r);
+  }
+  for (const [name, changes, providerChanges] of [["unknown provider", { provider: "absent" }, {}], ["unknown model", { model: "absent" }, {}], ["wrong execution kind", { builder: "claude" }, {}], ["batch shim", {}, { command: ["tool.cmd"] }], ["missing required tools", { size: "screens" }, {}]]) {
+    const r = runPeer(name.replaceAll(" ", "-"), changes, providerChanges);
+    check(`P2 reviewer refuses ${name} without running Claude`, r.done.primary?.reason === "error" && !r.received.model && /runner_error/.test(r.log) && !/pitwall-no-claude-selftest/.test(r.log), r);
+  }
+  const timeout = runPeer("timeout", {}, { command: [process.execPath, "-e", "setInterval(()=>{},1000)"], timeoutSeconds: 1 });
+  check("P3 reviewer enforces the local provider timeout", timeout.done.primary?.reason === "timeout", timeout);
+  const treeTimeout = runPeer("tree-timeout", {}, { command: [process.execPath, "-e", 'const child=require("node:child_process").spawn(process.execPath,["-e","setInterval(()=>{},1000)"],{stdio:"inherit"}); require("node:fs").writeFileSync(process.argv[1]+"/child.pid",String(child.pid)); setInterval(()=>{},1000);', "{runDir}"], timeoutSeconds: 1 });
+  const treeDead = treeTimeout.childPid > 0 && !pidUp(treeTimeout.childPid);
+  check("P3a reviewer timeout kills descendants that hold the output pipes", treeTimeout.done.primary?.reason === "timeout" && treeDead, treeTimeout);
+  if (!treeDead && treeTimeout.childPid > 0) killCommandTree(treeTimeout.childPid);
+  const fileReview = runPeer("file-review", {}, { command: [process.execPath, "-e", 'require("node:fs").writeFileSync(process.argv[1]+"/primary.md","VERDICT: LOOKS_GOOD\\nSaved final answer."); console.log("progress only");', "{runDir}"] });
+  check("P3b reviewer reads a final answer file instead of progress output", fileReview.done.primary?.reason === "ok" && /Saved final answer/.test(parseRun(fileReview.log).result) && !/progress only/.test(parseRun(fileReview.log).result), fileReview);
+  const emptyReview = runPeer("empty-review", {}, { command: [process.execPath, "-e", 'console.log("progress only")'] });
+  check("P3c a clean CLI exit with only progress is not a completed review", !parseRun(emptyReview.log).result && parseRun(emptyReview.log).error, emptyReview);
+  const errorReview = runPeer("error-review", {}, { command: [process.execPath, "-e", 'console.log(JSON.stringify({type:"result",is_error:true,result:"VERDICT: CONCERNS\\nProvider could not finish."}))'] });
+  check("P3c2 a CLI result error stays failed even when the process exits cleanly", parseRun(errorReview.log).error && errorReview.done.primary?.reason === "error", errorReview);
+  const preload = join(root, "fake-claude.cjs"), claudeDir = join(root, "claude"); mkdirSync(claudeDir);
+  writeFileSync(preload, `const cp=require('node:child_process'),fs=require('node:fs'),E=require('node:events'); const spawn=cp.spawn;
+cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,args,opts); const child=new E(); child.stdout=new E(); child.stderr=new E(); child.stdin=new E(); child.stdin.end=(prompt)=>{ fs.writeFileSync(process.env.PITWALL_FAKE_RECORD,JSON.stringify({args,prompt,configDir:opts.env.CLAUDE_CONFIG_DIR,token:opts.env.CLAUDE_CODE_OAUTH_TOKEN})); queueMicrotask(()=>{child.stdout.emit('data',Buffer.from(JSON.stringify({type:'result',is_error:false,result:'VERDICT: LOOKS_GOOD\\nClaude reviewed.'})+'\\n')); child.emit('close',0);}); }; return child; }; require('node:module').syncBuiltinESMExports();`);
+  writeFileSync(routeFile, JSON.stringify({ providers: [{ id: "claude-test", kind: "claude", models: [{ id: "opus", tier: 4 }], configDir: root, tokenEnv: "PITWALL_TEST_TOKEN" }] }));
+  writeFileSync(join(claudeDir, "prompt.md"), "Claude review prompt");
+  writeFileSync(join(claudeDir, "job.json"), JSON.stringify({ builder: "claude", provider: "claude-test", model: "opus", cwd: root, addDir: root, minutes: 1, silenceMinutes: 1, claudeCommand: "pitwall-fake-claude" }));
+  const claudeRun = run(runner, [claudeDir], { ...process.env, PITWALL_ROUTE_CONFIG: routeFile, NODE_OPTIONS: `--require=${preload}`, PITWALL_FAKE_RECORD: join(claudeDir, "record.json"), PITWALL_TEST_TOKEN: "selftest-token" });
+  const claudeRecord = JSON.parse(readFileSync(join(claudeDir, "record.json"), "utf8")), claudeDone = JSON.parse(readFileSync(join(claudeDir, "done.json"), "utf8"));
+  check("P3d Claude keeps the selected model, account token and read-only review arguments", claudeRun.code === 0 && claudeDone.primary?.reason === "ok" && claudeDone.claude?.reason === "ok" && claudeRecord.args.includes("opus") && claudeRecord.args.includes("Read,Grep,Glob") && claudeRecord.args.includes("--strict-mcp-config") && claudeRecord.args.includes("--no-session-persistence") && claudeRecord.prompt === "Claude review prompt" && claudeRecord.configDir.replaceAll("\\", "/") === root.replaceAll("\\", "/") && claudeRecord.token === "selftest-token", { claudeRun, claudeRecord, claudeDone });
+  writeFileSync(routeFile, JSON.stringify({ providers: [{ id: "claude-test", kind: "claude", models: [{ id: "opus", tier: 4 }], tools: ["pen"], reviewAllowedTools: ["mcp__design__read"], reviewMcpConfig: join(root, "mcp.json") }] }));
+  writeFileSync(join(claudeDir, "job.json"), JSON.stringify({ builder: "claude", provider: "claude-test", kind: "review", size: "screens", model: "opus", cwd: root, minutes: 1, silenceMinutes: 1, claudeCommand: "pitwall-fake-claude" }));
+  run(runner, [claudeDir], { ...process.env, PITWALL_ROUTE_CONFIG: routeFile, NODE_OPTIONS: `--require=${preload}`, PITWALL_FAKE_RECORD: join(claudeDir, "record.json") });
+  const mcpRecord = JSON.parse(readFileSync(join(claudeDir, "record.json"), "utf8"));
+  check("P3e an explicit Claude reviewer uses locally configured MCP tools and config", mcpRecord.args.includes("Read,Grep,Glob,mcp__design__read") && mcpRecord.args.includes("--mcp-config") && mcpRecord.args.some((a) => a.replaceAll("\\", "/") === join(root, "mcp.json").replaceAll("\\", "/")), mcpRecord);
+  writeFileSync(routeFile, JSON.stringify({ providers: [{ id: "claude-test", kind: "claude", models: [{ id: "opus", tier: 4 }], tools: ["pen"] }] }));
+  run(runner, [claudeDir], { ...process.env, PITWALL_ROUTE_CONFIG: routeFile, NODE_OPTIONS: `--require=${preload}`, PITWALL_FAKE_RECORD: join(claudeDir, "record.json") });
+  const noMcpDone = JSON.parse(readFileSync(join(claudeDir, "done.json"), "utf8"));
+  check("P3f a Claude capability without local review tool bindings is refused", noMcpDone.primary?.reason === "error", noMcpDone);
+  const gh = fakeGh(root), data = join(root, "review-data"), cfgFile = join(root, "reviewer.json"); mkdirSync(data);
+  const ready = runPeer("ready");
+  writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: false }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ jobs: [{ repo: "o/r", number: 8, head: "abc1234", lane: "light", mode: "full", provider: "test-cli", builder: "cli", model: "peer-model", runDir: ready.runDir, startedAt: new Date().toISOString(), minutes: 1 }] }));
+  gh.setReply({ reply: { "pr list": [] } });
+  const tick = run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+  const finished = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check("P4 tick consumes the selected provider's primary review and retains provenance", tick.code === 0 && finished.jobs.length === 0 && finished.history?.[0]?.verdict === "CONCERNS" && finished.history[0].provider === "test-cli" && !gh.calls().some((x) => x.startsWith("pr review")), { tick, finished });
+  writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: false, router: true, claudeCommand: "pitwall-no-claude-selftest" }));
+  writeFileSync(routeFile, JSON.stringify({ providers: [peer], roles: { reviewer: { provider: "test-cli", model: "peer-model" } } }));
+  const pipelinePr = { number: 9, title: "Small change", author: { login: "alice" }, isDraft: false, headRefOid: "abc2345", updatedAt: "2026-01-01T00:00:00Z", labels: [] };
+  gh.setReply({ reply: { "pr list": [pipelinePr], "pr view": { files: [{ path: "a.js", additions: 1, deletions: 1 }] }, "pr diff": "diff --git a/a.js b/a.js\n-old\n+new\n" } });
+  const pipelineEnv = gh.env({ PITWALL_DATA: join(root, "pitwall"), PITWALL_ROUTE_CONFIG: routeFile });
+  const pipelineStart = run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile], pipelineEnv);
+  const started = JSON.parse(readFileSync(join(data, "state.json"), "utf8")), pipelineJob = started.jobs[0];
+  let pipelineDone = {};
+  if (pipelineJob) for (let i = 0; i < 50; i++) { try { pipelineDone = JSON.parse(readFileSync(join(pipelineJob.runDir, "done.json"), "utf8")); break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  gh.setReply({ reply: { "pr list": [] } });
+  run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile], pipelineEnv);
+  const pipelineFinished = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check("P5 reviewer tick routes a CLI peer, runs it, and consumes its primary result", pipelineStart.code === 0 && pipelineJob?.provider === "test-cli" && pipelineJob.builder === "cli" && pipelineJob.model === "peer-model" && pipelineDone.primary?.reason === "ok" && pipelineFinished.history?.[0]?.number === 9 && pipelineFinished.history[0].provider === "test-cli", { pipelineStart, started, pipelineDone, pipelineFinished });
+  writeFileSync(routeFile, JSON.stringify({ providers: [] }));
+  gh.setReply({ reply: { "pr list": [{ ...pipelinePr, number: 10 }], "pr view": { files: [{ path: "a.js", additions: 1, deletions: 1 }] }, "pr diff": "diff --git a/a.js b/a.js\n-old\n+new\n" } });
+  const invalidPlan = run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile, "--plan"], pipelineEnv);
+  const invalidRoute = JSON.parse(invalidPlan.out.slice(invalidPlan.out.indexOf("{")) || "{}");
+  check("P6 invalid provider config holds the reviewer instead of silently choosing Claude", invalidPlan.code === 0 && invalidRoute.wouldStart?.length === 0 && /provider|config/i.test(invalidRoute.waiting), { invalidPlan, invalidRoute });
   rmDir(root);
 }
 

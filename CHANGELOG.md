@@ -2,6 +2,13 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.17.0 (2026-12-11)
+
+- **Providers are peers.** Claude accounts, Codex, OpenRouter and other configured CLIs can take any suitable role. Auto considers required tools, editable model tiers, capacity and pacing, steps down only to the job's floor, and waits when no provider fits.
+- **Who does what.** Settings offers Auto or a configured provider/model for Builder, Reviewer, Quick and Live, with a matching Overview summary. Fixed picks wait by default; their optional fallback switch appears only when it applies. Provider details show models, tiers, room and representative Auto choices.
+- **Run the chosen provider.** The starter builder and reviewer pass the selected provider to their runners, keeping their normal logs and result contracts. CLI arguments, tools, login folders and meter paths stay local; panel choices cannot change them. Runs use argument arrays without a shell and have time limits.
+- **Keep existing configurations.** Claude account and model tables remain supported. An enabled `otherBuilder` becomes a peer; its old `when` restrictions and the draft-only rung are deprecated. Providers without meters show unknown room; stale or unreadable configured meters make that provider wait.
+
 ## 2.16.0 (2026-12-11)
 
 - After a stacked PR is folded in, the base PR waits for an approval of its current head submitted after the last fold.

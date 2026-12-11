@@ -15,7 +15,9 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig, now, paths, pidUp, readJson, slash, tailText, trustedLogins, writeJsonAtomic } from "./common.mjs";
 import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
-import { OTHER_PROMPT, sizeFromLabels } from "../core/other-builder.mjs";
+import { sizeFromLabels } from "../core/other-builder.mjs";
+import { loadRouteConfig } from "../core/config.mjs";
+import { missingToolsPrompt } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt } from "./jobkit.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
@@ -101,7 +103,7 @@ function finishJob(code) {
   const result = readJson(join(j.runDir, "result.json"), null);
   const tail = tailText(j.log, 20000);
   const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
-  if (limit && !result && j.builder !== "other") {
+  if (limit && !result && !["other", "cli"].includes(j.builder)) {
     state.pausedUntil = new Date(Number(limit[1] ?? limit[2]) * 1000 + 60_000).toISOString();
     log(`${j.kind} ${j.target} hit the Claude usage limit: paused until ${state.pausedUntil}, not counted as a try [retryable: Claude usage limit]`);
     undoStart(j);
@@ -120,7 +122,7 @@ function finishJob(code) {
     else { retryMin = backoffMin(n); state.retry[rkey] = { n, until: new Date(Date.now() + retryMin * 60_000).toISOString(), reason }; }
   } else delete state.retry[rkey];
   const retry = cls === "retryable";
-  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", tool: j.tool ?? null, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
+  const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log };
   state.history = [entry, ...state.history].slice(0, 30);
   if (result?.alert) alert(`run-${j.kind}-${j.target}-${String(j.head ?? j.issueUpdatedAt ?? "").slice(0, 10)}`, `${j.kind === "build" ? "Issue" : "PR"} ${j.target} (${j.title}): ${oneLine(result.alert)}`);
   if (j.kind === "build") {
@@ -543,19 +545,19 @@ state.waiting = job ? null : "nothing to start";
 let routed = null;
 if (cfg.router && job) {
   try { routed = await routeNow({ kind: job.kind, size: job.size }, { running: 0 }); }
-  catch (e) { log(`router failed, using the config's model: ${oneLine(String(e.message))}`); }
+  catch (e) { routed = { hold: true, why: `provider routing failed: ${oneLine(String(e.message))}`, waitUntil: null }; }
 }
 if (DRY) { console.log(JSON.stringify({ wouldStart: job, route: routed, report }, null, 2)); process.exit(0); }
 if (!job) { save(); process.exit(0); }
 if (routed?.hold) {
-  const until = routed.waitUntil ? new Date(routed.waitUntil).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "later";
-  state.waiting = routed.draftOnly ? `no Claude account has room: ${routed.draftOnly} may draft; waits for the limit to reset at ${until}` : `waits for the limit to reset at ${until}`;
+  state.waiting = routed.why;
   if (state.holdLoggedFor !== routed.waitUntil) { log(`${state.waiting} (${routed.why})`); state.holdLoggedFor = routed.waitUntil; }
   save(); process.exit(0);
 }
 delete state.holdLoggedFor;
 const MODEL = routed?.model || cfg.model;
-const BUILDER = routed?.builder === "other" ? "other" : "claude";
+const BUILDER = routed?.builder === "cli" || routed?.builder === "other" ? "cli" : "claude";
+const PROVIDER = routed?.provider || (routed?.builder === "other" ? routed.tool : "");
 const jobEnv = { ...process.env };
 // The detached runner starts in builder/, while a relative route path belongs to this tick's original cwd.
 if (jobEnv.PITWALL_ROUTE_CONFIG) jobEnv.PITWALL_ROUTE_CONFIG = resolve(jobEnv.PITWALL_ROUTE_CONFIG);
@@ -586,7 +588,7 @@ let defaultBranch = "main";
 try { defaultBranch = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch {}
 const here = HERE;
 const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
-const header = [
+let header = [
   `This run: ${job.kind} ${job.kind === "build" ? `issue ${cfg.repo}#${job.target}` : `PR ${cfg.repo}#${job.target}`}: "${job.title}".`,
   `Why now: ${job.why}.`,
   `Repository: ${cfg.repo} (default branch ${defaultBranch}). Checkout (your working directory): ${slash(cfg.checkout)}`,
@@ -597,7 +599,6 @@ const header = [
   job.kind !== "build" ? `PR facts: branch ${job.branch}, head ${job.head}.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
-  BUILDER === "other" ? OTHER_PROMPT : "",
   "",
 ].join("\n");
 const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";
@@ -605,17 +606,18 @@ const promptFile = join(runDir, "prompt.md");
 // Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
 // the per-job header last under "## This job". The receipt records what this job was given.
 const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")), lessons = lessonsSection(cfg.lessonsDir);
+if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
 const assembled = assemblePrompt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header });
 writeFileSync(promptFile, assembled.text);
 try {
   let head = job.head ?? null;
   if (!head) try { head = execFileSync("git", ["-C", cfg.checkout, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true, timeout: 20_000 }).trim(); } catch {}
-  writeJsonAtomic(join(runDir, "receipt.json"), buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: MODEL, account: routed?.account ?? null, slot: slash(cfg.checkout), head, runDir }));
+  writeJsonAtomic(join(runDir, "receipt.json"), { ...buildReceipt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header, text: assembled.text, job, model: MODEL, account: routed?.account ?? null, slot: slash(cfg.checkout), head, runDir }), provider: PROVIDER || null, builder: BUILDER });
 } catch (e) { log("receipt not written: " + oneLine(String(e.message).split(/\r?\n/)[0])); }
 // The runner holds claude's pipes and streams them into run.log; detached so this tick can end while the job runs.
-const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? ""], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
+const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? "", PROVIDER], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
 child.unref();
-state.job = { ...job, builder: BUILDER, ...(BUILDER === "other" ? { tool: routed.tool } : {}), pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
+state.job = { ...job, builder: BUILDER, provider: PROVIDER || null, ...(BUILDER === "cli" ? { tool: PROVIDER } : {}), pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
 state.starts.push(now());
 if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {

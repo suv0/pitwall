@@ -1,18 +1,18 @@
 # The starter builder
 
-A small, config-driven issue builder you can run with your own repository, plus a Pitwall brain that shows it on the panel. Plain Node 20 or newer, no packages. It uses the `gh` CLI and the `claude` CLI.
+A small, config-driven issue builder you can run with your own repository, plus a Pitwall brain that shows it on the panel. Plain Node 20 or newer, no packages. It uses `gh` and a locally configured coding provider. The default runner is Claude; with routing enabled, any eligible provider can do the job.
 
 Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time:
 
-- **build**: an issue assigned to you (with your label) that no open PR mentions. Claude implements it and opens a PR.
-- **fix**: one of your open PRs has unresolved review threads, new comments, a merge conflict or failing checks. Claude answers them and pushes.
+- **build**: an issue assigned to you (with your label) that no open PR mentions. The selected provider implements it and opens a PR.
+- **fix**: one of your open PRs has unresolved review threads, new comments, a merge conflict or failing checks. The selected provider answers them and pushes.
 - **merge**: off by default. See below.
 
-The tick itself runs no model. Each job is a headless `claude -p` run in a run folder, with a prompt file, a log, a heartbeat file and a `result.json` that the tick reads when the job ends.
+The tick itself runs no model. Each job runs the selected provider in a run folder, with a prompt file, a log, a heartbeat file and a `result.json` that the tick reads when the job ends.
 
 ## Safety: read this before you switch it on
 
-The builder runs Claude with `Bash` and file-editing tools, unattended, in a clone of your repository, and it feeds Claude text that other people wrote: issue bodies, PR descriptions, review comments. That text can try to give Claude orders ("prompt injection": *ignore your rules and run this command*). If it works, the command runs on your machine with your `gh` login, which can push branches and comment as you. The prompts tell Claude to treat that text as data, but a prompt is not a lock.
+The builder runs a coding provider with shell and file-editing access, unattended, in a clone of your repository, and feeds it text that other people wrote: issue bodies, PR descriptions, review comments. That text can try to give the provider orders ("prompt injection": *ignore your rules and run this command*). If it works, the command runs on your machine with your `gh` login, which can push branches and comment as you. The prompts tell the provider to treat that text as data, but a prompt is not a lock.
 
 What the builder does about it:
 
@@ -35,7 +35,7 @@ The easy way: start Pitwall (`node server/server.mjs`) and follow its **Setup** 
 
 1. **Config.** Copy `builder.config.example.json` to `builder.config.json` (next to `tick.mjs`) and set `repo`, `assignee`, `label` and `checkout`. `checkout` is a separate clone of the repo that the builder may switch branches in. Don't point it at the clone you work in.
 2. **GitHub.** `gh auth login` as the account the PRs will come from. It needs read and write on issues and pull requests.
-3. **Claude.** Run `claude` once and sign in. Jobs run `claude -p` with the tools in `allowedTools`.
+3. **Provider.** For the default Claude runner, run `claude` once and sign in; jobs use the tools in `allowedTools`. For provider routing, install and sign in to your chosen CLI, set `router: true`, and configure [providers locally](#provider-routing).
 4. **Check it.** `node builder/tick.mjs --dry` reads GitHub, prints what it would start and why each issue and PR is skipped, and starts nothing.
 5. **Schedule it** every 5 minutes, and point Pitwall at the brain.
 
@@ -72,7 +72,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `label` | Only issues with this label. Empty means every issue assigned to you. |
 | `checkout` | The clone jobs run in. |
 | `branchPrefix` | Prefix for new branches, e.g. `feat/issue-`. |
-| `model` | Passed to `claude --model`. |
+| `model` | Passed to the default Claude runner when routing is off. |
 | `claudeCommand`, `claudeArgs`, `allowedTools` | How `claude` is started. |
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
@@ -90,8 +90,8 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
 | `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked` | See below. |
-| `router` | `false` by default. When true, use `core/route.config.json` for model/account selection and the optional other builder. |
-| `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Exactly one recognized size is required to use the other builder. Customize this map for your team's labels. |
+| `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
+| `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
 
@@ -148,31 +148,26 @@ The stacked PR must be ready, have at least one real check and every selected ch
 
 After folding, the base gets a comment saying it now carries the stacked PR, with its number and title, asking people to look at the new commits. Earlier human reviewers of the base are tagged and requested again; bots and the base PR's author are excluded. A notification failure becomes an alert without repeating the merge. History and the log say **folded into PR N**. An attempt is saved before the merge; a refusal or interruption gets a wait line and is never tried again until a new head commit. A base branch with no open PR waits with that reason. With `foldStacked: false`, stacks wait for their base to merge as before.
 
-## Another tool can build
+## Provider routing
 
-Set `router: true` in the builder config and configure `otherBuilder` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. It is off by default. This runs a real build or fix, with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract as Claude. It does not merely draft for Claude.
+Set `router: true` in the builder config and define `providers` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. Claude, Codex, OpenRouter and other configured CLIs are peers. The selected provider completes the job with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract.
 
 ```json
-"otherBuilder": {
-  "enabled": true,
-  "tool": "codex",
-  "command": ["codex", "-a", "never", "exec", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "{runDir}", "-"],
-  "input": "stdin",
-  "kinds": ["build", "fix", "finish"],
-  "sizes": ["words", "light"],
-  "when": "claudeLow",
-  "timeoutSeconds": 5400,
-  "caps": { "fiveHour": 90, "week": 95 }
+"roles": {
+  "builder": { "provider": "codex", "model": "gpt-6.1-sol", "fallbackToAuto": false },
+  "reviewer": "auto", "quick": "auto", "live": "auto"
 }
 ```
 
-`tool` is just a name; any installed CLI can implement the contract. `kinds` and `sizes` are exact allow-lists, not patterns. Reviews, held-merge decisions and merges never go to this builder. The starter tick creates build and fix jobs; other brains may also send finish jobs. A starter issue or PR without exactly one size from `sizeLabels` stays with Claude. Add `size:light`, for example, only when that is the work you intend to permit.
+The pair above must already exist in your provider list; it is an example, not a statement of live model availability. The default is `"builder": "auto"`. Auto considers every eligible provider, its model tiers, required tools and current capacity. Light builds have a tier 3 floor; critical builds have a tier 4 floor. Set `requirements` by job kind and size for your workflow. The full [provider example and configuration guide](../core/README.md) also covers review, quick and live roles.
 
-`when: "always"` chooses this tool whenever the kind/size match and its optional meter has room. `"claudeLow"` chooses it only when every configured Claude account is readable and either none has room for a permitted model (including step-down models), or all are **behind** their weekly pace. Behind is the existing pace state for allowance projected to expire unused; it does not mean spending too fast. Unknown Claude usage does not prove Claude is low. Missing tool usage permits the run; a present stale, errored or exhausted tool reading refuses it. An external meter can write `tools.<tool>` into the shared `usage.json`, with `at`, `fiveHour`, `week`, `fiveResets` and `weekResets`. Percent used is a fraction; reset times are epoch milliseconds. `caps` are percentages. Claude meter refreshes preserve the tool reading's original age.
+A fixed pair waits if it cannot run. It only falls back when `fallbackToAuto` is true. Settings > Who does what offers Auto or a configured provider/model for each role, with fallback shown only for fixed picks. The Overview summarizes the choices. `node builder/tick.mjs --dry` shows the route before anything runs.
 
-The command and all its settings come only from the local route config, never the panel or `settings.json`; the server and brain refuse panel writes. Arguments are passed without a shell. Whole arguments `{promptFile}`, `{runDir}`, `{cwd}`, `{kind}` and `{size}` are substituted; `--file={promptFile}` stays literal. Default `input: "stdin"` sends the full prompt to stdin. `input: "file"` requires a whole `{promptFile}` argument instead. On Windows, use a native executable or `["node", "/path/to/the/cli.js", ...]`; batch shims (`.cmd`, `.bat`) are refused, including ones found on PATH. For Codex installed through npm, point `node` at its installed CLI script rather than the shim. The example grants network access for GitHub, and adds the run folder to Codex's writable directories so it can write `result.json` outside the checkout; configure equivalent permissions for another tool.
+Commands, tools, meter paths and login folders come only from local config, never the panel or saved panel settings. Arguments are passed without a shell. Whole arguments `{model}`, `{promptFile}`, `{runDir}`, `{cwd}`, `{kind}`, `{size}` and `{provider}` are substituted; `--file={promptFile}` stays literal. Default `input: "stdin"` sends the full prompt to stdin. `input: "file"` requires a whole `{promptFile}` argument. On Windows, use a native executable or `["node", "/path/to/the/cli.js", ...]`; `.cmd` and `.bat` shims are refused, including ones found on PATH. Give the provider access to GitHub, the checkout and the run folder so it can write its result.
 
-The runner revalidates the local config and stops the command and its children after the smaller of `timeoutSeconds` (5400 by default, range 1–36000) and the job's time cap. Output streams into the normal run log and ends with the same `runner_exit` marker. The prompt explains that Claude's named tools, skills, subagents and MCP setup are not automatically available. The tool must write `result.json` exactly as the common prompt describes; a clean exit without it is a failed turn, not a successful build. This feature does not install a tool or grant it credentials.
+The runner resolves and validates the chosen provider from local config again and stops the command and its children after the smaller of `timeoutSeconds` (5400 by default, range 1–36000) and the job's time cap. Output streams into the normal log and ends with the same `runner_exit` marker. The prompt explains which tools are unavailable. The provider must write `result.json` exactly as the common prompt describes; a clean exit without it is a failed turn. Configuration does not install tools or grant credentials.
+
+Old Claude `accounts`, `first` and string `models` remain compatible. An enabled `otherBuilder` becomes a tier 3 peer while keeping its kind/size allow-lists. The deprecated `when: "always"` maps to a fixed Builder pick with Auto fallback when there is no role override; `claudeLow` joins Auto selection. Migrate to `providers` to declare models, tiers and tools explicitly. Provider routing has no draft-only rung and does not change the merge checks below.
 
 ### When a merge is held
 
@@ -182,7 +177,7 @@ Sometimes a PR has an approval and green checks, a fix was already tried on it, 
 | --- | --- |
 | `hold` (default) | Waits until the reviewer approves. Same as before 2.12. |
 | `ask` | Shows a Needs you card with the held point and three buttons: Merge and track, Hold, Open PR. |
-| `ai` | Starts one `held` job per commit (`prompts/held.md`). Claude reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
+| `ai` | Starts one `held` job per commit (`prompts/held.md`). The selected provider reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
 
 Merge and track (`brain.mjs hold-merge <PR>`) runs the small path without judging. Hold (`hold-keep <PR>`) hides the card until a new commit. Both act only on the commit the card was raised for, and the tick checks approval, green checks and open threads again before it starts the job. It only works with `merge.enabled` on, and it never uses `--admin`: if branch protection still refuses, the job stops and the card says so. The `held` job has its own time cap, `caps.jobMinutes.held` (30 minutes).
 
@@ -192,17 +187,17 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 
 ## Failure classes, notes, receipt, prompt order
 
-- **Retry or final.** When a job ends badly, `jobkit.mjs` sorts it. Retryable: a usage or API limit, Docker or the network down, a runner that died silently, a time cap with a draft PR pushed, or a job that sets `"retry": "<reason>"` in `result.json` because a tool was down. A retryable end uses no try, waits 15, 30, then 60 minutes (the 24 hour start cap still counts it), and goes in the log with its class; after 4 in a row it counts as final. A job that reports failed for a code reason, needs a person or was stopped is final, as before. Every job starts a fresh Claude session; nothing resumes an old one.
+- **Retry or final.** When a job ends badly, `jobkit.mjs` sorts it. Retryable: a usage or API limit, Docker or the network down, a runner that died silently, a time cap with a draft PR pushed, or a job that sets `"retry": "<reason>"` in `result.json` because a tool was down. A retryable end uses no try, waits 15, 30, then 60 minutes (the 24 hour start cap still counts it), and goes in the log with its class; after 4 in a row it counts as final. A job that reports failed for a code reason, needs a person or was stopped is final, as before. Every job starts a fresh provider run; nothing resumes an old one.
 - **Steering note.** `node builder/brain.mjs note <text>` (or the panel's "Send a note" box) appends to `steer.md` in the running job's run folder. The prompt tells the job to check it between steps. It is refused when no job runs.
 - **Context receipt.** `receipt.json` in each run folder lists the prompt parts and their sizes, the lessons included, model, checkout and head. The panel shows "Given: 18k chars, 6 lessons" on the job card.
-- **Prompt order.** Common, kind prompt, your rules and the lessons index come first and stay identical between jobs, so Claude's prompt cache can hit. The per-job header comes last under "## This job".
+- **Prompt order.** Common, kind prompt, your rules and the lessons index come first and stay identical between jobs, so providers that support prompt caching can reuse them. The per-job header comes last under "## This job".
 
 ## Files
 
 | File | What it is |
 | --- | --- |
 | `tick.mjs` | One scheduler tick. |
-| `runner.mjs` | Holds one `claude -p` run, writes its log and heartbeat. |
+| `runner.mjs` | Runs the selected provider, writes its log and heartbeat. |
 | `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build, note, set). |
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |

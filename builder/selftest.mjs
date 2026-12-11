@@ -262,6 +262,35 @@ for (const [name, extra] of [["batch shim", { command: ["tool.cmd"] }], ["file w
   check(`O4 runner refuses ${name}`, refused);
 }
 const routeFile = join(root, "route.json"), runner = join(HERE, "runner.mjs");
+const peerDir = join(root, "peer-run"); mkdirSync(peerDir);
+const peerPrompt = join(peerDir, "prompt.md"), peerLog = join(peerDir, "run.log"), peerScript = join(peerDir, "cli.mjs");
+writeFileSync(peerPrompt, "peer build prompt");
+writeFileSync(peerScript, 'import {writeFileSync} from "node:fs"; let prompt=""; for await(const chunk of process.stdin) prompt+=chunk; writeFileSync(process.argv[2]+"/received.json",JSON.stringify({argv:process.argv.slice(3),prompt})); console.log("peer build completed");');
+writeFileSync(routeFile, JSON.stringify({ providers: [{ id: "build-peer", kind: "cli", models: [{ id: "peer-model", tier: 2 }], command: [process.execPath, peerScript, "{runDir}", "{model}", "{provider}", "{kind}", "{size}"], tools: [], timeoutSeconds: 5 }] }));
+writeCfg({ claudeCommand: "pitwall-no-claude-selftest", checkout: root, router: true });
+writeFileSync(join(data, "control.json"), JSON.stringify({ state: "paused" }));
+const peerEnv = env({ BUILDER_CONFIG: cfgFile, PITWALL_ROUTE_CONFIG: routeFile });
+const peerRun = run(runner, [peerPrompt, peerLog, "peer-model", root, "cli", "build", "light", "build-peer"], peerEnv, 10000);
+let peerReceived = {}; try { peerReceived = JSON.parse(readFileSync(join(peerDir, "received.json"), "utf8")); } catch {}
+check("P1 builder runs the selected peer with exact model and job argv", peerRun.code === 0 && peerReceived.prompt === "peer build prompt" && peerReceived.argv?.join() === "peer-model,build-peer,build,light", { peerRun, peerReceived });
+for (const [provider, model, size = "light"] of [["missing", "peer-model"], ["build-peer", "missing"], ["build-peer", "peer-model", "screens"]]) {
+  writeFileSync(peerLog, "");
+  run(runner, [peerPrompt, peerLog, model, root, "cli", "build", size, provider], peerEnv, 10000);
+  const failure = readFileSync(peerLog, "utf8");
+  check("P2 builder refuses an unknown provider, model or missing tools without running Claude", /runner_error/.test(failure) && !/pitwall-no-claude-selftest/.test(failure) && !/peer build completed/.test(failure), failure);
+}
+const claudePreload = join(peerDir, "fake-claude.cjs"), claudeRecordFile = join(peerDir, "claude-record.json");
+writeFileSync(claudePreload, `const cp=require('node:child_process'),fs=require('node:fs'),E=require('node:events'); const spawn=cp.spawn;
+cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,args,opts); const child=new E(); child.stdout=new E(); child.stderr=new E(); child.stdin=new E(); child.stdin.end=(prompt)=>{ fs.writeFileSync(process.env.PITWALL_FAKE_RECORD,JSON.stringify({args,prompt,configDir:opts.env.CLAUDE_CONFIG_DIR,token:opts.env.CLAUDE_CODE_OAUTH_TOKEN})); queueMicrotask(()=>{child.stdout.emit('data',Buffer.from(JSON.stringify({type:'result',is_error:false})+'\\n')); child.emit('close',0);}); }; return child; }; require('node:module').syncBuiltinESMExports();`);
+writeFileSync(routeFile, JSON.stringify({ providers: [{ id: "claude-test", kind: "claude", models: [{ id: "opus", tier: 4 }], configDir: root, tokenEnv: "PITWALL_TEST_TOKEN" }] }));
+writeCfg({ claudeCommand: "pitwall-fake-claude", checkout: root, allowedTools: ["Read", "Write"], claudeArgs: ["--no-session-persistence"] });
+const claudeRun = run(runner, [peerPrompt, peerLog, "opus", root, "claude", "build", "light", "claude-test"], { ...peerEnv, NODE_OPTIONS: `--require=${claudePreload}`, PITWALL_FAKE_RECORD: claudeRecordFile, PITWALL_TEST_TOKEN: "selftest-token" }, 10000);
+let claudeRecord = {}; try { claudeRecord = JSON.parse(readFileSync(claudeRecordFile, "utf8")); } catch {}
+check("P3 Claude keeps its model, local account token and builder arguments", claudeRun.code === 0 && claudeRecord.args?.includes("opus") && claudeRecord.args.includes("Read,Write") && claudeRecord.args.includes("--no-session-persistence") && claudeRecord.args.includes("stream-json") && claudeRecord.prompt === "peer build prompt" && claudeRecord.configDir?.replaceAll("\\", "/") === root.replaceAll("\\", "/") && claudeRecord.token === "selftest-token", { claudeRun, claudeRecord });
+writeFileSync(routeFile, JSON.stringify({ accounts: [{ key: "claude-test", configDir: root }], first: { build: { light: "custom-opus" } } }));
+const aliasRun = run(runner, [peerPrompt, peerLog, "custom-opus", root, "claude", "build", "light", "claude-test"], { ...peerEnv, NODE_OPTIONS: `--require=${claudePreload}`, PITWALL_FAKE_RECORD: claudeRecordFile }, 10000);
+let aliasRecord = {}; try { aliasRecord = JSON.parse(readFileSync(claudeRecordFile, "utf8")); } catch {}
+check("P4 the legacy first-model table can keep its configured Claude alias", aliasRun.code === 0 && aliasRecord.args?.includes("custom-opus"), { aliasRun, aliasRecord });
 let otherRunNumber = 0;
 const runOther = (input = "stdin", script = null, extra = {}) => {
   const dir = join(root, "other-" + input + "-" + ++otherRunNumber); mkdirSync(dir, { recursive: true });
@@ -289,10 +318,18 @@ otherRun = runOther("stdin", 'setInterval(()=>{},1000)', { timeoutSeconds: 1 });
 check("O7 other command timeout ends its process and records exit", /"type":"runner_exit","code":"timeout"/.test(otherRun.log), otherRun);
 otherRun = runOther("stdin", 'process.exit(0)');
 check("O8 clean other-tool exit without result has a terminal result marker", /"type":"result"/.test(otherRun.log) && /"type":"runner_exit","code":0/.test(otherRun.log), otherRun);
+writeFileSync(otherRun.logFile, JSON.stringify({ error: "usage_limit_reached", resetsAt: Math.floor(Date.now() / 1000) + 600 }) + '\n{"type":"runner_exit","code":1}\n');
+for (const builder of ["cli", "claude"]) {
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { kind: "build", target: "4", title: "limited build", builder, provider: builder === "cli" ? "test-tool" : "main", startedAt: new Date().toISOString(), runDir: otherRun.dir, log: otherRun.logFile, pid: 999999, issueUpdatedAt: "2026-01-01" } }));
+  run(TICK, ["--config", cfgFile], env({ PITWALL_DATA: join(root, "other-tick") }));
+  const limited = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check(`O8b ${builder} limit preserves its own retry behavior`, builder === "cli" ? !limited.pausedUntil && limited.history?.[0]?.provider === "test-tool" : Boolean(limited.pausedUntil) && !limited.history.length, limited);
+}
 
 // Real tick -> detached runner -> next tick, with the route file relative to the original caller.
 // The CLI is node (never a paid tool); fake GitHub stays inherited by every detached process.
-writeCfg({ router: true, checkout: root, claudeCommand: "pitwall-no-claude-selftest" });
+const pipelineRules = join(root, "rules.md"); writeFileSync(pipelineRules, "Use `Read` and `Edit` if those tools exist.");
+writeCfg({ router: true, checkout: root, claudeCommand: "pitwall-no-claude-selftest", rulesFile: pipelineRules });
 writeFileSync(join(data, "control.json"), "{}");
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
 writeFileSync(join(data, "settings.json"), JSON.stringify({ otherBuilder: { command: ["evil"], enabled: true } }));
@@ -311,7 +348,7 @@ for (let i = 0; i < 50; i++) {
 }
 const pipelineRun = readdirSync(join(data, "runs"))[0];
 const pipelinePrompt = readFileSync(join(data, "runs", pipelineRun, "prompt.md"), "utf8");
-check("O9 tick routes labeled builds, relative local config reaches runner, result reaches history", pipelineStart.code === 0 && pipeline.history?.[0]?.outcome === "pr" && pipeline.history[0].builder === "other" && pipeline.history[0].tool === "test-tool" && pipeline.prs?.[24] && /Claude Code's named tools/.test(pipelinePrompt), pipeline);
+check("O9 tick routes labeled builds, relative local config reaches runner, result reaches history", pipelineStart.code === 0 && pipeline.history?.[0]?.outcome === "pr" && pipeline.history[0].builder === "cli" && pipeline.history[0].provider === "test-tool" && pipeline.history[0].model === "test-tool" && pipeline.prs?.[24] && /Claude Code's named tools/.test(pipelinePrompt), pipeline);
 // On Windows a still-exiting runner/tick can hold its cwd open. Wait for the actual pids, not a fixed sleep.
 for (let i = 0; i < 50; i++) {
   let tickPid; try { tickPid = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {}
@@ -319,9 +356,9 @@ for (let i = 0; i < 50; i++) {
   await new Promise((r) => setTimeout(r, 100));
 }
 const liveLog = join(root, "live-other.log"); writeFileSync(liveLog, "Compiling the change\n");
-writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { pid: process.pid, kind: "build", target: "4", title: "live build", builder: "other", tool: "test-tool", log: liveLog, runDir: root, startedAt: new Date().toISOString() } }));
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { pid: process.pid, kind: "build", target: "4", title: "live build", builder: "cli", provider: "test-tool", tool: "test-tool", log: liveLog, runDir: root, startedAt: new Date().toISOString() } }));
 const liveJob = JSON.parse(run(BRAIN, ["--json"], bEnv).out).builderDetail.job;
-check("O10 plain-output builder shows its current step and provenance", liveJob?.step === "Compiling the change" && liveJob.builder === "other" && liveJob.tool === "test-tool", liveJob);
+check("O10 plain-output builder shows its current step and provenance", liveJob?.step === "Compiling the change" && liveJob.builder === "cli" && liveJob.provider === "test-tool", liveJob);
 
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;

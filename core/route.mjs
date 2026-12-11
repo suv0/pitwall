@@ -1,26 +1,14 @@
 #!/usr/bin/env node
-// Usage router: which model and which Claude account a job runs on, from what is left of each account's limits.
-//
-//   node core/route.mjs <kind> [size] [--json] [--config file] [--running N]
-//
-// route({ kind, size }, { usage, config, now, running }) is a pure function (the reading is passed in). It returns
-//   { model, account, accountLabel, configDir, tokenEnv, rung, hold, why, waitUntil, advice?, draftOnly? }
-// The fallback ladder, tried in order:
-//   1  same model, on the account with the most room (the first account listed wins a tie)
-//   2  fewer jobs at once. Advisory only: `advice` says so when the account is close to its caps; nothing is held
-//   3  one model step down at a time, never below config.floor, never for a size in config.noStepDown
-//   4  another tool drafts (config.draftTool.enabled, off by default): hold the Claude job, say draftOnly
-//   5  wait: hold until the earliest reset (`waitUntil`, ISO time)
-// Pacing (config.pace, on by default, core/pace.mjs): each account's week is judged against a goal (98%) at its reset
-// instead of the fixed week cap. "out" (at the goal) has no room; among accounts with room, one that is behind (its
-// leftover would expire) gets the job first and one spending too fast gets it last; a job on an account that is behind
-// uses config.ceiling (pace.liftModel). The 5 h caps and the reserve account are unchanged. Result: `pace` = that state.
-// No fresh reading, or no readable account: rung 0, the first model and the first account, so a broken meter never
-// stops work by itself.
-import { loadRouteConfig } from "./config.mjs";
-import { readUsage } from "./meter.mjs";
+// Route jobs across peer providers, or preserve the Claude-only legacy table.
+// New configs select by role, model tier, required tools, room and weekly pace.
+// Returns {provider, builder, model, account, rung, hold, why, waitUntil} plus account metadata.
+// Local commands are resolved only by runners; no executable configuration leaves the catalog.
+import { DEFAULTS, loadRouteConfig } from "./config.mjs";
+import { readCache, readUsage } from "./meter.mjs";
 import { pacePlan, readHistory, SLOWNESS } from "./pace.mjs";
-import { otherConfig, otherHasRoom, otherMatches } from "./other-builder.mjs";
+import { roleFor, rolePick } from './providers.mjs';
+import { peerRoute, peerState } from './peer-route.mjs';
+import { readProviderUsage } from './provider-meter.mjs';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const iso = (ms) => new Date(ms).toISOString();
@@ -42,15 +30,11 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-export function route({ kind, size }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
   const accounts = cfg.accounts;
   let model = firstModel(cfg, kind, size);
-  const base = (acc, extra) => ({ kind, size: size ?? null, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
-  const other = otherConfig(cfg.otherBuilder);
-  const canOther = otherMatches(other, { kind, size }) && otherHasRoom(other, usage, now, cfg.staleMinutes);
-  const goOther = (why) => ({ kind, size, builder: "other", tool: other.tool, model: other.tool, account: null, configDir: "", tokenEnv: "", rung: 4, hold: false, waitUntil: null, why: `${other.tool} builds: ${why}` });
-  if (canOther && other.when === "always") return goOther("enabled for this kind and size; its allowance is below its caps or has no meter");
+  const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
   const fresh = usage?.at && now - Date.parse(usage.at) <= cfg.staleMinutes * 60_000;
   const reads = accounts.map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
   const readable = reads.filter((x) => x.r);
@@ -58,8 +42,6 @@ export function route({ kind, size }, { usage, config = loadRouteConfig(), now =
   let plan = null;
   try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
   const st = (x) => plan?.[x.acc.key]?.state ?? null;
-  if (canOther && other.when === "claudeLow" && readable.length === accounts.length && readable.every((x) => st(x) === "behind"))
-    return goOther("every Claude account is behind its weekly pace");
 
   // Caps per model: a cheaper model uses less of a window, so config.caps.byModel may let it fill an account further.
   const capsFor = (m) => ({ ...cfg.caps, ...(cfg.caps.byModel?.[m] ?? {}) });
@@ -97,7 +79,6 @@ export function route({ kind, size }, { usage, config = loadRouteConfig(), now =
       if (fit3.length) return go(3, cfg.models[i], best(fit3), `${model} has no room anywhere, stepped down to ${cfg.models[i]}`);
     }
 
-  if (canOther && other.when === "claudeLow" && readable.length === accounts.length) return goOther("no Claude account has room for a permitted model");
 
   // when does an account fit again: the later of the reset times of the windows that block it
   const blockedUntil = (x) => {
@@ -108,23 +89,36 @@ export function route({ kind, size }, { usage, config = loadRouteConfig(), now =
   };
   const times = readable.map(blockedUntil).filter((t) => t && t > now);
   const waitUntil = times.length ? Math.min(...times) : now + 60 * 60_000;
-  const soon = waitUntil - now <= cfg.waitIfResetWithinMinutes * 60_000;
   const why = readable.map(reading).join("; ");
-
-  // 4. another tool drafts (off by default); a reset within minutes is cheaper to wait for
-  const d = cfg.draftTool;
-  if (d?.enabled && d.name && (d.kinds ?? []).includes(kind) && !soon)
-    return { ...base(accounts[0], { why: `no Claude account has room (${why}); ${d.name} drafts, Claude checks after the reset` }), rung: 4, hold: true, draftOnly: d.name, waitUntil: iso(waitUntil) };
 
   // 5. wait for the reset
   return { ...base(readable[0].acc, { why: `no account has room (${why}); waits for the limit to reset at ${iso(waitUntil)}` }), rung: 5, hold: true, waitUntil: iso(waitUntil) };
+}
+
+export function route(job, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+  const cfg = { ...DEFAULTS, ...config };
+  try {
+    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
+    if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
+    return peerRoute(job, { usage, config: cfg, now, running, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
+  } catch (e) {
+    return { kind: job.kind, size: job.size ?? null, role: roleFor(job), provider: null, model: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, why: `Route config needs attention: ${e.message}` };
+  }
+}
+
+// Read-only dashboard data: never probes a CLI and never includes executable configuration.
+export function routingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30) } = {}) {
+  const cfg = { ...DEFAULTS, ...config };
+  try { return peerState(cfg, readProviderUsage(cfg, usage), now, history, route); }
+  catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
 }
 
 // Convenience for a brain: read the meter (cached) and route. Never throws; any failure gives the no-reading answer.
 export async function routeNow(job, { config, running = 0, force = false } = {}) {
   const cfg = config ?? loadRouteConfig();
   let usage = null;
-  try { usage = await readUsage({ config: cfg, force }); } catch {}
+  try { usage = readProviderUsage(cfg, await readUsage({ config: cfg, force })); }
+  catch (e) { return { kind: job.kind, role: roleFor(job), provider: null, model: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, why: `Route config or meter needs attention: ${e.message}` }; }
   return route(job, { usage, config: cfg, running });
 }
 

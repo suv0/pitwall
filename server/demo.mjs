@@ -4,6 +4,8 @@
 
 import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
 import { ciRows } from "../core/citrigger.mjs";
+import { routingState } from "../core/route.mjs";
+import { validateRoleSetting } from "../core/provider-settings.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -102,6 +104,7 @@ for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
 
 // ---- live state ----------------------------------------------------------------------------------
 const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "builder.ciTrigger": "comment", "builder.ciCommand": "node C:/ci/start-ci.mjs {pr}" },
+  providerRoles: {},
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
@@ -226,6 +229,10 @@ export function state() {
     watch: { alive: true, lastRunMin: 1 },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
+    providerRouting: routingState({ config: routeConfig(), now, history: [], usage: { at: iso(W.usageAt), providers: {
+      primary: { week: last.primary.week, fiveHour: 0.31, weekResets: ENDS.primary, fiveResets: now + 2 * H },
+      review: { week: last.review.week, fiveHour: REVIEW_FIVE, weekResets: ENDS.review, fiveResets: now + H },
+    } } }),
     accounts: [
       acc("primary", "builder@example.com", "builder", last.primary.week, 0.31, job ? [`${job.kind} ${job.target}`] : []),
       acc("review", "reviews@example.com", "reviews", last.review.week, REVIEW_FIVE, W.reviews.map((r) => `review ${r.n}`)),
@@ -361,6 +368,20 @@ export function act(verb, args) {
     return { ok: true, output: `Sent to ${who} at ${hhmm(Date.now())}. (demo: nothing started)` };
   }
   if (verb === "set") {
+    if (/^route\.roles(?:\.|$)/.test(a)) {
+      try {
+        const { role, field, value } = validateRoleSetting(routeConfig(), a, b);
+        const current = W.providerRoles[role] ?? "auto";
+        if (field === "pick") W.providerRoles[role] = value === "auto" ? "auto" : { ...value, fallbackToAuto: current?.fallbackToAuto === true };
+        else {
+          if (current === "auto") return { ok: false, output: "Choose a fixed provider before changing its fallback." };
+          W.providerRoles[role] = { ...current, fallbackToAuto: value };
+        }
+        note(`set ${a} ${b}`);
+        return { ok: true, output: `${a} = ${b} (demo)` };
+      } catch (e) { return { ok: false, output: e.message }; }
+    }
+    if (/(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|stdin|input)(\.|$)/i.test(a)) return { ok: false, output: "Provider configuration is local-only." };
     const o = /^route\.openrouter\.(on|chores|drafts|weekCapUsd|cheapModel|midModel)$/.exec(a);
     const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);
     if (o) W.openrouter[o[1]] = o[1] === "weekCapUsd" ? Number(b) : b;
@@ -373,6 +394,19 @@ export function act(verb, args) {
   if (verb === "meter") { W.usageAt = Date.now(); note("meter"); return { ok: true, output: "Limits read just now. (demo)" }; }
   if (verb === "fix") { note(`fix ${a}`); return { ok: true, output: "Docker is already up; nothing to fix. (demo)" }; }
   return { ok: false, output: "not allowed in the demo" };
+}
+
+// Fake local configuration: commands are never executed in demo mode or sent to the page.
+export function routeConfig() {
+  return {
+    providers: [
+      { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4 }, { id: "sonnet", tier: 3 }, { id: "haiku", tier: 1 }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
+      { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4 }, { id: "sonnet", tier: 3 }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
+      { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4 }, { id: "gpt-6.1-mini", tier: 2 }], tools: ["browser"], meter: "unknown", command: ["codex", "exec", "-m", "{model}", "-"] },
+      { id: "openrouter", label: "OpenRouter", kind: "cli", models: [{ id: "fast-small", tier: 1 }, { id: "mid-coder", tier: 3 }], tools: [], meter: "unknown", command: ["example-llm", "--model", "{model}", "--prompt", "{promptFile}"] },
+    ],
+    roles: W.providerRoles,
+  };
 }
 
 export function log(kind, id) {

@@ -22,9 +22,9 @@ export const historyFile = () => `${dataDir()}/usage-history.jsonl`;
 
 // One compact line per reading: { at, a: { <key>: { f, w, fr, wr } } }
 export function recordReading(usage) {
-  if (!usage?.at || !usage.accounts) return;
+  if (!usage?.at || (!usage.accounts && !usage.providers)) return;
   const a = {};
-  for (const [k, v] of Object.entries(usage.accounts)) if (v && !v.error) a[k] = { f: v.fiveHour ?? null, w: v.week ?? null, fr: v.fiveResets ?? null, wr: v.weekResets ?? null };
+  for (const [k, v] of Object.entries({ ...usage.accounts, ...usage.providers })) if (v && !v.error) a[k] = { f: v.fiveHour ?? null, w: v.week ?? null, fr: v.fiveResets ?? null, wr: v.weekResets ?? null, at: v.at ?? v.readAt ?? usage.at };
   try { mkdirSync(dataDir(), { recursive: true }); appendFileSync(historyFile(), JSON.stringify({ at: usage.at, a }) + "\n"); } catch {}
 }
 export function readHistory(hours = 30, file = historyFile()) {
@@ -36,7 +36,8 @@ export function readHistory(hours = 30, file = historyFile()) {
 
 // The week's spend per hour over the last 24 h, counting only readings after the last reset. null: too few readings.
 export function weekRate(hist, key, cur, now) {
-  let pts = hist.map((h) => ({ t: Date.parse(h.at), v: h.a?.[key]?.w })).filter((p) => Number.isFinite(p.t) && typeof p.v === "number" && p.t <= now);
+  let pts = hist.map((h) => ({ t: Date.parse(h.a?.[key]?.at ?? h.at), v: h.a?.[key]?.w })).filter((p) => Number.isFinite(p.t) && typeof p.v === "number" && p.t <= now);
+  pts.sort((a, b) => a.t - b.t);
   let i0 = 0; for (let i = 1; i < pts.length; i++) if (pts[i].v < pts[i - 1].v - 0.03) i0 = i;
   pts = pts.slice(i0).filter((p) => p.t >= now - 24 * H);
   if (cur && pts.length && cur.t > pts.at(-1).t && cur.v >= pts.at(-1).v - 0.03) pts.push(cur);
@@ -56,7 +57,7 @@ export function pacePlan(usage, { history = [], now = Date.now(), pace = {}, cap
     const goal = Math.min(target, caps[key] ?? 1), used = a.week;
     const line = Math.min(1, Math.max(0, 1 - hoursLeft / WEEK_H)) * goal;
     const budget = Math.max(0, goal - used) / Math.max(hoursLeft, 0.5);
-    const rate = weekRate(history, key, { t: Date.parse(usage.at) || now, v: used }, now);
+    const rate = weekRate(history, key, { t: Date.parse(a.at ?? a.readAt ?? usage.at) || now, v: used }, now);
     const projected = Math.min(1, used + (rate ?? 0) * hoursLeft);
     let state = "on", why;
     const pc = (x) => `${Math.round(x * 100)}%`;

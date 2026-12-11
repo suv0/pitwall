@@ -10,6 +10,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
+import { loadRouteConfig } from "../core/config.mjs";
+import { validateRoleSetting } from "../core/provider-settings.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -309,7 +311,12 @@ function argsFor(verb, args) {
   // A setting that runs something on this PC (a command line) is never set from the panel, which is reachable over
   // Tailscale: refuse any rule key the brain marks readOnly, and any whose last part names a command, whatever the
   // brain says (2026-12-10, CI trigger "Run a command"; the brain refuses it too).
-  if (verb === "set" && a.length === 2 && /(^|\.)otherBuilder(\.|$)/i.test(a[0])) return null;
+  if (verb === "set" && a.length === 2 && /^route\.roles(?:\.|$)/.test(a[0])) {
+    try { validateRoleSetting(DEMO ? demo.routeConfig() : loadRouteConfig(), a[0], a[1]); return a; }
+    catch { return null; }
+  }
+  // Provider definitions and executable/path fields are local-only, even if a custom brain lists them in setKeys.
+  if (verb === "set" && a.length === 2 && /(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|timeoutSeconds|stdin|input|reviewMcpConfig|reviewAllowedTools)(\.|$)/i.test(a[0])) return null;
   if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
   if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
