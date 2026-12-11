@@ -18,5 +18,16 @@
   "reserve": { "account": "main", "fiveHour": 60, "week": 60 },
   "staleMinutes": 70,
   "waitIfResetWithinMinutes": 15,
-  "draftTool": { "enabled": false, "name": "", "kinds": ["review"] }
+  "draftTool": { "enabled": false, "name": "", "kinds": ["review"] },
+  "otherBuilder": {
+    "enabled": false,
+    "tool": "codex",
+    "command": ["codex", "-a", "never", "exec", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "{runDir}", "-"],
+    "input": "stdin",
+    "kinds": ["build", "fix", "finish"],
+    "sizes": ["words", "light"],
+    "when": "claudeLow",
+    "timeoutSeconds": 5400,
+    "caps": { "fiveHour": 90, "week": 95 }
+  }
 }

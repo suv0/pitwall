@@ -48,7 +48,7 @@ When it holds: `hold: true`, `waitUntil` is the ISO time of the earliest reset, 
 | 1 | The model the table asks for, on the account with the most room. |
 | 2 | Fewer jobs at once. Advice only (`advice` text when the account is close to its caps); the router never holds for it. |
 | 3 | One model step down at a time, never below `floor`, never for a size in `noStepDown`. A cheaper model may fill an account further (`caps.byModel`). |
-| 4 | Another tool drafts (`draftTool.enabled`, off by default): the Claude job is held and `draftOnly` names the tool. A brain that has such a tool can run it; Claude checks the draft after the reset. |
+| 4 | Another tool builds when `otherBuilder` permits the kind/size and its usage has room: `builder: "other"`, `tool`, `hold: false`. Otherwise another tool may draft (`draftTool.enabled`, off by default): Claude is held and `draftOnly` names that tool. |
 | 5 | Wait: hold until the earliest reset (a reset within `waitIfResetWithinMinutes` waits instead of drafting). |
 
 No fresh reading (older than `staleMinutes`) or no readable account gives rung 0: the table's model on the first account, not held. A broken meter never stops work by itself. A window whose reset time has passed counts as empty.
@@ -68,6 +68,7 @@ Copy `route.config.example.json` to `route.config.json` (or set `PITWALL_ROUTE_C
 | `reserve` | `{ account, fiveHour, week }`: an account kept for your own sessions. Jobs use it only while it is under these percentages. |
 | `staleMinutes`, `waitIfResetWithinMinutes` | How old a reading may be; how soon a reset is worth waiting for. |
 | `draftTool` | `{ enabled, name, kinds }` for rung 4. |
+| `otherBuilder` | Local executable config, off by default: `{ enabled, tool, command, input, kinds, sizes, when, timeoutSeconds, caps }`. See [the builder guide](../builder/README.md#another-tool-can-build) for defaults, eligibility, allowance readings and safe argv templates. Never accept it from the panel. |
 
 Sizes are yours to define; the examples use `words`, `light`, `screens` and `critical`. A job with no size uses `"*"`.
 
@@ -77,6 +78,7 @@ Sizes are yours to define; the examples use `words`, `light`, `screens` and `cri
 import { routeNow } from "../core/route.mjs";
 const r = await routeNow({ kind: "build", size: "light" });   // reads the meter (cached), then routes
 if (r.hold) { /* wait; say "waits for the limit to reset at " + r.waitUntil */ }
+else if (r.builder === "other") { /* use the locally configured runner; r.tool names it, no command is sent */ }
 else spawn("claude", ["-p", "--model", r.model, ...], { env: { ...process.env, CLAUDE_CONFIG_DIR: r.configDir } });
 ```
 

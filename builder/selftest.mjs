@@ -1,9 +1,11 @@
 // node builder/selftest.mjs: checks of the builder's GitHub reads, limit pause and settings. Calls no real GitHub and
 // starts no claude job: `gh` is a fake (core/fakegh.cjs) that answers from a file. Exits 1 on any failure.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
+import { otherInvocation, sizeFromLabels } from "../core/other-builder.mjs";
+import { pidUp } from "./common.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TICK = join(HERE, "tick.mjs"), BRAIN = join(HERE, "brain.mjs");
@@ -162,8 +164,167 @@ const whSaved = JSON.parse(readFileSync(join(data, "settings.json"), "utf8")).me
 check("19 When a merge is held: a dropdown, Always hold by default, saved from the panel, bad value refused", whRow.catalog.find((r) => r.key === "builder.merge.whenHeld")?.default === "hold" && whSet.code === 0 && whBad.code === 1 && whSaved === "ai" && whRow.values["builder.merge.whenHeld"] === "ai", { whSet, whBad, whSaved });
 check("20 held prompt: small path dismisses and merges pinned to the head, never --admin; major changes nothing", (() => { const h = readFileSync(join(HERE, "prompts", "held.md"), "utf8"); return /match-head-commit/.test(h) && /Never `--admin`/.test(h) && /Change nothing on GitHub/.test(h); })());
 
-rmDir(root);
+// ---- 6. stacked folds run through the real tick, using fake GitHub ----
+const fsha = "f".repeat(40);
+const foldPr = { number: 11, title: "small piece", state: "OPEN", isDraft: false, headRefOid: fsha, headRefName: "piece", baseRefName: "feature", reviewDecision: "REVIEW_REQUIRED", mergeable: "MERGEABLE", comments: [], reviews: [], labels: [] };
+const foldBase = { number: 10, headRefName: "feature", isCrossRepository: false, author: { login: "base-author" } };
+const foldReplies = (pr, threads = [], base = [foldBase], green = true) => ({
+  "pr view": pr,
+  "repo view": { defaultBranchRef: { name: "main" } },
+  "pr list": base,
+  "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [] }, pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } },
+  "api --paginate repos/o/r/commits": JSON.stringify({ name: "CI", status: "completed", conclusion: green ? "success" : "failure" }) + "\n",
+  "api repos/o/r/commits": "",
+  "api --paginate repos/o/r/pulls/10/reviews": [{ user: { login: "reviewer", type: "User" } }, { user: { login: "bob", type: "User" } }, { user: { login: "robot[bot]", type: "Bot" } }, { user: { login: "base-author", type: "User" } }, { user: { login: "reviewer", type: "User" } }],
+  "pr merge": "", "pr comment": "", "api repos/o/r/pulls/10/requested_reviewers": "",
+  "api repos/o/r/pulls/11": true,
+});
+const foldRun = ({ pr = {}, threads = [], base, green, merge = {}, rec = {}, control = {}, reset = true, fail = false, merged = true } = {}) => {
+  writeCfg({ merge: { enabled: true, ...merge } });
+  if (reset) writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 11: { openedAt: "2026-01-01", handledAt: "2099-01-01", ...rec } } }));
+  writeFileSync(join(data, "control.json"), JSON.stringify(control));
+  gh.clearCalls(); gh.setReply({ ...(fail ? { limit: ["pr merge"] } : {}), reply: { ...foldReplies({ ...foldPr, ...pr }, threads, base, green), "api repos/o/r/pulls/11": merged } });
+  const res = run(TICK, ["--config", cfgFile], env({ PITWALL_DATA: join(root, "fold-meter") }));
+  return { res, calls: gh.calls(), state: JSON.parse(readFileSync(join(data, "state.json"), "utf8")) };
+};
+let folded = foldRun();
+check("F1 green clean stack folds without separate approval, pinned squash", folded.calls.some((x) => x.includes(`pr merge 11 -R o/r --squash --match-head-commit ${fsha}`)) && folded.state.prs[11].mergedAt && folded.state.history.some((x) => /folded into PR 10/.test(x.note)), folded);
+check("F2 base reviewers notified once (including bob), bots and base author excluded", folded.calls.filter((x) => x.startsWith("pr comment 10 ")).length === 1 && folded.calls.some((x) => /pr comment 10 .*@reviewer/.test(x) && x.includes("@bob") && !/@robot|@base-author/.test(x)) && folded.calls.some((x) => x.includes("requested_reviewers") && x.includes("reviewers[]=reviewer") && x.includes("reviewers[]=bob")), folded.calls);
+folded = foldRun({ reset: false });
+check("F3 a successful fold never runs twice on the same head", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
+for (const [name, opts] of [
+  ["red", { green: false }], ["conflicting", { pr: { mergeable: "CONFLICTING" } }], ["unknown mergeability", { pr: { mergeable: "UNKNOWN" } }],
+  ["open thread even after our answer", { threads: [{ isResolved: false, first: { nodes: [{ author: { login: "stranger" } }] }, last: { nodes: [{ author: { login: "me" }, body: "fixed", createdAt: "2026-01-01" }] } }] }],
+  ["changes requested", { pr: { reviewDecision: "CHANGES_REQUESTED", reviews: [{ author: { login: "reviewer" }, state: "CHANGES_REQUESTED" }] } }],
+  ["standing request despite stale decision", { pr: { reviews: [{ author: { login: "reviewer" }, state: "CHANGES_REQUESTED" }] } }],
+  ["draft", { pr: { isDraft: true } }], ["held", { control: { holdKeep: { 11: fsha } } }],
+  ["folding off", { merge: { foldStacked: false } }], ["merging off", { merge: { enabled: false } }],
+  ["base has no open PR", { base: [] }], ["fork base is not this repo", { base: [{ ...foldBase, isCrossRepository: true }] }],
+]) {
+  folded = foldRun(opts);
+  check(`F4 waits when ${name}`, !folded.calls.some((x) => x.startsWith("pr merge")) && (name !== "base has no open PR" || /no open PR/.test(folded.state.prs[11].wait)), { calls: folded.calls, wait: folded.state.prs[11].wait });
+}
+folded = foldRun({ fail: true });
+check("F5 refused fold records the head and a wait line", folded.calls.filter((x) => x.startsWith("pr merge")).length === 1 && /fold.*refused/i.test(folded.state.prs[11].wait), folded);
+folded = foldRun({ reset: false });
+check("F6 refused fold is never retried until a new commit", !folded.calls.some((x) => x.startsWith("pr merge")) && /fold.*refused/i.test(folded.state.prs[11].wait), folded);
+folded = foldRun({ reset: false, pr: { headRefOid: "a".repeat(40) } });
+check("F7 new head permits a fold after refusal", folded.calls.some((x) => x.startsWith("pr merge")), folded);
+writeCfg(); writeFileSync(join(data, "control.json"), "{}");
+const foldSet = run(BRAIN, ["set", "rule.builder.merge.foldStacked", "false"], bEnv);
+check("F8 folding is a boolean Settings option", foldSet.code === 0 && ciVals()["builder.merge.foldStacked"] === false && run(BRAIN, ["set", "rule.builder.merge.foldStacked", "maybe"], bEnv).code === 1, foldSet);
+writeFileSync(join(data, "settings.json"), "{}");
+folded = foldRun({ merged: false });
+check("F9 a queued or unconfirmed fold is not reported as merged or notified", !folded.state.prs[11].mergedAt && !folded.state.prs[10]?.lastFoldAt && !folded.state.history.length && !folded.calls.some((x) => x.startsWith("pr comment")), folded);
+folded = foldRun({ reset: false });
+check("F10 an unconfirmed fold still is not re-submitted on the same head", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
+folded = foldRun({ reset: false, pr: { state: "MERGED", mergedAt: new Date().toISOString() } });
+check("F11 a confirmed queued fold later records history and asks reviewers without merging twice", folded.state.prs[11].mergedAt && folded.state.history?.[0]?.note === "folded into PR 10" && !folded.calls.some((x) => x.startsWith("pr merge")) && folded.calls.some((x) => x.startsWith("pr comment 10")), folded);
+const foldedBaseState = folded.state.prs[10];
+const freshWait = "a stacked PR was folded in: waits for a fresh approval of the new commits";
+check("F12 a confirmed fold saves its time and fresh-approval wait on the base PR", foldedBaseState?.lastFoldAt === folded.state.prs[11].mergedAt && foldedBaseState?.wait === freshWait
+  && foldedBaseState?.openedAt === foldedBaseState?.lastFoldAt && foldedBaseState?.handledAt === foldedBaseState?.lastFoldAt && foldedBaseState?.branch === foldPr.baseRefName, foldedBaseState);
+const foldTime = Date.parse(foldedBaseState?.lastFoldAt);
+const olderApproval = new Date(foldTime - 1000).toISOString(), newerApproval = new Date(foldTime + 1000).toISOString();
+const baseMergeRun = (submittedAt, rec = foldedBaseState) => {
+  writeCfg({ merge: { enabled: true } });
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 10: { openedAt: "2026-01-01", handledAt: "2099-01-01", ...rec } } }));
+  gh.clearCalls(); gh.setReply({ reply: foldReplies({ ...foldPr, number: 10, headRefName: "feature", baseRefName: "main", reviewDecision: "APPROVED",
+    reviews: [{ author: { login: "reviewer" }, state: "APPROVED", commit: { oid: fsha }, submittedAt }] }, [], []) });
+  const res = run(TICK, ["--config", cfgFile], env({ PITWALL_DATA: join(root, "fold-meter") }));
+  return { res, calls: gh.calls(), state: JSON.parse(readFileSync(join(data, "state.json"), "utf8")) };
+};
+const baseOlder = baseMergeRun(olderApproval);
+check("F13 base PR with only an older current-head approval cannot merge after a fold", baseOlder.res.code === 0 && !baseOlder.calls.some((x) => x.startsWith("pr merge")) && baseOlder.state.prs[10].wait === freshWait, baseOlder);
+for (const [name, submittedAt] of [["equal to fold time", foldedBaseState.lastFoldAt], ["missing", undefined], ["invalid", "unknown"]]) {
+  const result = baseMergeRun(submittedAt);
+  check(`F14 approval time ${name} cannot bypass the fold guard`, result.res.code === 0 && !result.calls.some((x) => x.startsWith("pr merge")) && result.state.prs[10].wait === freshWait, result);
+}
+const baseNewer = baseMergeRun(newerApproval);
+check("F15 a newer current-head approval lets the folded base merge", baseNewer.res.code === 0 && baseNewer.calls.some((x) => x.includes(`pr merge 10 -R o/r --squash --match-head-commit ${fsha}`)) && baseNewer.state.prs[10].mergedAt, baseNewer);
+for (const [name, submittedAt] of [["older", olderApproval], ["undated", undefined]]) {
+  const result = baseMergeRun(submittedAt, {});
+  check(`F16 no fold keeps the existing merge behavior with an ${name} approval`, result.res.code === 0 && result.calls.some((x) => x.startsWith("pr merge 10 ")) && result.state.prs[10].mergedAt, result);
+}
+const baseRefolded = baseMergeRun(newerApproval, { ...foldedBaseState, lastFoldAt: new Date(foldTime + 2000).toISOString() });
+check("F17 approval after an earlier fold cannot approve a later fold", baseRefolded.res.code === 0 && !baseRefolded.calls.some((x) => x.startsWith("pr merge")) && baseRefolded.state.prs[10].wait === freshWait, baseRefolded);
+const heldAfterFold = heldPr("ai", { lastFoldAt: "2026-02-03T00:00:00Z" });
+check("F18 an older approval cannot start a held merge after a fold", !heldAfterFold.start && heldAfterFold.need === freshWait, heldAfterFold);
+check("O1 panel refuses other-builder commands and timeout", ["route.otherBuilder.command", "builder.otherBuilder.command", "route.otherBuilder.timeoutSeconds"].every((k) => run(BRAIN, ["set", `rule.${k}`, "evil"], bEnv).code === 1));
+
+const otherJob = { kind: "build", size: "light" };
+const localOther = { enabled: true, tool: "test-tool", when: "always", command: [process.execPath, "{promptFile}", "x{size}", "{size}", "{cwd}"] };
+const invocation = otherInvocation(localOther, otherJob, { promptFile: "a file;$(no).md", runDir: root, cwd: "a checkout" });
+check("O2 argv replaces whole arguments only, never shell syntax", invocation.file === process.execPath && invocation.args.join("|") === "a file;$(no).md|x{size}|light|a checkout" && invocation.stdin && invocation.timeoutMs === 5400000, invocation);
+check("O3 unknown or ambiguous sizes never default to light", sizeFromLabels([{ name: "size:light" }], { "size:light": "light" }) === "light" && sizeFromLabels([], {}) === undefined && sizeFromLabels(["a", "b"], { a: "light", b: "critical" }) === undefined);
+for (const [name, extra] of [["batch shim", { command: ["tool.cmd"] }], ["file without placeholder", { input: "file", command: ["tool"] }], ["unlisted size", { sizes: ["words"] }]]) {
+  let refused = false; try { otherInvocation({ ...localOther, ...extra }, otherJob, {}); } catch { refused = true; }
+  check(`O4 runner refuses ${name}`, refused);
+}
+const routeFile = join(root, "route.json"), runner = join(HERE, "runner.mjs");
+let otherRunNumber = 0;
+const runOther = (input = "stdin", script = null, extra = {}) => {
+  const dir = join(root, "other-" + input + "-" + ++otherRunNumber); mkdirSync(dir, { recursive: true });
+  const promptFile = join(dir, "prompt.md"), logFile = join(dir, "run.log"); writeFileSync(promptFile, "same job prompt");
+  const program = script ?? 'const fs=require("node:fs"); const dir=process.argv[1]; let p=""; if(process.argv[2]) p=fs.readFileSync(process.argv[2],"utf8"); else { process.stdin.setEncoding("utf8"); for await(const s of process.stdin) p+=s; } fs.writeFileSync(dir+"/received.txt",p); fs.writeFileSync(dir+"/result.json",JSON.stringify({outcome:"pr",pr:23,note:"built by test tool"})); console.log("other tool built");';
+  writeFileSync(routeFile, JSON.stringify({ otherBuilder: { ...localOther, input, command: [process.execPath, "--input-type=module", "-e", program.replace('const fs=require("node:fs");', 'const fs=await import("node:fs");'), "{runDir}", ...(input === "file" ? ["{promptFile}"] : [])], ...extra } }));
+  writeCfg({ claudeCommand: "pitwall-no-claude-selftest", checkout: root, router: true });
+  writeFileSync(join(data, "control.json"), JSON.stringify({ state: "paused" }));
+  const res = run(runner, [promptFile, logFile, "test-tool", root, "other", "build", "light"], env({ BUILDER_CONFIG: cfgFile, PITWALL_ROUTE_CONFIG: routeFile }), 12000);
+  const read = (file) => { try { return readFileSync(join(dir, file), "utf8"); } catch { return ""; } };
+  return { dir, logFile, res, received: read("received.txt"), log: read("run.log"), result: read("result.json") };
+};
+let otherRun;
+for (const input of ["stdin", "file"]) {
+  otherRun = runOther(input);
+  check(`O5 real runner sends the same prompt via ${input}, streams and completes`, otherRun.received === "same job prompt" && /other tool built/.test(otherRun.log) && /"type":"runner_exit","code":0/.test(otherRun.log) && JSON.parse(otherRun.result || "{}").pr === 23, otherRun);
+}
+// A finished other-tool run is consumed by tick through the same result.json contract.
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { kind: "build", target: "4", title: "a build", builder: "other", startedAt: new Date().toISOString(), runDir: otherRun.dir, log: otherRun.logFile, pid: 999999, issueUpdatedAt: "2026-01-01" } }));
+gh.setReply({ reply: { "issue view": { updatedAt: "2026-01-01" } } });
+run(TICK, ["--config", cfgFile], env({ PITWALL_DATA: join(root, "other-tick") }));
+const finishedOther = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+check("O6 tick consumes other builder result just like Claude", !finishedOther.job && finishedOther.history?.[0]?.outcome === "pr" && finishedOther.prs?.[23], finishedOther);
+otherRun = runOther("stdin", 'setInterval(()=>{},1000)', { timeoutSeconds: 1 });
+check("O7 other command timeout ends its process and records exit", /"type":"runner_exit","code":"timeout"/.test(otherRun.log), otherRun);
+otherRun = runOther("stdin", 'process.exit(0)');
+check("O8 clean other-tool exit without result has a terminal result marker", /"type":"result"/.test(otherRun.log) && /"type":"runner_exit","code":0/.test(otherRun.log), otherRun);
+
+// Real tick -> detached runner -> next tick, with the route file relative to the original caller.
+// The CLI is node (never a paid tool); fake GitHub stays inherited by every detached process.
+writeCfg({ router: true, checkout: root, claudeCommand: "pitwall-no-claude-selftest" });
+writeFileSync(join(data, "control.json"), "{}");
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
+writeFileSync(join(data, "settings.json"), JSON.stringify({ otherBuilder: { command: ["evil"], enabled: true } }));
+writeFileSync(routeFile, JSON.stringify({ otherBuilder: { ...localOther, command: [process.execPath, "-e", 'require("node:fs").writeFileSync(process.argv[1]+"/result.json",JSON.stringify({outcome:"pr",pr:24,note:"tick pipeline built"})); console.log("pipeline output")', "{runDir}"] } }));
+const pipelineData = join(root, "pipeline-meter"); mkdirSync(pipelineData);
+writeFileSync(join(pipelineData, "usage.json"), JSON.stringify({ at: new Date().toISOString(), accounts: { main: { fiveHour: .2, week: .2 } } }));
+gh.setReply({ reply: { "api graphql": page([issue(4, { labels: { nodes: [{ name: "builder" }, { name: "size:light" }] } })]), "pr list": [], "repo view": { defaultBranchRef: { name: "main" } }, "issue view": { updatedAt: "2026-01-01T00:00:00Z" } } });
+const pipelineEnv = env({ PITWALL_ROUTE_CONFIG: relative(process.cwd(), routeFile), PITWALL_DATA: pipelineData });
+const pipelineStart = run(TICK, ["--config", cfgFile], pipelineEnv);
+const pipelinePid = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).job?.pid;
+let pipeline = {};
+for (let i = 0; i < 50; i++) {
+  pipeline = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  if (!pipeline.job && pipeline.history?.length) break;
+  await new Promise((r) => setTimeout(r, 200));
+}
+const pipelineRun = readdirSync(join(data, "runs"))[0];
+const pipelinePrompt = readFileSync(join(data, "runs", pipelineRun, "prompt.md"), "utf8");
+check("O9 tick routes labeled builds, relative local config reaches runner, result reaches history", pipelineStart.code === 0 && pipeline.history?.[0]?.outcome === "pr" && pipeline.history[0].builder === "other" && pipeline.history[0].tool === "test-tool" && pipeline.prs?.[24] && /Claude Code's named tools/.test(pipelinePrompt), pipeline);
+// On Windows a still-exiting runner/tick can hold its cwd open. Wait for the actual pids, not a fixed sleep.
+for (let i = 0; i < 50; i++) {
+  let tickPid; try { tickPid = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {}
+  if ((!pipelinePid || !pidUp(pipelinePid)) && (!tickPid || !pidUp(tickPid))) break;
+  await new Promise((r) => setTimeout(r, 100));
+}
+const liveLog = join(root, "live-other.log"); writeFileSync(liveLog, "Compiling the change\n");
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { pid: process.pid, kind: "build", target: "4", title: "live build", builder: "other", tool: "test-tool", log: liveLog, runDir: root, startedAt: new Date().toISOString() } }));
+const liveJob = JSON.parse(run(BRAIN, ["--json"], bEnv).out).builderDetail.job;
+check("O10 plain-output builder shows its current step and provenance", liveJob?.step === "Compiling the change" && liveJob.builder === "other" && liveJob.tool === "test-tool", liveJob);
+
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;
 console.log(`${checks.length - bad}/${checks.length} passed`);
+rmDir(root);
 process.exit(bad ? 1 : 0);

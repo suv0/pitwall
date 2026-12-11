@@ -89,7 +89,9 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
-| `merge.enabled`, `merge.method`, `merge.whenHeld` | See below. |
+| `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked` | See below. |
+| `router` | `false` by default. When true, use `core/route.config.json` for model/account selection and the optional other builder. |
+| `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Exactly one recognized size is required to use the other builder. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
 
@@ -136,6 +138,41 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 ## Merge
 
 `merge.enabled` is `false` by default, and the builder never merges until you turn it on. When on, it merges a PR only when someone other than you approved the current head, nobody's change request stands, every check is green (at least one must exist), there is no conflict and no open thread. It runs `gh pr merge --match-head-commit <head>`, so a commit pushed after the check stops the merge. It never uses `--admin`.
+
+### Fold stacked PRs
+
+With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch.
+The base PR records the last fold time and can merge only with a current-head approval submitted strictly after that fold; older approvals no longer count.
+
+The stacked PR must be ready, have at least one real check and every selected check green (the same configured CI rule as ordinary merges), known clean mergeability, no unresolved review thread of any author, no standing changes request and no hold. More than one page of review threads waits rather than assuming unseen threads are resolved. The fold always uses squash, even if normal merges use another method, and pins `--match-head-commit` to the checked head. Branch protection still applies.
+
+After folding, the base gets a comment saying it now carries the stacked PR, with its number and title, asking people to look at the new commits. Earlier human reviewers of the base are tagged and requested again; bots and the base PR's author are excluded. A notification failure becomes an alert without repeating the merge. History and the log say **folded into PR N**. An attempt is saved before the merge; a refusal or interruption gets a wait line and is never tried again until a new head commit. A base branch with no open PR waits with that reason. With `foldStacked: false`, stacks wait for their base to merge as before.
+
+## Another tool can build
+
+Set `router: true` in the builder config and configure `otherBuilder` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. It is off by default. This runs a real build or fix, with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract as Claude. It does not merely draft for Claude.
+
+```json
+"otherBuilder": {
+  "enabled": true,
+  "tool": "codex",
+  "command": ["codex", "-a", "never", "exec", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "--add-dir", "{runDir}", "-"],
+  "input": "stdin",
+  "kinds": ["build", "fix", "finish"],
+  "sizes": ["words", "light"],
+  "when": "claudeLow",
+  "timeoutSeconds": 5400,
+  "caps": { "fiveHour": 90, "week": 95 }
+}
+```
+
+`tool` is just a name; any installed CLI can implement the contract. `kinds` and `sizes` are exact allow-lists, not patterns. Reviews, held-merge decisions and merges never go to this builder. The starter tick creates build and fix jobs; other brains may also send finish jobs. A starter issue or PR without exactly one size from `sizeLabels` stays with Claude. Add `size:light`, for example, only when that is the work you intend to permit.
+
+`when: "always"` chooses this tool whenever the kind/size match and its optional meter has room. `"claudeLow"` chooses it only when every configured Claude account is readable and either none has room for a permitted model (including step-down models), or all are **behind** their weekly pace. Behind is the existing pace state for allowance projected to expire unused; it does not mean spending too fast. Unknown Claude usage does not prove Claude is low. Missing tool usage permits the run; a present stale, errored or exhausted tool reading refuses it. An external meter can write `tools.<tool>` into the shared `usage.json`, with `at`, `fiveHour`, `week`, `fiveResets` and `weekResets`. Percent used is a fraction; reset times are epoch milliseconds. `caps` are percentages. Claude meter refreshes preserve the tool reading's original age.
+
+The command and all its settings come only from the local route config, never the panel or `settings.json`; the server and brain refuse panel writes. Arguments are passed without a shell. Whole arguments `{promptFile}`, `{runDir}`, `{cwd}`, `{kind}` and `{size}` are substituted; `--file={promptFile}` stays literal. Default `input: "stdin"` sends the full prompt to stdin. `input: "file"` requires a whole `{promptFile}` argument instead. On Windows, use a native executable or `["node", "/path/to/the/cli.js", ...]`; batch shims (`.cmd`, `.bat`) are refused, including ones found on PATH. For Codex installed through npm, point `node` at its installed CLI script rather than the shim. The example grants network access for GitHub, and adds the run folder to Codex's writable directories so it can write `result.json` outside the checkout; configure equivalent permissions for another tool.
+
+The runner revalidates the local config and stops the command and its children after the smaller of `timeoutSeconds` (5400 by default, range 1–36000) and the job's time cap. Output streams into the normal run log and ends with the same `runner_exit` marker. The prompt explains that Claude's named tools, skills, subagents and MCP setup are not automatically available. The tool must write `result.json` exactly as the common prompt describes; a clean exit without it is a failed turn, not a successful build. This feature does not install a tool or grant it credentials.
 
 ### When a merge is held
 

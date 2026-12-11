@@ -22,14 +22,15 @@ const home = (p, base) => {
 const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
-  blockedLabels: ["blocked"], botPattern: "\[bot\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
+  blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
   fix: { adoptOwnPrs: false },
+  sizeLabels: { "size:words": "words", "size:light": "light", "size:screens": "screens", "size:critical": "critical" },
   // trigger: how to start CI that never ran on a PR commit (off | comment | actions | url | empty | reopen | command);
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
-  merge: { enabled: false, method: "squash", whenHeld: "hold" },
+  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -59,6 +60,7 @@ export function loadConfig() {
   c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
   // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
+  if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
@@ -126,6 +128,23 @@ export function killTree(pid) {
     if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     else { try { process.kill(-pid, "SIGKILL"); } catch { process.kill(pid, "SIGKILL"); } }
   } catch {}
+}
+
+// A command inside the runner shares the runner's process group. End its descendants without ending the runner,
+// so it can write runner_exit and wake the next tick. No shell and no detached child left behind on timeout.
+export function killCommandTree(pid) {
+  if (!pid) return;
+  if (process.platform === "win32") return killTree(pid);
+  try {
+    const rows = execFileSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 }).trim().split(/\n/).map((s) => s.trim().split(/\s+/).map(Number));
+    const descendants = (parent, seen = new Set()) => {
+      if (seen.has(parent)) return [];
+      seen.add(parent);
+      return rows.filter(([, p]) => p === parent).flatMap(([child]) => [...descendants(child, seen), child]);
+    };
+    for (const child of descendants(pid)) try { process.kill(child, "SIGKILL"); } catch {}
+  } catch {}
+  try { process.kill(pid, "SIGKILL"); } catch {}
 }
 
 // A running job is judged by the runner's heartbeat file, not by the pid alone: process numbers get reused.

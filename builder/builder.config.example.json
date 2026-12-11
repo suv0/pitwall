@@ -6,6 +6,8 @@
   "checkout": "~/work/your-repo-builder",
   "branchPrefix": "feat/issue-",
   "model": "sonnet",
+  "router": false,
+  "sizeLabels": { "size:words": "words", "size:light": "light", "size:screens": "screens", "size:critical": "critical" },
   "dataDir": "~/.pitwall-builder",
   "lessonsDir": "~/.pitwall-builder/lessons",
   "rulesFile": "~/.pitwall-builder/my-rules.md",
@@ -19,5 +21,5 @@
   },
   "fix": { "adoptOwnPrs": false },
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10, "stuckMinutes": 30 } },
-  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold" }
+  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true }
 }
