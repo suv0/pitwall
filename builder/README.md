@@ -204,3 +204,11 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
 | `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |
+
+### Provider-neutral draft delivery (local opt-in)
+
+`node builder/draft-delivery-cli.mjs <trusted-policy.json> <trusted-receipt.json> <checkout>` checks a candidate without pushing. Append `--execute` only in a trusted runner with prior repository/branch authority. The endpoint is intentionally **not wired to the panel** or enabled for existing jobs. Keep the policy and receipt outside the model's writable checkout. Never trust a model-authored JSON as a passing test or review receipt: the runner must observe the real required test command and the separate review output against the immutable candidate. Different models on one provider are valid; selecting two aliases of the same model is not the intended policy.
+
+The trusted policy specifies `repo`, `base`, `prefix: "pitwall/draft/"`, and exact allowlisted changed `paths`. The trusted receipt binds `repo, base, branch, baseSha, head, codes:{provider,model}, checks:{head,passed}, review:{provider,model,head,verdict}, title, body`. Draft delivery rechecks the private repo, both Git remotes, one-parent commit, allowed changed paths, clean tree, exact reviewed head and base before mutation, then verifies the remote head and resulting draft. It never approves, merges, writes to the base, or overwrites a different draft head. This first transport only acts on private GitHub repos; normal jobs remain unchanged until a trusted integration is enabled.
+
+Run `node builder/draft-delivery.selftest.mjs` for the same-provider/two-model acceptance and all blocking cases.
