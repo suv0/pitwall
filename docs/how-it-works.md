@@ -201,3 +201,10 @@ On a phone the menu moves to the bottom, rows stack, and every button is at leas
 With no brain set, the panel opens on **Setup**: check the tools, save your project, run a dry run that shows what the builder would pick up, then turn it on. Setup works only on 127.0.0.1.
 
 `node server/server.mjs --demo` serves made-up data. Its buttons change only the demo, and nothing is written to disk.
+
+
+## PR follow-up
+
+- **Reviews** looks at other people's eligible pull requests and shows review work in progress.
+- **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in follow-up instead of starting the same issue again.
+- **PR follow-up** checks open pull requests outside the issue queue. It tells you if a draft, a review, checks or conflicts are blocking the PR. If data is missing, it says so. It can show a fix or merge job already planned by your brain, but it does not start that job, approve anything, or merge anything.

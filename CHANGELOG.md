@@ -137,3 +137,8 @@ First public release with installers.
 - **Server:** runs on a fresh machine and on macOS and Linux, blocks framing, serves the home-screen icons and pushes only changes.
 - **Builder:** a Setup page (tool checks, project form, dry run, turn on), issue sync with an Okay step before any comment, trusted authors only, and no second job in one checkout.
 - **Core:** a generic usage meter and model router.
+
+
+### PR follow-up and review-base health
+
+Open PRs have their own read-only view, separate from the issue queue. Review and CI hints do not certify merge readiness. Review-base recovery can show as waiting for a retry rather than two identical active failure cards.

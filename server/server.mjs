@@ -9,6 +9,7 @@ import { join, basename, dirname, isAbsolute } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
+import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
@@ -242,7 +243,7 @@ async function build() {
     const vs = own.verdicts ?? allVerdicts(), bs = own.builds ?? builds();
     const extra = { verdicts: vs.slice(0, 40), builds: bs.slice(0, 40), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k,
       at: new Date().toISOString(), port: PORT };
-    cache = { at: Date.now(), data: { ...ap, needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
+    cache = { at: Date.now(), data: { ...ap, prFollowUp: projectFollowUp(ap), needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();

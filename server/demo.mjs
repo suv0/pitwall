@@ -180,6 +180,11 @@ export function state() {
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
     control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
+    prs: [
+      { n: 1188, title: "Invoices: show the tax line per country", url: "https://github.com/example/storefront/pull/1188", base: "development", draft: false, decision: "CHANGES_REQUESTED", ci: "green", changesBy: ["sam"] },
+      { n: 1196, title: "Dashboard: weekly revenue chart", url: "https://github.com/example/storefront/pull/1196", base: "development", draft: false, decision: "APPROVED", ci: "waiting", changesBy: [] },
+      { n: 1200, title: "Shipping: adjust the packing label", url: "https://github.com/example/storefront/pull/1200", base: "development", draft: false, decision: "APPROVED", ci: "green", changesBy: [] },
+    ],
     issueSync: syncView(W.sync, hhmm),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {

@@ -355,3 +355,14 @@ A brain can send its own history. Otherwise the server reads the author's log fo
 $env:BRAIN_REPO = "cli/cli"
 node examples/minimal-brain.mjs --json
 ```
+
+
+## PR follow-up
+
+A brain may supply `prs` as its separate open-PR snapshot. Each row has `n`, `title`, `url`, `base`, `head`, `draft` and any known `decision`, `ci`, or `changesBy`. Keep polling it when build work is paused. The current status rollup can show waiting or failing, but cannot prove required checks or permissions to merge.
+
+Only report a fully verified candidate when the same head and base were checked recently (`checkedAt`, `checkedHead`), the PR is open and non-draft, and the host provides mergeability, unresolved thread count, required approvals and checks, and a positive protection verdict. Unknowns stay unknown. In compatibility mode `builderDetail.openPrs` is historical context only, and displays as a local record, not a live check. This page adds no write API, automation permission, approvals, pushes, or merges.
+
+The optional `base.status` value `recovering` means a dependency is now up but the last base build failed and its scheduled retry has not succeeded. Do not show `ready` until the base actually reports it. Repeated attempts can stay in the Activity history without each becoming its own live alert.
+
+Legacy brains can use core/build-work-selection.mjs to preserve follow-up priority when it can run, without letting a provider-specific pause starve other eligible issue builds. The picker changes no permissions, checks, or merge gates.

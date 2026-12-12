@@ -533,6 +533,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
   <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
   <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Reviews</span><span class="short">Reviews</span></a>
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
+  <a href="#follow-up" data-p="follow-up" aria-label="PR follow-up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8m5-1 2 2 3-4"/></svg><span class="full">PR follow-up</span><span class="short">PRs</span></a>
   <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts and limits</span><span class="short">Limits</span></a>
   <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">Activity</span><span class="short">Activity</span></a>
   <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
@@ -597,7 +598,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
       <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">in the order the builder takes them</span></div><div id="bldUp"></div></div>
       <div class="card"><div class="sh"><h2 id="bldNextH">Not building now</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How held issues works" title="How held issues works">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
-      <div class="card"><div class="sh"><h2>Builder PRs waiting</h2></div><div class="list" id="bldPrs"></div></div>
+      <div class="card"><a href="#follow-up">See pending PRs in PR follow-up</a></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Took</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <div class="grid2">
         <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">The shared copy every review starts from.</div><div id="baseCtl"></div></div>
@@ -605,6 +606,13 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       </div>
     </section>
 
+    <section class="page" id="p-follow-up">
+      <div class="card"><div class="sh"><h2>Pending pull requests</h2><a class="qh" href="#help/pr-follow-up" aria-label="How PR follow-up works">?</a></div>
+        <p class="dim small">See what is blocking your open PRs, even when new builds are paused. This page does not approve or merge.</p>
+        <div class="dim small" id="followSummary"></div><div class="list" id="followRows"></div>
+      </div>
+      <div class="card" id="followWorkCard" hidden><div class="sh"><h2>Follow-up work already queued</h2></div><div class="list" id="followWork"></div></div>
+    </section>
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
       <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
@@ -737,7 +745,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
+const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", "follow-up": "PR follow-up", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
 const route = () => { const [p, sec] = location.hash.slice(1).split("/"); return { p: PAGES[p] ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
 // Setup was opened by the page (brain not answering), not by you: kept across reloads, since the app window reopens its last address.
@@ -902,9 +910,9 @@ function prLine() {
   const appr = open.filter((p) => p.decision === "APPROVED");
   const stacked = appr.filter((p) => p.base && !["development", "main", "master", "staging"].includes(p.base));
   const ci = appr.filter((p) => !stacked.includes(p) && (p.ci === "waiting" || p.ci === "red" || p.ci === "none"));
-  const ready = appr.length - stacked.length - ci.length;
+  const ready = (S.prFollowUp?.rows ?? []).filter(p => followStatus(p) === "ready").length;
   const changes = open.filter((p) => p.decision === "CHANGES_REQUESTED").length, review = open.length - appr.length - changes;
-  const parts = [`${appr.length} approved` + (appr.length ? ` (${[ready ? `${ready} ready to merge` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", ci.length ? `${ci.length} waiting on CI` : ""].filter(Boolean).join(", ")})` : ""),
+  const parts = [`${appr.length} approved` + (appr.length ? ` (${[ready ? `${ready} verified ready` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", ci.length ? `${ci.length} waiting on CI` : ""].filter(Boolean).join(", ")})` : ""),
     changes ? `${changes} with changes asked` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
   const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
   const link = repo ? `<a href="https://github.com/${repo}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
@@ -947,7 +955,7 @@ function overview(x) {
   else {
   if (S.docker != null) h.push(["Docker", S.docker === "up" ? "g" : "r", S.docker === "up" ? "up" : "down"]);
   if (st !== undefined) { const miss = st?.missing ?? [], bad = st?.unhealthy ?? []; h.push(["Build stack", !st ? "a" : miss.length ? "r" : bad.length ? "a" : "g", !st ? "unknown" : miss.length ? "down: " + miss.join(", ") : bad.length ? "unhealthy" : "up"]); }
-  if (S.base) h.push(["Review base", { ready: "g", building: "a", failing: "r" }[S.base.status] ?? "a", S.base.status ?? "?"]);
+  if (S.base) h.push(["Review base", { ready: "g", building: "a", recovering: "a", failing: "r" }[S.base.status] ?? "a", (S.base.status === "recovering" ? "waiting to retry" : S.base.status) ?? "?"]);
   const kok = k && /^(0|267009|267011)$/.test(String(k.lastResult)) && k.state !== "Disabled";
   if (k) h.push(["Watch keeper", !k || k.state === "unknown" ? "a" : kok ? "g" : "r", !k || k.state === "unknown" ? "unknown" : kok ? "ok" : "last run failed"]);
   if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : "not running"]);
@@ -1025,24 +1033,49 @@ function reviews(x) {
   }
   V("verdicts").html = t || `<tr><td colspan="3" class="empty">No reviews posted yet.</td></tr>`;
 }
-// What the builder will do with one of its PRs, in words: "fix: new review" means a fix job answers that review next.
-function waitText(p, b) {
-  if (p.held) return "Waiting: " + esc(p.held);
-  if (!p.wait) return "Nothing recorded";
-  const m = /^(fix|merge|finish): (.+)$/.exec(p.wait), JOB = { fix: "a fix job answers it", merge: "a merge job merges it", finish: "a finish job readies it" };
-  if (!m) return "Waiting: " + esc(p.wait);
-  return `Next: ${JOB[m[1]]} (${esc(m[2])})${b.capped ? `, once the daily limit frees at ${esc(b.capped.freesAt)}` : ""}`;
+const isPrWork = j => ["merge", "fix", "finish", "held"].includes(j?.kind);
+function followStatus(p) {
+  const checked = typeof p.checkedAt === "number" ? p.checkedAt : Date.parse(p.checkedAt ?? "");
+  const age = Date.now() - checked;
+  return p.state === "ready" && (notLive() || !Number.isFinite(age) || age < 0 || age > 180000) ? "unknown" : p.state;
+}
+function followUp() {
+  const f = S.prFollowUp ?? {}, stale = notLive();
+  const rows = f.rows ?? [];
+  const statusOf = followStatus;
+  const texts = { ready: "Ready at last check", wait: "Waiting", unknown: "Needs verification" };
+  const tags = { ready: "ok", wait: "warn", unknown: "mute" };
+  const tally = rows.reduce((acc, p) => (acc[statusOf(p)]++, acc), { ready:0, wait:0, unknown:0 });
+  $("followSummary").textContent = !f.available ? "This setup has not reported open PRs yet." : f.localOnly ? "Local records only. Open status is not verified." :
+    tally.ready + " verified ready, " + tally.wait + " waiting, " + tally.unknown + " not verified." + (stale ? " The last snapshot is stale." : "");
+  V("followRows").html = rows.map(p => {
+    const state = statusOf(p), title = "#" + p.n + " " + (p.title ?? "");
+    const reasons = state === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
+    const unique = [...new Set(reasons)];
+    return '<div class="item" style="grid-template-columns:auto minmax(0,1fr)"><span class="pill ' + tags[state] + '">' + texts[state] +
+      '</span><div><div class="title2">' + lk(p.url, esc(title)) + '</div><div class="sub">' +
+      (p.base ? 'Target: ' + esc(p.base) + ' · ' : '') + esc(unique[0] ?? p.reason ?? "") + '</div>' +
+      (unique.length > 1 ? '<details><summary class="small dim">Other checks and missing evidence</summary><div class="sub">' + unique.slice(1).map(esc).join(" · ") + '</div></details>' : '') +
+      (p.localNote ? '<div class="sub">Last builder note: ' + esc(p.localNote) + '</div>' : '') + '</div></div>';
+  }).join("") || (f.available ? '<div class="empty">No PRs in the last snapshot.</div>' : "");
+  const d = S.builderDetail ?? {}, tracked = (S.buildQueue ?? []).filter(isPrWork);
+  const running = isPrWork(d.job) ? jobRow(d.job) : "";
+  const planned = (tracked.length ? tracked : (d.queue ?? []).filter(isPrWork)).map(j =>
+    '<div class="item"><span class="pill info">' + esc(j.kind) + '</span><div class="skmain">' + prL(j.pr ?? j.target) + ' ' + esc(j.title ?? "") +
+    '<div class="sub">' + esc(j.what ?? j.why ?? "Already planned by the existing worker.") + '</div></div><span></span></div>').join("");
+  $("followWorkCard").hidden = !(running || planned);
+  V("followWork").html = running + planned;
 }
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   V("bldState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
+  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", Claude jobs held until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
   V("bldCtl").html = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
+  V("bldJob").html = isPrWork(d.job) ? '<div class="empty">Worker is handling an open PR. <a href="#follow-up">See PR follow-up</a>.</div>' : d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
-  const q = d.queue ?? [], first = (b.buildFirst ?? []).map(String);
+  const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
   $("bldNextH").textContent = S.buildQueue ? "Not building now" : "Next in line";
@@ -1054,9 +1087,8 @@ function builder(x) {
   skips(d.skipped ?? []);
   issueSync();
   upNext("build");
-  V("bldPrs").html = (d.openPrs ?? []).map((p) => `<div class="item"><span class="pill ${p.decision === "APPROVED" ? "ok" : p.decision === "CHANGES_REQUESTED" ? "warn" : "mute"}">${esc((p.decision ?? "open").toLowerCase().replace("_", " "))}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n)} ${esc(p.title ?? "")}${p.issue ? " · " + isL(p.issue) : ""}</div><div class="sub">${waitText(p, b)}</div></div><span></span></div>`).join("") || `<div class="empty">No builder PRs open.</div>`;
   let t = "", last = "";
-  for (const r of x.builds ?? []) {
+  for (const r of (x.builds ?? []).filter(j => !isPrWork(j))) {
     const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
     const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : r.outcome === "nothing" ? "mute" : "ok";
@@ -1261,6 +1293,11 @@ function providerPickText(pick) {
   const slash = pick.indexOf("/");
   return slash < 0 ? pick : `${providerName(pick.slice(0, slash))} · ${pick.slice(slash + 1)}`;
 }
+function providerRoleExample(role, r, data) {
+  if (role !== "builder" || !r.auto?.hold) return providerAutoText(r.auto);
+  const code = data?.decisions?.now?.find(d => d.kind === "build" && d.lane === "critical" && !d.hold && d.provider);
+  return code ? "Default example waits. Critical build example: " + decisionPick(code) + "." : "Default build example waits. Open the routing decisions for each job type.";
+}
 function providerAutoText(r) {
   if (!r) return "Auto cannot be checked yet.";
   if (r.hold) return `Auto would wait${r.waitUntil ? " until " + when(r.waitUntil) : ""}${r.why ? ": " + r.why : "."}`;
@@ -1307,7 +1344,7 @@ function providerRoutingView() {
     if (ro) return roles[role] ? `<div class="set provider-role"><div><div class="lb2">${label}</div><div class="sub">${help}. Your brain picks it for each job.</div>${r.auto?.why ? `<div class="sub">${esc(r.auto.why)}</div>` : ""}</div><span class="pill mute">${esc(autoShort(r.auto))}</span></div>` : "";
     if (!data.roles) return "";
     if (fixed && !opts.some((o) => o.value === pick)) opts.push({ value: pick, label: `Unavailable: ${providerPickText(pick)}`, disabled: true });
-    return `<div class="set provider-role"><div><label for="provider-${role}">${label}</label><div class="sub">${help}. ${fixed ? "Use this provider and model." : "Choose by tools, tier and available room."}</div><div class="sub" id="provider-${role}-auto" title="${esc(r.auto?.why ?? "")}">${esc(providerAutoText(r.auto))}</div></div><select id="provider-${role}" data-set="${key}.pick" aria-describedby="provider-${role}-auto"${providers.length ? "" : " disabled"}>${opts.map((o) => `<option value="${esc(o.value)}"${pick === o.value ? " selected" : ""}${o.disabled ? " disabled" : ""}>${esc(o.label)}</option>`).join("")}</select></div>`
+    return `<div class="set provider-role"><div><label for="provider-${role}">${label}</label><div class="sub">${help}. ${fixed ? "Use this provider and model." : "Choose by tools, tier and available room."}</div><div class="sub" id="provider-${role}-auto" title="${esc(r.auto?.why ?? "")}">${esc(providerRoleExample(role, r, data))}</div></div><select id="provider-${role}" data-set="${key}.pick" aria-describedby="provider-${role}-auto"${providers.length ? "" : " disabled"}>${opts.map((o) => `<option value="${esc(o.value)}"${pick === o.value ? " selected" : ""}${o.disabled ? " disabled" : ""}>${esc(o.label)}</option>`).join("")}</select></div>`
       + (fixed ? `<div class="provider-fallback"><div><span>Fall back to Auto</span><div class="sub">${r.fallbackToAuto ? "On: Auto can choose another provider if this choice is unavailable." : "Off: wait if this provider or model is unavailable."}</div></div><button class="tsw" role="switch" aria-label="${label}: fall back to Auto" aria-checked="${!!r.fallbackToAuto}" data-set2="${key}.fallbackToAuto:${r.fallbackToAuto ? "off" : "on"}"><span class="knob"></span></button></div>` : "");
   }).join("");
   const inventory = providers.length ? `<table class="provider-table"><caption class="sr">Configured providers, model tiers and available room</caption><thead><tr><th scope="col">Provider</th><th scope="col">Models and tiers</th><th scope="col">Room</th></tr></thead><tbody>${providers.map((p) => `<tr><th scope="row">${esc(p.label ?? p.id)}<div class="sub">${(p.tools ?? []).length ? "Tools: " + esc(p.tools.join(", ")) : "No extra tools"}</div></th><td>${(p.models ?? []).map((m) => `<span class="provider-model">${esc(m.id)} <span class="pill mute">Tier ${esc(m.tier)}</span></span>`).join("")}</td><td>${esc(p.room ?? "Unknown")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No providers configured yet.</div>';
@@ -1369,7 +1406,7 @@ function render() {
   $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
   setTitle();
   $("foot").innerHTML = `Phone: ${esc(S.phone?.url ?? "off")}<br>PC: 127.0.0.1:${esc(x.port ?? 47800)}`;
-  for (const f of [overview, reviews, builder, accounts, activity, providerRoutingView, settings, rulesPage, lookCard]) { try { f(x); } catch (e) { console.error(f.name, e); } }
+  for (const f of [overview, reviews, builder, followUp, accounts, activity, providerRoutingView, settings, rulesPage, lookCard]) { try { f(x); } catch (e) { console.error(f.name, e); } }
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
@@ -1517,7 +1554,7 @@ function doNextBtn(kind, p) {
 // Build queue (2026-12-09): Up next and Next in line as one list, numbered in the order the builder takes the work.
 // Your picks carry up, down and remove; its own picks carry Do next. `when` says when it starts, `what` the reason.
 function buildQueueView() {
-  const box = $("bldUp"), Q = S.buildQueue ?? [];
+  const box = $("bldUp"), Q = (S.buildQueue ?? []).filter(j => !isPrWork(j));
   $("bldUpH").textContent = "Build queue";
   $("bldUpNote").textContent = `in the order the builder takes them · from its check ${ago(S.builder?.checkedMin)}`;
   box.closest(".card").hidden = false;
