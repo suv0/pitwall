@@ -229,6 +229,9 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   const tick = run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
   const finished = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
   check("P4 tick consumes the selected provider's primary review and retains provenance", tick.code === 0 && finished.jobs.length === 0 && finished.history?.[0]?.verdict === "CONCERNS" && finished.history[0].provider === "test-cli" && !gh.calls().some((x) => x.startsWith("pr review")), { tick, finished });
+  const tickView = run(join(dirname(runner), "brain.mjs"), ["--json", "--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+  const saved = JSON.parse(tickView.out).extra.verdicts[0];
+  check("P4b a saved verdict is not a posted GitHub event", saved?.posted === false && saved.event === "SAVED" && saved.verdict === "CONCERNS", saved);
   writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: false, router: true, claudeCommand: "pitwall-no-claude-selftest" }));
   writeFileSync(routeFile, JSON.stringify({ providers: [peer], roles: { reviewer: { provider: "test-cli", model: "peer-model" } } }));
   const pipelinePr = { number: 9, title: "Small change", author: { login: "alice" }, isDraft: false, headRefOid: "abc2345", updatedAt: "2026-01-01T00:00:00Z", labels: [] };

@@ -193,7 +193,7 @@ function stats(vs, bs) {
   const days = [];
   for (let i = 13; i >= 0; i--) days.push(localDay(Date.now() - i * 864e5));
   const row = Object.fromEntries(days.map((d) => [d, { approve: 0, changes: 0, comment: 0, ok: 0, failed: 0 }]));
-  for (const v of vs) { const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
+  for (const v of vs) { if (v.posted === false || v.event === "SAVED") continue; const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
   // failed, error, timeout and timed (timed out) count as failed; held, stopped, retry (and skipped, cancelled) are not results and are left out; the rest counts as ok.
   for (const b of bs) { const r = row[localDay(Date.parse(b.t))]; if (r && !NOT_RESULT.has(b.outcome)) r[FAILED.has(b.outcome) ? "failed" : "ok"]++; }
   return days.map((d) => ({ day: d, ...row[d] }));

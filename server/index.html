@@ -584,7 +584,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
       <div class="card"><div class="sh"><h2>Running and waiting</h2></div><div class="list" id="revList"></div>
         <form class="row addf" onsubmit="return false"><label class="sr" for="revPr">PR number</label><input id="revPr" type="number" inputmode="numeric" min="1" placeholder="PR number"><button type="button" data-act="review">Review now</button><span class="dim small">Skips the queue.</span></form></div>
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">reviews you picked, in your order</span></div><div id="revUp"></div></div>
-      <div class="card"><div class="sh"><h2>Posted reviews</h2><span class="note" id="verdictsNote">newest first</span></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
+      <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">newest first</span></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
     </section>
 
     <section class="page" id="p-builder">
@@ -818,7 +818,11 @@ const statePill = (st) => st && st !== "on" ? `<span class="pill ${st === "pause
 function runningNow(part) {
   if (!S) return [];
   if (part === "reviews") return (S.watcher?.prs ?? []).filter((p) => p.status === "active").map((p) => "PR " + p.n);
-  if (part === "builder") { const j = S.builderDetail?.job; return j ? [`${j.kind} ${j.target}`] : []; }
+  if (part === "builder") {
+    const j = S.builderDetail?.job ?? S.builder?.job;
+    if (j) return [`${j.kind} ${j.target}`];
+    return S.builderDetail?.localWork?.state === "running" ? [localWork(S)] : [];
+  }
   if (part === "base") return S.base?.status === "building" ? ["base refresh"] : [];
   if (part === "all") return ["reviews", "builder", "base"].flatMap(runningNow);
   return [];
@@ -834,25 +838,29 @@ const helpFor = (part, state) => PART_HELP[part]?.[state] ?? STATE_HELP[state];
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
   const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${helpFor(part, state)}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'Quota pause. Check <a href="#accounts">Limits</a>.' : helpFor(part, st) ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'Quota pause for new jobs. Current work can finish. Check <a href="#accounts">Limits</a>.' : helpFor(part, st) ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
+const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
 const metered = c => c?.by === "meter" && c.state === "paused";
 function localWork(s) {
   const w = s.builderDetail?.localWork;
   if (!w || !["running", "review-patch-ready"].includes(w.state)) return "";
-  const status = w.state === "running" ? "running" : "patch ready for review";
-  return `Local Codex${w.target ? " #" + w.target : ""}: ${status}${w.unsubmitted ? ", not submitted" : ""}`;
+  const count = Number.isSafeInteger(w.readyCount) && w.readyCount > 0 ? w.readyCount : 0;
+  const ready = count > 1 ? `${count} patches ready for review` : "patch ready for review";
+  const status = w.state === "running" ? "running" + (count ? "; " + ready : "") : ready;
+  const many = count > 1 && w.state === "review-patch-ready";
+  return `Local ${w.providerLabel || "Codex"}${w.target && !many ? " #" + w.target : ""}: ${status}${w.unsubmitted ? ", not submitted" : ""}${w.target && many ? " (including #" + w.target + ")" : ""}`;
 }
 function controlNotes(s) {
   const notes = [];
   for (const p of switchParts(s)) {
     const c = s.control[p];
     const reason = metered(c) ? "quota pause" : ["user", "manual", "panel"].includes(c.by) ? "manually " + c.state : c.state;
-    if (c.state !== "on") notes.push(`${PART[p]}: ${reason || "unknown"}${c.why ? " · " + c.why : ""}`);
+    if (c.state !== "on") notes.push(`${switchLabel(p, c.state)}: ${reason || "unknown"}${c.why ? " · " + c.why : ""}`);
     else if (c.light) notes.push(`${PART[p]}: light mode${c.why ? " · " + c.why : ""}`);
   }
-  if (s.builder?.pausedUntil && !metered(s.control?.builder)) notes.push("Builder: quota pause until " + s.builder.pausedUntil);
+  if (s.builder?.pausedUntil && !metered(s.control?.builder)) notes.push("Builder queue: quota pause until " + s.builder.pausedUntil);
   if (s.builder?.capped) notes.push("Builder: daily cap reached");
   for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") notes.push(`Claude ${a.key}: off in Limits`);
   const work = localWork(s);
@@ -864,9 +872,9 @@ function topControls() {
   // Buttons that would do nothing are hidden, not greyed out, so the bar only offers real choices.
   const parts = switchParts(S), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
-  const same = !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
+  const same = !runningNow("all").length && !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
   V("allState").html = same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
-    : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${PART[p]} ${esc(st[p])}</span>`).join(" ")
+    : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${switchLabel(p, st[p])} ${esc(st[p])}</span>`).join(" ")
     : parts.length ? '<span class="pill mute">Switches on</span>' : "";
   const notes = controlNotes(S);
   $("controlNote").hidden = !notes.length;
@@ -925,8 +933,7 @@ const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
 const handoffLine = (h, ext) => !h ? "" : `<p class="ho"><span class="pill info">Handed off</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>`;
-// Open PRs (2.14.0): one line under Limits, from the brain's `prs` (yours, open). Approved ones split into ready to merge,
-// stacked on another PR, and waiting on CI, so a pile of unmerged PRs is visible at a glance.
+// CI and approval are evidence, not a merge decision: unresolved threads and branch rules can still block the PR.
 function prLine() {
   const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
   if (!el) return;
@@ -934,14 +941,14 @@ function prLine() {
   const open = ps.filter((p) => !p.draft), drafts = ps.length - open.length;
   const appr = open.filter((p) => p.decision === "APPROVED");
   const stacked = appr.filter((p) => p.base && !["development", "main", "master", "staging"].includes(p.base));
-  const ci = appr.filter((p) => !stacked.includes(p) && (p.ci === "waiting" || p.ci === "red" || p.ci === "none"));
-  const ready = appr.length - stacked.length - ci.length;
+  const green = appr.filter((p) => !stacked.includes(p) && p.ci === "green").length;
+  const other = appr.length - stacked.length - green;
   const changes = open.filter((p) => p.decision === "CHANGES_REQUESTED").length, review = open.length - appr.length - changes;
-  const parts = [`${appr.length} approved` + (appr.length ? ` (${[ready ? `${ready} ready to merge` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", ci.length ? `${ci.length} waiting on CI` : ""].filter(Boolean).join(", ")})` : ""),
+  const parts = [`${appr.length} approved` + (appr.length ? ` (${[green ? `${green} with green CI` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", other ? `${other} with CI pending, failed or unknown` : ""].filter(Boolean).join(", ")})` : ""),
     changes ? `${changes} with changes asked` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
   const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
   const link = repo ? `<a href="https://github.com/${repo}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
-  el.innerHTML = `<div class="allgood ${ready > 3 ? "stale" : ""}">${ICON[ready > 3 ? "warn" : "ok"]}<span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
+  el.innerHTML = `<div class="allgood ${other > 0 ? "stale" : ""}">${ICON[other > 0 ? "warn" : "ok"]}<span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
   el.hidden = false;
 }
 function overview(x) {
@@ -1054,9 +1061,12 @@ function reviews(x) {
   for (const v of x.verdicts ?? []) {
     const k = dayKey(v.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
     const ev = String(v.event ?? "comment"), cls = ev === "APPROVE" ? "ok" : ev === "REQUEST_CHANGES" ? "warn" : "info";
-    t += `<tr><td class="t">${hm(v.t)}</td><td>${prL(v.n, v.repo)}${repoOf(v.repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(v.repo))}</span>` : ""}</td><td><span class="pill ${cls}">${esc(ev === "REQUEST_CHANGES" ? "changes asked" : ev === "APPROVE" ? "approved" : ev.toLowerCase())}</span></td></tr>`;
+    const status = v.posted === false ? "saved locally" : v.posted === true && ev === "COMMENT" ? "comment posted" : null;
+    const text = status ? [v.verdict?.toLowerCase().replaceAll("_", " "), status].filter(Boolean).join(" · ")
+      : ev === "REQUEST_CHANGES" ? "changes asked" : ev === "APPROVE" ? "approved" : ev.toLowerCase();
+    t += `<tr><td class="t">${hm(v.t)}</td><td>${prL(v.n, v.repo)}${repoOf(v.repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(v.repo))}</span>` : ""}</td><td><span class="pill ${cls}">${esc(text)}</span></td></tr>`;
   }
-  V("verdicts").html = t || `<tr><td colspan="3" class="empty">No reviews posted yet.</td></tr>`;
+  V("verdicts").html = t || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
 }
 // What the builder will do with one of its PRs, in words: "fix: new review" means a fix job answers that review next.
 function waitText(p, b) {
@@ -1068,15 +1078,20 @@ function waitText(p, b) {
 }
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
-  V("bldState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${d.job ? "Working" : localWork(S) || "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
+  // The start switch and the active job are independent: pausing never means the current job ended.
+  const job = d.job ?? b.job, local = localWork(S);
+  const sameJob = !job || String(job.target) === String(d.localWork?.target);
+  const work = local && sameJob ? local : job ? "Working" : c.state === "paused" ? "No active job" : "Idle";
+  const badge = c.state === "paused" ? '<span class="pill warn">New starts paused</span>' : statePill(c.state);
+  V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
+  $("bldHead").textContent = `${work}${b.pausedUntil ? " · Claude quota pause until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "eligible issue")}`;
   V("bldCtl").html = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = d.job ? jobRow(d.job) : localWork(S) ? `<div class="empty">${esc(localWork(S))}</div>` : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
+  V("bldJob").html = job ? jobRow(job) : local ? `<div class="empty">${esc(local)}</div>` : c.state === "paused" ? `<div class="empty">No active job. New starts are paused.</div>` : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = d.queue ?? [], first = (b.buildFirst ?? []).map(String);
-  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light ? " · light: only merges and fixes start" : ""}`;
+  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light && c.state === "on" ? " · light: only merges and fixes start" : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
   $("bldNextH").textContent = S.buildQueue ? "Not building now" : "Next in line";
   if (S.buildQueue) $("bldQNote").textContent = "";
@@ -1333,14 +1348,14 @@ function providerRoutingView() {
   if (!show) return;
   const ro = !!data.readOnly, roles = data.roles ?? {};
   if (!ro && data.roles && !data.keepLimits) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
-  const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => !ro || roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
+  const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
   V("providerSummary").html = `<div>${roleLine}${roleLine ? " · " : ""}<a href="#settings">Who does what</a></div>${decisionsBlock(data.decisions, true)}`;
   if (document.activeElement?.matches?.("select") && document.activeElement.closest("#providerSettings")) return;
   const providers = data.providers ?? [], choices = providers.flatMap((p) => (p.models ?? []).map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.label ?? p.id} · ${m.id}` })));
   const rows = Object.entries(PROVIDER_ROLES).map(([role, [label, help]]) => {
     const r = roles[role] ?? {}, pick = r.pick ?? "auto", fixed = pick !== "auto", key = `route.roles.${role}`, opts = [{ value: "auto", label: "Auto (default)" }, ...choices];
     if (ro) return roles[role] ? `<div class="set provider-role"><div><div class="lb2">${label}</div><div class="sub">${help}. Your brain picks it for each job.</div>${r.auto?.why ? `<div class="sub">${esc(r.auto.why)}</div>` : ""}</div><span class="pill mute">${esc(autoShort(r.auto))}</span></div>` : "";
-    if (!data.roles) return "";
+    if (!roles[role]) return "";
     if (fixed && !opts.some((o) => o.value === pick)) opts.push({ value: pick, label: `Unavailable: ${providerPickText(pick)}`, disabled: true });
     return `<div class="set provider-role"><div><label for="provider-${role}">${label}</label><div class="sub">${help}. ${fixed ? "Use this provider and model." : "Choose by tools, tier and available room."}</div><div class="sub" id="provider-${role}-auto" title="${esc(r.auto?.why ?? "")}">${esc(providerAutoText(r.auto))}</div></div><select id="provider-${role}" data-set="${key}.pick" aria-describedby="provider-${role}-auto"${providers.length ? "" : " disabled"}>${opts.map((o) => `<option value="${esc(o.value)}"${pick === o.value ? " selected" : ""}${o.disabled ? " disabled" : ""}>${esc(o.label)}</option>`).join("")}</select></div>`
       + (fixed ? `<div class="provider-fallback"><div><span>Fall back to Auto</span><div class="sub">${r.fallbackToAuto ? "On: Auto can choose another provider if this choice is unavailable." : "Off: wait if this provider or model is unavailable."}</div></div><button class="tsw" role="switch" aria-label="${label}: fall back to Auto" aria-checked="${!!r.fallbackToAuto}" data-set2="${key}.fallbackToAuto:${r.fallbackToAuto ? "off" : "on"}"><span class="knob"></span></button></div>` : "");
@@ -1782,7 +1797,7 @@ function skNote(s, n) {
 function skRow(s, shared = { line: "", reason: "" }) {
   if (shared.line) s = { ...s, line: "" };
   if (shared.reason) s = { ...s, reason: "" };
-  const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
+  const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
   return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`

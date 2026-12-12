@@ -73,7 +73,7 @@ Every field is optional. A section without its data stays empty or hidden, so st
 
 An automatic pause can add `"by": "meter"` and a short `why` to a control. Use `by: "user"` for manual pauses. The panel distinguishes these states, directs people to Limits and does not offer Resume all when there is only a quota pause. The brain must preserve quota checks on every resume. The panel server reads the state again after a successful switch command; an acknowledgement alone does not mean jobs can run.
 
-A brain with a separate local Codex worker can send `builderDetail.localWork`: `{ "state": "running", "target": "409", "unsubmitted": true }`. Other states are `review-patch-ready` and `idle`. This is a status only, never a submission, approval or merge. Omit it if not applicable.
+A brain with a separate local Codex worker can send `builderDetail.localWork`: `{ "state": "running", "target": "409", "unsubmitted": true }`. Other states are `review-patch-ready` and `idle`. Optional `providerLabel` names the worker and `readyCount` counts saved patches. A running job may be present while new starts are paused. This is a status only, never a submission, approval or merge. Omit it if not applicable.
 
 `state` is `on`, `paused` or `stopped`. Report only the parts you have. `control` can also carry two lists of numbers, `buildFirst` (issue numbers) and `reviewFirst` (PR numbers): what was put first with Do next, in order. The page uses them to show which rows are queued. The top buttons (Resume all, Pause all, Stop all) and the switches work on the parts present, and the Builder page hides the base and Docker cards when those parts are missing.
 
@@ -342,7 +342,7 @@ A brain can send its own history. Otherwise the server reads the author's log fo
 }
 ```
 
-- `event`: `APPROVE`, `REQUEST_CHANGES` or `COMMENT`.
+- `event`: `APPROVE`, `REQUEST_CHANGES` or `COMMENT` for actual GitHub events. The starter reviewer emits `SAVED` and `posted: false` when a review stays local, or `COMMENT` and `posted: true` after a successful comment. Its model's own `verdict` is not a GitHub approval. Saved-only entries are excluded from posted review totals.
 - `builds.outcome`: `failed`, `error`, `timeout` and `timed` (the page's word for "timed out") count as failed. `held`, `stopped`, `retry`, `skipped` and `cancelled` are not results and are left out of the daily counts. Anything else (`ok`, `finished`, `merged`, ...) counts as ok. `label` and `url` replace the default "issue N" or "PR N" link.
 - `activity`: the last 2 days. `src` is `reviews`, `builder`, `autopilot` or `actions` (the page shows `actions` as "you"). Put up to 30 days in `activityAll` and the "Show the last 7/30 days" button uses it.
 - `stats`: 14 daily rows of `{ day, approve, changes, comment, ok, failed }`. Leave it out and the server works them out from `verdicts` and `builds`.

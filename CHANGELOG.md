@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Builder distinguishes a pause on new jobs from work still running and can count saved local patches. Review history separates saved verdicts from actual GitHub comments. The PR summary no longer infers merge readiness. Settings shows only roles the controller offers.
+
 - Resume all verifies the switches with the controller. Phone and desktop show quota pauses, accounts switched off and local work separately. Limits also shows current routing decisions and keeps the Codex cap when the brain supports it.
 
 - A routed builder can keep working on another eligible account when a provider reports a quota reset. Pinned jobs and required checks still wait for their chosen provider.
