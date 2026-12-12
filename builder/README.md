@@ -150,7 +150,7 @@ After folding, the base gets a comment saying it now carries the stacked PR, wit
 
 ## Provider routing
 
-Set `router: true` in the builder config and define `providers` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. Claude, Codex, OpenRouter and other configured CLIs are peers. The selected provider completes the job with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract.
+Set `router: true` in the builder config and define `providers` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. Claude accounts and capable local CLIs such as Codex are peers. An explicit provider quota reset pauses only that peer. [Legwork-only providers](../core/README.md#short-tasks-and-local-decisions) cannot take builder jobs. The selected provider completes the job with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract.
 
 ```json
 "roles": {
