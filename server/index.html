@@ -1061,7 +1061,7 @@ function reviews(x) {
   for (const v of x.verdicts ?? []) {
     const k = dayKey(v.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
     const ev = String(v.event ?? "comment"), cls = ev === "APPROVE" ? "ok" : ev === "REQUEST_CHANGES" ? "warn" : "info";
-    const status = v.posted === false ? "saved locally" : v.posted === true && ev === "COMMENT" ? "comment posted" : null;
+    const status = v.publication === "unverified" ? "GitHub status not verified" : v.posted === false ? "saved locally" : v.posted === true && ev === "COMMENT" ? "comment posted" : null;
     const text = status ? [v.verdict?.toLowerCase().replaceAll("_", " "), status].filter(Boolean).join(" · ")
       : ev === "REQUEST_CHANGES" ? "changes asked" : ev === "APPROVE" ? "approved" : ev.toLowerCase();
     t += `<tr><td class="t">${hm(v.t)}</td><td>${prL(v.n, v.repo)}${repoOf(v.repo) !== repoOf(null) ? ` <span class="dim small">${esc(repoOf(v.repo))}</span>` : ""}</td><td><span class="pill ${cls}">${esc(text)}</span></td></tr>`;

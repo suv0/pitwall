@@ -360,3 +360,5 @@ A brain can send its own history. Otherwise the server reads the author's log fo
 $env:BRAIN_REPO = "cli/cli"
 node examples/minimal-brain.mjs --json
 ```
+
+Legacy review send payloads are local intent, not evidence of a GitHub review. The fallback reader exposes them as `event: "SAVED", posted: false, publication: "unverified"`; they are excluded from posted-review totals and labelled as unverified.

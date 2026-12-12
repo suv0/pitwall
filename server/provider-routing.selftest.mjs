@@ -234,6 +234,9 @@ tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SA
 assert.match(element("verdicts").html, /looks good.*saved locally/i);
 assert.match(element("verdicts").html, /blockers.*comment posted/i);
 assert.doesNotMatch(element("verdicts").html, /approved|changes asked/i);
+tab({ verdicts: [{ t: 3, n: 24, event: "SAVED", verdict: "APPROVE", posted: false, publication: "unverified" }] });
+assert.match(element("verdicts").html, /github status not verified/i);
+assert.doesNotMatch(element("verdicts").html, />approved</i);
 tab({ verdicts: [{ t: 3, n: 23, event: "APPROVE" }] });
 assert.match(element("verdicts").html, /approved/, "actual GitHub events remain visible");
 const aggregate = runInNewContext(server.slice(server.indexOf("function stats("), server.indexOf("\n}", server.indexOf("function stats(")) + 2) + "\nstats", { localDay: (n) => new Date(n).toISOString().slice(0, 10) });

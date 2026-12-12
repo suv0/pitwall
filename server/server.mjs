@@ -175,7 +175,8 @@ function allVerdicts() {
       if (!m) continue;
       const f = join(REVIEW_RUNS, d, `send-${m[2]}.json`);
       if (!existsSync(f)) continue;
-      out.push({ repo: m[1], n: Number(m[2]), event: readJson(f, {}).event ?? "?", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
+      // A send payload is written before the GitHub request; it is not a posting receipt.
+      out.push({ repo: m[1], n: Number(m[2]), event: "SAVED", verdict: readJson(f, {}).event ?? "?", posted: false, publication: "unverified", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
     }
   } catch {}
   verdictCache = { at: Date.now(), v: out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t)) };
