@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Resume all verifies the switches with the controller. Phone and desktop show quota pauses, accounts switched off and local work separately. Limits also shows current routing decisions and keeps the Codex cap when the brain supports it.
+
 - A routed builder can keep working on another eligible account when a provider reports a quota reset. Pinned jobs and required checks still wait for their chosen provider.
 - Quick now previews a synthetic task rather than a merge. The OpenRouter example accepts only bounded public or synthetic check counts, never repository jobs.
 

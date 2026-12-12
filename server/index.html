@@ -312,6 +312,8 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 details.pdec{border-top:1px solid var(--line2);padding:7px 0;min-width:0}details.pdec>summary{display:block;cursor:pointer;list-style:none;color:var(--fg);font-size:13.5px;overflow-wrap:anywhere}details.pdec>summary::-webkit-details-marker{display:none}details.pdec>summary::before{content:'▸ ';color:var(--dim)}details.pdec[open]>summary::before{content:'▾ '}
 .pwhy{display:block;font-size:13px;color:var(--dim);margin:2px 0 0 14px;overflow-wrap:anywhere}.pdt{color:var(--dim);font-variant-numeric:tabular-nums}.pcands{margin:6px 0 2px 14px;padding-left:16px;font-size:13px;color:var(--dim)}.pcands li{overflow-wrap:anywhere;margin:2px 0}details.pdrecent>summary{width:auto}#providerSummary details.pdec:not([open]) .pwhy{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:820px){.provider-role{grid-template-columns:minmax(0,1fr)}.provider-role select{max-width:none}.provider-fallback{margin-left:4px}.provider-table{font-size:13px}.provider-table th,.provider-table td{padding:10px 5px}.provider-table .pill{padding:1px 5px;font-size:11px}}
+.control-note{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 24px;background:var(--raise);border-bottom:1px solid var(--line2);font-size:13px;overflow-wrap:anywhere}
+.control-note a{display:inline-flex;align-items:center;flex:none;font-weight:600}
 .allstate{display:flex;gap:6px;flex-wrap:wrap}
 
 /* toast, dialogs */
@@ -468,6 +470,7 @@ details.hsec[open]{padding-bottom:12px}
   .top{position:sticky;top:0;z-index:5;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));gap:4px 10px}
   .top h1{font-size:17px}.tl{flex-wrap:nowrap;flex:none;gap:8px}.live{white-space:nowrap}
   .ctl{margin-left:auto;flex-wrap:wrap;width:auto;gap:6px}.ctl .allstate{display:none}.vsep{display:none}
+  .control-note{padding:4px 16px}.control-note a{min-height:44px}
   #banner{padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))}
   .page{padding:16px max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left));gap:20px}
   .card{padding:14px}
@@ -516,7 +519,7 @@ code.cmd.block{display:block;margin:6px 0}
 .sureps{display:flex;flex-direction:column}
 .surep{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1.1fr);gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line2)}.surep:first-child{border-top:0}
 .surep .pill{justify-self:start}
-body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode .ctl,body.setupmode #navNeeds{display:none!important}
+body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode .ctl,body.setupmode #controlNote,body.setupmode #navNeeds{display:none!important}
 @media (max-width:820px){
   .sugrid{grid-template-columns:1fr}
   .surep{grid-template-columns:minmax(0,1fr)}
@@ -559,6 +562,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
     </div>
   </header>
   <div class="scroll" id="scroll">
+    <div class="control-note" id="controlNote" role="status" hidden></div>
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
@@ -607,6 +611,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
+      <div class="card" id="limitDecisions" hidden></div>
       <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
       <div class="card" id="routingCard"><div class="sh"><h2>Right now a new job would use</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits works" title="How limits works">?</a></div><div id="routing"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
@@ -693,7 +698,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
             <div class="mrowx"><button class="small" tabindex="-1">Pause all</button><span class="co">1</span><button class="small stop" tabindex="-1">Stop all</button><span class="co">2</span></div>
             <div class="mrowx dim">Paused. <button class="small" tabindex="-1">Undo</button><span class="co">3</span></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>Pause <span class="co">1</span> lets running jobs finish and starts nothing new. Stop <span class="co">2</span> ends them now.</dd><dt>When</dt><dd>When you need the PC or the account calm, at once.</dd><dt>Switch</dt><dd>Resume all turns everything back on. Undo <span class="co">3</span> in the message reverses a pause.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>Pause <span class="co">1</span> lets running jobs finish and starts nothing new. Stop <span class="co">2</span> ends them now.</dd><dt>When</dt><dd>When you need the PC or the account calm, at once.</dd><dt>Switch</dt><dd>Resume all turns the manual switches back on. Quota pauses and accounts turned off in Limits stay separate. Undo <span class="co">3</span> in the message reverses a pause.</dd></dl>
           <a class="more" href="#help/full-pause-all-stop-all-and-undo">Full details</a></div>
 
         <div class="pcard" id="hv-settings"><h2>Settings</h2>
@@ -819,7 +824,7 @@ function runningNow(part) {
   return [];
 }
 // The words under a switch. Reviews and the builder share the generic ones; the review base and Docker have their own.
-const STATE_HELP = { on: "Works normally and picks up new jobs.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
+const STATE_HELP = { on: "Can start jobs when limits allow.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
 const PART_HELP = {
   base: { on: "Keeps the shared review copy fresh.", paused: "Finishes a refresh that is running, then leaves the shared copy as it is.", stopped: "Stops refreshing the shared copy. A refresh that was running was ended." },
   docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
@@ -828,20 +833,48 @@ const helpFor = (part, state) => PART_HELP[part]?.[state] ?? STATE_HELP[state];
 // A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
-  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" title="${helpFor(part, state)}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${helpFor(part, st) ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${helpFor(part, state)}">${label}</button>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'Quota pause. Check <a href="#accounts">Limits</a>.' : helpFor(part, st) ?? ""}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+}
+const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
+const metered = c => c?.by === "meter" && c.state === "paused";
+function localWork(s) {
+  const w = s.builderDetail?.localWork;
+  if (!w || !["running", "review-patch-ready"].includes(w.state)) return "";
+  const status = w.state === "running" ? "running" : "patch ready for review";
+  return `Local Codex${w.target ? " #" + w.target : ""}: ${status}${w.unsubmitted ? ", not submitted" : ""}`;
+}
+function controlNotes(s) {
+  const notes = [];
+  for (const p of switchParts(s)) {
+    const c = s.control[p];
+    const reason = metered(c) ? "quota pause" : ["user", "manual", "panel"].includes(c.by) ? "manually " + c.state : c.state;
+    if (c.state !== "on") notes.push(`${PART[p]}: ${reason || "unknown"}${c.why ? " · " + c.why : ""}`);
+    else if (c.light) notes.push(`${PART[p]}: light mode${c.why ? " · " + c.why : ""}`);
+  }
+  if (s.builder?.pausedUntil && !metered(s.control?.builder)) notes.push("Builder: quota pause until " + s.builder.pausedUntil);
+  if (s.builder?.capped) notes.push("Builder: daily cap reached");
+  for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") notes.push(`Claude ${a.key}: off in Limits`);
+  const work = localWork(s);
+  if (work) notes.push(work);
+  return notes;
 }
 function topControls() {
   // Only the parts the controller reports take part (it may have no base or Docker part).
   // Buttons that would do nothing are hidden, not greyed out, so the bar only offers real choices.
-  const parts = ["reviews", "builder", "base", "docker"].filter((p) => S.control?.[p]), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
+  const parts = switchParts(S), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
   V("allState").html = same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
     : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${PART[p]} ${esc(st[p])}</span>`).join(" ")
-    : `<span class="pill ok">All on</span>`;
+    : parts.length ? '<span class="pill mute">Switches on</span>' : "";
+  const notes = controlNotes(S);
+  $("controlNote").hidden = !notes.length;
+  V("controlNote").html = notes.length ? `<div>${notes.map(n => `<div>${esc(n)}</div>`).join("")}</div><a href="#accounts">Limits</a>` : "";
   const set = (id, ok, why) => { const b = $(id); b.hidden = !ok; b.title = why; };
-  set("bResumeAll", notOn.length > 0, "Turn on: " + notOn.map((p) => PART[p]).join(", "));
+  const manual = notOn.filter(p => !metered(S.control[p]));
+  set("bResumeAll", manual.length > 0, "Turn on: " + manual.map((p) => PART[p]).join(", "));
+  $("bResumeAll").disabled = sent.has("resume:all");
   set("bPauseAll", on.length > 0, "Pause: " + on.map((p) => PART[p]).join(", ") + ". Running jobs finish first.");
   const run = runningNow("all");
   set("bStopAll", stoppable.length > 0, run.length ? "Ends what is running now: " + run.join(", ") : "Nothing is running; this keeps everything off");
@@ -992,8 +1025,8 @@ function overview(x) {
 
   let r = "";
   for (const p of (S.watcher?.prs ?? [])) r += reviewRow(p);
-  const j = S.builderDetail?.job;
-  r += j ? jobRow(j) : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
+  const j = S.builderDetail?.job ?? S.builder?.job;
+  r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", nothing to build"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).length) r = `<div class="item"><span class="pill mute">reviews</span><div>Idle, nothing to review</div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   V("running").html = r;
 }
@@ -1036,10 +1069,10 @@ function waitText(p, b) {
 function builder(x) {
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   V("bldState").html = statePill(c.state) + (c.light ? ' <span class="pill warn">light: no new builds</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${d.job ? "Working" : "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
+  $("bldHead").textContent = `${d.job ? "Working" : localWork(S) || "Idle"}${b.pausedUntil ? ", waiting for the Claude limit until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "? issues" : plural(b.eligible, "issue")} can be built`;
   V("bldCtl").html = ctl("builder");
   $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = d.job ? jobRow(d.job) : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
+  V("bldJob").html = d.job ? jobRow(d.job) : localWork(S) ? `<div class="empty">${esc(localWork(S))}</div>` : `<div class="empty">Nothing running. The builder looks every few minutes for issues assigned to you with no open PR.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = d.queue ?? [], first = (b.buildFirst ?? []).map(String);
@@ -1112,10 +1145,12 @@ function accounts(x) {
       ${a.loginExpires ? `<div class="small dim">Token valid until ${esc(a.loginExpires)}</div>` : ""}${fix}</div>`;
   };
   const cxCap = pf.codex?.weekCap ?? 60;
-  if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u ? (S.accounts ?? []).map(acct).join("")
-    + `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${hidesLimits() ? 'Choose its roles in <a href="#settings">Who does what</a>.' : "Runs the jobs your brain assigns to this provider."}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${peerControl() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
-    + orCard(u, pf.openrouter, S.openrouter)
+  if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
+    + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${hidesLimits() ? 'Choose its roles in <a href="#settings">Who does what</a>.' : "Runs the jobs your brain assigns to this provider."}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
+    + orCard(u, pf.openrouter, S.openrouter) : "")
     : `<div class="empty">No reading yet. Press Read limits now.</div>`;
+  V("limitDecisions").html = decisionsBlock(S.providerRouting?.decisions, true);
+  $("limitDecisions").hidden = !$("limitDecisions").childElementCount;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
@@ -1358,7 +1393,7 @@ function render() {
   try { topControls(); } catch (e) { console.error(e); }
   const x = S.extra ?? {}, nolive = notLive();
   const at = hm(x.at ?? S.servedAt);
-  $("upd").textContent = pendingN ? "Saving…" : settledAt && x.at && Date.parse(x.at) < settledAt ? "Saved, refreshing…" : nolive ? `Not live · last data ${hm(lastOk)}` : `Updated ${at} ${UI.tzLabel}`;
+  $("upd").textContent = pendingN ? "Saving…" : nolive ? `Not live · last data ${hm(lastOk)}` : `Updated ${at} ${UI.tzLabel}`;
   $("liveDot").className = "dot " + (nolive ? "a" : "g");
   // Not live: say so at the top, dim the page, and never show a green all-clear.
   document.body.classList.toggle("notlive", nolive);
@@ -1436,9 +1471,8 @@ function show(keepScroll) {
 }
 addEventListener("hashchange", () => show()); show();
 
-// Every click shows its result at once (optimistic), then is sent in order (never dropped).
-// State pushes older than the last finished action are ignored, so the screen never jumps back.
-let queue = Promise.resolve(), pendingN = 0, settledAt = 0;
+// Preserve the confirmed switch state until the controller reads it back. Only settings use optimistic edits.
+let queue = Promise.resolve(), pendingN = 0;
 function optimistic(verb, args) {
   if (!S) return;
   if (verb === "set") {
@@ -1448,9 +1482,6 @@ function optimistic(verb, args) {
     else if (key.startsWith("rule.")) { S.rules ??= {}; S.rules.values ??= {}; S.rules.values[key.slice(5)] = val === "true" ? true : val === "false" ? false : /^\d{1,5}$/.test(val) ? Number(val) : val === "none" ? "" : val; } // text and choice values stay text
     else { S.settings ??= {}; S.settings[key] = /^\d+$/.test(val) ? Number(val) : val; }
   } else if (verb === "defaults") { if (S.rules) S.rules.values = {};
-  } else if (["pause", "resume", "stop"].includes(verb)) {
-    const parts = args[0] === "all" ? ["reviews", "builder", "base", "docker"] : [args[0]];
-    for (const p of parts) if (S.control?.[p]) S.control[p].state = verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused";
   }
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
@@ -1463,7 +1494,11 @@ const doneText = (verb, out) => { const t = tidy(String(out ?? "")).replace(/^\s
 // One call to the panel server. Reading the limits takes minutes, everything else answers in seconds.
 async function callDo(verb, args) {
   const ac = new AbortController(), secs = verb === "meter" ? 300 : 30, tm = setTimeout(() => ac.abort(), secs * 1000);
-  try { return await (await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }), signal: ac.signal })).json(); }
+  try {
+    const response = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }), signal: ac.signal });
+    const j = await response.json();
+    return response.ok && j?.ok === true ? j : { ok: false, output: j?.error || j?.output || "HTTP " + response.status };
+  }
   catch (e) { if (e.name === "AbortError") { const t = new Error(`no answer after ${secs} seconds`); t.timeout = true; throw t; } throw e; }
   finally { clearTimeout(tm); }
 }
@@ -1480,12 +1515,27 @@ async function copyText(text, title) {
 }
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
+  const switching = ["pause", "resume", "stop"].includes(verb);
+  if (switching && sent.has(key)) return queue;
   sent.set(key, Date.now());
   if (verb !== "set") toast((ACT_TEXT[verb] ?? (() => `Sending: ${verb} ${args.join(" ")}…`))(args)); // at once, before the brain answers
   const post = async () => {
     try {
       const j = await callDo(verb, args);
       if (j.ok === false) { sent.delete(key); toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
+      else if (switching) {
+        const next = j.state;
+        const parts = args[0] === "all" ? switchParts(S) : [args[0]];
+        if (!next?.control || next.stale || !parts.length || !parts.every(p => next.control[p]?.state)) {
+          toast("Request sent, but the switches couldn't be verified. Check again before retrying.", "bad");
+          return;
+        }
+        S = next; lastOk = Date.now(); offline = false;
+        const missed = parts.filter(p => next.control[p].state !== (verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused"));
+        if (missed.length) toast("Still waiting: " + missed.map(p => PART[p] + (metered(next.control[p]) ? " (quota pause)" : " (" + next.control[p].state + ")")).join(", "), "bad");
+        else if (verb === "resume") toast((args[0] === "all" ? "Manual switches" : PART[args[0]]) + " on. Account limits still apply.", "ok");
+        else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
+      }
       else if (verb === "handoff" && args[0] === "copy") { sent.delete(key); await copyText(String(j.output ?? ""), "Context pack"); }
       else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
     } catch (e) { sent.delete(key); toast(failText(e), "bad"); }
@@ -1495,7 +1545,12 @@ function act(verb, args) {
   // (2026-11-28: a 4-minute limits reading froze the whole page on "saving…").
   if (!["set", "pause", "resume", "stop"].includes(verb)) { render(); return post().then(() => { if (verb === "meter") sent.delete(key); render(); }); }
   optimistic(verb, args); pendingN++; render();
-  queue = queue.then(async () => { await post(); pendingN--; settledAt = Date.now(); render(); });
+  queue = queue.then(post, post).finally(() => {
+    if (switching) sent.delete(key);
+    pendingN--;
+    render();
+    if (!pendingN) poll();
+  });
   return queue;
 }
 // ---- Up next and Do next (2026-12-07) ------------------------------------------------
@@ -1855,8 +1910,11 @@ function readable(lines) {
   }
   return out.join("\n") || "(nothing readable yet)";
 }
-// A push older than the last finished action is ignored, but only when it says when it was made.
-function accept(next) { lastOk = Date.now(); offline = false; if (pendingN > 0) return; if (settledAt && next.extra?.at && Date.parse(next.extra.at) < settledAt) return; S = next; render(); }
+// Compare two server readings, never the server clock with the phone's clock.
+function accept(next) {
+  if (pendingN > 0 || Date.parse(next.extra?.at) < Date.parse(S?.extra?.at)) return;
+  lastOk = Date.now(); offline = false; S = next; render();
+}
 // First load: if it fails, say so with a Retry button and keep trying every 5 seconds until something answers.
 let pollTimer = 0;
 async function poll() {

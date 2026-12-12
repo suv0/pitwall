@@ -71,6 +71,10 @@ Every field is optional. A section without its data stays empty or hidden, so st
 }
 ```
 
+An automatic pause can add `"by": "meter"` and a short `why` to a control. Use `by: "user"` for manual pauses. The panel distinguishes these states, directs people to Limits and does not offer Resume all when there is only a quota pause. The brain must preserve quota checks on every resume. The panel server reads the state again after a successful switch command; an acknowledgement alone does not mean jobs can run.
+
+A brain with a separate local Codex worker can send `builderDetail.localWork`: `{ "state": "running", "target": "409", "unsubmitted": true }`. Other states are `review-patch-ready` and `idle`. This is a status only, never a submission, approval or merge. Omit it if not applicable.
+
 `state` is `on`, `paused` or `stopped`. Report only the parts you have. `control` can also carry two lists of numbers, `buildFirst` (issue numbers) and `reviewFirst` (PR numbers): what was put first with Do next, in order. The page uses them to show which rows are queued. The top buttons (Resume all, Pause all, Stop all) and the switches work on the parts present, and the Builder page hides the base and Docker cards when those parts are missing.
 
 ### Needs you

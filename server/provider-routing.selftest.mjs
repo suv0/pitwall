@@ -122,4 +122,53 @@ assert.equal(element("providerSummary").hidden, true);
 demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
 demo.act("set", ["route.roles.builder.pick", "auto"]);
 assert.equal(demo.act("set", ["route.roles.builder.fallbackToAuto", "on"]).ok, false, "fallback requires a fixed choice");
+// Control acknowledgements reflect the post-action read, not a phone clock or an optimistic switch.
+const controls = page.slice(page.indexOf("const PART ="), page.indexOf("const css ="));
+const actions = page.slice(page.indexOf("let queue = Promise.resolve()"), page.indexOf("// ---- Up next and Do next"));
+const accept = page.slice(page.indexOf("function accept(next)"), page.indexOf("// First load:"));
+const messages = [];
+const initialState = { control: { builder: { state: "paused", by: "meter", why: "account <100%>" }, reviews: { state: "paused", by: "user" } },
+  builderDetail: { localWork: { state: "running", target: "33", unsubmitted: true } },
+  routing: { prefs: { review: { mode: "off" } } }, accounts: [{ key: "review" }] };
+let answer, requestCount = 0;
+const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.topControls(), AbortController, clearTimeout, setTimeout,
+  toast: (text, kind) => messages.push([text, kind]), tidy: String, poll() {}, offline: false, lastOk: 0, notLive: () => false,
+  fetch: async () => { requestCount++; return { ok: answer.http !== false, status: 403, json: async () => answer }; } };
+const controlsUI = runInNewContext(controls + actions + accept + "\n({topControls,act,accept,pending:()=>pendingN})", ui);
+controlsUI.topControls();
+assert.match(element("controlNote").html, /Builder.*quota.*&lt;100%&gt;/i);
+assert.match(element("controlNote").html, /reviews.*manually paused/i);
+assert.match(element("controlNote").html, /review.*off/i);
+assert.match(element("controlNote").html, /Local Codex.*33.*running/i);
+assert.match(element("controlNote").html, /href="#accounts"/);
+assert.equal(element("bResumeAll").hidden, false);
+answer = { http: false, error: "bad origin" };
+await controlsUI.act("resume", ["all"]);
+assert.equal(messages.at(-1)[1], "bad");
+assert.equal(ui.S.control.reviews.state, "paused");
+assert.equal(controlsUI.pending(), 0);
+const confirmed = structuredClone(initialState);
+confirmed.extra = { at: "2025-12-12T00:00:00Z" }; // server clock behind phone
+confirmed.control.reviews.state = "on";
+confirmed.builderDetail.localWork.state = "review-patch-ready";
+answer = { ok: true, output: "Everything is now on", state: confirmed };
+await Promise.all([controlsUI.act("resume", ["all"]), controlsUI.act("resume", ["all"])]);
+assert.equal(requestCount, 2, "duplicate tap sends no second request");
+assert.equal(ui.S.control.reviews.state, "on");
+assert.equal(element("bResumeAll").hidden, true, "meter-only pauses cannot be lifted here");
+assert.match(messages.at(-1)[0], /Builder.*quota/i);
+assert.doesNotMatch(messages.at(-1)[0], /everything is now on/i);
+assert.match(element("controlNote").html, /ready.*not submitted/i);
+controlsUI.accept({ ...initialState, extra: { at: "2025-12-11T00:00:00Z" } });
+assert.equal(ui.S.control.reviews.state, "on", "a previous read cannot undo the confirmed state");
+controlsUI.accept({ control: { builder: { state: "on" } }, extra: { at: "2025-12-12T00:00:01Z" } });
+assert.equal(ui.S.control.builder.state, "on", "phone clock cannot block fresh server pushes");
+answer = { ok: true, state: { ...initialState, stale: "no response" } };
+await controlsUI.act("pause", ["all"]);
+assert.equal(messages.at(-1)[1], "bad");
+assert.equal(ui.S.control.builder.state, "on", "stale acknowledgements do not overwrite live state");
+assert.equal(controlsUI.pending(), 0);
+assert.match(page, /V\("limitDecisions"\).html = decisionsBlock/, "Limits shows decisions from the latest state");
+assert.match(page, /localWork\(S\).*jobRow|jobRow\(j\).*localWork\(S\)/, "Running now does not mislabel local work as idle");
+assert.match(page, /hidesLimits\(\) \? "" : .*step\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
 console.log("provider routing selftest: ok (demo choices, server refusal, conditional controls and escaping)");

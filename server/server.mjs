@@ -508,13 +508,14 @@ const server = http.createServer(async (req, res) => {
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       const args = argsFor(String(body.verb), body.args);
       if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
-      if (DEMO) { // change the made-up state, then push a fresh payload a moment later (the page ignores pushes older than the click)
-        const r = demo.act(String(body.verb), args);
-        setTimeout(() => refresh(true).catch(() => {}), 300);
-        return send(res, 200, r);
+      const r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
+      // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
+      const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);
+      if (r.ok && ["resume", "pause", "stop"].includes(body.verb)) {
+        await fresh;
+        return send(res, 200, { ...r, state: payload() });
       }
-      const r = await runAp([String(body.verb), ...args], 330_000);
-      (inflight ? inflight.then(() => refresh(true)) : refresh(true)).catch(() => {}); // a fresh read that starts after the change
+      fresh.catch(() => {});
       return send(res, 200, r);
     }
     send(res, 404, { error: "not found" });
