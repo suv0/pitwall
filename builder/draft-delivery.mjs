@@ -3,16 +3,16 @@ import { execFileSync } from "node:child_process";
 const sha = x => typeof x === "string" && /^[0-9a-f]{40}$/.test(x);
 const repoId = x => typeof x === "string" && /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/i.test(x);
 const branchPart = "[a-z0-9][a-z0-9-]{0,70}";
-const branchPrefix = /^pitwall\/draft\/$/;
+const branchPrefixes = new Set(["pitwall/draft/", "fix/", "feat/", "docs/", "test/", "chore/", "refactor/"]);
 const validPath = p => typeof p === "string" && /^[\w ./+-]{1,220}$/.test(p) && p.split("/").every(s => s && !s.startsWith("."));
 const identity = x => typeof x?.provider === "string" && /^[a-z0-9._-]+$/i.test(x.provider) && typeof x?.model === "string" && /^[a-z0-9._/-]+$/i.test(x.model) ? `${x.provider}/${x.model}`.toLowerCase() : null;
 const refuse = reason => ({ok:false,reason});
 
 function scope(policy, request) {
-  if (!repoId(policy?.repo) || policy.repo !== request?.repo || !branchPrefix.test(policy?.prefix ?? "") ||
+  if (!repoId(policy?.repo) || policy.repo !== request?.repo || !branchPrefixes.has(policy?.prefix) ||
       !new RegExp(`^${branchPart}$`).test(policy?.base ?? "") || policy.base !== request.base)
     return refuse("repository or base is outside the trusted draft policy");
-  if (!new RegExp(`^pitwall/draft/${branchPart}$`).test(request.branch ?? "")) return refuse("branch is not an authorised draft branch");
+  if (!new RegExp(`^${policy.prefix}${branchPart}$`).test(request.branch ?? "")) return refuse("branch is not an authorised draft branch");
   if (!sha(request.head) || !sha(request.baseSha) || request.head === request.baseSha) return refuse("head or base commit is not pinned");
   if (!Array.isArray(policy.paths) || !policy.paths.length || policy.paths.some(p => !validPath(p))) return refuse("trusted changed paths are missing or invalid");
   return {ok:true};

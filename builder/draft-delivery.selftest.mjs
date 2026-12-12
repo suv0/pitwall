@@ -40,3 +40,7 @@ const moving={...transport,
  push:()=>{created=1},create:()=>{throw Error("created after moved base")}};
 assert.throws(()=>publishDraft(cfg,request,moving),/base moved/);
 console.log("held heads, duplicate drafts and a moved base checked");
+
+assert.ok(assessDraft({...cfg,prefix:"fix/"},{...request,branch:"fix/2843-whole-fee"},current).ok);
+assert.match(assessDraft({...cfg,prefix:"fix/"},request,current).reason,/branch/i);
+assert.match(assessDraft({...cfg,prefix:"codex/"},{...request,branch:"codex/2843"},current).reason,/policy/i);
