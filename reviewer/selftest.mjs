@@ -74,7 +74,10 @@ check("25 cheap model for words and light, strong for screens and critical", mod
 const cx = (lane, week, over = {}) => codexDecision({ lane, cfg: cfg({ codex: { enabled: true, weekCap: 60, ...over } }), weekUsedPct: week });
 check("26 Codex is off by default", !codexDecision({ lane: "critical", cfg: C, weekUsedPct: 0 }).use);
 check("27 light and screens get it under the cap, not at or over it", cx("light", 30).use && cx("screens", 59).use && !cx("light", 60).use && !cx("screens", 95).use);
-check("28 critical always gets it, even past the cap", cx("critical", 99).use && cx("critical", null).use);
+check("28 critical gets an optional look only with fresh room", cx("critical", 52).use && !cx("critical", 99).use && !cx("critical", null).use);
+const cliPrimary = codexDecision({lane:"critical", cfg:cfg({codex:{enabled:true,weekCap:60}}),weekUsedPct:15,primaryBuilder:"cli"});
+check("28a an external primary cannot get a second look from a potentially identical reviewer", !cliPrimary.use && /independent/i.test(cliPrimary.why));
+check("28b invalid second look meter fails closed without blocking the primary", !cx("critical", NaN).use && !cx("light",-1).use);
 check("29 words never get it", !cx("words", 0).use);
 check("30 an unreadable Codex week gives no second look outside critical", !cx("light", null).use && /could not be read/.test(cx("light", null).why));
 check("31 the cap is the one setting: raising it lets the same week through", !cx("light", 70).use && cx("light", 70, { weekCap: 80 }).use);
