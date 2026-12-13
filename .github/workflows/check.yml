@@ -36,6 +36,8 @@ jobs:
         run: node reviewer/selftest.mjs
       - name: CI trigger selftest (every method, command refused from the panel)
         run: node core/citrigger.selftest.mjs
+      - name: Verified PR delivery selftests
+        run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
       - name: Combined brain selftest

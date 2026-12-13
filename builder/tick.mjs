@@ -22,6 +22,7 @@ import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
+import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -196,6 +197,11 @@ const control = readControl();
 const ctrlState = control.state ?? "on"; // brain.mjs: pause / resume / stop write control.json
 if (!DRY) {
   if (ctrlState !== "on") { state.waiting = `switched ${ctrlState} from the panel`; save(); process.exit(0); }
+  if (!state.job && !activeLimit()) {
+    const delivery = runReviewDelivery({ root: join(cfg.dataDir, "review-delivery"), expectedRepo: cfg.repo, operatorEnabled: true, mode: "normal" });
+    if (delivery.status === "opened-for-review") { log(`issue ${delivery.issue}: opened for review ${delivery.url}`); save(); process.exit(0); }
+    if (delivery.status === "held") log(`issue ${delivery.issue}: review delivery held: ${delivery.reason}`);
+  }
   if (state.pausedUntil && Date.parse(state.pausedUntil) > Date.now()) { state.waiting = `paused until ${state.pausedUntil} (Claude usage limit)`; save(); process.exit(0); }
 }
 

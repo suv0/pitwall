@@ -204,3 +204,13 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
 | `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |
+
+
+## Open a verified PR for review automatically
+
+The Builder tick can use a separate delivery queue. It can open a normal PR as soon as a trusted verification process hands it a checked commit. This step never approves, merges, promotes an existing draft, changes an issue's label, or asks specific people to review. Your normal GitHub review and CI requirements still apply. It works during model quota holds because this step does not call a model.
+
+1. Create `review-delivery/` in the Builder data directory, with subdirectories `policies/`, `verified/`, `worktrees/` and `results/`. Keep it outside all model-writable job sandboxes. Do not give provider prompts direct write access to it. Only a trusted local verifier should put files in `verified/`.
+2. In `config.json`, set `{"enabled":true,"repo":"YOUR-OWNER/YOUR-PRIVATE-REPO"}`. For each supported issue, put its separately approved policy in `policies/ISSUE.json`: `repo`, `base`, `prefix: "fix/"`, exact `paths`, `owner`, `issue` and `publication: "review"`. The issue must still be open and assigned to that owner, with no blocking label.
+3. The verifier stages a clean single-commit checkout at `worktrees/ISSUE-HEAD12`. Only after real checks and a different review model both pass on that exact commit does it save `verified/ISSUE.json`. See the existing draft receipt format. Add the numeric `issue`, ISO `verifiedAt`, branch `fix/pitwall-review-ISSUE-SLUG`, and a factual description that references `Part of #ISSUE.` without mentions or auto-closing the issue. An old base or a changed commit needs new checks.
+4. The scheduled tick does the GitHub work and saves `results/ISSUE.json`. It refuses duplicates, a moved base, a changed branch, an existing draft, or an out-of-scope edit. Unverified legacy patches stay local; do not turn them into receipts just because a model reported it finished. Manual Pause and Stop still stop delivery.
