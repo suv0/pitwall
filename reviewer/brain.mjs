@@ -134,7 +134,6 @@ const running = (state.jobs ?? []).filter((j) => j.pid && pidUp(j.pid));
 const ctl = control.state ?? "on";
 const checkedMin = min(state.checkedAt);
 const history = state.history ?? [];
-const eventOf = { LOOKS_GOOD: "APPROVE", BLOCKERS: "REQUEST_CHANGES" }; // the panel's words for the review's own verdict; the reviewer only ever comments
 
 const logLines = tailLines(P.log, 256 * 1024);
 const activity = logLines.map((l) => /^(\S+Z) (.*)$/.exec(l)).filter((m) => m && Date.parse(m[1]) > Date.now() - 2 * 864e5).map((m) => ({ t: m[1], src: "reviews", text: m[2].slice(0, 200) })).reverse();
@@ -179,7 +178,7 @@ const out = {
   rules: { reset: true, catalog: CATALOG, values },
   settings: {},
   extra: {
-    verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, event: eventOf[h.verdict] ?? "COMMENT" })),
+    verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, verdict: h.verdict, posted: h.posted === true, event: h.posted ? "COMMENT" : "SAVED" })),
     activity,
   },
 };

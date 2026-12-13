@@ -249,7 +249,7 @@ const meterAccounts = () => {
 const accounts = meterAccounts();
 
 const out = {
-  ...(cfg.router ? { providerRouting: routingState() } : {}),
+  ...(cfg.router ? { providerRouting: routingState({ usage: { ...readCache(), providerPauses: state.providerPauses } }) } : {}),
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {

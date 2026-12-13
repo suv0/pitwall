@@ -176,7 +176,8 @@ function allVerdicts() {
       if (!m) continue;
       const f = join(REVIEW_RUNS, d, `send-${m[2]}.json`);
       if (!existsSync(f)) continue;
-      out.push({ repo: m[1], n: Number(m[2]), event: readJson(f, {}).event ?? "?", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
+      // A send payload is written before the GitHub request; it is not a posting receipt.
+      out.push({ repo: m[1], n: Number(m[2]), event: "SAVED", verdict: readJson(f, {}).event ?? "?", posted: false, publication: "unverified", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
     }
   } catch {}
   verdictCache = { at: Date.now(), v: out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t)) };
@@ -194,7 +195,7 @@ function stats(vs, bs) {
   const days = [];
   for (let i = 13; i >= 0; i--) days.push(localDay(Date.now() - i * 864e5));
   const row = Object.fromEntries(days.map((d) => [d, { approve: 0, changes: 0, comment: 0, ok: 0, failed: 0 }]));
-  for (const v of vs) { const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
+  for (const v of vs) { if (v.posted === false || v.event === "SAVED") continue; const r = row[localDay(Date.parse(v.t))]; if (r) r[v.event === "APPROVE" ? "approve" : v.event === "REQUEST_CHANGES" ? "changes" : "comment"]++; }
   // failed, error, timeout and timed (timed out) count as failed; held, stopped, retry (and skipped, cancelled) are not results and are left out; the rest counts as ok.
   for (const b of bs) { const r = row[localDay(Date.parse(b.t))]; if (r && !NOT_RESULT.has(b.outcome)) r[FAILED.has(b.outcome) ? "failed" : "ok"]++; }
   return days.map((d) => ({ day: d, ...row[d] }));
@@ -509,13 +510,14 @@ const server = http.createServer(async (req, res) => {
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       const args = argsFor(String(body.verb), body.args);
       if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
-      if (DEMO) { // change the made-up state, then push a fresh payload a moment later (the page ignores pushes older than the click)
-        const r = demo.act(String(body.verb), args);
-        setTimeout(() => refresh(true).catch(() => {}), 300);
-        return send(res, 200, r);
+      const r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
+      // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
+      const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);
+      if (r.ok && ["resume", "pause", "stop"].includes(body.verb)) {
+        await fresh;
+        return send(res, 200, { ...r, state: payload() });
       }
-      const r = await runAp([String(body.verb), ...args], 330_000);
-      (inflight ? inflight.then(() => refresh(true)) : refresh(true)).catch(() => {}); // a fresh read that starts after the change
+      fresh.catch(() => {});
       return send(res, 200, r);
     }
     send(res, 404, { error: "not found" });

@@ -40,6 +40,8 @@ jobs:
         run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
+      - name: Scoped private draft delivery selftest
+        run: node builder/draft-delivery.selftest.mjs
       - name: Combined brain selftest
         run: node brains/selftest.mjs
       - name: Builder log parser selftest
