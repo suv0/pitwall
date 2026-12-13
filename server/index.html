@@ -602,7 +602,7 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-reviews">
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
       <div class="card"><div class="sh"><h2><label for="revPr">Review a pull request</label></h2></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap" onsubmit="return false"><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Queue review</button><span class="dim small" id="revHint" aria-live="polite"></span></form></div>
-      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Priority doesn’t skip required checks</span></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
@@ -1081,7 +1081,7 @@ function overview(x) {
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running. <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>${reviewCapacity()?.blocked ? "Waiting for review capacity." : "No review running."} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
 }
 // Which model on which account runs a job (2026-12-03).
@@ -1179,7 +1179,7 @@ function reviewMeta(p) {
 function reviewRow(p) {
   if(S.reviewCatalog && p.target) {
     const active=p.status==="active";
-    const label=p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
+    const label=!active && p.status==="queued" && reviewCapacity()?.blocked && !p.preparing && !p.provider && !p.verifying ? "Waiting for capacity" : p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
     const info=[...(Array.isArray(p.detail)?p.detail:[]),...(p.verifying?[p.why]:[]),"Commit "+p.head.slice(0,8)];
     const t = p.progress;
     if (active && t && !notLive()) {
@@ -1199,11 +1199,23 @@ function jobRow(j) {
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
   return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
+function reviewCapacity() {
+  const q = S.reviews?.capacity;
+  return S.control?.reviews?.state === "on" && Date.parse(q?.until) > Date.now() ? q : null;
+}
 function reviews(x) {
   reviewSelector();
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
   $("revHead").textContent = (S.reviews?.headline ?? "").split(" | Codex preferences:")[0] + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "");
+  const quota = reviewCapacity(), notice = $("revCapacity");
+  notice.hidden = !quota;
+  const when = quota ? new Date(quota.until).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "";
+  const copy = !quota ? "" : quota.blocked
+    ? "Usage limit reached. Queued reviews will resume automatically when capacity returns. Next check after "+when+". Do next keeps your place in the queue."
+    : "A reviewer is limited until "+when+". Pitwall will use another eligible reviewer if available.";
+  if (notice.textContent !== copy) notice.textContent = copy;
+  if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
   const prefs=(S.reviews?.headline??"").split(" | Codex preferences: ")[1];
   V("revCtl").html = ctl("reviews") + (prefs?'<details class="more"><summary>Preferred Codex models</summary>'+esc(prefs)+'</details>':"");
   const prs = S.watcher?.prs ?? [];
@@ -2140,7 +2152,7 @@ async function skAct(verb, args, quiet = false) {
   finally { issueRequests.delete(key); }
 }
 async function sendIssueAction(verb, args, quiet) {
-  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: reviewCapacity()?.blocked ? "Moving PR "+args[0]+" to the front for when capacity returns." : "Putting PR "+args[0]+" first for review.", okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const j = await callDo(verb, args);
     if (j.ok === false) { toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }

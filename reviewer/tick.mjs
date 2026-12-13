@@ -112,11 +112,13 @@ function finish(j, done) {
     log(`review ${key} ended: ${verdict} (${j.lane} lane, ${j.mode}, ${j.model})${pub.posted ? "" : ` [not posted: ${pub.why}]`} after ${minutes} min`);
     return;
   }
-  const reset = cfg.router && j.provider && primary?.reason !== "stopped" && providerReset(output);
+  const providerKey = j.provider || (cfg.router ? null : "@standalone");
+  const reset = providerKey && primary?.reason !== "stopped" && providerReset(output);
   if (reset) {
-    const until = new Date(reset).toISOString();
-    (state.providerPauses ??= {})[j.provider] = until;
-    log('Review ' + key + ' will reroute. ' + j.provider + ' limited until ' + until);
+    const prior = Date.parse(state.providerPauses?.[providerKey]) || 0;
+    const until = new Date(Math.max(prior,reset)).toISOString();
+    (state.providerPauses ??= {})[providerKey] = until;
+    log('Review ' + key + ' queued. ' + providerKey + ' limited until ' + until);
     return;
   }
   const why = parsed.limit ? "provider usage or API limit" : primary?.reason === "timeout" ? "hard time limit" : primary?.reason === "silence" ? `silent for ${cfg.caps.silenceMinutes} minutes` : primary?.reason === "stopped" ? "stopped" : parsed.error ? "provider error" : "no review came back";
@@ -273,11 +275,17 @@ function startJob(p) {
 state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
 const paused = (control.state ?? "on") !== "on";
 state.waiting = null;
+state.reviewCapacity = null;
+const limits = Object.entries(state.providerPauses ?? {}).filter(([key, t]) =>
+  (cfg.router ? key !== "@standalone" : key === "@standalone") && Date.parse(t) > Date.now());
+if (limits.length) state.reviewCapacity = {count: limits.length, blocked: !cfg.router,
+  until: new Date(Math.min(...limits.map(([, t]) => Date.parse(t)))).toISOString()};
 let slots = cfg.maxParallel - state.jobs.length;
 const plans = [];
 if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
 else for (const c of candidates) {
   if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "waits for a free slot"; continue; }
+  if (state.reviewCapacity?.blocked) { state.waiting = "Reviewer usage limit"; break; }
   if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
   if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
   let p;
@@ -290,6 +298,10 @@ else for (const c of candidates) {
   }
   if (p.route?.hold) {
     state.waiting = p.route.why;
+    if (state.reviewCapacity && limits.some(([,t]) => Date.parse(t) === Date.parse(p.route.waitUntil))) {
+      state.reviewCapacity.blocked = true;
+      state.reviewCapacity.until = p.route.waitUntil;
+    }
     if (state.holdLoggedFor !== p.route.waitUntil) { log(`${state.waiting} (${p.route.why})`); state.holdLoggedFor = p.route.waitUntil; }
     break;
   }

@@ -1,4 +1,5 @@
 // node core/route.selftest.mjs: scenario checks for route.mjs with made-up usage. Exits 1 on any failure.
+import { providerReset } from "./review-quota.mjs";
 import { route } from "./route.mjs";
 import { parseProbe } from "./meter.mjs";
 import { DEFAULTS } from "./config.mjs";
@@ -13,6 +14,21 @@ const checks = [];
 const check = (name, got, ok) => checks.push({ name, ok: Boolean(ok), got });
 const R = (job, u, c = cfg(), extra = {}) => route(job, { usage: u, config: c, now: NOW, history: [], ...extra });
 
+const rejected = JSON.stringify({type:"rate_limit_event",rate_limit_info:{status:"rejected",resetsAt:(NOW+HOUR)/1000}});
+const refused = JSON.stringify({type:"result",is_error:true,api_error:"usage_limit_reached"});
+const trace = rejected+"\n"+refused;
+check("Structured rejection uses the provider deadline and grace period", trace, providerReset(trace,NOW)===NOW+HOUR+60000);
+check("A quota event alone does not defer a failed review",rejected,providerReset(rejected,NOW)===null);
+check("Quoted quota errors do not suspend reviews",trace,providerReset(JSON.stringify({result:trace}),NOW)===null);
+check("Success supersedes an earlier rejection",trace,providerReset(trace+'\n{"type":"result","is_error":false}',NOW)===null);
+check("No deadline means a five minute retry",refused,providerReset(refused,NOW)===NOW+300000);
+check("Milliseconds are accepted",refused,providerReset(JSON.stringify({error:{code:"rate_limit_error",resetsAt:NOW+HOUR}}),NOW)===NOW+HOUR+60000);
+const deadline = new Date(NOW+HOUR).toISOString();
+const limited = providerPauses => R({kind:"review",size:"light"},{providerPauses});
+const one = limited({a:deadline}), both = limited({a:deadline,b:new Date(NOW+2*HOUR).toISOString()});
+check("Hard limit survives missing usage",one,one.account==="b" && !one.hold);
+check("Both limited wait for first reset",both,both.hold && both.waitUntil===deadline);
+check("Expired limits reopen",one,limited({a:new Date(NOW).toISOString()}).account==="a");
 let r = R({ kind: "build", size: "screens" }, usage(acc(0.2, 0.3), acc(0.5, 0.5)));
 check("1 plenty of room: first model, account with most room", r, r.rung === 1 && r.model === "opus" && r.account === "a" && !r.hold);
 

@@ -154,16 +154,4 @@ export function observeClaude(config, provider, log) {
 }
 
 // Use only structured provider errors, never quota keywords in a PR, tool output or assistant prose.
-export function providerReset(log, now = Date.now()) {
-  for (const line of log.split('\n').reverse()) {
-    try {
-      const msg = JSON.parse(line);
-      const err = typeof msg.error === 'object' ? msg.error : msg;
-      if (![err.code, err.type, err.error].some(code => ['usage_limit_reached','rate_limit_error'].includes(code))) continue;
-      const reset = Number(err.resets_at ?? err.resetsAt ?? msg.resetsAt);
-      if (reset > now / 1000 && reset < 1e10) return reset * 1000 + 60000;
-      return now + 5 * 60000;
-    } catch {}
-  }
-  return null;
-}
+export {providerReset} from './review-quota.mjs';

@@ -1,5 +1,9 @@
 # The brain contract
 
+### Review capacity
+
+Optional `reviews.capacity` is null or an object with count (limited accounts), blocked (queue waiting on capacity), and until (ISO date of the next eligible check). Ignore expired deadlines. Manual pause and stop take precedence. Priority changes ordering only. This field is read-only.
+
 The panel shows a state and runs a few commands. It doesn't decide anything itself. A **brain** is the program that knows your automation: it prints the state and carries out the commands. Anything that can print JSON can be a brain: a Node or Python script, a shell script, a wrapper around your CI.
 
 Set it in `config.json`:
