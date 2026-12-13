@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## 2.22.0
 
+- Add all panel pages to the desktop tray and reflect provider limits, local reviews, offline status and confirmed switches.
+
 - Show recent local PR work, provider, model, test counts and remaining steps when reported by the controller. Keep GitHub checks separate.
 - Clarify quota limits, improve mobile PR rows and keyboard access, and keep read-only switches locked.
 - Restore Activity and Help retries, confirm Stop even between scans and show Setup progress.
