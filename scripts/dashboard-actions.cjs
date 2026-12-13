@@ -26,6 +26,21 @@ async function check(browser, width) {
   });
   await page.goto("http://127.0.0.1:47810/#reviews");
   await page.waitForFunction(() => !!S);
+  await page.evaluate(() => {
+    window.prBefore = S.prFollowUp;
+    S.prFollowUp = {available:true, rows:[{n:8,repo:"example/project",title:"Menu",state:"unknown",
+      url:"https://github.com/example/project/pull/8", unknowns:["Branch protections not verified"],
+      nextAction:"Working on feedback now. <img src=x>"}]};
+    location.hash = "#follow-up";
+    render();
+  });
+  const row = page.locator("#followRows .item").first();
+  await row.waitFor();
+  assert.match(await row.innerText(), /Working on feedback/);
+  assert.match(await row.innerText(), /Branch protections/);
+  assert.equal(await row.locator("img").count(),0);
+  assert.ok(await row.evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+  await page.evaluate(() => { S.prFollowUp=window.prBefore; location.hash="#reviews"; render(); });
   const dialog = page.locator("#cfm");
   const choose = async yes => {
     await dialog.waitFor();

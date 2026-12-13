@@ -1,3 +1,4 @@
+import test from "node:test";
 import assert from "node:assert/strict";
 import { prReadiness } from "./pr-readiness.mjs";
 
@@ -64,3 +65,78 @@ check({ ...live, draft: true, ci: "red" }, "wait", /draft/i);
 const mixed = prReadiness({ ...live, draft: true, ci: "red" }, { now });
 assert.ok(mixed.blockers.length >= 2 && mixed.unknowns.length);
 console.log(`PR readiness: ${cases} cases passed`);
+
+import { feedback, followUpText, snapshot, prioritizeFollowUps } from "./pr-follow-up.mjs";
+import { facts, verifyRows } from "./pr-evidence.mjs";
+
+const reviewer = {login:"reviewer"};
+const vote = {author:reviewer,submittedAt:"2026-12-13T15:43:42Z",state:"APPROVED",commit:{oid:"abc"}};
+const comment = {author:reviewer,createdAt:"2026-12-13T15:43:35Z",body:"[minor] Adjust the divider.\n[nit] Check the screenshot."};
+const change = {number:8,reviews:[vote],comments:[comment],headRefOid:"abc",baseRefName:"main",reviewDecision:"APPROVED",state:"OPEN",isDraft:false,mergeable:"MERGEABLE",statusCheckRollup:[{conclusion:"SUCCESS"}]};
+const classify = (patch={},since=0) => feedback({...change,...patch},since,()=>true,()=>true);
+test("later approval leaves suggestions queued on the same commit",()=>{
+  assert.equal(classify().minor,true);
+  assert.match(classify().reason,/fix applicable/);
+  assert.equal(classify({},Date.parse(vote.submittedAt)).reason,"");
+  assert.equal(classify({comments:[],reviews:[{...vote,body:"[nit] spacing"}]}).minor,true);
+  assert.equal(classify({comments:[]}).reason,"");
+});
+test("newer, mixed, withdrawn, different-author and stale approvals never downgrade feedback",()=>{
+  for (const patch of [
+    {headRefOid:"def"}, {reviewDecision:"CHANGES_REQUESTED"},
+    {comments:[{...comment,body:"[minor] Label\n[blocker] hold off"}]},
+    {comments:[{...comment,author:{login:"other"}}]},
+    {comments:[{...comment,createdAt:vote.submittedAt}]},
+    {reviews:[vote,{...vote,state:"DISMISSED",submittedAt:"2026-12-13T15:44:00Z"}]},
+    {comments:[{...comment,body:"Please change this"}]}
+  ]) {
+    assert.equal(classify(patch).minor,false);
+    assert.ok(classify(patch).reason);
+  }
+});
+const page = nodes => ({nodes,pageInfo:{hasNextPage:false}});
+const observed = () => snapshot(change,"org/repo",()=>true,new Date().toISOString());
+const proof = () => ({...change,mergeStateStatus:"CLEAN",baseRef:{branchProtectionRule:{requiresApprovingReviews:true,requiredApprovingReviewCount:1,requiresStatusChecks:true,requiredStatusCheckContexts:["CI"]}},
+  reviewThreads:page([{isResolved:true}]),commits:{nodes:[{commit:{oid:"abc",statusCheckRollup:{contexts:page([{name:"CI",isRequired:true,status:"COMPLETED",conclusion:"SUCCESS"}])}}}]}});
+test("verified facts combine classic protection and stricter ruleset requirements",()=>{
+  const row=observed(), pr=proof();
+  assert.equal(prReadiness({...row,...facts(row,pr,[])}).state,"ready");
+  const rules=[{type:"pull_request",parameters:{required_approving_review_count:2}},{type:"required_status_checks",parameters:{required_status_checks:[{context:"test"}]}}];
+  pr.reviewThreads.nodes.push({isResolved:false});
+  const result=prReadiness({...row,...facts(row,pr,rules)});
+  assert.equal(result.state,"wait");
+  assert.match(result.blockers.join(" "),/1 of 2.*1 unresolved.*test: missing/);
+});
+test("uncertain evidence never means ready",()=>{
+  const row=observed();
+  for (const mutate of [
+    p=>p.headRefOid="b",p=>p.baseRefName="other",p=>p.reviewThreads.pageInfo.hasNextPage=true,
+    p=>p.mergeStateStatus="UNKNOWN",p=>p.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage=true,
+    p=>p.commits.nodes[0].commit.oid="other",p=>delete p.baseRef
+  ]) {
+    const pr=proof();mutate(pr);
+    assert.notEqual(prReadiness({...row,...facts(row,pr,[])}).state,"ready");
+  }
+  assert.equal(prReadiness({...row,...facts(row,proof(),null)}).state,"unknown");
+});
+test("batch uses one rules read per base, handles inaccessible settings and data errors",()=>{
+  let calls=0;
+  const rows=[observed(),{...observed(),n:9}];
+  const gh=args=>{calls++;return args[1]==="graphql"?{data:{repository:{p8:proof(),p9:proof()}}}:[]};
+  verifyRows(rows,"org/repo",gh);
+  assert.equal(calls,2);
+  assert.equal(prReadiness(rows[1]).state,"ready");
+  assert.equal(prReadiness(verifyRows([observed()],"org/repo",()=>{throw Error()})[0]).state,"unknown");
+});
+test("queue text follows current job and never attributes a previous commit's work",()=>{
+  const state={prs:{8:{observedHead:"abc",pendingAction:"Queued."}},job:{target:"8",kind:"fix",head:"abc"}};
+  assert.match(followUpText(8,state,"abc"),/Working/);
+  assert.equal(followUpText(8,state,"def"),null);
+  state.job.kind="build";
+  assert.match(followUpText(8,state,"abc"),/Waiting/);
+});
+
+test("approved follow-ups are first and existing order is stable within a group",()=>{
+  const jobs = [false,true,true,false].map((approvedFollowUp,id)=>({id,approvedFollowUp}));
+  assert.deepEqual(prioritizeFollowUps(jobs).map(j=>j.id),[1,2,0,3]);
+});

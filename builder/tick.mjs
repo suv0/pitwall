@@ -337,8 +337,15 @@ function fixCapped(n, p, need) {
   return null;
 }
 
+import { feedback, snapshot, prioritizeFollowUps } from "../core/pr-follow-up.mjs";
+import { verifyRows } from "../core/pr-evidence.mjs";
 function prNeeds(n, p) {
+  p.pendingAction = null;
+  delete p.observedHead;
+  delete p.observation;
   const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", PRF]);
+  p.observedHead = pr.headRefOid;
+  if (pr.state === "OPEN") p.observation = snapshot(pr, cfg.repo, person, now());
   p.title = pr.title; p.decision = pr.reviewDecision || "REVIEW_REQUIRED";
   if (pr.state === "MERGED") {
     if (p.foldAttempt?.head === pr.headRefOid && p.foldAttempt.baseBranch === pr.baseRefName && !p.foldDoneHead && !DRY) completeFold(p.foldAttempt);
@@ -358,8 +365,7 @@ function prNeeds(n, p) {
   const openThreads = threads.filter((t) => !t.isResolved && lastOf(t) && human(lastOf(t).author, lastOf(t).body) && !answeredByMe(t));
   const newThreads = openThreads.filter((t) => Date.parse(lastOf(t).createdAt) > since).length;
   // A review of yours with an empty body is only the wrapper GitHub makes around thread replies.
-  const newReview = pr.reviews.some((r) => human(r.author, r.body) && (others(r.author) || String(r.body ?? "").trim()) && Date.parse(r.submittedAt) > since && r.state !== "APPROVED");
-  const newComment = pr.comments.some((c) => human(c.author, c.body) && Date.parse(c.createdAt) > since);
+  const note = feedback(pr, since, human, others);
   const checks = realChecks(readChecks(head));
   const bad = checks.filter((c) => c.state === "bad");
   // A check that fails within seconds never really ran (a runner problem, not code): no fix job for it, and no merge.
@@ -367,9 +373,9 @@ function prNeeds(n, p) {
   const failing = bad.length > 0 && !instant;
   const conflict = pr.mergeable === "CONFLICTING";
   const fixKey = `fix:${head}`;
-  const why = [newThreads && `${newThreads} new thread(s)`, newReview && "new review", newComment && "new comment", failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
+  const why = [newThreads && `${newThreads} new thread(s)`, note.reason, failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
   if (why.length && !outOfTries(p, fixKey))
-    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, why: why.join(", ") });
+    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, approvedFollowUp: note.approved, why: why.join(", ") });
   // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
   const approvalOnHead = (r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head
@@ -593,10 +599,12 @@ try {
       p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
     const bo = need && backoffFor(need.kind, need.target);
     if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
+    if (need?.kind === "fix") p.pendingAction = "Queued for follow-up: " + need.why + ".";
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
     if (["merge", "fold"].includes(need?.kind)) { if (!DRY) { if (need.kind === "fold") doFold(need); else doMerge(need); } else job ??= need; }
     else if (need && !job) followUps.push(need);
   }
+  prioritizeFollowUps(followUps);
   if (!job) job = followUps[0] ?? nextIssue(report);
 } catch (e) {
   if (isLimitError(e) && !DRY) {
@@ -607,6 +615,10 @@ try {
   }
   log(`GitHub check failed: ${oneLine(String(e.message).split("\n")[0])}`);
   save(); process.exit(0);
+}
+if (!DRY) {
+  const rows = Object.values(state.prs).filter(p=>!p.mergedAt && !p.closedAt && p.observation).map(p=>p.observation);
+  verifyRows(rows, cfg.repo);
 }
 state.checkedAt = now();
 state.lastReport = report;

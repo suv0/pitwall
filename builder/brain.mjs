@@ -209,6 +209,7 @@ const heartbeat = running ? readJson(`${running.runDir}/heartbeat.json`, null) :
 const ctl = control.state ?? "on";
 const report = state.lastReport ?? [];
 const eligible = report.filter((r) => r.pick).length;
+import { followUpText } from "../core/pr-follow-up.mjs";
 const openPrs = Object.entries(state.prs ?? {}).filter(([, p]) => !p.mergedAt && !p.closedAt).map(([n, p]) => ({ n: Number(n), issue: p.issue, title: p.title ?? `PR ${n}`, decision: p.decision ?? "REVIEW_REQUIRED", wait: p.wait ?? null, held: null }));
 
 const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now() - Date.parse(a.at) < 2 * 864e5).map(([k, a]) => ({
@@ -253,7 +254,13 @@ const meterAccounts = () => {
 };
 const accounts = meterAccounts();
 
+const observations = openPrs.map(({n}) => {
+  const row = state.prs[n].observation;
+  if (!row) return null;
+  return {...row, nextAction:followUpText(n,{...state,job:running},row.head)};
+});
 const out = {
+  ...(observations.every(Boolean) ? {prs:observations} : {}),
   ...(cfg.router ? { providerRouting: builderRouting({ ...readCache(), providerPauses: state.providerPauses }) } : {}),
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
