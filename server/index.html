@@ -317,7 +317,7 @@ details.pdec{border-top:1px solid var(--line2);padding:7px 0;min-width:0}details
 .allstate{display:flex;gap:6px;flex-wrap:wrap}
 
 /* toast, dialogs */
-#toast{position:fixed;right:18px;bottom:18px;max-width:min(460px,calc(100vw - 32px));background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:10px 10px 10px 14px;display:flex;gap:10px;align-items:flex-start;white-space:pre-wrap;z-index:9;font-size:13px;box-shadow:0 8px 28px var(--shadow,oklch(0 0 0 / .45));animation:rise .2s var(--ease)}
+#toast{flex:1 0 100%;min-width:0;max-height:25vh;overflow:auto;overflow-wrap:anywhere;background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:10px 10px 10px 14px;display:flex;gap:10px;align-items:flex-start;white-space:pre-wrap;z-index:9;font-size:13px;box-shadow:0 8px 28px var(--shadow,oklch(0 0 0 / .45));animation:rise .2s var(--ease)}
 #toast.ok{border-color:oklch(0.76 0.14 155 / .5)}#toast.bad{border-color:oklch(0.7 0.17 25 / .6)}
 #toast>span{flex:1;padding-top:3px}
 #toast .x{background:transparent;border-color:transparent;color:var(--dim);padding:3px 8px}
@@ -490,7 +490,8 @@ details.hsec[open]{padding-bottom:12px}
   .list .meta{justify-content:space-between}
   .addf input{flex:1;min-width:0}
   #actTable col.c2{width:70px}
-  #toast{left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom))}
+  html{scroll-padding-block:110px calc(84px + env(safe-area-inset-bottom))}
+  html:has(#toast:not([hidden])){scroll-padding-top:calc(115px + 25vh)}
 }
 /* setup (first run) */
 #p-setup{max-width:880px}
@@ -540,7 +541,7 @@ a.qh{width:24px;height:24px}
  a.qh{width:28px;height:28px}
  .seg{max-width:100%;flex-wrap:wrap}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
 </style>
 </head>
 <body>
@@ -575,6 +576,7 @@ a.qh{width:24px;height:24px}
       <span class="vsep" id="stopSep" hidden></span>
       <button class="stop ghost" id="bStopAll" data-do="stop:all" hidden>Stop all</button>
     </div>
+    <div id="toast" hidden></div>
   </header>
   <div class="scroll" id="scroll">
     <div class="control-note" id="controlNote" role="status" hidden></div>
@@ -757,7 +759,6 @@ a.qh{width:24px;height:24px}
 </main>
 </div>
 <div id="toastLive" class="sr" role="status" aria-live="polite"></div>
-<div id="toast" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><pre id="dlgBody" tabindex="0"></pre></dialog>
 <dialog id="cfm" aria-labelledby="cfmTitle"><b id="cfmTitle"></b><p id="cfmText"></p><ul id="cfmList" hidden></ul><div id="cfmComment" hidden><label class="small dim" for="cfmBody" id="cfmLabel"></label><textarea id="cfmBody" maxlength="500"></textarea></div><div class="err" id="cfmErr" role="alert"></div><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus></button><button id="cfmYes"></button></div></dialog>
 
@@ -766,7 +767,7 @@ a.qh{width:24px;height:24px}
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
 const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", "follow-up": "PR follow-up", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
-const route = () => { const [p, sec] = location.hash.slice(1).split("/"); return { p: PAGES[p] ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
+const route = () => { const [p, sec] = location.hash.slice(1).split("/"); return { p: Object.hasOwn(PAGES,p) ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
 // Setup was opened by the page (brain not answering), not by you: kept across reloads, since the app window reopens its last address.
 let forcedSetup = (() => { try { return localStorage.getItem("pw.forcedSetup") === "1"; } catch { return false; } })();
 const setForced = (v) => { forcedSetup = v; try { v ? localStorage.setItem("pw.forcedSetup", "1") : localStorage.removeItem("pw.forcedSetup"); } catch {} };
@@ -1240,7 +1241,11 @@ function accounts(x) {
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
-  $("routingCard").querySelector(".sh").hidden = ladderOk; $("routing").hidden = ladderOk; $("routingCard").hidden = hidesLimits();
+  const hidePicks = ladderOk || hidesLimits();
+  $("routingCard").querySelector(".sh").hidden = hidePicks;
+  $("routing").hidden = hidePicks;
+  $("routingCard").hidden = (hidePicks && !!S.monitoring) || (hidesLimits() && !S.demo && !S.usage?.canRefresh);
+  $("readRow").hidden = !!S.monitoring;
   V("routing").html = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `${Number.isFinite(m) ? "Usage last checked " + ago(m) + "." : "Usage check time unavailable."}`;
@@ -1336,7 +1341,7 @@ function rulesPage() {
     <div class="ssum"><div class="stat"><b>${on.length}</b>of ${sw.length} switches on</div><div class="stat${changed.length ? " chg" : ""}"><b>${changed.length}</b>changed from default</div>
       <div class="acts"><span class="seg" role="group" aria-label="Show"><button class="${setView === "all" ? "sel" : ""}" aria-pressed="${setView === "all"}" data-sview="all">All</button><button class="${setView === "changed" ? "sel" : ""}" aria-pressed="${setView === "changed"}" data-sview="changed" ${changed.length ? "" : "disabled"}>Changed only</button></span>
       ${R.reset ? `<button class="stop" data-sreset="1" ${anyChanged ? "" : "disabled"}>Reset all to defaults</button>` : ""}</div></div>
-    <div class="skey"><span><button class="tsw" role="switch" aria-checked="true" tabindex="-1" aria-hidden="true" style="transform:scale(.75)"><span class="knob"></span></button>green means on</span><span><span class="badge">Changed</span>not the default</span><span>↺ Reset puts one back</span></div></div>`;
+    <div class="skey"><span><button class="tsw" role="switch" aria-checked="true" tabindex="-1" aria-hidden="true" inert style="transform:scale(.75)"><span class="knob"></span></button>green means on</span><span><span class="badge">Changed</span>not the default</span><span>↺ Reset puts one back</span></div></div>`;
   V("rules").html = summary + groups.map((g) => {
     const rows = cat.filter((r) => (r.group ?? r.section) === g && ruleVis(r)), anyMain = rows.some((r) => !isAdv(r)), main = anyMain ? rows.filter((r) => !isAdv(r)) : rows, adv = anyMain ? rows.filter(isAdv) : [];
     const nCh = rows.filter(ruleChanged).length, aCh = adv.filter(ruleChanged).length;

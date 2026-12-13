@@ -251,3 +251,13 @@ assert.doesNotMatch(demo.act("build", ["444"]).output, /building issue 444 now/i
 assert.equal(demo.state().builderDetail.job, null);
 assert.equal(demo.state().upNext.build[0]?.n, 444);
 console.log("provider routing selftest: ok (demo choices, server refusal, conditional controls and escaping)");
+
+// Progress is a claim about a local worker, independent of GitHub readiness.
+const progressUi = runInNewContext(page.slice(page.indexOf("function progressNote("), page.indexOf("function followUp()")) + "\nprogressNote", {
+  esc:ctx.esc, plural:ui.plural, notLive:()=>false, ago:()=>"now"
+});
+const line = progressUi({n:18,progress:{stage:"tested",passed:45,detail:"<script>unsafe</script>"}},true);
+assert.match(line,/45 tests passed/);
+assert.match(line,/&lt;script&gt;/);
+assert.doesNotMatch(line,/<script>|approved|merged/);
+assert.match(progressUi({progress:{stage:"repair",at:"2020-01-01T00:00:00Z"}}), /Last reported/);
