@@ -181,7 +181,7 @@ ui.S = current;
 ui.UI = { tzLabel: "UTC" };
 ui.jobRow = j => "job " + j.target;
 ui.plural = (n, noun) => n + " " + noun + "s";
-const header = page.slice(page.indexOf("function builder(x)"), page.indexOf('V("bldQueue").html'));
+const header = page.slice(page.indexOf("const isPrWork ="), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function builder(x)"), page.indexOf('V("bldQueue").html'));
 const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map() });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
@@ -226,7 +226,7 @@ assert.doesNotMatch(element("prLine").innerHTML, /ready to merge/i);
 assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
-const tab = runInNewContext(page.slice(page.indexOf("function reviews(x)"), page.indexOf("function waitText(")) + "\nreviews", {
+const tab = runInNewContext(page.slice(page.indexOf("function reviews(x)"), page.indexOf("const isPrWork =")) + "\nreviews", {
   ...ctx, reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String,
   S: { control: { reviews: { state: "on" } } },
 });

@@ -113,15 +113,27 @@ check("42 the review is the last result event; the verdict splits off the first 
 check("43 a usage limit in the log is recognised", parseRun('{"type":"result","is_error":true,"result":"x"}\nusage_limit_reached').limit);
 check("44 a review that skips the verdict line reads as UNKNOWN, not as good", splitVerdict("Looks fine to me").verdict === "UNKNOWN");
 const calls = [];
-const ghFn = (args) => calls.push(args);
+const head = "a".repeat(40);
+const ghFn = (args) => {
+  if (args.includes("--slurp")) return "[]";
+  if (args[1] === "user") return "owner";
+  calls.push(args);
+  return JSON.stringify(args[0] === "pr" ? {headRefOid: head, state:"OPEN", isDraft:false} : {id:1,commit_id:head,state:"COMMENTED"});
+};
+check("a changed head cannot receive the old review", !publishReview({cfg:{post:true},repo:"o/r",number:7,head:"b".repeat(40),ghFn}).posted && calls.length===1);
+calls.length=0;
+check("a previous post on this commit is reconciled", publishReview({cfg:{post:true},repo:"o/r",number:7,head,
+  ghFn:args => args.includes("--slurp") ? JSON.stringify([[{user:{login:"owner"},commit_id:head,state:"COMMENTED",body:MARK}]]) : ghFn(args)
+}).posted && calls.length === 1);
+calls.length=0;
 const dflt = loadConfig(join(dir, "does-not-exist.json"));
 check("45 default config: dry run, nothing reviewed without trustedAuthors, Codex and PR map off", dflt.post === false && dflt.trustedAuthors.length === 0 && dflt.codex.enabled === false && dflt.prmap.enabled === false && dflt.router === false);
 let r = publishReview({ cfg: dflt, repo: "o/r", number: 7, file: "review.md", ghFn });
 check("46 dry run posts nothing and says so", !r.posted && calls.length === 0 && /dry run/.test(r.why), r);
 r = publishReview({ cfg: { ...dflt, post: "yes" }, repo: "o/r", number: 7, file: "review.md", ghFn });
 check("47 only a real true turns posting on", !r.posted && calls.length === 0);
-r = publishReview({ cfg: { ...dflt, post: true }, repo: "o/r", number: 7, file: "review.md", ghFn });
-check("48 post: true posts a plain comment, never an approval or change request", r.posted && calls.length === 1 && calls[0].includes("--comment") && !calls[0].some((x) => /approve|request-changes/.test(x)), calls);
+r = publishReview({ cfg: { ...dflt, post: true }, repo: "o/r", number: 7, head, file: "review.md", ghFn });
+check("48 post: true posts a plain comment, never an approval or change request", r.posted && calls.length === 2 && calls[1].includes("event=COMMENT") && calls[1].includes("commit_id="+head) && !calls[1].some((x) => /approve|request-changes/.test(x)), calls);
 mkdirSync(join(dir, "c"), { recursive: true });
 writeFileSync(join(dir, "c", "r.json"), JSON.stringify({ post: "true", repos: ["o/r", "bad repo"], trustedAuthors: [" Alice "] }));
 const loaded = loadConfig(join(dir, "c", "r.json"));
@@ -151,15 +163,22 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
   gh.clearCalls();
   t = run(TICK, ["--config", cfgFile], env);
   check("54 while paused the next tick makes no GitHub call", t.code === 0 && gh.calls().length === 0, gh.calls());
+  const pin = "o/r#3@" + head;
+  writeFileSync(join(data,"control.json"), JSON.stringify({state:"paused",stopPr:[pin]}));
+  writeFileSync(join(root,"pitwall","gh-limit.json"),"{}");
+  gh.setReply({reply:{"pr list":[{...pr,headRefOid:head}]}});
+  const skip = run(TICK, ["--config",cfgFile],env);
+  check("queued skip persists on this commit", JSON.parse(readFileSync(join(data,"state.json"))).prs["o/r#3"]?.skipHead === head,skip);
+  writeFileSync(join(data,"control.json"),"{}");
   // a finished review whose post hits the limit stays queued, to be posted when the limit is over
   const runDir = join(root, "run1");
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "run.log"), JSON.stringify({ type: "result", is_error: false, result: "VERDICT: LOOKS_GOOD\nFine." }) + "\n");
   writeFileSync(join(runDir, "done.json"), JSON.stringify({ claude: { code: 0, reason: "ok" } }));
-  writeFileSync(join(data, "state.json"), JSON.stringify({ jobs: [{ repo: "o/r", number: 3, title: "t", head: "abc1234def", lane: "light", mode: "full", model: "sonnet", runDir, pid: 1, startedAt: "2026-01-01T00:00:00Z", minutes: 20, log: join(runDir, "run.log") }] }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ jobs: [{ repo: "o/r", number: 3, title: "t", head, lane: "light", mode: "full", model: "sonnet", runDir, pid: 1, startedAt: "2026-01-01T00:00:00Z", minutes: 20, log: join(runDir, "run.log") }] }));
   writeFileSync(join(root, "pitwall", "gh-limit.json"), JSON.stringify({ bucket: "core", until: new Date(Date.now() - 60_000).toISOString(), since: new Date().toISOString(), who: "reviewer" })); // over
   gh.clearCalls();
-  gh.setReply({ limit: ["pr review"], reply: { "pr list": [], ...rate } });
+  gh.setReply({ limit: ["api repos/o/r/pulls/3/reviews -f"], reply: { "api user":"owner", "api repos/o/r/pulls/3/reviews?":[], "pr view": {headRefOid:head,state:"OPEN",isDraft:false}, "pr list": [], ...rate } });
   t = run(TICK, ["--config", cfgFile], env);
   const kept = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
   check("55 a review that cannot be posted because of the limit is kept, not turned into a failure", t.code === 0 && kept.jobs.length === 1 && !kept.prs?.["o/r#3"]?.retry && limitOf()?.who === "reviewer", { t, kept });

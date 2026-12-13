@@ -27,7 +27,9 @@ export function assessDraft(policy, request, observed) {
   if (!Array.isArray(observed.paths) || !observed.paths.length || observed.paths.some(p => !validPath(p) || !policy.paths.includes(p))) return refuse("changed paths are outside the trusted scope");
   if (request.checks?.head !== request.head || request.checks.passed !== true) return refuse("required checks did not pass for this head");
   const a = identity(request.codes), b = identity(request.review);
-  if (!a || !b || a === b || request.codes.model.toLowerCase() === request.review.model.toLowerCase()) return refuse("distinct writer and review models were not recorded");
+  const solo = policy.publication === "draft" && policy.allowSelfReview === true &&
+    policy.requireIndependentReview !== true && request.review?.mode === "self" && a === b;
+  if (!a || !b || (!solo && (request.review.mode === "self" || a === b || request.codes.model.toLowerCase() === request.review.model.toLowerCase()))) return refuse("distinct writer and review models were not recorded");
   if (request.review.head !== request.head || request.review.verdict !== "pass") return refuse("review did not pass for this head");
   return {ok:true};
 }
@@ -81,7 +83,7 @@ export function githubDraftTransport({ policy, request, cwd }) {
     push:()=>git(["push","origin",`${request.head}:refs/heads/${request.branch}`]),
     find:()=>{const hit=JSON.parse(gh(["pr","list","--repo",policy.repo,"--head",request.branch,"--base",policy.base,"--state","open","--json",columns]));if(hit.length>1)throw new Error("multiple draft candidates; no new PR created");return hit[0]??null;},
     create:()=>{
-      const url=gh(["pr","create","--repo",policy.repo,"--base",policy.base,"--head",request.branch,"--draft","--title",title,"--body",body]);
+      const url=gh(["pr","create","--repo",policy.repo,"--base",policy.base,"--head",request.branch,"--draft","--title",title,"--body",request.review?.mode === "self" ? "Self-reviewed by the writer. Independent review pending.\n\n"+body : body]);
       return view(url);
     }
   };

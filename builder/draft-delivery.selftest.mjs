@@ -7,6 +7,13 @@ const request={repo:cfg.repo,base:cfg.base,branch:"pitwall/draft/one",baseSha:ha
  codes:{provider:"codex",model:"sol"},review:{provider:"codex",model:"astra",verdict:"pass",head:hash("b")},checks:{passed:true,head:hash("b")}};
 const current={repo:cfg.repo,visibility:"PRIVATE",remoteBase:hash("a"),localHead:hash("b"),parents:[hash("a")],paths:["fixture.mjs"],clean:true};
 assert.equal(assessDraft(cfg,request,current).ok,true,"different models on same provider complete a pass");
+const solo = {...request,review:{...request.review, model:"sol",mode:"self"}};
+const draftOnly = {...cfg,publication:"draft",allowSelfReview:true};
+assert.equal(assessDraft(draftOnly,solo,current).ok,true);
+assert.equal(assessDraft(cfg,solo,current).ok,false);
+assert.equal(assessDraft({...draftOnly,publication:"review"},solo,current).ok,false);
+assert.equal(assessDraft({...draftOnly,requireIndependentReview:true},solo,current).ok,false);
+assert.equal(assessDraft(draftOnly,{...solo,checks:{passed:false,head:request.head}},current).ok,false);
 const rejected = [
  [{...request,review:{...request.review,model:"sol"}},"distinct"],
  [{...request,review:{...request.review,head:hash("c")}},"head"],

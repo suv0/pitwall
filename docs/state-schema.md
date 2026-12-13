@@ -373,3 +373,9 @@ The optional `base.status` value `recovering` means a dependency is now up but t
 Legacy brains can use core/build-work-selection.mjs to preserve follow-up priority when it can run, without letting a provider-specific pause starve other eligible issue builds. The picker changes no permissions, checks, or merge gates.
 
 Legacy review send payloads are local intent, not evidence of a GitHub review. The fallback reader exposes them as `event: "SAVED", posted: false, publication: "unverified"`; they are excluded from posted-review totals and labelled as unverified.
+
+## Starter review controls and monitoring
+
+Starter watcher rows and queued reviews may include a target string of the form `owner/repo#123@<40 lowercase hex characters>`. Pass it as one argument to `review` or `review-stop`. A number alone is ambiguous across repositories and is refused there. A single-repo priority pick may still use a number. Skip applies to the selected commit, including while paused. A skipped commit remains in local state until superseded. The reviewer reads up to 10,000 open PRs per repository.
+
+A monitoring-only controller may return `monitoring` with the watched repository name. The panel labels that mode and suppresses individual review controls. Guided Builder exposes only the Builder role. Setup keeps the local route file path out of panel input and returns only the preview choice and hold reason.

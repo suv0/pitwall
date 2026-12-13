@@ -468,7 +468,7 @@ details.hsec[open]{padding-bottom:12px}
   main{height:auto;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .scroll{overflow:visible}
   .top{position:sticky;top:0;z-index:5;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));gap:4px 10px}
-  .top h1{font-size:17px}.tl{flex-wrap:nowrap;flex:none;gap:8px}.live{white-space:nowrap}
+  .top h1{font-size:17px}.tl{flex-wrap:wrap;flex:0 1 auto;gap:8px}.live{white-space:nowrap}
   .ctl{margin-left:auto;flex-wrap:wrap;width:auto;gap:6px}.ctl .allstate{display:none}.vsep{display:none}
   .control-note{padding:4px 16px}.control-note a{min-height:44px}
   #banner{padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))}
@@ -527,6 +527,8 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 }
 @media (display-mode:standalone){.top{padding-top:max(12px,env(safe-area-inset-top))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.monitoring .addf,.monitoring [data-do^="review-stop:"],.monitoring [data-log^="review:"]{display:none}
+.monitoring #demoPill{white-space:normal;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -949,10 +951,10 @@ function prLine() {
   const open = ps.filter((p) => !p.draft), drafts = ps.length - open.length;
   const appr = open.filter((p) => p.decision === "APPROVED");
   const stacked = appr.filter((p) => p.base && !["development", "main", "master", "staging"].includes(p.base));
-  const ci = appr.filter((p) => !stacked.includes(p) && (p.ci === "waiting" || p.ci === "red" || p.ci === "none"));
-  const ready = (S.prFollowUp?.rows ?? []).filter(p => followStatus(p) === "ready").length;
+  const green = appr.filter(p => !stacked.includes(p) && p.ci === "green").length;
+  const other = appr.length - stacked.length - green;
   const changes = open.filter((p) => p.decision === "CHANGES_REQUESTED").length, review = open.length - appr.length - changes;
-  const parts = [`${appr.length} approved` + (appr.length ? ` (${[ready ? `${ready} verified ready` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", ci.length ? `${ci.length} waiting on CI` : ""].filter(Boolean).join(", ")})` : ""),
+  const parts = [`${appr.length} approved` + (appr.length ? ` (${[green ? `${green} with green CI` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", other ? `${other} with CI pending, failing or unknown` : ""].filter(Boolean).join(", ")})` : ""),
     changes ? `${changes} with changes asked` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
   const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
   const link = repo ? `<a href="https://github.com/${repo}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
@@ -1050,7 +1052,7 @@ const runBy = (model, account) => [model ? model[0].toUpperCase() + model.slice(
 function reviewRow(p) {
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const pc = p.typical && p.elapsed != null ? Math.min(100, Math.round((p.elapsed / p.typical) * 100)) : null, act = p.status === "active";
-  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? "reviewing" : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div><div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " size" : ""} · <b class="who">${esc(w || "?")}</b> · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${+p.n}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
+  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}">${act ? (S.monitoring ? "CI running" : "reviewing") : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div><div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " size" : ""} · <b class="who">${esc(w || "?")}</b> · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${pc != null && act ? `<div class="prog ${p.over ? "over" : ""}" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="Review progress"><i style="width:${pc}%"></i></div>` : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${esc(p.target ?? +p.n)}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
@@ -1428,7 +1430,10 @@ function render() {
   if (!S) return;
   $("loadErr").hidden = true;
   if (S.ui) { UI = S.ui; $("brandName").textContent = UI.title; $("verdictsNote").textContent = "newest first, " + (UI.tzName ?? UI.tzLabel); show(true); }
-  $("demoPill").hidden = !S.demo;
+  $("demoPill").hidden = !S.demo && !S.monitoring;
+  $("demoPill").title = S.monitoring ? "Read-only GitHub monitoring" : "Demo data";
+  document.body.classList.toggle("monitoring", !!S.monitoring);
+  $("demoPill").textContent = S.monitoring ? "Monitoring only · " + S.monitoring : "Demo data";
   const setupMode = !!S.setup;
   // The page put you on Setup because the brain did not answer: once it does, go back to the Overview instead of
   // staying on Setup (2026-12-09: a busy PC's panel stayed on Setup after the brain came back).
@@ -1456,7 +1461,12 @@ function render() {
   $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
   setTitle();
   $("foot").innerHTML = `Phone: ${esc(S.phone?.url ?? "off")}<br>PC: 127.0.0.1:${esc(x.port ?? 47800)}`;
-  for (const f of [overview, reviews, builder, followUp, accounts, activity, providerRoutingView, settings, rulesPage, lookCard]) { try { f(x); } catch (e) { console.error(f.name, e); } }
+  const views = {
+    overview: [overview, providerRoutingView], reviews: [reviews], builder: [builder],
+    "follow-up": [followUp], accounts: [accounts, providerRoutingView], activity: [activity],
+    settings: [providerRoutingView, settings, rulesPage, lookCard],
+  };
+  for (const f of views[route().p] ?? []) { try { f(x); } catch (e) { console.error(f.name, e); } }
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
@@ -1521,7 +1531,7 @@ function show(keepScroll) {
   if (p === "help") setTimeout(loadHelp); // after the script has run, like Setup
   if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (p === "help" && helpState.loaded) helpScroll(); }
 }
-addEventListener("hashchange", () => show()); show();
+addEventListener("hashchange", () => { show(); if (S) render(); }); show();
 
 // Preserve the confirmed switch state until the controller reads it back. Only settings use optimistic edits.
 let queue = Promise.resolve(), pendingN = 0;
@@ -1655,6 +1665,11 @@ function upNext(kind) {
   box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
+  if (kind === "review" && L.some(u => u.target)) {
+    put(box, L.map(u => `<div class="skrow"><div class="skmain">${prL(u.n,u.repo)} ${esc(u.repo)} · ${esc(u.title)}</div>
+      <div class="skact"><button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}">Skip</button></div></div>`).join(""));
+    return;
+  }
   put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
     + `<div class="skact">${unPos(kind, u.n, i, L.length)}<button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
     : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
@@ -2002,7 +2017,7 @@ document.addEventListener("click", async (ev) => {
   if (verb === "restart" && part === "now" && !(await ask({ title: "Restart the PC now?", danger: true, yes: "Restart in 60 seconds", no: "Not yet", body: "The PC restarts after a 60 second countdown. Running jobs end. Press Cancel on the card during the countdown to stop it. Reviews and builds switch back on after you log in." }))) return;
   if (verb === "stop" && runningNow(part).length && !(await confirmStop(part))) return;
   if (verb === "review-stop") { // Stop or Skip one PR's review: asks first, like stopping a part
-    const live = (S?.watcher?.prs ?? []).find((q) => String(q.n) === part)?.status === "active";
+    const live = (S?.watcher?.prs ?? []).find((q) => String(q.target ?? q.n) === part)?.status === "active";
     if (!(await ask({ title: live ? `Stop the review of PR ${part}?` : `Skip PR ${part}?`, danger: live, yes: live ? "Stop review" : "Skip it", no: "Keep it",
       body: live ? "This ends the review now and the work in progress is lost. A new push to the PR reviews it again." : "It will not be reviewed until its next push." }))) return;
   }
@@ -2059,14 +2074,16 @@ async function setupStep(step) {
   if (suBusy) return;
   suBusy = step; suMsg = null; setupPage();
   try {
-    const r = await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step, ...(["save", "clone"].includes(step) ? suForm() : {}) }) });
+    const r = await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step, ...(["save", "clone", "watch"].includes(step) ? suForm() : {}) }) });
     const j = await r.json();
     if (j.status) SU = j.status;
     suErr = j.errors ?? {};
     suMsg = { ok: j.ok !== false, text: j.output ?? j.error ?? "", step };
-    if (step === "save" && j.ok) suDraft = null;
+    if (["save","watch","unwatch"].includes(step) && j.ok) suDraft = null;
   } catch (e) { suMsg = { ok: false, text: "Failed: " + e.message + ". Check that the panel server is running.", step }; }
   suBusy = null; setupPage();
+  if (["watch", "unwatch"].includes(step) && suMsg.ok) { location.hash = "#overview"; poll(); }
+  if (step === "save" && suMsg.ok) return setupStep("dry");
   if (step === "enable" && suMsg.ok) { toast("The builder is on. Opening the Builder page.", "ok"); setTimeout(() => { location.hash = "#builder"; poll(); }, 900); }
   if (step === "clone" && suMsg.ok) return setupStep("save"); // a fresh clone is saved at once
   if (step === "disable" && suMsg.ok) toast("The builder is off. Your settings are kept.", "ok");
@@ -2084,7 +2101,7 @@ function setupPage() {
   const inp = (k, ph) => `<input id="su-${k}" data-suf="${k}" value="${esc(f[k] ?? "")}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false"${suErr[k] ? ` aria-invalid="true" aria-describedby="suerr-${k}"` : ""}>`;
   const sep = SU.platform === "win32" ? "\\" : "/";
   const suggest = short ? `${P.suggest}${sep}${short}-builder` : "";
-  const projState = P.state, dryState = projState !== "ok" ? "wait" : D?.state ?? "need", onState = SU.on ? "ok" : dryState === "ok" ? "need" : "wait";
+  const projState = P.state, dryState = projState !== "ok" ? "wait" : suDraft ? "old" : D?.state ?? "need", onState = SU.on ? "ok" : dryState === "ok" ? "need" : "wait";
   const step = (n, title, state, body) => `<section class="card sustep" aria-labelledby="sut-${n}"><div class="suhead"><span class="sunum${state === "ok" ? " done" : ""}" aria-hidden="true">${state === "ok" ? "✓" : n}</span><h2 id="sut-${n}">${title}</h2>${suPill(state)}</div>${body}</section>`;
   // Links in the dry run go to the repo being set up, whatever the panel's own link settings say.
   const ghL = (kind, n) => /^[\w.-]+\/[\w.-]+$/.test(f.repo ?? "") ? `<a href="https://github.com/${esc(f.repo)}/${kind === "pr" ? "pull" : "issues"}/${+n}" target="_blank" rel="noopener">${kind === "pr" ? "PR" : "issue"} ${+n}</a>` : `${kind === "pr" ? "PR" : "issue"} ${+n}`;
@@ -2092,26 +2109,26 @@ function setupPage() {
   const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The agents' controller did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix the controller command ("brain") in config.json, or set up the starter builder below. Turning it on sets that command for you.</p></div></div>` : "";
   const toolsBody = `<div class="sutools">${T.list.map((t) => `<div class="sutool"><div class="suname"><b>${esc(t.label)}</b><span class="dim small">${esc(t.detail)}</span>${t.fix ? `<div class="sufix"><span class="small dim">Run this in a terminal${t.fixNote ? `, ${esc(t.fixNote)}` : ""}:</span><div class="row"><code class="cmd">${esc(t.fix)}</code><button class="small" data-copy="${esc(t.fix)}">Copy</button></div></div>` : ""}</div>${suPill(t.state)}</div>`).join("")}</div>
     <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Everything needed is here." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
-  const projBody = `<p class="dim small">Which repository the builder works on. It builds issues assigned to you and opens pull requests from your GitHub account.</p>
+  const projBody = `<p class="dim small">Choose Monitor only for read-only GitHub activity. Enabling Builder lets the selected agents edit a separate checkout, run tools and open pull requests.</p>
     <div class="sugrid">
       ${field("repo", "Repository", "owner/name, as in the GitHub address.", inp("repo", "octocat/hello-world"))}
       ${field("assignee", "Your GitHub login", T.login ? `Filled in from gh (signed in as ${esc(T.login)}).` : "The account the issues are assigned to.", inp("assignee", "octocat"))}
       ${field("label", "Label", "Only issues with this label get built. Empty means every issue assigned to you.", inp("label", "pitwall"))}
       ${field("trustedAuthors", "Trusted teammates", "GitHub logins, comma separated. The builder also builds issues they opened and answers their review comments. Leave empty to trust only you.", inp("trustedAuthors", "alice, bob"))}
-      ${field("model", "Claude model", "Sonnet is the usual pick. Opus is slower and uses more of your limit.", `<select id="su-model" data-suf="model">${(SU.models ?? ["sonnet"]).map((m) => `<option value="${m}"${f.model === m ? " selected" : ""}>${m[0].toUpperCase() + m.slice(1)}${m === "sonnet" ? " (recommended)" : ""}</option>`).join("")}</select>`)}
+      ${field("model", "Coding agent", "Auto uses your configured providers or detected Claude Code and Codex accounts. Only enable agents you trust with this repository.", `<select id="su-model" data-suf="model">${(SU.models ?? ["sonnet"]).map((m) => `<option value="${m}"${f.model === m ? " selected" : ""}>${m[0].toUpperCase() + m.slice(1)}${m === "auto" ? " (recommended)" : ""}</option>`).join("")}</select>`)}
       <div class="suwide">${field("checkout", "Checkout folder", "A separate clone the builder may switch branches in. Not the folder you work in.", inp("checkout", suggest || (SU.platform === "win32" ? "C:\\work\\my-repo-builder" : "/home/you/work/my-repo-builder")))}
         ${suggest && !f.checkout ? `<button class="small" data-su="suggest" data-val="${esc(suggest)}">Use ${esc(suggest)}</button>` : ""}</div>
     </div>
-    <div class="row suact"><button class="primary" data-su="save" ${dis}>${busy("save") ? "Checking with GitHub…" : "Save"}</button><button data-su="clone" ${dis}>${busy("clone") ? "Cloning, this can take a few minutes…" : "Clone it for me"}</button><span class="small dim">${P.saved ? `Saved in <span class="mono">${esc(P.file)}</span>` : "Clone makes a fresh copy in the checkout folder."}</span></div>
-    ${msg("save")}${msg("clone")}${P.problems.length ? `<p class="bad-t small">${P.problems.map(esc).join(" ")}</p>` : ""}`;
+    <div class="row suact">${SU.watching ? `<button data-su="unwatch" ${dis}>Stop monitoring</button>` : `<button data-su="watch" ${dis}>Monitor only</button>`}<button class="primary" data-su="save" ${dis || (SU.on ? "disabled" : "")}>${busy("save") ? "Checking with GitHub…" : "Save"}</button><button data-su="clone" ${dis}>${busy("clone") ? "Cloning, this can take a few minutes…" : "Clone it for me"}</button><span class="small dim">${P.saved ? `Saved in <span class="mono">${esc(P.file)}</span>` : "Clone makes a fresh copy in the checkout folder."}</span></div>
+    ${msg("unwatch")}${msg("watch")}${msg("save")}${msg("clone")}${P.problems.length ? `<p class="bad-t small">${P.problems.map(esc).join(" ")}</p>` : ""}`;
   const ws = D?.wouldStart, rep = D?.report ?? [];
   const repRow = (r) => r.issue != null
     ? `<div class="surep"><span class="pill ${r.pick ? "ok" : "mute"}">${r.pick ? "would build" : "skipped"}</span><span>${ghL("issue", r.issue)}${r.title ? ` · ${esc(r.title)}` : ""}</span><span class="dim small">${esc(r.reason)}</span></div>`
     : `<div class="surep"><span class="pill info">PR</span><span>${ghL("pr", r.pr)}</span><span class="dim small">${esc(r.need)}</span></div>`;
   const dryBody = `<p class="dim small">Reads GitHub and shows what the builder would pick up and why it skips the rest. It starts nothing and changes nothing.</p>
     <div class="row suact"><button class="${dryState === "ok" ? "" : "primary"}" data-su="dry" ${dis || (projState !== "ok" ? "disabled" : "")}>${busy("dry") ? "Reading GitHub (up to a minute)…" : D ? "Run it again" : "Run the dry run"}</button>${projState !== "ok" ? `<span class="small dim">Save step 2 first.</span>` : D?.state === "old" ? `<span class="small dim">The project changed since the last run.</span>` : D ? `<span class="small dim">Last run ${esc(when(D.at))}</span>` : ""}</div>
-    ${msg("dry")}
-    ${D && D.state !== "old" ? (D.ok ? `<div class="suresult"><b>${ws ? `It would start: ${esc(ws.kind)} ${ghL(ws.kind === "build" ? "issue" : "pr", ws.target)}` : "Nothing to start right now."}</b>
+    ${msg("dry")}${D?.route?.provider && D.state === "ok" && !D.route.hold ? `<p>Selected · ${esc(D.route.provider)} / ${esc(D.route.model)}</p>` : ""}
+    ${D && D.state !== "old" ? (D.ok ? `<div class="suresult"><b>${D.route?.hold ? "Waiting · " + esc(D.route.why) : ws ? `It would start: ${esc(ws.kind)} ${ghL(ws.kind === "build" ? "issue" : "pr", ws.target)}` : "Nothing to start right now."}</b>
       ${!ws && !rep.some((r) => r.issue != null) ? `<p class="dim small">No open issue is assigned to ${esc(f.assignee)}${f.label ? ` with the label "${esc(f.label)}"` : ""}. Assign one${f.label ? " and add the label (or clear the Label field to build every issue assigned to you)" : ""}, then run this again. You can also turn the builder on now; it waits until one comes.</p>` : ""}
       <div class="sureps">${rep.map(repRow).join("")}</div></div>`
       : `<div class="suresult"><b class="bad-t">${esc(D.why ?? "The dry run failed.")}</b><pre class="cmd">${esc((D.lines ?? []).join("\n") || "(no output)")}</pre></div>`) : ""}`;
@@ -2121,7 +2138,7 @@ function setupPage() {
     <div class="row suact">${SU.on ? `<a class="btn primary" href="#builder">Open the builder</a><button class="stop ghost" data-su="disable" ${dis}>${busy("disable") ? "Turning off…" : "Turn it off"}</button>`
       : `<button class="primary" data-su="enable" ${dis || (dryState !== "ok" ? "disabled" : "")}>${busy("enable") ? "Turning on…" : "Turn it on"}</button>${dryState !== "ok" ? `<span class="small dim">Run the dry run first.</span>` : ""}${SC.exists || SU.brainOn ? `<button class="small ghost" data-su="disable" ${dis}>Remove the old schedule</button>` : ""}`}</div>
     ${msg("enable")}${msg("disable")}`;
-  box.innerHTML = `<div class="suintro"><h2>Set up the issue builder</h2><p class="dim">Four steps, about 5 minutes. The builder takes GitHub issues assigned to you, has Claude build each one and opens a pull request. Nothing runs on its own until step 4.</p></div>
+  box.innerHTML = `<div class="suintro"><h2>Connect a repository</h2><p class="dim">Monitor GitHub without an agent, or preview automatic builds. Saving a project runs the preview. Builds start only after you turn them on.</p></div>
     ${fails}
     ${step(1, "Check the tools", T.ok ? "ok" : "need", toolsBody)}
     ${step(2, "Your project", projState, projBody)}
@@ -2136,6 +2153,7 @@ document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-su]"); if (!t) return;
   const s = t.dataset.su;
   if (s === "reload") return loadSetup(false);
+  if (s === "enable" && suDraft) return toast("Save the changed project and preview it first.");
   if (s === "check") return loadSetup(true);
   if (s === "suggest") { suDraft = { ...(suDraft ?? {}), checkout: t.dataset.val }; return setupPage(); }
   if (s === "disable" && !confirm("Turn the builder off? This removes the 5-minute schedule. A job that is running now finishes. Your settings are kept.")) return;
