@@ -62,3 +62,20 @@ export function verifySnapshot({ head, checkout, clean, branch, recorded, pinned
   }
   return base;
 }
+
+// Only legacy base mismatches qualify for immediate revalidation. A fresh
+// failure records a specific reason and follows normal retry limits.
+export function recheckSnapshot(peer) {
+  return peer?.phase === "held: Snapshot or base changed";
+}
+
+export function verificationProgress(peer, by = "") {
+  const stages = {
+    independent: "reading the PR", comparison: "comparing findings",
+    validating: "checking publication rules", publishing: "submitting through Pitwall"
+  };
+  if (recheckSnapshot(peer)) return "Rechecking the live base and PR diff";
+  if (!Object.hasOwn(stages, peer?.phase)) return "Preparing independent verification";
+  return ["Independent verification" + (by ? " after " + by : ""), peer.checker,
+    stages[peer.phase]].filter(Boolean).join(" · ");
+}

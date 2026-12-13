@@ -35,3 +35,11 @@ assert.throws(()=>verifySnapshot(snapshot,(cmd,opt,ref)=>opt==="--all"&&ref===ba
 assert.throws(()=>verifySnapshot(snapshot,(cmd,opt,ref)=>opt==="--all"?base+"\n"+head:git(cmd,opt,ref)));
 assert.throws(()=>verifySnapshot(snapshot,(cmd,opt,ref)=>cmd==="rev-parse"?recorded:git(cmd,opt,ref)));
 console.log("controller policy checks passed");
+
+import { recheckSnapshot, verificationProgress } from "./controller-policy.mjs";
+const stale = {phase:"held: Snapshot or base changed"};
+assert(recheckSnapshot(stale));
+assert(!recheckSnapshot({phase:"held: Review diff changed"}));
+assert.match(verificationProgress(stale), /Rechecking/);
+assert.doesNotMatch(verificationProgress({phase:"held: Missing checks"}), /held/);
+assert.match(verificationProgress({phase:"independent",checker:"alternate"}, "first"), /first.*alternate.*reading/);
