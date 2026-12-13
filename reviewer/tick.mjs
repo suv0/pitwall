@@ -80,6 +80,9 @@ function finish(j, done) {
   const key = prKey(j.repo, j.number);
   const st = (state.prs[key] ??= {});
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
+  const advice = readJson(join(j.runDir, "guidance.json"), null);
+  if (advice && ["received","skipped","failed","timeout","oversize"].includes(advice.state))
+    log("Guidance for " + (j.target ?? j.number) + " from " + oneLine(String(advice.provider)) + " " + oneLine(String(advice.model)) + " " + advice.state);
   const output = tailText(join(j.runDir, "run.log"), 400_000);
   if (cfg.router && j.provider === "claude") {
     try { observeClaude(loadRouteConfig(), j.provider, output); } catch {}
@@ -217,6 +220,12 @@ async function prepare({ repo, pr, st }) {
   const model = route?.model || modelFor(cfg, t.lane);
   const week = cfg.codex.enabled ? readCodexWeek() : null;
   const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null, primaryBuilder: route?.builder ?? "claude" });
+  // An explicitly configured second look keeps its own spend policy.
+  if (route?.advisor?.provider === "codex" && cfg.codex.enabled) delete route.advisor;
+  if (cx.use && Date.parse(state.providerPauses?.codex) > Date.now()) {
+    cx.use = false;
+    cx.why = "Codex is waiting for its quota reset";
+  }
   const mp = mapDecision({ cfg, spentUsd: spentThisWeek(P.spend), hasKey: Boolean(cfg.prmap.keyEnv && process.env[cfg.prmap.keyEnv]) });
   return { repo, pr, st, files, mode, since, tri: { ...t, riskyFiles: risky }, diff: useDiff, route, model, codex: cx, map: mp };
 }

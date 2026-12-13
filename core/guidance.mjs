@@ -15,7 +15,8 @@ function ask(p, model, prompt, cwd) {
   const [file, ...args] = claude ?
     ['claude','-p','--model',model,'--tools','','--strict-mcp-config','--no-session-persistence','--max-turns','1',
       '--settings','{"disableAllHooks":true}','--output-format','text'] :
-    [...p.command.slice(0,-6),'-a','never','exec','--ephemeral','--ignore-user-config','--skip-git-repo-check',
+    [...p.command.slice(0,-6),'-a','never','-c','features.shell_tool=false','-c','features.unified_exec=false',
+      '-c','features.apps=false','-c','features.computer_use=false','-c','web_search="disabled"','exec','--ephemeral','--ignore-user-config','--skip-git-repo-check',
       '--sandbox','read-only',...(model === 'default' ? [] : ['--model',model]),'-'];
   return new Promise(resolve => {
     const child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['pipe','pipe','ignore'] });

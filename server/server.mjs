@@ -316,8 +316,8 @@ function argsFor(verb, args) {
   // brain says (2026-12-10, CI trigger "Run a command"; the brain refuses it too).
   if (verb === "set" && a.length === 2 && /^route\.roles(?:\.|$)/.test(a[0])) {
     try {
-      const builder = join(DATA, "builder.config.json");
-      const managed = !DEMO && Array.isArray(readConfig().brain) && readConfig().brain.includes(builder);
+      const builder = DEMO ? null : join(DATA, "builder.config.json");
+      const managed = !DEMO && Array.isArray(BRAIN) && BRAIN.includes(builder);
       const file = managed ? JSON.parse(readFileSync(builder, "utf8")).setupRoute : undefined;
       validateRoleSetting(DEMO ? demo.routeConfig() : loadRouteConfig(file), a[0], a[1]);
       return a;

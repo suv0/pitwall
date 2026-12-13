@@ -55,7 +55,7 @@ export function codexInfo(models, limits) {
 export function discover(p, cwd) {
   return new Promise(resolve => {
     const claude = p.id === 'claude';
-    const [file, ...args] = claude ? ['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--no-session-persistence']
+    const [file, ...args] = claude ? ['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--no-session-persistence']
       : [...p.command.slice(0, -6), 'app-server'];
     const child = spawn(file, args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
       env: claude ? { ...process.env, CLAUDE_CONFIG_DIR: p.configDir } : process.env });

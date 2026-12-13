@@ -118,6 +118,9 @@ function finishJob(code) {
   const j = state.job.kind === "check" ? { ...state.job, kind: state.job.checkOf, checked: state.job.madeBy } : state.job;
   const result = readJson(join(j.runDir, "result.json"), null);
   const tail = tailText(j.log, 20000);
+  const advice = readJson(join(j.runDir, "guidance.json"), null);
+  if (advice && ["received","skipped","failed","timeout","oversize"].includes(advice.state))
+    log("Guidance for " + (j.target ?? j.number) + " from " + oneLine(String(advice.provider)) + " " + oneLine(String(advice.model)) + " " + advice.state);
   observeClaude(routeConfig, j.provider, tail);
   const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
   const provider = peers && (j.provider || j.account);
