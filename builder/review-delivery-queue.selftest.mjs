@@ -50,3 +50,40 @@ test("routing falls through a refused item and can publish the next",t=>{
   assert.equal(f.calls.length,1);
   assert.equal(f.calls[0].request.issue,123);
 });
+
+test("80 completed receipts do not hide newly verified work",t=>{
+  const f=fixture(t);
+  for (let n=1;n<=80;n++) {
+    f.put("verified/"+n+".json",{repo,issue:n,head});
+    f.put("results/"+n+".json",{status:"opened-for-review",head,at:f.args.at-6*60_000});
+  }
+  const out=runReviewDelivery(f.args);
+  assert.equal(out.status,"opened-for-review");
+  assert.equal(out.issue,123);
+  assert.equal(f.calls.length,1);
+});
+test("80 held receipts still in cooldown do not hide newly verified work",t=>{
+  const f=fixture(t);
+  for (let n=1;n<=80;n++) {
+    f.put("verified/"+n+".json",{repo,issue:n,head});
+    f.put("results/"+n+".json",{status:"held",head,at:f.args.at-5*60_000});
+  }
+  assert.equal(runReviewDelivery(f.args).issue,123);
+  assert.equal(f.calls.length,1);
+});
+test("100 eligible attempts cannot bypass the active work budget",t=>{
+  const f=fixture(t);
+  const request={repo,head,verifiedAt:new Date(f.args.at).toISOString(),checks:{head,passed:true},review:{head,verdict:"pass"}};
+  for (let n=1;n<=100;n++) {
+    f.put("verified/"+n+".json",{...request,issue:n});
+    f.put("policies/"+n+".json",{publication:"review",issue:n,repo,owner:"owner"});
+    mkdirSync(join(f.root,"worktrees",n+"-"+head.slice(0,12)));
+  }
+  let attempts=0;
+  const out=runReviewDelivery({...f.args,publish:()=>{attempts++;throw new Error("held by remote");}});
+  assert.equal(out.status,"held");
+  assert.equal(attempts,80);
+  const again=runReviewDelivery({...f.args,publish:f.args.publish});
+  assert.equal(again.issue,81);
+  assert.equal(f.calls.length,1);
+});

@@ -37,8 +37,9 @@ export function runReviewDelivery({root,expectedRepo,operatorEnabled=false,mode=
     if (cfg.enabled!==true || cfg.repo!==expectedRepo) return {status:"off"};
     names=readdirSync(localPath(root,join(root,"verified"),true)).filter(n=>namePattern.test(n)).sort((a,b)=>parseInt(a)-parseInt(b));
   } catch {return {status:"off"};}
-  let firstHeld=null;
-  for (const file of names.slice(0,80)) {
+  let firstHeld=null, attempts=0;
+  for (const file of names) {
+    if (attempts>=80) break;
     const issue=Number(file.match(namePattern)[1]), result=join(root,"results",file);
     let request;
     try {
@@ -55,6 +56,7 @@ export function runReviewDelivery({root,expectedRepo,operatorEnabled=false,mode=
       const policy=read(root,join(root,"policies",file));
       if (policy.repo!==expectedRepo || policy.issue!==issue || policy.publication!=="review") throw new Error("approved review policy is missing");
       const checkout=localPath(root,join(root,"worktrees",issue+"-"+request.head.slice(0,12)),true);
+      attempts++;
       const pr=publish(policy,request,checkout);
       if (pr?.isDraft!==false || pr.headRefOid!==request.head || typeof pr.url!=="string" ||
           !pr.url.startsWith("https://github.com/"+expectedRepo+"/pull/") ||
