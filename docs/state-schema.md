@@ -364,6 +364,8 @@ node examples/minimal-brain.mjs --json
 
 ## PR follow-up
 
+Each optional `builderDetail.openPrs[]` record can include `progress` with a matching `head`, a `stage` (analysis, repair, tested, finding, waiting or failed), optional `provider`, `model`, `detail`, ISO timestamp `at`, and positive integer `passed` for tested work. Send short public summaries only. Omit local paths, commands, credentials and raw logs. Entries join to snapshot rows by PR URL and commit. No stage grants actions or proves GitHub readiness. A controller can set `control.builder.quotaLimited` with `light` and a plain-language `why` to explain partial availability while on.
+
 A brain may supply `prs` as its separate open-PR snapshot. Each row has `n`, `title`, `url`, `base`, `head`, `draft` and any known `decision`, `ci`, or `changesBy`. Keep polling it when build work is paused. The current status rollup can show waiting or failing, but cannot prove required checks or permissions to merge.
 
 Only report a fully verified candidate when the same head and base were checked recently (`checkedAt`, `checkedHead`), the PR is open and non-draft, and the host provides mergeability, unresolved thread count, required approvals and checks, and a positive protection verdict. Unknowns stay unknown. In compatibility mode `builderDetail.openPrs` is historical context only, and displays as a local record, not a live check. This page adds no write API, automation permission, approvals, pushes, or merges.

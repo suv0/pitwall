@@ -128,7 +128,7 @@ const actions = page.slice(page.indexOf("let queue = Promise.resolve()"), page.i
 const accept = page.slice(page.indexOf("function accept(next)"), page.indexOf("// First load:"));
 const messages = [];
 const initialState = { control: { builder: { state: "paused", by: "meter", why: "account <100%>" }, reviews: { state: "paused", by: "user" } },
-  builderDetail: { localWork: { state: "running", target: "33", unsubmitted: true } },
+  builderDetail: { localWork: { providerLabel: "Codex", state: "running", target: "33", unsubmitted: true } },
   routing: { prefs: { review: { mode: "off" } } }, accounts: [{ key: "review" }] };
 let answer, requestCount = 0;
 const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.topControls(), AbortController, clearTimeout, setTimeout,
@@ -181,7 +181,7 @@ ui.S = current;
 ui.UI = { tzLabel: "UTC" };
 ui.jobRow = j => "job " + j.target;
 ui.plural = (n, noun) => n + " " + noun + "s";
-const header = page.slice(page.indexOf("const isPrWork ="), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function builder(x)"), page.indexOf('V("bldQueue").html'));
+const header = page.slice(page.indexOf("const isPrWork ="), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function progressNote("),page.indexOf("function followUp()")) + page.slice(page.indexOf("function builder(x)"), page.indexOf('V("bldQueue").html'));
 const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map() });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
