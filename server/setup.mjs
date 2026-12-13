@@ -60,7 +60,11 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
         c = execFile(cmd, args, { encoding: "utf8", timeout, windowsHide: true, maxBuffer: 16 << 20, cwd, env: { ...process.env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } }, (err, out, errOut) =>
           res({ ok: !err, missing: err?.code === "ENOENT", timedOut: !!err?.killed, out: String(out ?? ""), err: String(errOut ?? "") || (err && !errOut ? String(err.message) : "") }));
       } catch (e) { return res({ ok: false, missing: false, out: "", err: String(e.message) }); }
-      if (input != null) c.stdin.end(input);
+      if (input != null) {
+        // A rejected schedule can close its pipe before the input finishes.
+        c.stdin.once("error", err => res({ ok: false, out: "", err: err.message }));
+        c.stdin.end(input);
+      }
     });
   }
   // On Windows a tool can be an .exe or an npm .cmd shim; execFile cannot start a .cmd without a shell, so a shim
@@ -192,14 +196,17 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     if (!errors.checkout && !errors.repo) {
       const r = await tool("git", ["-C", v.checkout, "remote", "get-url", "origin"], { timeout: 10_000 });
       const url = r.out.trim().toLowerCase().replace(/\.git$/, "");
-      if (!r.ok || !["https://github.com/","git@github.com:","ssh://git@github.com/"].some(prefix => url === prefix + v.repo.toLowerCase())) errors.checkout = `Could not verify origin for ${v.repo}.`;
+      const push = await tool("git", ["-C",v.checkout,"remote","get-url","--push","--all","origin"], {timeout:10000});
+      const origins = [url,push.out.trim().toLowerCase().replace(/\.git$/, "")];
+      if (!r.ok || !push.ok || !origins.every(remote => ["https://github.com/","git@github.com:","ssh://git@github.com/"].some(prefix => remote === prefix + v.repo.toLowerCase()))) errors.checkout = `Could not verify origin for ${v.repo}.`;
     }
     if (Object.keys(errors).length) return { ok: false, errors, output: "Not saved. Fix the marked fields." };
     const old = readJson(BCFG, {});
     if (old.router && !old.setupRoute && !existsSync(configured)) return {ok:false, output:"Restore the existing local router configuration before changing this project."};
     const t = await tools(true);
     if (!t.ok) return {ok:false, output:"Check Git, GitHub and Node first."};
-    if ((await schedule()).exists) return {ok:false,output:"Turn off the existing schedule before changing the project."};
+    const scheduleState = await schedule();
+    if (scheduleState.exists || scheduleState.unknown) return {ok:false,output:"Verify that the system scheduler is available and turn off any existing schedule first."};
     const auto = v.model === "auto";
     let setupRoute;
     if (auto && (existsSync(configured) || process.env.PITWALL_ROUTE_CONFIG)) {
@@ -290,7 +297,8 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
   async function watch(b) {
     const repo = String(b.repo ?? "").trim();
     if (!RE.repo.test(repo)) return {ok:false,output:"Enter owner/name first."};
-    if (readConfig().brain || (await schedule()).exists) return {ok:false,output:"A controller or schedule already exists. Turn it off before changing modes."};
+    const existing = await schedule();
+    if (readConfig().brain || existing.exists) return {ok:false,output:"A controller or schedule already exists. Turn it off before changing modes."};
     const r = await tool("gh", ["repo","view",repo,"--json","nameWithOwner"]);
     if (!r.ok) return {ok:false,output:"GitHub could not verify repository access."};
     const cmd = [node,monitor,repo,join(DATA,"watch-"+encodeURIComponent(repo)+".json")];
@@ -301,6 +309,9 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
   }
   async function enable() {
     if (project("").state !== "ok") return { ok: false, output: "Save the project first (step 2)." };
+    const existing = await schedule();
+    if (existing.exists || existing.unknown)
+      return {ok:false,output:"Could not confirm a free schedule. Check the system scheduler before enabling."};
     const d = readJson(SAVED, {}).dry;
     const current = readJson(BCFG,{});
     const t = await tools(true);

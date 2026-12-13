@@ -2108,7 +2108,7 @@ function setupPage() {
 
   const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The agents' controller did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix the controller command ("brain") in config.json, or set up the starter builder below. Turning it on sets that command for you.</p></div></div>` : "";
   const toolsBody = `<div class="sutools">${T.list.map((t) => `<div class="sutool"><div class="suname"><b>${esc(t.label)}</b><span class="dim small">${esc(t.detail)}</span>${t.fix ? `<div class="sufix"><span class="small dim">Run this in a terminal${t.fixNote ? `, ${esc(t.fixNote)}` : ""}:</span><div class="row"><code class="cmd">${esc(t.fix)}</code><button class="small" data-copy="${esc(t.fix)}">Copy</button></div></div>` : ""}</div>${suPill(t.state)}</div>`).join("")}</div>
-    <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Everything needed is here." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
+    <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Tool check finished. Review the agent status above." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
   const projBody = `<p class="dim small">Choose Monitor only for read-only GitHub activity. Enabling Builder lets the selected agents edit a separate checkout, run tools and open pull requests.</p>
     <div class="sugrid">
       ${field("repo", "Repository", "owner/name, as in the GitHub address.", inp("repo", "octocat/hello-world"))}

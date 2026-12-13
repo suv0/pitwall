@@ -492,7 +492,7 @@ const server = http.createServer(async (req, res) => {
     // Setup: only on this PC (never through the phone door), never in the demo.
     if (url.pathname === "/api/setup") {
       if (DEMO || !setup) return send(res, 404, { error: "no setup in the demo" });
-      if (viaTailnet(req) || !/^(::ffff:)?127.0.0.1$/.test(String(req.socket.remoteAddress ?? ""))) return send(res, 403, { error: "Setup works only on this PC. Open the panel at 127.0.0.1 there." });
+      if (viaTailnet(req) || viaServe(req) || !/^(::ffff:)?127.0.0.1$/.test(String(req.socket.remoteAddress ?? ""))) return send(res, 403, { error: "Setup works only on this PC. Open the panel at 127.0.0.1 there." });
       if (req.method === "GET") return send(res, 200, await setup.status(url.searchParams.get("fresh") === "1"));
       if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
       if (!originOk(req)) return send(res, 403, { error: "bad origin" });

@@ -170,6 +170,21 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
   const skip = run(TICK, ["--config",cfgFile],env);
   check("queued skip persists on this commit", JSON.parse(readFileSync(join(data,"state.json"))).prs["o/r#3"]?.skipHead === head,skip);
   writeFileSync(join(data,"control.json"),"{}");
+  const brain = join(dirname(TICK), "brain.mjs");
+  const multi = {repos:["o/r","o/other"],trustedAuthors:["alice"],dataDir:data,post:true};
+  writeFileSync(cfgFile,JSON.stringify(multi));
+  const command = value => run(brain,["--config",cfgFile,"review-stop",value],env);
+  check("numeric stops are refused across repositories", command("3").code === 1);
+  writeFileSync(join(data,"state.json"),JSON.stringify({lastReport:[{key:"o/r#3",ok:true,head}]}));
+  writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused"}));
+  check("stale stop is refused",command("o/r#3@"+"b".repeat(40)).code === 1);
+  check("exact stop accepted",command(pin).code === 0);
+  const scoped = run(TICK,["--config",cfgFile],env);
+  const afterStop = JSON.parse(readFileSync(join(data,"state.json")));
+  check("same-number PR in another repo remains eligible",scoped.code===0 &&
+    afterStop.prs["o/r#3"]?.skipHead===head && afterStop.lastReport.some(r=>r.key==="o/other#3" && r.ok),scoped);
+  writeFileSync(cfgFile,JSON.stringify({...multi,repos:["o/r"]}));
+  writeFileSync(join(data,"control.json"),"{}");
   // a finished review whose post hits the limit stays queued, to be posted when the limit is over
   const runDir = join(root, "run1");
   mkdirSync(runDir, { recursive: true });
