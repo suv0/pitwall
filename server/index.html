@@ -2881,7 +2881,10 @@ function loadLadderView(d) {
 
   // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
   $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
-  V("ladderPace").html = (pw.length ? modeLine() : "") + warnLines() + allowLines(true) + pw.filter((w) => !w.early || w.state === "out").map(pacingLine).join("") + (Array.isArray(d.forecasts)
+  // What each week left unused at its last reset, in both modes (in Make it last until reset it is also in each line).
+  const unusedTxt = pw.filter((w) => w.unusedAtLastReset && typeof w.unusedAtLastReset.unused === "number").map((w) => `${w.name} ${pcs(w.unusedAtLastReset.unused)} (${day(Date.parse(w.unusedAtLastReset.at))})`);
+  const unusedLine = () => !alOn && unusedTxt.length ? line("mute", "ok", `Left unused at the last reset: ${unusedTxt.join(", ")}.`) : "";
+  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + warnLines() + allowLines(true) + pw.filter((w) => !w.early || w.state === "out").map(pacingLine).join("") + (Array.isArray(d.forecasts)
     ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : pw.length ? "" : line("", "ok", "At the recent pace, every limit lasts until it resets."))
     : "");
   $("ladderSteps").hidden = !!d.pacingOnly;
