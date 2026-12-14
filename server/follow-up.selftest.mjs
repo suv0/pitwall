@@ -40,3 +40,10 @@ test("a tested patch is informational and confined to its own revision", () => {
   progress.stage="approved";
   assert.equal(row().progress,null);
 });
+
+test("builder progress is separate from merge readiness and unavailable when stale", () => {
+  const prs = [{n:8,head:"abc",checkedHead:"abc",nextAction:"Checking suggestions",url:link}];
+  assert.equal(projectFollowUp({prs},now).rows[0].nextAction,"Checking suggestions");
+  assert.notEqual(projectFollowUp({prs},now).rows[0].state,"ready");
+  assert.equal(projectFollowUp({prs,stale:true},now).rows[0].nextAction,null);
+});

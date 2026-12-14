@@ -530,3 +530,7 @@ stays unknown. Logs above 8 MiB are skipped. Up to 200 summaries from the last
 the next recording. Only fixed check names repeated across three successful runs
 without a failure in the latest 30 qualify. Ten completed runs offering an unused
 optional tool allow a suggestion. No tools, settings or job permissions change.
+
+### PR follow-up activity
+
+An optional plain-text `prs[].nextAction` describes queued or running work on the observed head. It is informational and carries no authority to merge. The builder reads classic branch protection and applicable rulesets, checks required contexts, and counts unresolved review threads. Incomplete, outdated or inaccessible evidence stays unverified. A current approval can prioritize feedback from that reviewer without dismissing it. A later push requires a new observation.

@@ -1486,7 +1486,8 @@ function followUp() {
       '</span><div><div class="title2">' + lk(p.url, esc(title)) + '</div><div class="sub">' +
       (p.base ? 'Target: ' + esc(p.base) + ' · ' : '') + esc(unique[0] ?? p.reason ?? "") + '</div>' +
       (unique.length > 1 ? '<details><summary class="small dim">View checks and blockers</summary><div class="sub">' + unique.slice(1).map(esc).join(" · ") + '</div></details>' : '') +
-      progressNote(p) + (p.localNote && !p.progress ? '<div class="sub">Latest update: ' + esc(p.localNote) + '</div>' : '') + '</div></div>';
+      (p.nextAction && !stale ? '<div class="sub"><strong>Builder</strong> · ' + esc(p.nextAction) + '</div>' : "") +
+      progressNote(p) + (!p.nextAction && p.localNote && !p.progress ? '<div class="sub">Latest update: ' + esc(p.localNote) + '</div>' : '') + '</div></div>';
   }).join("") || (f.available ? '<div class="empty">No PRs in the last snapshot.</div>' : "");
   const d = S.builderDetail ?? {}, tracked = (S.buildQueue ?? []).filter(isPrWork);
   const running = isPrWork(d.job) ? jobRow(d.job) : "";
