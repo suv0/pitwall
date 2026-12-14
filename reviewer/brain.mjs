@@ -191,8 +191,8 @@ function team() {
     const picked = picks.includes(String(target)) || (cfg.repos.length === 1 && picks.includes(String(n)));
     let st = null, why = r.wait ?? r.why ?? "";
     if (run) st = "reviewing";
+    else if (r.paused === "focus") st = "paused"; // the focus wins: an unfocused PR never reaches the brake
     else if (held[r.key]) { st = "held"; why = `Waiting for the pace: builds go first (${held[r.key].why})`; }
-    else if (r.paused === "focus") st = "paused";
     else if (r.ok) st = picked ? "next" : "needs";
     else if (/already reviewed/.test(r.why ?? "")) { const v = verdictOf(r.key); st = /APPROVE/i.test(v) ? "approved" : "author"; why = st === "approved" ? "You approved this push." : "You reviewed this push; waits for the author."; }
     else if (/skipped from the panel/.test(r.why ?? "")) { st = "author"; why = "Skipped until the author pushes again."; }
