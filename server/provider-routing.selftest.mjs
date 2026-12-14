@@ -229,7 +229,7 @@ assert.doesNotMatch(element("prLine").innerHTML, /ready to merge/i);
 assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
-const tab = runInNewContext(page.slice(page.indexOf("function reviews(x)"), page.indexOf("const isPrWork =")) + "\nreviews", {
+const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
   ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String,
   S: { control: { reviews: { state: "on" } } },
 });
