@@ -541,7 +541,7 @@ details.hsec[open]{padding-bottom:12px}
 #p-setup{max-width:880px}
 .suintro h2{font-size:17px;margin-bottom:4px}.suintro p{margin:0}
 .suproj{padding:12px 0;border-top:1px solid var(--line2)}.suopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
-.suopt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;min-height:44px}.suopt.sel{border-color:var(--accent)}.suopt.sel:disabled{cursor:default;opacity:1}
+.suopt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;min-height:44px;white-space:normal;min-width:0}.suopt span{white-space:normal;overflow-wrap:anywhere}.suopt.sel{border-color:var(--accent)}.suopt.sel:disabled{cursor:default;opacity:1}
 .sustep{display:flex;flex-direction:column;gap:12px}
 .suhead{display:flex;align-items:center;gap:10px}.suhead h2{font-size:15px;flex:1;min-width:0}
 .sunum{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font:600 13px var(--sans);background:var(--raise);border:1px solid var(--line);flex:none}
@@ -1799,11 +1799,14 @@ function activityLinks(text, src, links = UI.links, repos = S.reviewCatalog?.rep
 // x1: Activity reads as events, not a log. A line is plain words, or "technical" (file paths, process ids, exit codes,
 // timings, raw commit lines, spawn errors): technical lines hide behind "Show technical lines". A brain may mark a row
 // itself with `tech: true` (docs/state-schema.md, Activity). Common review lines are put in words.
+const FAIL_RE = /\bfail(?:ed|ure|s)?\b|\berror\b|\btimed out\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|\bcode [1-9]\d*\b|\bstopped\b/i;
 const TECH_RE = /[A-Za-z]:[\\/][^\s]*|\b(?:pid|PID)\s*\d+|\bwith code \d+\b|^timings for\b|^guard:|\bspawnSync\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|^[\w.-]+ \d+: [\w.-]+ [0-9a-f]{7,40}$/;
 function plainEvent(text) {
   const t = String(text ?? "").trim();
   let m = /^review started for (.+?) in [\w.-]+ -> .*$/i.exec(t); if (m) return { text: `Review of ${m[1]} started.`, tech: false };
-  m = /^review finished for (.+?) with code (\d+)$/i.exec(t); if (m) return { text: m[2] === "0" ? `Review of ${m[1]} finished.` : `Review of ${m[1]} stopped with an error.`, tech: false };
+  m = /^review finished for (.+?) with code (\d+)(?:,\s*(.+))?$/i.exec(t); if (m) return { text: m[2] === "0" ? `Review of ${m[1]} finished.` : m[3] ? `Review of ${m[1]} ended with an error: ${m[3].replace(/[.\s]+$/, "")}.` : `Review of ${m[1]} stopped with an error.`, tech: false };
+  // A failure is never hidden: its file paths are cut down to the file name and the line stays.
+  if (FAIL_RE.test(t)) return { text: t.replace(/[A-Za-z]:[\\/][^\s"')]*[\\/]([^\\/\s"')]+)/g, "$1"), tech: false };
   return { text: t, tech: TECH_RE.test(t) };
 }
 let actTech = false; // "Show technical lines"
@@ -2219,7 +2222,8 @@ const RISKY = { "reviewer.post": { values: ["true"], title: "Post reviews to Git
 // s13: a catalog's `confirm` may be the full object or just the sentence; a sentence on a switch means "ask when it is turned on".
 function confirmOf(r) {
   const c = r?.confirm;
-  if (typeof c === "string" && c.trim()) return r.type === "bool" ? { values: ["true"], text: c.trim() } : null;
+  // The dialog's title already asks "Turn on …?", so a leading "Turn on?" in the sentence is left out.
+  if (typeof c === "string" && c.trim()) return r.type === "bool" ? { values: ["true"], text: c.trim().replace(/^Turn (?:it )?on\?\s*/i, "") || c.trim() } : null;
   return c && typeof c === "object" ? c : null;
 }
 function riskyText(key, value) {
@@ -2944,7 +2948,7 @@ function setupPage() {
   // u1: the page manages repositories once one is set; each shows its modes as labelled options, the current one marked.
   const MODES = [["build", "Build and open PRs", (p) => "Builds assigned issues on a separate checkout and opens PRs" + ((p.base || SU.buildTargets?.[p.repo]) ? " against " + (p.base || SU.buildTargets[p.repo]) : "") + "."],
     ["draft", "Local drafts only", () => "Prepares changes on this PC. Nothing is pushed."], ["monitor", "Monitor only", () => "Reads GitHub activity. Changes nothing."]];
-  box.innerHTML = `<div class="suintro"><h2>${SU.managedPrimary || SU.primary || (SU.projects || []).length ? "Repositories" : "Connect a repository"}</h2><p class="dim">${SU.managedPrimary?"Manage additional repositories here.":"Choose monitoring or automatic builds. Saving runs a preview. You decide when to enable builds."}</p></div>
+  box.innerHTML = `<div class="suintro"><h2>${SU.managedPrimary || SU.primary || (SU.projects || []).length ? "Setup" : "Connect a repository"}</h2><p class="dim">${SU.managedPrimary?"Manage additional repositories here.":"Choose monitoring or automatic builds. Saving runs a preview. You decide when to enable builds."}</p></div>
     ${fails}
     <section class="card"><h2>Repositories</h2>
     ${SU.primary?'<div>Primary · '+esc(SU.primary)+'</div>':""}
