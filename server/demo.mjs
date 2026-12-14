@@ -518,7 +518,7 @@ export function ladder(normal = LIMITS_NORMAL) {
       const state = used >= goal ? "out" : perHour > budget * 1.25 && used > (1 - hoursLeft / 168) * goal ? "fast" : projected < goal - 0.05 ? "behind" : "on";
       return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, runsOutAt: perHour > 0 ? Math.round(now + ((1 - used) / perHour) * h) : null, runsOut: perHour > 0 && now + ((1 - used) / perHour) * h < resetsAt, why: state };
     };
-    return { target: 0.98, brake: { on: true, holdReviewsWhenFast: true, holdBuildsWhenRunsOut: true, runsOutHoldsFixes: false }, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 0.5 / 168)] };
+    return { target: 0.98, brake: { on: true, holdReviewsWhenFast: true, holdBuildsWhenRunsOut: true, runsOutHoldsFixes: false }, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 1.6 / 168)] }; // Codex on course to run out, so the pace brake shows
   }
   // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
   const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });

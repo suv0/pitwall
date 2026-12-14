@@ -24,6 +24,8 @@ export const USAGE_CATALOG = [
   { key: "jobs.advisor", section: SECTION, type: "choice", dropdown: true, default: "critical", choices: ["critical", "always", "never"],
     choiceLabels: { critical: "Critical work only", always: "Every job", never: "Never" }, label: "Claude advisor in background jobs",
     help: "Claude Code's advisor tool sends the whole conversation to a stronger model on every call, without the prompt cache, so it costs a lot in long unattended jobs. Critical work only: builds, fixes and reviews on the critical lane keep it; every other background job runs without it." },
+  { key: "jobs.tokenEconomizer", section: SECTION, type: "bool", default: true, label: "Use TokenEconomizer in background jobs",
+    help: "When Microsoft's TokenEconomizer plugin is installed (AI efficiency on the Limits page), the jobs Pitwall starts use it like your own sessions do; prune proposals stay proposals. Off: jobs run with TE_DISABLE=1. It was tested with Claude Code 2.1.300 to 2.1.329 and fails open, so a newer Claude Code only loses its help." },
   { key: "jobs.pinSubagents", section: SECTION, type: "bool", default: true, label: "Subagents use the job's model",
     help: "Agents a background job starts (checks, cross-checks, challenges) run on the model the router picked for the job, never a stronger one." },
 ];
@@ -54,6 +56,7 @@ export function jobEnv(model, size, values = usageValues()) {
   const adv = values["jobs.advisor"];
   if (adv === "never" || (adv !== "always" && size !== "critical")) env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = "1";
   if (values["jobs.pinSubagents"] !== false && model) env.CLAUDE_CODE_SUBAGENT_MODEL = String(model);
+  if (values["jobs.tokenEconomizer"] === false) env.TE_DISABLE = "1";
   return env;
 }
 

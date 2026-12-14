@@ -61,6 +61,18 @@ const h = clone("h");
 s = await updateStatus({ root: h, git, fetch: true });
 check("11 up to date: nothing to do", !s.can && s.behind === 0 && /Up to date/.test(s.why), s);
 
+// 12 restart without a task: waits for the old process to end, then starts the server again with the same arguments.
+{
+  const { spawn } = await import("node:child_process");
+  const port = 47000 + Math.floor(Math.random() * 800), old = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)"]);
+  spawn(process.execPath, [join(import.meta.dirname ?? ".", "restart.mjs"), String(old.pid), "--", "--demo", "--port", String(port)], { stdio: "ignore", windowsHide: true });
+  let up = false, early = false;
+  try { await fetch(`http://127.0.0.1:${port}/api/ping`); early = true; } catch {}
+  for (let i = 0; i < 60 && !up; i++) { await new Promise((r) => setTimeout(r, 250)); try { up = (await (await fetch(`http://127.0.0.1:${port}/api/ping`)).json()).ok === true; } catch {} }
+  check("12 restart (no task): starts again only after the old process ended", up && !early, { up, early });
+  try { const { execFileSync } = await import("node:child_process"); if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", `Get-NetTCPConnection -LocalPort ${port} -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }`], { stdio: "ignore" }); else execFileSync("sh", ["-c", `kill $(lsof -ti tcp:${port}) 2>/dev/null || fuser -k ${port}/tcp`], { stdio: "ignore" }); } catch {}
+}
+
 let failed = 0;
 for (const x of checks) { if (!x.ok) failed++; console.log(`${x.ok ? "ok  " : "FAIL"} ${x.name}${x.ok ? "" : "\n     got " + JSON.stringify(x.got).slice(0, 600)}`); }
 console.log(failed ? `${failed} of ${checks.length} failed` : `all ${checks.length} passed`);

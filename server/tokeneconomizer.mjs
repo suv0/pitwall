@@ -77,6 +77,15 @@ export function teActive(agent, { home = homedir(), env = process.env } = {}) {
   if (env.TE_DISABLE === "1") return false;
   try { return hosts({ home })[agent] === true; } catch { return null; }
 }
+// Whether it really handled a Claude job: it fails open, so being installed is not proof. Its state folder holds a
+// record per session it saw; the session id comes from the job's stream-json log. Other agents: teActive.
+export function teRan(logFile, agent, { home = homedir(), env = process.env } = {}) {
+  if (agent !== "claude") return teActive(agent, { home, env });
+  try {
+    const id = /"session_id":"([\w-]{8,64})"/.exec(readFileSync(logFile, "utf8").slice(0, 400_000))?.[1];
+    return id ? existsSync(join(home, ".tokeneconomizer", "sessions", "claude", `${id}.json`)) : null;
+  } catch { return null; }
+}
 // A Python 3.10+ for TokenEconomizer: TE_PYTHON when set, else python3 or python on PATH (not the Microsoft Store alias).
 export function findPython({ env = process.env, platform = process.platform, exists = existsSync } = {}) {
   if (env.TE_PYTHON && exists(env.TE_PYTHON)) return { path: env.TE_PYTHON, fromEnv: true };

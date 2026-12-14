@@ -1091,6 +1091,7 @@ function overview(x) {
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting: builds go first.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting: builds go first. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
 }
 // Which model on which account runs a job (2026-12-03).
@@ -1619,7 +1620,7 @@ function providerRoutingView() {
   box.hidden = summary.hidden = !show;
   if (!show) return;
   const ro = !!data.readOnly, roles = data.roles ?? {};
-  if (!ro && data.roles && !data.keepLimits) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
+  if (!ro && data.roles && !data.keepLimits && !(typeof paceOnly !== "undefined" && paceOnly)) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
   const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
   V("providerSummary").html = `<div>${roleLine}${roleLine ? " · " : ""}<a href="#settings">Who does what</a></div>${decisionsBlock(data.decisions, true)}`;
   if (document.activeElement?.matches?.("select") && document.activeElement.closest("#providerSettings")) return;
@@ -2626,7 +2627,7 @@ function loadLadderView(d) {
 
   // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
   const ov = [];
-  if (d.pacingOnly) { for (const w of pw) if (w.state !== "on" || brakeText(w)) ov.push(pacingLine(w)); }
+  if (d.pacingOnly) { for (const w of pw) if (w.state === "out" || brakeText(w)) ov.push(pacingLine(w)); }
   else if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
@@ -2666,9 +2667,16 @@ function loadLadderView(d) {
     return `<li class="lstep${here.length ? " on" : ""}"><span class="n">${i + 1}</span><div><h3>${esc(t)}</h3><p>${esc(s)}</p>${here.map(grp).join("")}</div></li>`;
   }).join("") + (bad.length ? `<li class="lstep"><span class="n">?</span><div><h3>Not checked</h3><p>${esc(bad.map((r) => `${r.kind}${r.lane ? " " + r.lane : ""}${r.error ? ": " + r.error : ""}`).join("; "))}</p></div></li>` : "");
 }
+// Role pickers replace the ladder steps, but each provider's pace and brake still show (2.26.0): pace lines only.
+let paceOnly = false;
 async function loadLadder() {
-  if (S && hidesLimits()) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
+  if (S && hidesLimits()) {
+    const p = d?.pacing ?? S.pacing;
+    paceOnly = !!p?.windows?.length;
+    if (!paceOnly) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
+    $("ladderCard").hidden = false; loadLadderView({ rows: [], pacing: p, pacingOnly: true, at: d?.at ?? S.servedAt }); return;
+  }
   const card = $("ladderCard");
   // A brain without the ladder verb that still sends `pacing` (the starter brains): the pace lines only.
   if ((!d || d.error || !Array.isArray(d.rows)) && S?.pacing?.windows?.length) d = { rows: [], pacing: S.pacing, pacingOnly: true, at: S.servedAt };
