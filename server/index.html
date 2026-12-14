@@ -268,7 +268,7 @@ svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);fo
 .prog.over i{background:var(--warn)}
 .workMeter{margin-top:6px;max-width:520px;font-size:13px;color:var(--fg)}
 .workMeter .prog{height:7px;margin-top:4px}
-#revRunning{max-height:42vh;overflow:auto}
+#revRunning{}
 .empty{color:var(--dim);font-size:13px;padding:4px 0}
 /* Team and review focus (2.27.0) */
 .focusbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--info-bg);margin:6px 0 10px}
@@ -815,12 +815,6 @@ const setForced = (v) => { forcedSetup = v; try { v ? localStorage.setItem("pw.f
 let S = null, filter = "all", actDays = 2, olderRows = null, offline = false, lastOk = Date.now(), ladderOk = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-// 2026-12-14: the watcher may run fewer reviews than the setting (builder busy, limit low, Codex out); say so and why.
-function slotsCutText(sl, pre = "", post = "", html = true) {
-  if (!sl || !sl.now || !sl.set || sl.now >= sl.set) return "";
-  const why = sl.why ? `, because ${html ? esc(sl.why) : sl.why}` : "";
-  return `${pre}only ${sl.now} of ${sl.set} at once${why}${post}`;
-}
 // Display only: brain text can carry "(log <path>)" placeholders and long Windows paths; show the file name, keep the full text on hover.
 const tidy = (s) => zoneTimes(String(s ?? "").replace(/\s*\(log <path>\)/g, "").replace(/[A-Za-z]:\\(?:[^\\\s()'"]+\\)+([^\\\s()'"]+)/g, "…\\$1"));
 // A brain may write a time in UTC ("12-15 06:24Z", "2026-12-15T06:24:00.000Z", "07:24 UTC"): show it in the page's zone.
@@ -1780,6 +1774,12 @@ function lookCard() {
   V("look").html = `<div class="sh"><h2>Look</h2><span class="note">this browser only</span></div><div class="tg" style="border-top:0;padding-top:4px"><div><div class="lb2">Colours</div><div class="sub">Dark is easy on the eyes at night. Light is easier to read in a bright room.</div></div><div class="ctl"><span class="seg" role="radiogroup" aria-label="Colours">${Object.entries(THEMES).map(([k, l]) => `<button class="${cur === k ? "sel" : ""}" role="radio" aria-checked="${cur === k}" data-theme-set="${k}">${l}</button>`).join("")}</span></div></div>`;
 }
 // Provider routing: role choices and public inventory from the brain; executable configuration never reaches the page.
+// 2026-12-14: the watcher may run fewer reviews than the setting (builder busy, limit low, Codex out); say so and why.
+function slotsCutText(sl, pre = "", post = "", html = true) {
+  if (!sl || !sl.now || !sl.set || sl.now >= sl.set) return "";
+  const why = sl.why ? `, because ${html ? esc(sl.why) : sl.why}` : "";
+  return `${pre}only ${sl.now} of ${sl.set} at once${why}${post}`;
+}
 const PROVIDER_ROLES = { builder: ["Builder", "Builds and fixes"], reviewer: ["Reviewer", "PR reviews"], quick: ["Quick", "Short tasks"], live: ["Live", "Interactive sessions"] };
 function providerName(id) { return S.providerRouting?.providers?.find((p) => p.id === id)?.label ?? id ?? "Unknown provider"; }
 function providerPickText(pick) {
