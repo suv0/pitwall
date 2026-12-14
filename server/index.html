@@ -1301,7 +1301,7 @@ function reviews(x) {
   const at = quota ? when(quota.until) : "";
   const outNames = (quota?.limited ?? []).map((l) => acctName(l.account) + " is used up until " + when(l.until)), runsOn = reviewsRunOn();
   const copy = !quota ? "" : quota.blocked
-    ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Queued reviews start again on their own then. Do next keeps your place in the queue."
+    ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Next check after " + at + ". Queued reviews start again on their own then; Do next keeps your place in the queue."
     : (outNames.length ? outNames.join(". ") : "A reviewer is used up until " + at) + "." + (runsOn ? " Reviews run on " + runsOn + "." : " Reviews use the other reviewers meanwhile.");
   if (notice.textContent !== copy) notice.textContent = copy;
   if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
