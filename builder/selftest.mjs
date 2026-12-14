@@ -76,7 +76,7 @@ const ciVals = () => JSON.parse(run(BRAIN, ["--json"], bEnv).out).rules.values;
 const ciDefault = ciVals()["builder.ci.trigger.method"];
 const ciSet = [["method", "comment"], ["comment", "jenkins rebuild"], ["url", "https://ci.example/job/x/build?pr={pr}&sha={sha}"], ["waitMinutes", "15"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
 const ciNow = ciVals();
-const ciBad = [["method", "always"], ["url", "javascript:alert(1)"], ["comment", "two\nlines"], ["waitMinutes", "0"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
+const ciBad = [["method", "always"], ["url", "javascript:alert(1)"], ["url", "https://ci.example/x?t={env:PITWALL_CI_TOKEN}"], ["comment", "two\nlines"], ["waitMinutes", "0"]].map(([k, v]) => run(BRAIN, ["set", `rule.builder.ci.trigger.${k}`, v], bEnv).code);
 check("12b CI trigger: off by default, choice and text saved, bad values refused", ciDefault === "off" && ciSet.every((c) => c === 0) && ciNow["builder.ci.trigger.method"] === "comment" && ciNow["builder.ci.trigger.comment"] === "jenkins rebuild" && /\{pr\}/.test(ciNow["builder.ci.trigger.url"]) && ciNow["builder.ci.trigger.waitMinutes"] === 15 && ciBad.every((c) => c === 1), { ciDefault, ciSet, ciNow, ciBad });
 // 12c: the 2.10 methods. The method row is a dropdown with every method; each method's own row shows only for it
 // (showWhen); the command is readOnly and never set from the panel, not even through settings.json.
