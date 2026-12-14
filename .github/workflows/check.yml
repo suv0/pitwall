@@ -42,6 +42,8 @@ jobs:
         run: node core/seats.selftest.mjs
       - name: Seat credits estimate
         run: node core/seat-credits.selftest.mjs
+      - name: Reviewer scorecard
+        run: node core/review-scorecard.selftest.mjs
       - name: Provider settings and brain refusals
         run: node core/provider-settings.selftest.mjs
       - name: Pace brake settings, job environment and builds first

@@ -648,6 +648,7 @@ a.qh{width:24px;height:24px}
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
+      <div class="card" id="scoreCard" hidden><div class="sh"><h2>Reviewer scorecard</h2><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="note" id="scoreNote"></span><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></div>
       <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
     </section>
 
@@ -1328,6 +1329,33 @@ function reviewCapacity() {
   const q = S.reviews?.capacity;
   return S.control?.reviews?.state === "on" && Date.parse(q?.until) > Date.now() ? q : null;
 }
+// Reviewer scorecard (core/review-scorecard.mjs): can the main reviewer be relied on? Its own numbers next to the other
+// reviewer's, and how it compares with the private shadow reviews of the same heads. A dash means not measured yet.
+let scoreDays = 7;
+function scorecardView() {
+  const sc = S.scorecard, card = $("scoreCard"); card.hidden = !sc; if (!sc) return;
+  const w = sc.windows.find((x) => x.days === scoreDays) ?? sc.windows[0];
+  V("scoreWin").html = sc.windows.map((x) => `<button type="button" data-scorewin="${x.days}" class="${x.days === w.days ? "sel" : ""}" aria-pressed="${x.days === w.days}">${x.days} days</button>`).join("");
+  $("scoreNote").textContent = sc.shadowEvery > 0 ? `shadow: 1 in ${sc.shadowEvery} ${sc.label} reviews` : "shadow reviews off";
+  const who = Object.keys(w.byReviewer), name = (k) => (k === sc.primary ? sc.label : k === "claude" ? "Claude" : k);
+  const d = (v, f = (x) => x) => (v == null ? '<span class="dim">–</span>' : f(v));
+  const cost = (c) => (c?.credits != null ? `${c.credits.toLocaleString("en-US")} credits` : c?.usd != null ? `$${c.usd.toFixed(2)} (API price)` : null);
+  const ROWS = [
+    ["Reviews posted", (r) => d(r.reviews)],
+    ["Median time", (r) => d(r.medianMinutes, (v) => `${Math.round(v)} min`)],
+    ["Asked for changes", (r) => d(r.blocked, (v) => `${v}%`)],
+    ["Findings per review", (r) => d(r.findingsPerReview, (v) => `${v} (${r.mustPerReview} must-fix)`)],
+    ["Catch rate", (r) => d(r.catchRate, (v) => `${v}%`)],
+    ["False alarms", (r) => d(r.falseAlarms, (v) => `${v}%`)],
+    ["Found later by people", (r) => d(r.withOutcome ? r.laterOthers : null)],
+    ["Cost per review", (r) => d(cost(r.costPerReview))],
+  ];
+  const v = sc.verdict, col = v.light === "no" || v.critical === "no" ? "var(--warn)" : v.light === "yes" ? "var(--ok)" : "var(--dim)";
+  const sh = w.shadow, pr = (g) => (g?.pairs ? `${g.agree}% same verdict, ${g.overlap}% of findings shared, ${g.missedPerPair} must-fix missed per PR (${plural(g.pairs, "PR")})` : "none yet");
+  V("scoreBody").html = `<div class="small" style="color:${col};margin:4px 0 10px"><b>${esc(v.text)}</b></div>
+    ${who.length ? `<div class="tablewrap"><table><thead><tr><th>Last ${w.days} days</th>${who.map((k) => `<th>${esc(name(k))}</th>`).join("")}</tr></thead><tbody>${ROWS.map(([label, f]) => `<tr><td>${label}</td>${who.map((k) => `<td>${f(w.byReviewer[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No posted reviews in the last ${w.days} days.</div>`}
+    ${sh ? `<div class="small" style="margin-top:10px"><b>Shadow comparison</b> <span class="dim">(${esc(name(sc.shadowOf))} reviews the same commit privately and blind, and posts nothing)</span></div><div class="small">Light reviews: ${pr(sh.light)}.</div><div class="small">Critical reviews: ${pr(sh.critical)}.</div>${sh.skipped ? `<div class="small dim">${plural(sh.skipped, "sampled shadow")} could not run.</div>` : ""}` : ""}`;
+}
 const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
 // Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
 function reviewsRunOn() { const a = S.providerRouting?.roles?.reviewer?.auto; if (!a?.provider || a.hold) return ""; const p = (S.providerRouting.providers ?? []).find((x) => x.id === a.provider); const name = p?.label ?? ((S.accounts ?? []).some((x) => x.key === a.provider) ? acctName(a.provider) : a.provider); return name + (a.model ? " · " + a.model : ""); }
@@ -1341,6 +1369,7 @@ function laneHeadline() {
 }
 function reviews(x) {
   reviewSelector();
+  scorecardView();
   V("revClick").html = clickLine("review");
   const held = paceHeld(), pn = $("revPace");
   pn.hidden = !held.length;
@@ -2694,6 +2723,8 @@ document.addEventListener("click", async (ev) => {
     if (["build", "okay"].includes(verb) && S?.upNext) unSet("build", [n, ...unList("build").map((u) => u.n).filter((x) => x !== n)]);
   }
 });
+// Reviewer scorecard: the 7 / 30 days switch.
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-scorewin]"); if (!b) return; scoreDays = +b.dataset.scorewin; scorecardView(); });
 // Seat credits: the number typed from the provider's console becomes the estimate's new starting point.
 document.addEventListener("toggle", (ev) => { const id = ev.target.dataset?.seatcro; if (id) ev.target.open ? seatCrOpen.add(id) : seatCrOpen.delete(id); }, true);
 document.addEventListener("submit", async (ev) => {

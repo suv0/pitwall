@@ -107,6 +107,18 @@ The page has these parts:
 
 The starter reviewer only ever posts a comment, and only when its `post` setting is on. Until then it is a dry run.
 
+### Reviewer scorecard
+
+When a brain sends a scorecard, the Reviews page shows whether the main reviewer can be relied on, next to the other reviewer, over the last 7 or 30 days:
+
+- **Reviews posted, median time, asked for changes, findings per review** (and how many were must-fix) come from each posted review.
+- **Catch rate**: of the points that turned out real (the code under a finding changed, or someone found it later), the share this reviewer raised.
+- **False alarms**: findings resolved with no code change, or a blocker the PR merged past without a new commit.
+- **Found later by people**: new review threads, or a Request changes, from teammates after the review.
+- **Cost per review**: credits for a seat with a credit allowance, otherwise the provider's own price figure.
+
+**Shadow comparison.** For a share of the main reviewer's reviews (Settings, Reviews: "Shadow review: 1 in every"), the other reviewer reviews the same commit privately. It is blind: it gets the diff and the changed files on disk and can only read, so it posts nothing and never sees the posted review. The card shows how often the two verdicts agree, how many findings they share, and how many must-fix points the shadow found that the main reviewer missed, for light and for critical reviews apart. The verdict line uses the thresholds in Settings and says "Not enough data yet" until there are enough reviews and comparisons. A sampled shadow that could not run (no room on the account, reviews paused) is counted, not retried.
+
 ### Team and focus
 
 The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
