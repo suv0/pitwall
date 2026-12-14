@@ -976,7 +976,11 @@ const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
-const handoffLine = (h, ext) => !h ? "" : `<p class="ho"><span class="pill info">Handed off</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>`;
+// state "warn" (sent, but something needs you, e.g. a sign-in) or "bad" (nothing was started); cmd is a command for you
+// to copy and run yourself: the page only copies it, never runs it.
+const HO_STATE = { warn: ["warn", "Handed off"], bad: ["bad", "Not opened"] };
+const handoffLine = (h, ext) => { if (!h) return ""; const [cls, lbl] = HO_STATE[h.state] ?? ["info", "Handed off"];
+  return `<p class="ho"><span class="pill ${cls}">${esc(h.stateLabel ?? lbl)}</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>${typeof h.cmd === "string" && h.cmd ? `<p class="ho small"><span class="dim">${esc(h.cmdLabel ?? "Run this yourself")}:</span> <code style="overflow-wrap:anywhere">${esc(h.cmd)}</code> <button type="button" class="lnk" data-copy="${esc(h.cmd)}">Copy</button></p>` : ""}`; };
 // CI and approval are evidence, not a merge decision: unresolved threads and branch rules can still block the PR.
 function prLine() {
   const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
@@ -1187,7 +1191,7 @@ function reviewRow(p) {
       if (Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin)) info.unshift("Estimate based on the median of " + t.samples + " completed reviews in this repository (" + Math.round(t.typicalMin) + " min).");
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
-    const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Prioritize</button>';
+    const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Do next</button>';
     return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+lk("https://github.com/"+p.repo+"/pull/"+p.n,esc(p.repo.split("/").pop()+" #"+p.n))+reviewMeta(p)+' '+esc(p.title)+'</div><div class="sub">'+esc(p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':p.why)+'</div>'+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'">'+(active?'Stop':'Skip this version')+'</button></div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
@@ -1359,14 +1363,14 @@ function accounts(x) {
     const bad = a.login === "expired" || a.login === "missing", p = pf[a.key] ?? { mode: "auto", weekCap: 100, fiveCap: 100 };
     // The fix command comes from config.json ui.tokenHint ({dir} {email} {key} are filled in); without one, a plain sentence.
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
-    const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint ? " Fix it with:" : " Sign in again for this account."}</div>${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
+    const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint || a.signIn ? " Fix it with:" : " Sign in again for this account."}</div>${a.signIn ? `<pre class="cmd">${esc(a.signIn)}</pre>` : ""}${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
     return `<div class="card acct"><div class="row"><h2>Claude ${esc(a.key)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">${a.role === "builder" ? "builder" : "reviews"}</span><span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
       <div class="small dim">${esc(a.email ?? "")} · ${(a.doingNow ?? []).length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
       ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
       <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`}
-      ${a.loginExpires ? `<div class="small dim">Token valid until ${esc(a.loginExpires)}</div>` : ""}${fix}</div>`;
+      ${a.loginExpires ? `<div class="small dim">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? `<div class="small dim">Sign in again with: <code style="overflow-wrap:anywhere">${esc(a.signIn)}</code> <button type="button" class="lnk" data-copy="${esc(a.signIn)}">Copy</button></div>` : ""}${fix}</div>`;
   };
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
@@ -1899,7 +1903,7 @@ function upNext(kind) {
   }
   if (kind === "review" && L.some(u => u.target)) {
     put(box, L.map(u => `<div class="skrow"><div class="skmain">${prL(u.n,u.repo)} ${esc(u.repo)} · ${esc(u.title)}</div>
-      <div class="skact"><button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}">Skip</button></div></div>`).join(""));
+      <div class="skact">${u.target ? `<button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}">Skip</button>` : `<span class="dim small">Waiting for its commit</span>`}</div></div>`).join(""));
     return;
   }
   put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
@@ -2317,7 +2321,7 @@ document.addEventListener("click", async (ev) => {
     catch(err){input.focus();return toast(err.message,"bad");}
   }
   if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if (!/^[1-9]\d*$/.test(n) || !Number.isSafeInteger(Number(n))) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } return submitInput(inp, t.dataset.act, [n]); }
-  const [verb, part] = t.dataset.do.split(":");
+  const cut = t.dataset.do.indexOf(":"), verb = cut < 0 ? t.dataset.do : t.dataset.do.slice(0, cut), part = cut < 0 ? "" : t.dataset.do.slice(cut + 1); // only the first ":" splits: a target may hold one
   if (verb === "proc-stop" && !(await ask({ title: "Stop this program?", danger: true, yes: "Stop it", no: "Keep it", body: "It ends at once and anything it was doing is lost. Windows parts are never stopped from here." }))) return;
   if (verb === "restart" && part === "now" && !(await ask({ title: "Restart the PC now?", danger: true, yes: "Restart in 60 seconds", no: "Not yet", body: "The PC restarts after a 60 second countdown. Running jobs end. Press Cancel on the card during the countdown to stop it. Reviews and builds switch back on after you log in." }))) return;
   if (verb === "stop") {
