@@ -206,6 +206,13 @@ for (const [name, opts] of [
   folded = foldRun(opts);
   check(`F4 waits when ${name}`, !folded.calls.some((x) => x.startsWith("pr merge")) && (name !== "base has no open PR" || /no open PR/.test(folded.state.prs[11].wait)), { calls: folded.calls, wait: folded.state.prs[11].wait });
 }
+// A pause stops merges unless merge.whilePaused is on; then merges and folds still run and nothing else starts.
+folded = foldRun({ control: { state: "paused" } });
+check("F12 a paused builder merges nothing by default", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
+folded = foldRun({ control: { state: "paused" }, merge: { whilePaused: true } });
+check("F13 with merge.whilePaused a paused builder still folds a ready PR, with no model job", folded.calls.some((x) => x.startsWith("pr merge 11")) && !folded.state.job, folded.calls);
+folded = foldRun({ control: { state: "stopped" }, merge: { whilePaused: true } });
+check("F14 Stopped still stops merges, even with merge.whilePaused", !folded.calls.some((x) => x.startsWith("pr merge")), folded.calls);
 folded = foldRun({ fail: true });
 check("F5 refused fold records the head and a wait line", folded.calls.filter((x) => x.startsWith("pr merge")).length === 1 && /fold.*refused/i.test(folded.state.prs[11].wait), folded);
 folded = foldRun({ reset: false });

@@ -163,6 +163,7 @@ const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D,
 const RULES = [
   ["builder.skipBlockedIssues", "Builder", "Picking issues", "Skip issues labelled Blocked", "Issues waiting on someone else are left alone.", "bool", true, { on: "Blocked issues wait until the label comes off.", off: "Blocked issues are built too, even if they wait on someone." }],
   ["builder.lightStopsBuilds", "Builder", "Picking issues", "Light mode stops new builds", "Save the account when it runs low.", "bool", true, { on: "When usage is high, only fixes and merges start.", off: "New issue builds start even when usage is high." }],
+  ["builder.mergeWhilePaused", "Builder", "Merging", "Keep merging while paused", "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges ready PRs (approved, green, clean); no model job runs. With it off, a pause stops merges too.", "bool", false, { on: "A paused builder still merges ready PRs.", off: "A paused builder merges nothing." }],
   ["builder.mergeReady", "Builder", "Merging", "Merge ready PRs at once", "An approved, green PR with no open thread is merged right away.", "bool", false, { on: "Approved and green means merged within 5 minutes.", off: "Approved PRs wait for you to merge them." }],
   ["builder.starts24h", "Builder", "Limits", "Job starts in 24 h", "Most jobs the builder may start in 24 hours.", "num", 0, { min: 0, max: 500, unit: "jobs", zeroMeans: "no limit" }],
   ["builder.fixRounds24h", "Builder", "Limits", "Fix rounds per PR in 24 h", "Fix rounds one PR may get in 24 hours before it waits for you.", "num", 3, { min: 0, max: 50, unit: "rounds", zeroMeans: "no limit" }],
@@ -192,10 +193,10 @@ export function state() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
     ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
-    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light" })),
+    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light", sharedLane: r.repo === "docs" ? "docs" : null, ...(r.repo === "docs" ? { step: "Waits for the docs lane: one docs review at a time, and docs 1209 is in it." } : {}) })),
   ];
   const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1, model: W.settings["builder.model"], account: "primary" } : null;
-  const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
+  const acc = (key, email, role, week, five, doing) => ({ key, label: `Claude ${key}`, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
     control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
@@ -240,9 +241,10 @@ export function state() {
         ...(W.anyway[HELD] ? { runAnyway: W.anyway[HELD] } : {}) }] : [] },
     watcher: { state: W.control.reviews, prs },
     team: demoTeam(),
-    builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
+    builder: { state: W.control.builder, since: iso(T0 - 3 * H), enabled: W.control.builder === "on", mergeWhilePaused: W.rules["builder.mergeWhilePaused"] === true, readyToMerge: [1160], readyCheckedAt: iso(now - 9 * MIN), job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
     builderDetail: {
       job,
+      localWork: { state: "review-patch-ready", providerLabel: "Codex", target: "421", readyCount: 2, unsubmitted: true },
       openPrs: [
         { n: 1188, issue: 402, title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "a teammate's review" },
         { n: 1196, issue: 411, title: "Dashboard: weekly revenue chart", decision: "APPROVED", held: null, wait: "CI on the latest push" },

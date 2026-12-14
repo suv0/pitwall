@@ -28,6 +28,8 @@ jobs:
         run: node core/review-progress.selftest.mjs
       - name: Repository isolation
         run: node server/projects.selftest.mjs
+      - name: Page wording and time rules
+        run: node server/page.selftest.mjs
       - name: Project routing and discussion completeness
         run: node core/project-routing.selftest.mjs
       - name: Issue sync policy

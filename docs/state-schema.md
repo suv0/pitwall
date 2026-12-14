@@ -534,3 +534,16 @@ optional tool allow a suggestion. No tools, settings or job permissions change.
 ### PR follow-up activity
 
 An optional plain-text `prs[].nextAction` describes queued or running work on the observed head. It is informational and carries no authority to merge. The builder reads classic branch protection and applicable rulesets, checks required contexts, and counts unresolved review threads. Incomplete, outdated or inaccessible evidence stays unverified. A current approval can prioritize feedback from that reviewer without dismissing it. A later push requires a new observation.
+
+### What the page says when work stops (Truth pass, 14 Dec)
+
+All optional; without them the page keeps its older wording.
+
+- `builder.since` (ISO) and `builder.by`: when and by whom the builder's switch last changed. The Builder page says "Paused since ...".
+- `builder.mergeWhilePaused` (boolean): whether a paused builder still merges ready PRs. With `false` the switch help says "Merges stop too", and `builder.readyToMerge` (PR numbers) with `builder.readyCheckedAt` (ISO, the check that found them) lists what waits, with a **Keep merging while paused** button that sends `set rule.builder.mergeWhilePaused true`. The starter builder offers the same as `builder.merge.whilePaused` (default off; Stopped always stops merges).
+- `reviews.running`: `[{ "repo", "n", "account", "model", "startedAt" }]`, one per running review.
+- `reviews.capacity.limited`: `[{ "account": "review", "until": "ISO" }]`, who is used up. The page says "Claude review is used up until 15 Dec 00:00. Reviews run on ..." with the reviewer role's current pick from `providerRouting.roles.reviewer.auto`.
+- `watcher.prs[].sharedLane`: the name of a one-at-a-time lane the PR waits for (for example `docs`), or `null` for a general slot. With it the Reviews headline reads "3 running (2 code, 1 docs) · 2 code slots free · 5 queued"; send the waiting row's `why`/`step` as "Waits for the docs lane: ...".
+- `accounts[].label`: the account's display name ("Claude primary"). The pill shows what the account does now from `doingNow` ("3 reviews", "idle"); `role` shows as "default: builder".
+- `prs[]` may carry `open`, `mergeState` (GitHub's merge state), `protectionsSatisfied` (`true` for CLEAN, `false` for BLOCKED), `requiredApprovals`, `requiredChecks` and `unresolvedThreads`, which `core/pr-readiness.mjs` needs to call a PR ready. GitHub answers `UNKNOWN` for mergeability until it has computed it; re-read once before reporting it.
+- `builderDetail.localWork` with `state: "review-patch-ready"` shows once, on the Builder page, as "Codex wrote 2 patches offline. Its checks have not run yet"; only `running` work appears under Running now.
