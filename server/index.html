@@ -244,7 +244,7 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 #cfm textarea{width:100%;min-height:64px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical}
 #cfm .err{color:var(--bad);font-size:13.5px;min-height:1em;margin:6px 0 0}
 #cfm .row{margin-top:14px}
-@media (max-width:820px){.skact{justify-content:flex-start;flex-basis:100%}.skact button{padding:7px 12px}}
+@media (max-width:820px){.skact{justify-content:flex-start;flex-basis:100%}.skact button{padding:7px 12px}details.skmenu>summary,.skact button,.skmore button{min-height:44px}}
 @media (max-width:820px){.unrow{flex-wrap:wrap}.unrow .skmain{flex:1 1 calc(100% - 48px)}.unrow .skact{flex:1 1 100%;justify-content:flex-end;padding-left:28px}}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
 .g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}
@@ -1578,7 +1578,7 @@ function followUp() {
   let lastRepo = null;
   V("followRows").html = grouped.map(p => {
     const state = statusOf(p), repo = repoOfRow(p), title = " "+(p.title??"")+(p.author?" · by "+p.author:"");
-    const rk = repoShort(repo) || "", head = repos.length > 1 && rk !== lastRepo ? '<div class="skwho">' + esc(rk || "Other") + '</div>' : ""; lastRepo = rk;
+    const rk = repoShort(repo) || "", head = (repos.length > 1 || otherRepo(rk)) && rk !== lastRepo ? '<div class="skwho">' + esc(rk || "Other") + '</div>' : ""; lastRepo = rk;
     const reasons = state === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
     const unique = [...new Set(reasons)];
     return head + '<div class="item"><span class="pill ' + tags[state] + '">' + texts[state] +
@@ -1615,7 +1615,7 @@ function resumePreview() {
 function checkRow(x) {
   const who = String(x.by ?? "").trim().split(/\s+/)[0], prov = who ? who[0].toUpperCase() + who.slice(1) : "A coding agent";
   const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [];
-  const text = x.writtenOffline ? `${prov} wrote this patch offline. ${missing.length ? "Not run yet: " + missing.join(", ") + "." : "Its checks are done."} ${x.pushedBy ? esc(x.pushedBy) + " checks it" : "A check that is allowed to push looks at it"} before anything is pushed.` : esc(x.phase ?? "");
+  const text = x.writtenOffline ? `${esc(prov)} wrote this patch offline. ${missing.length ? "Not run yet: " + esc(missing.join(", ")) + "." : "Its checks are done."} ${x.pushedBy ? esc(x.pushedBy) + " checks it" : "A check that is allowed to push looks at it"} before anything is pushed.` : esc(x.phase ?? "");
   const det = [x.by ? `Written by ${esc(x.by)}${x.checker ? ", checked by " + esc(x.checker) : ""}.` : "", x.writtenOffline && x.status ? "Last check: " + esc(x.status) + "." : ""].filter(Boolean).join(" ");
   return `<div class="item wide"><div style="min-width:0;overflow-wrap:anywhere"><strong>${isL(x.n)}</strong><div class="sub">${text}</div>${det ? `<details class="more"><summary>Details</summary><div class="sub">${det}</div></details>` : ""}</div><span></span></div>`;
 }
@@ -2386,7 +2386,10 @@ function issueSync() {
   // b6: the daily time is in the page's zone; once it has passed today (or today's run is done) the next one is tomorrow.
   const ranToday = y.finishedAt && dayKey(y.finishedAt) === dayKey(Date.now()) && hm(y.finishedAt) >= String(y.at);
   const next = y.on ? `next run ${String(y.at) <= hm(Date.now()) || ranToday ? "tomorrow" : "today"} ${y.at}` : "daily run is off in Settings";
-  $("syncFoldNote").textContent = running ? "running now" : y.status === "failed" ? "last run failed" : y.on ? next : "off";
+  // A proposal waiting for your Okay is never hidden in the fold: the fold line says so and the fold opens once.
+  const okays = (y.items ?? []).filter((i) => i.action === "proposed" || i.action === "close-proposed").length;
+  $("syncFoldNote").textContent = okays ? `${okays} wait${okays === 1 ? "s" : ""} for your Okay` : running ? "running now" : y.status === "failed" ? "last run failed" : y.on ? next : "off";
+  if (okays && !card.dataset.opened) { card.open = true; card.dataset.opened = "1"; }
   $("syncWhen").textContent = running ? `started ${y.startedAt ? when(y.startedAt) : "just now"}${y.phase ? " · " + y.phase : ""}` : y.finishedAt ? `last run ${when(y.finishedAt)} · ${next}` : next;
   $("syncNote").textContent = y.docsSha ? `docs ${y.docsSha} · development ${y.devSha ?? "?"}` : "";
   const btn = $("syncBtn"); btn.disabled = running || (y.scope && !y.on); btn.textContent = running ? "Running…" : y.scope && !y.on?"Paused in Settings":"Sync now";
@@ -2490,10 +2493,11 @@ function skRow(s, shared = { line: "", reason: "" }) {
   if (shared.reason) s = { ...s, reason: "" };
   const n = +s.issue, acts = s.actions.filter((a) => SK_BTN[a]);
   const btn = (a, cls = SK_BTN[a][1]) => `<button class="small ${cls}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`;
-  // b5: the row's one main action stays a button; Close is never the main one, and never red in the menu.
-  const main = ["build", "okay", "unhide"].find((a) => acts.includes(a)) ?? (acts.length === 1 && acts[0] !== "close" ? acts[0] : null);
+  // b5: the row's one main action stays a button, chosen by its group: Close in "Close it" (plain, it still asks first),
+  // else Do next, Clear hold or Unhide. Close is never red on a row; the rest sit in the More menu.
+  const main = s.group === "close" && acts.includes("close") ? "close" : ["build", "okay", "unhide"].find((a) => acts.includes(a)) ?? (acts.length === 1 && acts[0] !== "close" ? acts[0] : null);
   const rest = acts.filter((a) => a !== main);
-  const btns = (main ? btn(main) : "") + (rest.length ? `<details class="skmenu"><summary aria-label="More actions for issue ${n}">More</summary><div>${rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join("")}</div></details>` : "");
+  const btns = (main ? btn(main, main === "close" ? "" : SK_BTN[main][1]) : "") + (rest.length ? `<details class="skmenu"><summary aria-label="More actions for issue ${n}">More</summary><div>${rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join("")}</div></details>` : "");
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
   return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
