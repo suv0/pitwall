@@ -40,7 +40,7 @@
       "meter": "unknown",
       "tools": [],
       "seat": { "endsAt": "2027-01-13", "restFile": "/home/you/.pitwall/seat-rest.json", "remindDays": 7,
-        "credits": { "total": 250000, "resetAt": "2027-01-13T19:00:00Z", "stateFile": "/home/you/.pitwall/seat-credits.json",
+        "credits": { "total": 100000, "resetAt": "2027-01-13T09:00:00Z", "stateFile": "/home/you/.pitwall/seat-credits.json",
           "factors": { "seat-large": { "input": 0.0011, "cacheRead": 0.00005, "cacheWrite": 0.0014, "output": 0.0033 } } } }
     }
   ],

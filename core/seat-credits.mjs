@@ -1,11 +1,11 @@
-// Seat credits: a seat paid by time that still has a credit allowance (a monthly token plan: "250,000 credits until the
+// Seat credits: a seat paid by time that still has a credit allowance (a monthly token plan: "100,000 credits until the
 // reset"). Most such plans have no usage API a key can read, so Pitwall estimates the credits from the token counts its
 // own jobs already log, converted with the per-token rates the provider's console shows, and lets you correct the
 // estimate by typing the number the console shows. Config, inside the provider's "seat":
 //   "credits": {
-//     "total": 250000,                         credits per cycle
-//     "resetAt": "2027-01-14T19:00:00+06:00",  when the credits reset (the console's "Credits reset time")
-//     "cycleStart": "2026-12-14T19:00:00+06:00" optional; default one calendar month before resetAt
+//     "total": 100000,                         credits per cycle
+//     "resetAt": "2027-03-01T09:00:00Z",       when the credits reset (the console's "Credits reset time")
+//     "cycleStart": "2027-02-01T09:00:00Z"     optional; default one calendar month before resetAt
 //     "stateFile": "/path/seat-credits.json",  where the typed console reading and the scan cache are kept
 //     "factors": { "<model>": { "input": 0.0011, "cacheRead": 0.00005, "cacheWrite": 0.0014, "output": 0.0033 } },
 //     "sources": [ { "type": "claude-transcripts", "dir": "~/.claude-seat/projects" },
@@ -114,6 +114,9 @@ function readLedger(text) {
 
 const readState = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
 const writeState = (f, s) => { try { const tmp = `${f}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(s)); renameSync(tmp, f); } catch {} };
+// The scan cache and the typed reading share the file: a scan keeps whatever reading is on disk when it writes, so a scan
+// that began before a Save never writes the old reading back.
+const writeCache = (f, s) => { const now = readState(f); writeState(f, { ...s, reading: now.reading ?? s.reading }); };
 
 // Collects every source's hour buckets since `since`, reusing the cache for files that did not change.
 export function collect(c, { since, sources, models, state }) {
@@ -161,7 +164,7 @@ export function seatCredits(c, { now = Date.now(), configDir = null, kind = null
   const state = readState(c.stateFile);
   const sources = c.sources?.length ? c.sources : kind === 'claude' && configDir ? [{ type: 'claude-transcripts', dir: join(configDir, 'projects') }] : [];
   const hours = collect(c, { since: start, sources, models: [...new Set([...models, ...Object.keys(c.factors)])], state });
-  writeState(c.stateFile, state);
+  writeCache(c.stateFile, state);
   const est = (a, b) => creditsIn(hours, c.factors, a, b);
   const r = state.reading && time(state.reading.at) >= start && time(state.reading.at) <= now && Number.isFinite(state.reading.remaining) ? state.reading : null;
   let calib = 1, remaining, source = 'estimate';
