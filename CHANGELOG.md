@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Reviewer scorecard: catch rate, false alarms and found later count only PRs that are merged or closed (an outcome line with `"final": false` waits), so a reviewer whose PRs are all still open shows a dash, not 0%.
+
 - Seat credits: a number typed from the console is never overwritten by a refresh that was already reading the logs. Reviewer scorecard help: a finding resolved after a new commit counts as fixed, and "found later" counts only points whose code then changed or a Request changes.
 
 - **Accounts: credits for a seat with an allowance.** A token plan with a monthly credit allowance and no usage API now gets a bar on its card: credits left, percent used, days to the reset, use per day and whether it lasts to the reset. It is an estimate from the tokens Pitwall's own jobs logged (Claude Code transcripts, Codex sessions or a plain usage file), priced with the console's per-token rates, and says so. "Correct it from the console" saves the number the console shows; the estimate then starts from it, scaled by how much of the console's count the logs saw. Config: `seat.credits` (core/README.md). A seat without it still shows no meter.

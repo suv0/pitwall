@@ -5,9 +5,10 @@
 //              "findings": [{ "path" | null, "line" | null, "severity": "must" | "should" | "nit" }],
 //              "cost": { "credits"?: n, "usd"?: n }, "reviewId"?: "..." }
 //   shadow:  the same with "shadow": true: a private second review of the same head, never posted.
-//   outcome: { "type": "outcome", "reviewId", "at", "fixed", "dismissed", "open", "laterOthers" }
+//   outcome: { "type": "outcome", "reviewId", "at", "fixed", "dismissed", "open", "laterOthers", "final"? }
 //            what happened to the posted findings (fixed = the code under it changed; dismissed = resolved or merged
-//            with no change), and how many must-fix points people found after the review.
+//            with no change), and how many must-fix points people found after the review. final: false while the PR is still open; only settled
+//            outcomes (final missing or true) count, so a day-old open PR never reads as a 0% catch rate.
 //   skip:    { "type": "skip", "key", "at", "why" } a sampled shadow that could not run.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
@@ -36,7 +37,7 @@ export function comparePair(p, s) {
 }
 
 function stats(reviews, outcomes) {
-  const out = reviews.map((r) => (r.reviewId ? outcomes.get(r.reviewId) : null)).filter(Boolean);
+  const out = reviews.map((r) => (r.reviewId ? outcomes.get(r.reviewId) : null)).filter((o) => o && o.final !== false);
   const fixed = out.reduce((n, o) => n + (o.fixed ?? 0), 0), dismissed = out.reduce((n, o) => n + (o.dismissed ?? 0), 0);
   const later = out.reduce((n, o) => n + (o.laterOthers ?? 0), 0);
   const credits = reviews.map((r) => r.cost?.credits).filter(Number.isFinite), usd = reviews.map((r) => r.cost?.usd).filter(Number.isFinite);
