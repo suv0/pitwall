@@ -72,7 +72,7 @@ Old `accounts`, `first` and string `models` continue to work. Role choices from 
 
 ## On the panel
 
-`brain.mjs` shows running reviews (provider, model, lane, step, time against the limit), the queue, and the latest verdicts. Each review's own verdict is shown in the panel's words (`LOOKS_GOOD` as approve, `BLOCKERS` as request changes), but the reviewer only ever comments. In dry run, a card says how many reviews are saved and not posted. Settings has the main switches, caps and role choices. `pause`, `resume`, `stop`, `review <PR>` and `review-stop <PR>` work. With `"router": true` the panel also shows provider routing and available usage readings.
+`brain.mjs` shows running reviews (provider, model, lane, step, time against the limit), the queue, and the latest verdicts. Each review's own verdict is shown in the panel's words (`LOOKS_GOOD` as approve, `BLOCKERS` as request changes), but the reviewer only ever comments. In dry run, a card says how many reviews are saved and not posted. Settings has the main switches, caps and role choices. `pause`, `resume`, `stop`, `review <PR>`, `review-stop <PR>` and `review-unskip <PR>` (the Undo after a skip) work. With `"router": true` the panel also shows provider routing and available usage readings.
 
 ## GitHub limits
 
@@ -80,7 +80,7 @@ A used-up GitHub rate limit pauses the whole tick: the shared pause (`core/ghlim
 
 ## Running the builder and the reviewer together
 
-The panel runs one brain at a time. To see both parts, point it at the combined brain, `brains/both.mjs`. It starts `builder/brain.mjs` and `reviewer/brain.mjs`, merges their state (control switches, health chips, "Needs you" cards, limits, settings, history and activity), and sends each button to the part that owns it: `build` and `note` go to the builder, `review` and `review-stop` to the reviewer, `pause`, `resume` and `stop` with `builder` or `reviews` to that part and with `all` to both, and `set rule.builder.*` / `set rule.reviewer.*` to the matching part. If one part fails to answer, the other still shows, with a card saying which one broke.
+The panel runs one brain at a time. To see both parts, point it at the combined brain, `brains/both.mjs`. It starts `builder/brain.mjs` and `reviewer/brain.mjs`, merges their state (control switches, health chips, "Needs you" cards, limits, settings, history and activity), and sends each button to the part that owns it: `build` and `note` go to the builder, `review`, `review-stop` and `review-unskip` to the reviewer, `pause`, `resume` and `stop` with `builder` or `reviews` to that part and with `all` to both, and `set rule.builder.*` / `set rule.reviewer.*` to the matching part. If one part fails to answer, the other still shows, with a card saying which one broke.
 
 ```json
 { "brain": ["node", "/path/to/brains/both.mjs", "--builder-config", "/path/to/builder.config.json", "--reviewer-config", "/path/to/reviewer.config.json"] }

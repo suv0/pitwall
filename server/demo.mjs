@@ -103,6 +103,8 @@ history.push({ t: iso(T0 - 5 * H), src: "builder", text: "fix 1188 ended: timed 
 builds.push({ t: iso(T0 - 5 * H), kind: "fix", target: 1188, outcome: "timed", note: "(PR 1188): ran past its time limit", minutes: 50 });
 for (const m of [170, 110, 50]) builds.push({ t: iso(T0 - m * MIN), kind: "build", target: 409, outcome: "failed", note: "the account's login has expired", minutes: 2 });
 builds.push({ t: iso(T0 - 2 * H - 40 * MIN), kind: "merge", target: 1192, outcome: "merged", note: "", minutes: 4 });
+// One docs PR reviewed four times today, verdicts going back and forth: Review history groups it with its rounds.
+for (const [m, event] of [[300, "REQUEST_CHANGES"], [210, "APPROVE"], [130, "REQUEST_CHANGES"], [40, "APPROVE"]]) verdicts.push({ repo: "docs", n: 1209, event, t: iso(T0 - m * MIN), author: "carol" });
 verdicts.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 
@@ -234,7 +236,7 @@ export function state() {
       }
       return rows;
     })(),
-    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0,
+    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting | Codex preferences: gpt-6.1-sol, then gpt-6.1-mini`, checkedMin: 1, held: 0,
       // A review you picked that the daily allowance holds (2.28.0): Claude primary keeps the rest of today's allowance
       // for builds, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
       paceHeld: demoMode() === "spread" && W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
@@ -436,8 +438,15 @@ export function act(verb, args) {
   if (verb === "review-stop") {
     const n = Number(a), was = W.reviews.some((r) => r.n === n);
     W.reviewFirst = W.reviewFirst.filter((p) => p !== n);
+    const skipped = W.waiting.find((r) => r.n === n); if (skipped && !was) W.skipped = [...(W.skipped ?? []).filter((r) => r.n !== n), skipped];
     W.reviews = W.reviews.filter((r) => r.n !== n); W.waiting = W.waiting.filter((r) => r.n !== n); note(`review-stop ${a}`);
     return { ok: true, output: `${was ? "Stopped" : "Skipped"} the review of PR ${a} until its next push. (demo)` };
+  }
+  if (verb === "review-unskip") { // Undo after Skip this version: the PR waits in the queue again
+    const n = Number(a), back = (W.skipped ?? []).find((r) => r.n === n);
+    if (!back) return { ok: false, output: `PR ${a} is not skipped. (demo)` };
+    W.skipped = W.skipped.filter((r) => r.n !== n); W.waiting.push(back); note(`review-unskip ${a}`);
+    return { ok: true, output: `PR ${a}: skip undone. It is queued again. (demo)` };
   }
   if (verb === "handoff") { // hand a card to a model: the demo only records it on the card
     const n = W.needs.find((x) => x.handoffKey === b);

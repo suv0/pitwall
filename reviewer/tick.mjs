@@ -54,6 +54,9 @@ const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); w
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const control = readJson(P.control, {});
 const stops = control.stopPr ?? [], first = control.reviewFirst ?? [];
+// Undo of a skip from the panel (brain.mjs review-unskip): forget the skipped commit, so the PR is queued again.
+const unskips = Array.isArray(control.unskip) ? control.unskip : [];
+for (const [key, st] of Object.entries(state.prs)) if (st?.skipHead && unskips.includes(`${key}@${st.skipHead}`)) delete st.skipHead;
 // Run anyway: reviews a person let skip the daily allowance, one commit each ({ kind, target: "repo#n@head", provider?, at }).
 // Used once: dropped when the review starts, when the PR moves to another commit or leaves the queue, or after 24 hours.
 const anyway = (Array.isArray(control.runAnyway) ? control.runAnyway : []).filter((x) => x && x.kind === "review" && typeof x.target === "string" && Date.now() - Date.parse(x.at) < 24 * 3600_000);
@@ -351,7 +354,7 @@ state.checkedAt = now();
 state.lastReport = report;
 save();
 // Acknowledge only after persisting the skip and only for repositories we could read.
-if (!PLAN && (stops.length || first.length || anyway.length || (control.runAnyway ?? []).length)) {
+if (!PLAN && (stops.length || first.length || unskips.length || anyway.length || (control.runAnyway ?? []).length)) {
   const latest = readJson(P.control, {});
   // Run anyway entries: keep only the ones still waiting for this exact commit (a newer click is kept as it is).
   latest.runAnyway = (Array.isArray(latest.runAnyway) ? latest.runAnyway : []).filter((x) => {
@@ -361,6 +364,7 @@ if (!PLAN && (stops.length || first.length || anyway.length || (control.runAnywa
   });
   const scanned = x => completedRepos.has(typeof x === "string" ? x.split("#")[0] : cfg.repos[0]);
   latest.stopPr = (latest.stopPr ?? []).filter(x => !stops.includes(x) || (!consumed.has(x) && !scanned(x)));
+  latest.unskip = (Array.isArray(latest.unskip) ? latest.unskip : []).filter(x => !unskips.includes(x));
   latest.reviewFirst = (latest.reviewFirst ?? []).filter(x => !first.includes(x) || !scanned(x) ||
     (candidates.some(c => matches([x], c.repo, c.pr.number, c.pr.headRefOid)) &&
       !state.jobs.some(j => matches([x], j.repo, j.number, j.head))));

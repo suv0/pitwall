@@ -202,6 +202,21 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
   const afterStop = JSON.parse(readFileSync(join(data,"state.json")));
   check("same-number PR in another repo remains eligible",scoped.code===0 &&
     afterStop.prs["o/r#3"]?.skipHead===head && afterStop.lastReport.some(r=>r.key==="o/other#3" && r.ok),scoped);
+  { // Undo of a skip: the brain queues the recorded commit for the next tick, which forgets the skip.
+    const savedState = readFileSync(join(data,"state.json"),"utf8"), ctl = () => JSON.parse(readFileSync(join(data,"control.json"),"utf8"));
+    writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused"}));
+    check("unskip of a PR that is not skipped is refused", run(brain,["--config",cfgFile,"review-unskip","o/other#3@"+head],env).code === 1);
+    const un = run(brain,["--config",cfgFile,"review-unskip",pin],env);
+    check("unskip of a recorded skip is queued for the tick", un.code === 0 && ctl().unskip?.includes(pin), un);
+    writeFileSync(join(data,"state.json"),JSON.stringify({lastReport:[{key:"o/r#3",ok:true,head}]}));
+    check("a new skip of the same commit drops the pending unskip", command(pin).code === 0 && !ctl().unskip?.includes(pin) && ctl().stopPr?.includes(pin));
+    writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused",stopPr:[pin]}));
+    check("unskip before the tick read the skip just takes it off the list", run(brain,["--config",cfgFile,"review-unskip",pin],env).code === 0 && !ctl().stopPr?.includes(pin));
+    writeFileSync(join(data,"state.json"),savedState); writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused",unskip:[pin]}));
+    const tk = run(TICK,["--config",cfgFile],env), after = JSON.parse(readFileSync(join(data,"state.json"),"utf8"));
+    check("the tick forgets the skipped commit and clears the unskip", !after.prs?.["o/r#3"]?.skipHead && !(ctl().unskip ?? []).length, { tk, prs: after.prs, ctl: ctl() });
+    writeFileSync(join(data,"state.json"),savedState); writeFileSync(join(data,"control.json"),"{}");
+  }
   writeFileSync(cfgFile,JSON.stringify({...multi,repos:["o/r"]}));
   writeFileSync(join(data,"control.json"),"{}");
   // a finished review whose post hits the limit stays queued, to be posted when the limit is over

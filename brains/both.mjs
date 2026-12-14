@@ -7,6 +7,7 @@
 //   node brains/both.mjs build <issue>  |  note <text>          -> builder
 //   node brains/both.mjs hold-merge <PR>  |  hold-keep <PR>     -> builder
 //   node brains/both.mjs review <PR>  |  review-stop <PR>       -> reviewer
+//   node brains/both.mjs review-unskip <PR>                    -> reviewer
 //   node brains/both.mjs set rule.builder.<key> <value>         -> builder
 //   node brains/both.mjs set rule.reviewer.<key> <value>        -> reviewer
 //   node brains/both.mjs defaults                               -> both: every setting back to its default

@@ -6,6 +6,7 @@
 //   node reviewer/brain.mjs pause|resume|stop reviews|all
 //   node reviewer/brain.mjs review <PR number>          put this PR first on the next tick
 //   node reviewer/brain.mjs review-stop <PR number>     end its running review, or skip it until its next push
+//   node reviewer/brain.mjs review-unskip <PR number>   take a skip back (the Undo after Skip this version)
 //   node reviewer/brain.mjs focus <login,login|none> <hours>  review only these people's PRs (0 h = until you end it)
 //   node reviewer/brain.mjs set rule.reviewer.<key> <value>
 //   node reviewer/brain.mjs defaults                         every setting back to its default (settings.json is copied first)
@@ -113,7 +114,7 @@ if (verb && verb !== "--json") {
       say(false, "Choose a current PR row with its repository and commit.");
     const key = stop ? "stopPr" : "reviewFirst";
     // reviewFirstAt: when each pick was made, so a pick made during a review focus can run past it (core/focus.mjs).
-    saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])], ...(stop ? {} : { reviewFirstAt: { ...(control.reviewFirstAt ?? {}), [String(target)]: now() } }) });
+    saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])], ...(stop ? { unskip: (control.unskip ?? []).filter((x) => x !== target) } : { reviewFirstAt: { ...(control.reviewFirstAt ?? {}), [String(target)]: now() } }) });
     // A click always gets its answer at once: running, held by the daily allowance (and why), or put first.
     const pk = String(target).split("@")[0], held = state.paceHeld?.[pk];
     const runningNow = (state.jobs ?? []).some((j) => `${j.repo}#${j.number}` === pk);
@@ -121,6 +122,18 @@ if (verb && verb !== "--json") {
     if (runningNow) say(true, `${pk}: its review is already running.`);
     if (held && String(target).endsWith(`@${held.head}`)) say(true, `${pk}: put first, but held right now by the daily allowance (${String(held.why).replace(/^(pace brake|allowance): /, "")}). It starts on its own when the pace allows${(held.roomFor ?? []).length ? ", or press Run anyway on its row" : ""}. Nothing failed.`);
     say(true, `${pk}: put first. It starts at the next check if a slot and a provider are free.`);
+  }
+  // Undo a skip: the PR is queued again at its current commit. A skip not yet read by the tick is simply taken off the
+  // list; one the tick already recorded (skipHead) is cleared by the next tick through control.unskip.
+  if (verb === "review-unskip") {
+    const stops = control.stopPr ?? [], st = readJson(P.state, {});
+    const single = cfg.repos.length === 1 && /^[1-9]\d{0,8}$/.test(String(arg)) ? `${cfg.repos[0]}#${arg}` : null;
+    const hit = (x) => String(x) === String(arg) || (single && (String(x) === String(arg) || String(x).startsWith(single + "@")));
+    const recorded = Object.entries(st.prs ?? {}).filter(([k, v]) => v?.skipHead && (`${k}@${v.skipHead}` === String(arg) || k === single)).map(([k, v]) => `${k}@${v.skipHead}`);
+    if (!stops.some(hit) && !recorded.length) say(false, "That PR is not skipped.");
+    saveControl({ ...control, stopPr: stops.filter((x) => !hit(x)), ...(recorded.length ? { unskip: [...new Set([...(control.unskip ?? []), ...recorded])] } : {}) });
+    appendLog(cfg, `panel: review-unskip ${arg}`);
+    say(true, `${String(recorded[0] ?? single ?? arg).split("@")[0]}: skip undone. It is queued again.`);
   }
   // Run anyway: let one held review skip the daily allowance, once, at this commit. Refused unless the allowance holds it
   // now and the router named a provider with room (the provider, if given, must be one of those). Usage limits still apply.
