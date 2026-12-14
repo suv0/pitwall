@@ -22,7 +22,7 @@ const MIN = 60_000, H = 60 * MIN, D = 24 * H;
 const HELD = 1219; // the review the daily allowance holds in the demo
 // The next share of the daily allowance: the demo's next local midnight.
 const nextMidnight = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
-// The usage mode the demo runs in: Run free (the default) until Spread it out is pressed or set in Settings.
+// The usage mode the demo runs in: Run free (the default) until Make it last until reset is pressed or set in Settings.
 const demoMode = () => W.rules["allowance.mode"] ?? "free";
 const iso = (ms) => new Date(ms).toISOString();
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
@@ -304,7 +304,7 @@ export function state() {
     ],
     needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) }))
       // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts and limits.
-      .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H }] })),
+      .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H, resetsAt: ENDS.codex }] })),
     extra: {
       verdicts, builds,
       usageHistory: usageHistory.filter((r) => Date.parse(r.at) > now - 8 * D),

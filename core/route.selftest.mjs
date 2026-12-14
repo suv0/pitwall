@@ -231,7 +231,7 @@ check("E15 engine on an accounts-only config routes through the engine (candidat
 
 // The daily allowance with the engine: Claude and Codex each have their own allowance (aheadDays 0, UTC days).
 const usedW = { w: 0.6, was: 0.3 };
-const eAl = { allowance: { ...AL, aheadDays: 0 } }; // Spread it out
+const eAl = { allowance: { ...AL, aheadDays: 0 } }; // Make it last until reset
 E("A30 Codex's allowance used, Claude has some: Claude takes the light build", eRun({ kind: "build", size: "light" }, onP, onP, usedW, eAl), "primary", null);
 r = eRun({ kind: "build", size: "light" }, usedW, usedW, usedW, eAl);
 check("A31 every provider's allowance used: the build waits, with the allowance as the reason", r, r.hold && r.paceHold && /today's allowance/.test(r.why));

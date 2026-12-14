@@ -329,7 +329,7 @@ assert.doesNotMatch(linked("run 15 min, 2026-12-13, #123abc <img>","builder"),/h
   assert.equal(gateRA("run-anyway-cancel", ["review", T, "primary"]), null, "cancel takes no provider");
   assert.equal(gateRA("run-anyway-cancel", ["build", "12"]), null, "builds have nothing to cancel");
   // The demo brain: Run anyway only on its held review, the flag shows on the row, and cancel takes it back.
-  demo.act("set", ["rule.allowance.mode", "spread"]); // the demo runs free; a held review needs Spread it out
+  demo.act("set", ["rule.allowance.mode", "spread"]); // the demo runs free; a held review needs Make it last until reset
   const ph = () => demo.state().reviews.paceHeld[0];
   assert.equal(ph().picked, true, "the demo's held review is a pick");
   assert.ok(ph().roomFor.length === 2 && ph().actions.includes("run-anyway") && ph().brakes[0].state === "allowance", "held review carries its reason as fields");

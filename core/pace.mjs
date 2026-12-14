@@ -4,8 +4,8 @@
 //   free    "Run free" (the default): nothing is slowed or held by pace. Jobs run until a provider is truly out (its
 //           week or 5 hour window at 100%, or a cap you set), and then go to another provider with room. When a week
 //           would run out more than a day before its reset at the recent rate, the panel warns (runOut below) and
-//           offers Pause all, Pause reviews, Focus and Spread it out.
-//   spread  "Spread it out": the daily allowance below decides what new work may start.
+//           offers Pause all, Pause reviews, Focus and Make it last until reset.
+//   spread  "Make it last until reset": the daily allowance below decides what new work may start.
 //
 // Pacing: spend each paid week so it ends near a goal (default 98%) at its reset. Not all on day one, and not left
 // over when the week resets (unused weekly limit is lost; it does not carry over).
@@ -225,7 +225,7 @@ export function pacePlan(usage, { history = [], now = Date.now(), pace = {}, cap
     const runsOutAt = rate > 0 ? (used >= wall ? now : Math.round(now + ((wall - used) / rate) * H)) : used >= wall ? now : null;
     const runsOut = runsOutAt != null && runsOutAt < a.weekResets;
     const earlyH = runsOut ? Math.round((a.weekResets - runsOutAt) / H) : 0, early = runsOut && earlyH > EARLY_H;
-    // Worked out in both modes, so Run free can show what Spread it out would allow; it only holds work in "spread".
+    // Worked out in both modes, so Run free can show what Make it last until reset would allow; it only holds work in "spread".
     const allowance = al.mode !== "off" ? allowanceOf({ key, used, resetsAt: a.weekResets, cap: wall }, { points: points(history, key, now), now, settings: al, baseline: base, chat: chat.has(key), timeZone: al.timeZone }) : null;
     out[key] = { key, state, used, goal, line: +line.toFixed(3), perHour: rate, budgetPerHour: +budget.toFixed(5), projected: +projected.toFixed(3), expires: +Math.max(0, goal - projected).toFixed(3), hoursLeft: Math.round(hoursLeft), resetsAt: a.weekResets, runsOut, runsOutAt, earlyH, early, allowance, why };
   }

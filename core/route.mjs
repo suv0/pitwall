@@ -160,22 +160,30 @@ export function pacingState({ config = loadRouteConfig(), usage = readCache(), n
   } catch { return null; }
 }
 
-// The run-out warning as a Needs you card (it shows on the phone too): one per provider whose week, at the recent rate,
-// runs out more than a day before its reset. The words change at most once a day (the day and whole days), so the
-// card is not re-raised on every reading. pacing: pacingState(). Buttons: Pause all, Pause reviews only, Focus, and
-// Spread it out (only while Run free).
+// The run-out warning as ONE card for every provider whose week, at the recent rate, runs out more than a day before
+// its reset. A heads-up (owner "info": shown, not counted as needing you) unless one runs out within a day (then
+// owner "you"). Nothing in it is broken, so it carries no hand-off (noHandoff). The words change at most once a day.
+// Buttons, each saying what it does: Pause all, Pause reviews only, Focus, and in Run free "Make it last until reset"
+// (switches the usage mode; never styled as the main action).
 export function runOutCards(pacing, { now = Date.now() } = {}) {
-  if (!pacing?.windows) return [];
+  const ws = (pacing?.windows ?? []).filter((w) => w.early && w.runsOutAt && w.state !== "out");
+  if (!ws.length) return [];
   const spread = pacing.allowance?.mode === "spread";
   const day = (t) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(t);
-  return pacing.windows.filter((w) => w.early && w.runsOutAt && w.state !== "out").map((w) => {
-    const days = Math.round(w.earlyH / 24), by = days >= 2 ? `about ${days} days` : "more than a day";
-    return { severity: "medium", owner: "you", key: `runout-${w.key}`,
-      text: `At this rate ${w.name} runs out on ${day(w.runsOutAt)}, ${by} before its reset.`,
-      status: spread ? "Spread it out is on, so jobs already wait for each day's share; this is how fast it is going anyway." : "Run free keeps every job going. To make it last, pause work, focus on one person's reviews, or spread it out over the days left.",
-      actions: [{ label: "Pause all", verb: "pause", args: ["all"] }, { label: "Pause reviews only", verb: "pause", args: ["reviews"] }, { label: "Focus", go: "reviews" },
-        ...(spread ? [] : [{ label: "Spread it out", verb: "set", args: ["rule.allowance.mode", "spread"], primary: true }])] };
-  });
+  const each = ws.map((w, i) => `${w.name}${i ? "" : " runs out"} on ${day(w.runsOutAt)} (its week resets ${day(w.resetsAt)})`);
+  const lasts = ws.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
+  const soon = ws.some((w) => w.runsOutAt - now < 24 * 3600_000);
+  const make = `Make it last until reset: new builds and reviews wait for each provider's daily share, so ${lasts}; fixes, merges and Build first issues still run. Switch back in Settings > Usage and pacing.`;
+  return [{ severity: "medium", owner: soon ? "you" : "info", key: "usage-runout", noHandoff: true,
+    text: `Usage: at this rate ${each.join(", and ")}.`,
+    status: spread ? "Make it last until reset is on, so new jobs already wait for each day's share." : "Nothing is slowed down now (Run free). If you want it to last:",
+    notes: ["Pause all: stops new builds and reviews on every provider until you switch them on again; running jobs finish.",
+      "Pause reviews only: stops new reviews on every provider; builds and fixes keep going.",
+      "Focus: on the Reviews page, review only the people you pick; the others wait.", ...(spread ? [] : [make])],
+    actions: [{ label: "Pause all", verb: "pause", args: ["all"], help: "Stops new builds and reviews on every provider; running jobs finish." },
+      { label: "Pause reviews only", verb: "pause", args: ["reviews"], help: "Stops new reviews on every provider; builds and fixes keep going." },
+      { label: "Focus", go: "reviews", help: "Opens Reviews, where you pick whose PRs to review." },
+      ...(spread ? [] : [{ label: "Make it last until reset", verb: "set", args: ["rule.allowance.mode", "spread"], help: `Slows new jobs so ${lasts}; fixes and Build first still run.` }])] }];
 }
 
 // ---- Provider engine view (config.engine): what sample jobs would get now, and the last real decisions. --------------

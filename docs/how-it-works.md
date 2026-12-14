@@ -71,10 +71,10 @@ A fixed role keeps its chosen provider/model and waits if it cannot run. The **F
 
 A provider configured with a meter waits when that reading is stale or unreadable. A provider explicitly configured without a meter may run with unknown room. Older Claude-only configurations keep their existing behavior, including their default choice when usage cannot be read. Brains may still send an **If limits run low** card with their own step names; the job's reason explains its actual route.
 
-### Usage mode: Run free or Spread it out
+### Usage mode: Run free or Make it last until reset
 
-- **Run free** (the default): nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. When a week would run out more than a day before its reset, the Overview and Needs you say so ("At this rate Primary runs out Wed 16 Dec 14:00, 4 days before its reset") with **Pause all**, **Pause reviews only**, **Focus** and **Spread it out**.
-- **Spread it out**: each provider gets a daily share of its week (the room left divided by the days to its reset, unspent room rolls forward, a busy day may spend ahead, and on the last day everything left may be spent). A job starts while it fits in today's share, else another provider takes it or it waits for the next share at midnight.
+- **Run free** (the default): nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. When a week would run out more than a day before its reset, the Overview and Needs you say so ("At this rate Primary runs out Wed 16 Dec 14:00, 4 days before its reset") with **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset**.
+- **Make it last until reset**: each provider gets a daily share of its week (the room left divided by the days to its reset, unspent room rolls forward, a busy day may spend ahead, and on the last day everything left may be spent). A job starts while it fits in today's share, else another provider takes it or it waits for the next share at midnight.
 - In both modes, when jobs compete for a slot: fixes and merges first, then builds, then reviews. Each switch is under Settings > Usage and pacing.
 
 Background jobs also run without Claude's advisor tool, except on critical work (it re-reads the whole job on every call), and the agents a job starts use the job's own model.

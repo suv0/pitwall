@@ -132,6 +132,11 @@ h2{font:600 15px var(--sans);color:var(--fg);margin:0}
 .need{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;border-radius:var(--r);padding:13px 16px;align-items:start;border:1px solid}
 .need.warn{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
 .need.bad{background:var(--bad-bg);border-color:oklch(0.7 0.17 25 / .4)}
+/* a heads-up (owner "info"): worth knowing, nothing broken; it is not counted as needing you */
+.need.info{background:var(--info-bg);border-color:var(--line)}
+.need.info .ic svg{stroke:var(--info)}
+.need ul.notes{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--dim)}
+.need ul.notes li{margin:2px 0}
 .need .ic svg{width:20px;height:20px;display:block;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
 .need.warn .ic svg{stroke:var(--warn)}.need.bad .ic svg{stroke:var(--bad)}
 .need b{font-weight:600}.need p{margin:4px 0 0;color:var(--dim);font-size:13px}
@@ -1008,6 +1013,8 @@ const tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : 
 const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
+// A heads-up (owner "info", 2.28.0: the usage warning) shows with the real cards but is never counted as needing you.
+const counts = (n) => !quiet(n) && n.owner !== "info";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
 // state "warn" (sent, but something needs you, e.g. a sign-in) or "bad" (nothing was started); cmd is a command for you
 // to copy and run yourself: the page only copies it, never runs it.
@@ -1036,18 +1043,19 @@ function overview(x) {
   try { prLine(); } catch {}
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
-  const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
+  const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"], info: ["info", "Heads-up"] };
   // A card button pressed in the last 3 minutes stays visibly "sent" until the controller's state catches up.
   const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
   const btn = (a) => a.verb ? (!a.copy && Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
-      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}>${esc(a.label)}</button>`)
-    : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
+      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`)
+    : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}"${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? ext(a.url, a.label) : "";
-  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
-      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
-  $("needsNote").textContent = nl.length ? `${nl.length} open` : "";
+  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
+      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${Array.isArray(n.notes) && n.notes.length ? `<ul class="notes">${n.notes.map((x) => `<li>${esc(tidy(String(x)))}</li>`).join("")}</ul>` : ""}${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
+  const nc = nl.filter(counts).length;
+  $("needsNote").textContent = nc ? `${nc} open` : nl.length ? "heads-up only" : "";
   V("needs").html = nl.length ? nl.map(card).join("")
     : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
     : `<div class="allgood">${ICON.ok}<span>No action needed right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`;
@@ -1874,7 +1882,7 @@ function render() {
   document.body.classList.toggle("notlive", nolive);
   $("banner").hidden = !nolive;
   if (nolive) $("banner").textContent = `Not live: last update ${hm(lastOk)} ${UI.tzLabel}.${offline ? " The panel server is not answering." : S.stale ? " The agents' controller is not answering." : ""} Trying again…`;
-  const nl = (S.needsYou ?? []).filter((n) => !quiet(n)), high = nl.some((n) => n.severity === "high");
+  const nl = (S.needsYou ?? []).filter(counts), high = nl.some((n) => n.severity === "high");
   const nb = $("navNeeds"); nb.hidden = !nl.length; nb.textContent = nl.length; nb.className = "cnt " + (high ? "bad" : "warn"); nb.setAttribute("aria-label", `${nl.length} need${nl.length === 1 ? "s" : ""} you`);
   $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
   setTitle();
@@ -1888,7 +1896,7 @@ function render() {
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
-  const p = route().p, n = (S?.needsYou ?? []).filter((q) => !quiet(q)).length;
+  const p = route().p, n = (S?.needsYou ?? []).filter(counts).length;
   document.title = `${n ? `(${n}) ` : ""}${PAGES[p]} · ${UI.title}`;
 }
 
@@ -2012,7 +2020,7 @@ function riskyText(key, value) {
 // Every setting the page sends goes through here: a risky value asks first (Cancel is the default), then sends the flag.
 async function setRule(key, value, revert) {
   const r = riskyText(key, value);
-  // The usage mode and its settings change the limit lines at once (Spread it out from the run-out warning).
+  // The usage mode and its settings change the limit lines at once (Make it last until reset from the run-out warning).
   if (!r) { const ok = await act("set", [key, value]); if (ok && /^(rule\.)?allowance\./.test(key) && typeof loadLadder === "function") loadLadder(); return ok; }
   if (!(await ask({ title: r.title, body: r.text, yes: "Turn it on", no: "Cancel" }))) { revert?.(); return false; }
   return act("set", [key, value, "confirmed"]);
@@ -2808,12 +2816,17 @@ function loadLadderView(d) {
   // The run-out warning: a week that, at the recent rate, runs out more than a day before its reset, with its answers.
   const dt = (x) => { const b = bdD(x); return b ? `${WD[b.getUTCDay()]} ${b.getUTCDate()} ${MON[b.getUTCMonth()]} ${hm(x)}${tzL()}` : "?"; };
   const earlyTxt = (h) => h >= 36 ? `${Math.round(h / 24)} days` : `${h} hours`;
-  const warnText = (w) => `At this rate ${w.name} runs out ${dt(w.runsOutAt)}, ${earlyTxt(w.earlyH)} before its reset.`;
-  const warnBtns = () => notLive() ? "" : `<span class="wbtns"><button class="small" data-do="pause:all">Pause all</button><button class="small" data-do="pause:reviews">Pause reviews only</button><button class="small" data-go="reviews">Focus</button>${mode === "spread" ? "" : '<button class="small go" data-set2="rule.allowance.mode:spread">Spread it out</button>'}</span>`;
+  const warnText = (w) => `${w.name} runs out ${dt(w.runsOutAt)}, ${earlyTxt(w.earlyH)} before its reset`;
   const early = pw.filter((w) => w.early && w.runsOutAt && w.state !== "out");
-  const warnLines = () => early.map((w) => `<div class="allgood stale" role="status">${ICON.warn}<span>${esc(warnText(w))}${mode === "spread" ? "" : " Nothing is slowed down in Run free."}${warnBtns()}</span></div>`).join("");
-  const modeLine = () => line("mute", "ok", mode === "spread" ? "Usage mode: Spread it out. Each provider gets a daily share of its week; held jobs start at the next share. Change it in Settings > Usage and pacing."
-    : "Usage mode: Run free. Nothing is slowed down; a job moves to another provider when one is out. Spread it out (Settings > Usage and pacing) gives each provider a daily share instead.");
+  const day = (x) => { const b = bdD(x); return b ? `${WD[b.getUTCDay()]} ${b.getUTCDate()} ${MON[b.getUTCMonth()]}` : "?"; };
+  const lasts = () => early.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
+  // One usage line for every provider running out early, one row of plain buttons (none is the main one), and what
+  // each button does in words (the phone has no tooltips).
+  const warnBtns = () => notLive() ? "" : `<span class="wbtns"><button class="small" data-do="pause:all" title="Stops new builds and reviews on every provider; running jobs finish.">Pause all</button><button class="small" data-do="pause:reviews" title="Stops new reviews on every provider; builds and fixes keep going.">Pause reviews only</button><button class="small" data-go="reviews" title="Opens Reviews, where you pick whose PRs to review.">Focus</button>${mode === "spread" ? "" : `<button class="small" data-set2="rule.allowance.mode:spread" title="${esc(`Slows new jobs so ${lasts()}; fixes and Build first still run.`)}">Make it last until reset</button>`}</span>`;
+  const warnHelp = () => `<span class="sub" style="display:block;margin-top:6px">Pause all stops new builds and reviews on every provider. Pause reviews only stops new reviews everywhere; builds and fixes go on. Focus reviews only the people you pick.${mode === "spread" ? "" : ` Make it last until reset slows new jobs so ${lasts()}; fixes and Build first still run.`}</span>`;
+  const warnLines = () => early.length ? `<div class="allgood stale" role="status">${ICON.warn}<span>${esc(`Usage: at this rate ${early.map(warnText).join("; ")}.${mode === "spread" ? "" : " Nothing is slowed down now (Run free)."}`)}${warnBtns()}${notLive() ? "" : warnHelp()}</span></div>` : "";
+  const modeLine = () => line("mute", "ok", mode === "spread" ? "Usage mode: Make it last until reset. Each provider gets a daily share of its week; held jobs start at the next share. Change it in Settings > Usage and pacing."
+    : "Usage mode: Run free. Nothing is slowed down; a job moves to another provider when one is out. Make it last until reset (Settings > Usage and pacing) gives each provider a daily share instead.");
   const pcs = (x) => x == null ? "?" : `${x > 0 && x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100)}%`;
   const daysTxt = (a) => a.daysLeft < 1 ? `resets ${when(a.resetsAt)}` : `resets in ${Math.floor(a.daysLeft) === 1 ? "1 day" : Math.floor(a.daysLeft) + " days"}`;
   const at = (t) => `${hm(t)}${tzL()}`;
@@ -2861,7 +2874,9 @@ function loadLadderView(d) {
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
-  V("limitLine").html = warnLines() + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : alOn || early.length ? "" : line("", "ok", "Limits fine: every job runs normally.", ""));
+  // The Overview shows the run-out warning once: as the Needs you heads-up card when the brain sends it, else here.
+  const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
+  V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : alOn || (early.length && !usageCard) ? "" : early.length ? "" : line("", "ok", "Limits fine: every job runs normally.", ""));
   $("limitLine").hidden = false;
 
   // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
