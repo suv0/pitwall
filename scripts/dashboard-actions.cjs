@@ -53,7 +53,7 @@ async function check(browser, width) {
   assert.ok(await notice.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   assert.doesNotMatch(await page.locator("#revState").innerText(), /undefined/);
   await page.evaluate(() => { S.reviews.capacity.blocked=false; render(); });
-  assert.match(await notice.innerText(), /another eligible reviewer/);
+  assert.match(await notice.innerText(), /used up until .*(Reviews run on|other reviewers meanwhile)/);
   await page.evaluate(() => { S.control.reviews.state="paused"; render(); });
   assert.ok(await notice.isHidden());
   await page.evaluate(() => {
