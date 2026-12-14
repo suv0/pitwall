@@ -36,6 +36,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `stop` | one of `reviews`, `builder`, `base`, `all` | End what's running now. The page asks first. |
 | `review` | a PR number (1 to 6 digits) | Review this PR next. |
 | `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
+| `review-unskip` | a PR number (or the same target `review-stop` took) | Take back a skip: the PR is queued again at its current commit. The page sends it from the Undo button after **Skip this version**. A brain without it refuses, and the page says so. |
 | `build` | an issue number | Build this issue next. |
 | `hold-merge` / `hold-keep` | a PR number | The buttons of a held-merge card: track the held point in an issue and merge (Merge and track), or leave the PR for its reviewer (Hold). The brain acts only on the commit the card was raised for. |
 | `order` | `build` or `review`, then `none` or up to 50 numbers separated by commas, for example `build 409,418` | Put the queued builds or reviews in this order (`none` empties the list). The brain refuses a number that isn't queued. |
@@ -354,6 +355,7 @@ A brain can send its own history. Otherwise the server reads the author's log fo
 - `builds.outcome`: `failed`, `error`, `timeout` and `timed` (the page's word for "timed out") count as failed. `held`, `stopped`, `retry`, `skipped` and `cancelled` are not results and are left out of the daily counts. Anything else (`ok`, `finished`, `merged`, ...) counts as ok. `label` and `url` replace the default "issue N" or "PR N" link.
 - `activity`: the last 2 days. `src` is `reviews`, `builder`, `autopilot` or `actions` (the page shows `actions` as "you"). Put up to 30 days in `activityAll` and the "Show the last 7/30 days" button uses it.
 - `stats`: 14 daily rows of `{ day, approve, changes, comment, ok, failed }`. Leave it out and the server works them out from `verdicts` and `builds`.
+- `verdicts[]` may carry `round` (1 for the first review of that PR, 2 for the next, ...), `url` (the review on GitHub) and `author` (the PR's author). Review history groups verdicts by PR and shows "Round N" when a PR was reviewed more than once; without `round` it counts the verdicts it has. A row links to `url`, else to the PR. With no `author` the row shows none.
 
 ## Example
 
@@ -416,7 +418,7 @@ A review row can set verifying to true while the independent checker runs. The w
 
 ### Controller policy
 
-Controllers can import the pure helpers in core/controller-policy.mjs. The optional reviews.headline reports waiting and held counts and ordered preferences. Jobs still report the model actually used. Only trusted local configuration supplies ordered strong and max tiers. The first eligible model wins, subject to fixed selections, explicit fallback and per-model or provider cooldowns. Review jobs inherit the configured effort.
+Controllers can import the pure helpers in core/controller-policy.mjs. The optional reviews.headline reports waiting and held counts and ordered preferences; the page shows the preferences (after " | Codex preferences: ") under Settings > Who does what, beside the reviewer choice. Jobs still report the model actually used. Only trusted local configuration supplies ordered strong and max tiers. The first eligible model wins, subject to fixed selections, explicit fallback and per-model or provider cooldowns. Review jobs inherit the configured effort.
 
 For snapshot verification, pass an argument-based git runner bound to the isolated checkout and trusted origin. It must throw on failure. Supply the original head, current checkout, clean flag, branch, reported base and any previously pinned tip. Pin the returned tip for subsequent checks. A lagging base must be an ancestor with the same unique merge base. Recheck before publication. This check grants no publication rights.
 

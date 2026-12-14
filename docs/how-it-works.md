@@ -28,11 +28,13 @@ If the brain stops answering, the page dims and a banner says when the last upda
 
 The top of the Overview. It lists only things a person can act on. Each card says who is on it:
 
-- **Needs you**: a person has to decide or fix something.
+- **Needs you**: a person has to decide or fix something. These cards carry no label: the section already says it.
 - **Fixing itself**: the agents are handling it.
 - **Waiting on someone**: somebody else has to act first, for example a reviewer.
 
 Cards that are fixing themselves or waiting sit in a folded line under the real ones, so the number in the menu counts only what needs you. A card also says since when it has been open.
+
+A card is a headline, one line on what happens, and its buttons. When the brain explains each button, the explanation is folded under **What each does**.
 
 Each card has buttons. A button can run a command (for example "Build again now"), open a link on GitHub, open a log, or jump to another page. After you press a command button it shows "Sent" until the next state arrives.
 
@@ -44,7 +46,7 @@ A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link o
 
 ## Accounts and limits
 
-Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Limits page (Accounts and limits in the menu) shows the detail.
+Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Accounts and limits page shows the detail.
 
 For each Claude account the page shows two bars, one for 5 hours and one for the week, and when each resets. A brain that offers account preferences can also show these buttons:
 
@@ -97,17 +99,17 @@ A review starts when a slot is free. How many reviews run side by side is a sett
 The page has these parts:
 
 - **The switch** (On, Paused, Stopped). On works normally. Paused lets running reviews finish and starts nothing new. Stopped ends everything that is running.
-- **Running and waiting**: each review in progress and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip** leaves a waiting PR alone until its next push. Both ask first.
+- **Running and waiting**: each review in progress, in one line ("Review · Claude review · opus · 4 of ~12 min"), its time bar and its last step when the brain names a real one; and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip this version** leaves a waiting PR alone at this commit; it is reviewed again after the next push. Both ask first, and after a skip the message at the bottom has an **Undo** button.
 - **Review next** (under Up next): type a PR number or link and press it. That PR goes first in Up next.
 - **Do next**: on a waiting PR, puts it first in Up next. It changes the order only: checks and limits still apply.
 - **Up next**: the reviews you picked, in your order. The arrows move one, the cross removes it. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
-- **Posted reviews**: every verdict posted, newest first, with approved, changes asked or comment.
+- **Review history**: every verdict posted, grouped by PR (the PR reviewed last comes first). A PR reviewed more than once shows each round ("Round 4: changes requested"). Each row links to the PR.
 
 The starter reviewer only ever posts a comment, and only when its `post` setting is on. Until then it is a dry run.
 
 ### Team and focus
 
-The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
+The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
 
 - **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
 - **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
@@ -207,8 +209,8 @@ Under the settings, "Where this runs" shows the address of the panel on this PC 
 The top bar has buttons for every part at once. They work on the parts your brain reports.
 
 - **Pause all**: every part that is on finishes what it is doing and starts nothing new. Gentle.
-- **Resume all**: turns back on every part that is paused or stopped.
-- **Stop all**: ends what is running now. When something is running it asks first, because the work in progress is lost and it counts as a failed try. If nothing is running it simply keeps everything off. Docker is never stopped.
+- **Resume all**: turns back on every part that is paused or stopped. When only one part is paused, the button names it ("Resume builder").
+- **Stop all**: in the small ⋯ menu beside Pause all, so it is never the loudest button. It ends what is running now. When something is running it asks first, because the work in progress is lost and it counts as a failed try. If nothing is running it simply keeps everything off. Docker is never stopped.
 
 After a pause or resume the message at the bottom has an **Undo** button for about ten seconds. Each part also has its own switch on its page. Clicking the state it is already in does nothing.
 

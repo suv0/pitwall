@@ -120,6 +120,12 @@ async function check(browser, width) {
     const [verb, arg] = action.split(":");
     assert.deepEqual(posts.slice(count), [{ verb, args: [arg] }]);
   }
+  // Skip this version on a waiting row: the toast offers Undo, which sends review-unskip for the same PR.
+  await page.evaluate(n => { S.watcher.prs.find(p => p.n === n).status = "waiting"; }, waiting);
+  await dispatch("do", stop); await choose(true); await idle();
+  assert.deepEqual(posts.at(-1), { verb: "review-stop", args: [String(waiting)] });
+  await page.click("#toastUndo"); await idle();
+  assert.deepEqual(posts.at(-1), { verb: "review-unskip", args: [String(waiting)] });
   for (const step of ["enable", "disable", "clone"]) {
     const count = posts.length;
     await dispatch("su", step); await choose(false); assert.equal(posts.length, count);
@@ -182,9 +188,17 @@ async function check(browser, width) {
     const build = jobMeter({kind:"build",elapsed:7});
     const steps = row({...progress,completed:7,total:10});
     const late = jobMeter({kind:"build",elapsed:15});
-    return {active,unknown,quiet,build,steps,late,offline:stale,queued:reviewRow({...pr,status:"waiting",progress})};
+    return {active,unknown,quiet,build,steps,late,offline:stale,queued:reviewRow({...pr,status:"waiting",progress}),generic:row({...progress,lastStep:"Tool activity"}),named:reviewRow({...pr,model:"opus",account:"review",progress}),
+      oldWhy:reviewRow({...pr,why:"Review in progress with gpt-6.1-sol.",progress}),peer:reviewRow({...pr,provider:"codex",model:"gpt-6.1-sol",progress})};
   });
-  assert.match(cases.active,/Running for 2 min · About 6 min left/);
+  // One line per running review: what, who, model and time; the step only when it is a real step.
+  assert.match(cases.active,/>Review · 2 of ~8 min</);
+  assert.match(cases.named,/>Review · Claude review · opus · 2 of ~8 min</);
+  assert.doesNotMatch(cases.generic,/Tool activity/);
+  assert.match(cases.oldWhy,/>Review · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
+  assert.doesNotMatch(cases.oldWhy,/Review in progress/);
+  assert.match(cases.active,/>Reviewing</, "a reason that says more than the line stays");
+  assert.match(cases.peer,/>Review · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
   assert.match(cases.active,/Tests &lt;private&gt;/);
   assert.match(cases.active,/median of 10/);
   assert.match(cases.active,/25% of usual time/);
@@ -194,8 +208,9 @@ async function check(browser, width) {
   assert.match(cases.late,/150% of usual time/);
   assert.doesNotMatch(cases.late,/steps done/);
   assert.doesNotMatch(cases.unknown + cases.quiet + cases.offline + cases.queued,/workMeter/);
-  assert.match(cases.unknown,/No estimate yet/);
-  assert.match(cases.quiet,/Taking longer than usual/);
+  assert.match(cases.unknown,/Review · under 1 min/);
+  assert.match(cases.quiet,/10 of ~8 min, longer than usual/);
+  assert.match(cases.quiet,/No output for 5 min/);
   assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
   assert.match(cases.offline,/Updates paused/);
   // Risky switches (2.25.0): turning one on asks first with Cancel focused; Cancel sends nothing, Yes sends the flag; off asks nothing.

@@ -54,12 +54,12 @@ const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const fragment = page.slice(page.indexOf("// Provider routing:"), page.indexOf("function settings()"));
 assert.ok(fragment.startsWith("// Provider routing:"), "page has provider routing renderer");
 const nodes = new Map();
-const element = (id) => { if (!nodes.has(id)) nodes.set(id, { html: "", hidden: false }); return nodes.get(id); };
+const element = (id) => { if (!nodes.has(id)) nodes.set(id, { html: "", hidden: false, dataset: {} }); return nodes.get(id); };
 const state = structuredClone(demo.state());
 const ctx = {
   S: state, $: element, V: element, document: { activeElement: null },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
-  when: (v) => String(v),
+  when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
 };
 const [render, peerControl, hidesLimits] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
 render();
@@ -108,6 +108,7 @@ const kl = structuredClone(demo.state().providerRouting); kl.keepLimits = true;
 state.providerRouting = kl; element("ladderCard").hidden = false; element("limitLine").hidden = false;
 render();
 assert.ok((element("providerSettings").html.match(/<select /g) ?? []).length > 0, "keepLimits still offers role pickers");
+assert.match(element("providerSettings").html, /provider-reviewer-auto.*Preferred Codex models for reviews/s, "the preferred Codex models sit beside the reviewer choice");
 assert.equal(peerControl(), true);
 assert.equal(hidesLimits(), false, "keepLimits keeps the account and Codex controls");
 assert.equal(element("ladderCard").hidden, false, "keepLimits keeps the fallback ladder");
@@ -118,8 +119,17 @@ state.providerRouting = { readOnly: true, decisions: ro.decisions };
 render();
 assert.equal(element("providerSummary").hidden, false, "decisions alone show");
 delete state.providerRouting;
+const headline = state.reviews.headline;
+state.reviews.headline = headline.split(" | ")[0];
 render();
 assert.equal(element("providerSettings").hidden, true, "old brains hide provider controls");
+assert.equal(element("providerSummary").hidden, true);
+// The reviewer's preferred Codex models sit in Who does what, read only, even for a brain without routing.
+state.reviews.headline = headline;
+render();
+assert.equal(element("providerSettings").hidden, false);
+assert.match(element("providerSettings").html, /Who does what.*Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
+assert.doesNotMatch(element("providerSettings").html, /<select /);
 assert.equal(element("providerSummary").hidden, true);
 demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
 demo.act("set", ["route.roles.builder.pick", "auto"]);
@@ -139,11 +149,13 @@ const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.
 const controlsUI = runInNewContext(controls + actions + accept + "\n({topControls,act,accept,pending:()=>pendingN})", ui);
 controlsUI.topControls();
 assert.match(element("controlNote").html, /Builder.*quota.*&lt;100%&gt;/i);
-assert.match(element("controlNote").html, /reviews.*manually paused/i);
+assert.doesNotMatch(element("controlNote").html, /reviews.*paused/i, "a manual pause is in the header already, not repeated in the band");
 assert.match(element("controlNote").html, /review.*off/i);
 assert.doesNotMatch(element("controlNote").html, /Codex|patch/i, "local work shows on the Builder page only, never in the top band");
 assert.match(element("controlNote").html, /href="#accounts"/);
 assert.equal(element("bResumeAll").hidden, false);
+assert.equal(element("bResumeAll").textContent, "Resume reviews", "one part paused by hand: the button names it");
+assert.equal(element("bResumeAll").dataset.do, "resume:reviews");
 answer = { http: false, error: "bad origin" };
 await controlsUI.act("resume", ["all"]);
 assert.equal(messages.at(-1)[1], "bad");
@@ -231,7 +243,7 @@ assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String,
+  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });
@@ -243,6 +255,10 @@ assert.match(element("verdicts").html, /github status not verified/i);
 assert.doesNotMatch(element("verdicts").html, />approved</i);
 tab({ verdicts: [{ t: 3, n: 23, event: "APPROVE" }] });
 assert.match(element("verdicts").html, /approved/, "actual GitHub events remain visible");
+// Review history groups by PR, newest first, with the round number; an author only when one is sent.
+tab({ verdicts: [{ t: "2026-01-01T10:00:00Z", n: 31, event: "REQUEST_CHANGES" }, { t: "2026-01-01T11:00:00Z", n: 32, event: "APPROVE" }, { t: "2026-01-01T12:00:00Z", n: 31, event: "APPROVE", author: "carol" }] });
+assert.match(element("verdicts").html, /PR 31.*by carol.*Round 2:.*approved.*PR 31.*Round 1:.*changes requested.*PR 32/s);
+assert.doesNotMatch(element("verdicts").html.split("PR 32")[1], /Round|class="by"/, "one review: no round, and no empty author");
 const aggregate = runInNewContext(server.slice(server.indexOf("function stats("), server.indexOf("\n}", server.indexOf("function stats(")) + 2) + "\nstats", { localDay: (n) => new Date(n).toISOString().slice(0, 10) });
 const day = new Date().toISOString();
 assert.equal(aggregate([{ t: day, event: "SAVED", posted: false }, { t: day, event: "COMMENT", posted: true }], []).at(-1).comment, 1);
@@ -258,7 +274,7 @@ console.log("provider routing selftest: ok (demo choices, server refusal, condit
 
 // Progress is a claim about a local worker, independent of GitHub readiness.
 const progressUi = runInNewContext(meters + page.slice(page.indexOf("function progressNote("), page.indexOf("function followUp()")) + "\nprogressNote", {
-  esc:ctx.esc, plural:ui.plural, notLive:()=>false, ago:()=>"now"
+  esc:ctx.esc, plural:ui.plural, notLive:()=>false, ago:()=>"now", refText:ctx.refText
 });
 const line = progressUi({n:18,progress:{stage:"tested",passed:45,detail:"<script>unsafe</script>"}},true);
 assert.match(line,/45 tests passed/);
