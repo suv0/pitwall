@@ -25,6 +25,8 @@ const DEFAULTS = {
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
   fix: { adoptOwnPrs: false },
+  // PR setup (pr-setup.mjs): assignee, labels and reviewers added to your PRs when missing. Off until you switch it on.
+  prSetup: { on: false, assignee: "", reviewers: "", reviewersOnDrafts: false, skipHeads: "", areaLabels: "", moduleLabels: "", kindLabels: "fix=bug; feat=enhancement" },
   sizeLabels: { "size:words": "words", "size:light": "light", "size:screens": "screens", "size:critical": "critical" },
   // trigger: how to start CI that never ran on a PR commit (off | comment | actions | url | empty | reopen | command);
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
@@ -42,7 +44,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;

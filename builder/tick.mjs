@@ -28,6 +28,7 @@ import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildRec
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
+import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -513,6 +514,17 @@ function adoptOwnPrs() {
   }
 }
 
+// Your open PRs get their assignee, labels and reviewers (cfg.prSetup, off by default): once as a draft (no reviewers
+// unless reviewersOnDrafts), once when ready. Covers PRs opened by hand, by draft delivery or by the builder.
+function setupOwnPrs() {
+  const settings = settingsFrom(cfg.prSetup, { assignee: cfg.assignee });
+  if (!settings.on) return;
+  const mine = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "400", "--json", "number,isDraft,headRefName,author"])
+    .filter((pr) => pr.author?.login?.toLowerCase() === String(cfg.assignee).toLowerCase());
+  state.prSetup ??= {};
+  setupOpenPrs({ prs: mine, store: state.prSetup, repo: cfg.repo, settings, gh, dry: DRY, log, alert, rethrow: isLimitError });
+}
+
 function doMerge(m) {
   const p = state.prs[m.target];
   const flagFor = { squash: "--squash", merge: "--merge", rebase: "--rebase" }[cfg.merge.method] ?? "--squash";
@@ -587,6 +599,7 @@ const report = [];
 }
 try {
   adoptOwnPrs();
+  setupOwnPrs();
   for (const [n, p] of Object.entries(state.prs)) {
     if (p.mergedAt || p.closedAt) continue;
     let need;

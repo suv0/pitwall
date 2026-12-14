@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { ensurePrSetup, describePlan } from "./pr-setup.mjs";
 
 const sha = x => typeof x === "string" && /^[0-9a-f]{40}$/.test(x);
 const repoId = x => typeof x === "string" && /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/i.test(x);
@@ -50,16 +51,24 @@ export function publishDraft(policy, request, transport) {
   if (original && original !== request.head) throw new Error("remote draft branch belongs to a different head; nothing overwritten");
   if (original) {
     const existing = transport.find();
-    if (existing) return verify(existing);
+    if (existing) return withSetup(verify(existing), transport);
   } else transport.push();
   if (transport.remoteHead() !== request.head) throw new Error("remote branch did not confirm the exact head");
   const refreshed = assessDraft(policy, request, transport.snapshot());
   if (!refreshed.ok) throw new Error(refreshed.reason);
-  return verify(transport.create());
+  return withSetup(verify(transport.create()), transport);
+}
+// The draft is already open and verified here, so a setup failure is reported in the result, never thrown: the
+// builder's tick adds whatever is still missing on its next look (pr-setup.mjs).
+function withSetup(pr, transport) {
+  if (typeof transport.setup !== "function") return pr;
+  try { return { ...pr, setup: transport.setup(pr) }; }
+  catch (e) { return { ...pr, setup: { ok: false, error: String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 200) } }; }
 }
 
 const columns = "isDraft,state,headRefOid,headRefName,baseRefName,url";
-export function githubDraftTransport({ policy, request, cwd }) {
+// setup: pr-setup settings (settingsFrom). Given, the new draft gets its assignee and labels (reviewers too if the settings say so).
+export function githubDraftTransport({ policy, request, cwd, setup }) {
   const gate = scope(policy,request);
   if (!gate.ok) throw new Error(gate.reason);
   const run = (name, args) => execFileSync(name,args,{cwd,encoding:"utf8",timeout:60000,maxBuffer:1024*1024,windowsHide:true,stdio:["ignore","pipe","pipe"]}).trim();
@@ -82,6 +91,11 @@ export function githubDraftTransport({ policy, request, cwd }) {
     remoteHead:()=>remote(`refs/heads/${request.branch}`),
     push:()=>git(["push","origin",`${request.head}:refs/heads/${request.branch}`]),
     find:()=>{const hit=JSON.parse(gh(["pr","list","--repo",policy.repo,"--head",request.branch,"--base",policy.base,"--state","open","--json",columns]));if(hit.length>1)throw new Error("multiple draft candidates; no new PR created");return hit[0]??null;},
+    setup: setup ? (pr)=>{
+      const number=Number(pr.url.slice(pr.url.lastIndexOf("/")+1));
+      const {plan,result}=ensurePrSetup({repo:policy.repo,number,settings:setup,gh});
+      return {ok:!result||result.ok,planned:describePlan(plan),notes:plan.notes,failed:result?.failed??[],missing:result?.missing??[]};
+    } : undefined,
     create:()=>{
       const url=gh(["pr","create","--repo",policy.repo,"--base",policy.base,"--head",request.branch,"--draft","--title",title,"--body",request.review?.mode === "self" ? "Self-reviewed by the writer. Independent review pending.\n\n"+body : body]);
       return view(url);
