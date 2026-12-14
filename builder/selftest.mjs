@@ -61,7 +61,7 @@ const st = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
 check("8 state is saved with the PRs still watched", st.prs?.[7] && st.prs?.[8] && st.ghLimitLogged, st);
 
 // ---- 3. settings the panel saves reach the config ----
-const bEnv = { ...process.env, BUILDER_CONFIG: cfgFile };
+const bEnv = { ...process.env, BUILDER_CONFIG: cfgFile, PITWALL_DATA: join(root, "pitwall-defaults") }; // never the real panel folder: "defaults" resets role picks there
 const out = JSON.parse(run(BRAIN, ["--json"], bEnv).out);
 check("9 the brain offers a rules catalog with the caps", out.rules?.catalog?.length >= 6 && out.rules.values["builder.caps.jobMinutes.build"] === 90 && out.rules.catalog.every((x) => x.key && x.section), out.rules);
 let s = run(BRAIN, ["set", "rule.builder.caps.jobMinutes.build", "30"], bEnv);

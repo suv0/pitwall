@@ -32,20 +32,14 @@
       "timeoutSeconds": 5400
     },
     {
-      "id": "openrouter",
-      "label": "OpenRouter",
-      "legworkOnly": true,
-      "kind": "cli",
-      "models": [
-        { "id": "google/flash", "kinds": ["quick"], "tier": 1 },
-        { "id": "moonshotai/kimi", "kinds": ["quick"], "tier": 2 },
-        { "id": "qwen/qwen-max", "kinds": ["quick"], "tier": 2 }
-      ],
+      "id": "teamseat",
+      "label": "Team seat",
+      "kind": "claude",
+      "configDir": "/home/you/.claude-seat",
+      "models": [{ "id": "seat-large", "tier": 4 }],
       "meter": "unknown",
       "tools": [],
-      "command": ["node", "/path/to/openrouter-agent.mjs", "--model", "{model}", "--prompt", "{promptFile}", "--run-dir", "{runDir}"],
-      "input": "file",
-      "timeoutSeconds": 5400
+      "seat": { "endsAt": "2027-01-13", "restFile": "/home/you/.pitwall/seat-rest.json", "remindDays": 7 }
     }
   ],
   "roles": { "builder": "auto", "reviewer": "auto", "quick": "auto", "live": "auto" },

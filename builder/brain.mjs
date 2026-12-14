@@ -16,6 +16,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } fro
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
 import { routingState, pacingState, runOutCards } from '../core/route.mjs';
+import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
@@ -240,6 +241,8 @@ if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set
 { const card = limitCard(); if (card) needsYou.push(card); }
 const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
 needsYou.push(...runOutCards(pacingNow, { memory: `${cfg.dataDir}/usage-card.json` }));
+const seatsNow = cfg.router ? seatState() : { seats: [], cards: [] }; // paid seats: no meter, a rest state, an end-of-seat reminder
+needsYou.push(...seatsNow.cards);
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
@@ -272,6 +275,7 @@ const observations = openPrs.map(({n}) => {
 const out = {
   ...(observations.every(Boolean) ? {prs:observations} : {}),
   ...(cfg.router ? { providerRouting: builderRouting({ ...readCache(), providerPauses: state.providerPauses }) } : {}),
+  ...(seatsNow.seats.length ? { seats: seatsNow.seats } : {}),
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {

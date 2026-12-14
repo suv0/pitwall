@@ -1,6 +1,6 @@
 # core: provider routing and usage
 
-The shared router picks a provider and model for a job, using its required tools, model tier and available capacity. Claude accounts and capable local CLIs such as Codex compete per job. The example OpenRouter entry is restricted to [short, non-sensitive tasks](#short-tasks-and-local-decisions).
+The shared router picks a provider and model for a job, using its required tools, model tier and available capacity. Claude accounts and capable local CLIs such as Codex compete per job. A provider marked `legworkOnly` is restricted to [short, non-sensitive tasks](#short-tasks-and-local-decisions). A provider you pay for by time, with no usage meter, is a [seat](#seats-providers-without-a-meter).
 
 - `providers.mjs` reads local provider definitions and prepares safe runner arguments.
 - `meter.mjs` reads Claude subscription usage; other providers can use a local meter file or report unknown room.
@@ -56,7 +56,17 @@ The panel selects from locally defined pairs. It cannot add providers, models, t
 
 The Quick preview uses synthetic check counts. Approval, merge readiness and folding a branch are local decisions, not model roles. The starter keeps its existing controls for those actions. A separately opted-in held-change job uses the Builder role, never Quick.
 
-The example OpenRouter entry is for bounded legwork only. A CLI named `openrouter` has this restriction automatically; set `"legworkOnly": true` on aliases and similar services. Its tools must be empty, and it cannot perform or require a pre-push check. Even a fixed role cannot give it a build or a PR review.
+Set `"legworkOnly": true` on a provider that should only do bounded legwork (a pay-per-call API, for example). Its tools must be empty, and it cannot perform or require a pre-push check. Even a fixed role cannot give it a build or a PR review.
+
+## Seats: providers without a meter
+
+Some providers are paid by time, not by usage: a monthly token plan, a team seat, any Anthropic- or OpenAI-compatible endpoint with a fixed price. They report no usage, so Pitwall never draws a meter for them (a bar would show a false 0%). Mark one with `seat`:
+
+```json
+"seat": { "endsAt": "2027-01-13", "restFile": "/home/you/.pitwall/seat-rest.json", "remindDays": 7 }
+```
+
+`endsAt` is when the paid time ends; `remindDays` (default 7) before it, a Needs-you card says so, and a red one once it has ended. `restFile` is a JSON file your brain writes when the provider fails and must rest, `{ "until": "<ISO time>", "why": "..." }`; a missing file means it is ready. All three are optional and live only in this local file. The Accounts page shows one card per seat: ready or resting (until when, why, and whether its jobs fall back to Auto or wait meanwhile), the roles that use it and the end date. `core/seat-state.mjs` gives a brain `seats` and the reminder cards in one call.
 
 A trusted brain may preflight one task:
 

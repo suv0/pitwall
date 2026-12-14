@@ -6,13 +6,14 @@
 // and the one API key; the model gets only the diff text, with no tools. Cost is read from the provider's answer and
 // added up in prmap-spend.jsonl; at the weekly dollar cap no new map is made.
 //
-//   node reviewer/prmap.mjs run <diffFile> <outFile> <spendFile> <model> <keyEnv> <maxChars>     (started by tick.mjs)
+// The endpoint is any OpenAI-compatible chat completions URL (prmap.endpoint); there is no built-in provider.
+//
+//   node reviewer/prmap.mjs run <diffFile> <outFile> <spendFile> <model> <keyEnv> <maxChars> <endpoint>     (started by tick.mjs)
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 
 export function spentThisWeek(spendFile, nowMs = Date.now()) {
   let total = 0;
@@ -33,12 +34,12 @@ export const mapPrompt = (diff, cut) => [
   "```diff", diff, "```",
 ].filter(Boolean).join("\n\n");
 
-async function work([diffFile, outFile, spendFile, model, keyEnv, maxChars]) {
+async function work([diffFile, outFile, spendFile, model, keyEnv, maxChars, endpoint]) {
   const key = process.env[keyEnv];
-  if (!key) return;
+  if (!key || !/^https:\/\//.test(endpoint ?? "")) return;
   const raw = readFileSync(diffFile, "utf8");
   const max = Number(maxChars) || 60000;
-  const res = await fetch(ENDPOINT, {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify({ model, messages: [{ role: "user", content: mapPrompt(raw.slice(0, max), raw.length > max) }], max_tokens: 1200, usage: { include: true } }),
@@ -59,7 +60,7 @@ export function startMap({ runDir, inputDir, diffFile, spendFile, prmap }) {
   mkdirSync(work, { recursive: true });
   const env = { PATH: process.env.PATH ?? "", [prmap.keyEnv]: process.env[prmap.keyEnv] ?? "" };
   if (process.platform === "win32") env.SystemRoot = process.env.SystemRoot ?? "";
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run", diffFile, join(inputDir, "map.md"), spendFile, prmap.model, prmap.keyEnv, String(prmap.maxDiffChars)], { cwd: work, env, detached: true, stdio: "ignore", windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run", diffFile, join(inputDir, "map.md"), spendFile, prmap.model, prmap.keyEnv, String(prmap.maxDiffChars), prmap.endpoint], { cwd: work, env, detached: true, stdio: "ignore", windowsHide: true });
   child.unref();
   return child.pid;
 }

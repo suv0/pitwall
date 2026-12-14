@@ -16,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
 import { routingState, pacingState, runOutCards } from '../core/route.mjs';
+import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
@@ -194,6 +195,8 @@ const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now()
 { const card = limitCard(); if (card) needsYou.push(card); }
 const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
 needsYou.push(...runOutCards(pacingNow, { memory: `${cfg.dataDir}/usage-card.json` }));
+const seatsNow = cfg.router ? seatState() : { seats: [], cards: [] }; // paid seats: no meter, a rest state, an end-of-seat reminder
+needsYou.push(...seatsNow.cards);
 if (!cfg.repos.length || !cfg.trustedAuthors.length) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repos" and "trustedAuthors" in ${cfg.configFile}.`, status: "The reviewer has nothing to watch yet." });
 const unposted = !cfg.post ? history.filter((h) => !h.posted).length : 0;
 if (unposted) needsYou.push({ severity: "low", owner: "you", text: `${unposted} review${unposted === 1 ? " is" : "s are"} saved and not posted (dry run).`, status: `Read them in ${cfg.runsDir}, then turn on Post reviews to GitHub in Settings if you like them.` });
@@ -243,6 +246,7 @@ const values = Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^rev
 
 const out = {
   ...(cfg.router ? { providerRouting: routingState({ usage: { ...readCache(), providerPauses: state.providerPauses } }) } : {}),
+  ...(seatsNow.seats.length ? { seats: seatsNow.seats } : {}),
   control: { reviews: { state: ctl, since: control.since ?? null }, reviewFirst: (control.reviewFirst ?? []).filter(Number.isInteger) },
   reviews: {
     capacity: Date.parse(state.reviewCapacity?.until) > Date.now() ? state.reviewCapacity : null,

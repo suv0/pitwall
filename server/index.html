@@ -1151,7 +1151,9 @@ function overview(x) {
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
 }
 // Which model on which account runs a job (2026-12-03).
-const runBy = (model, account) => /^codex-(max|strong)$/.test(model) && account==="codex" ? (model==="codex-max"?"Codex · maximum effort":"Codex · high effort") : [model ? model[0].toUpperCase() + model.slice(1) : null, account ? account + " account" : null].filter(Boolean).join(" on the ");
+// A provider that is not one of the brain's accounts (a seat, a CLI) is named by its own label: "Team seat · big-model".
+const otherProvider = (k) => k && !(S.accounts ?? []).some((a) => a.key === k) ? [...(S.seats ?? []), ...(S.providerRouting?.providers ?? [])].find((p) => p.id === k) : null;
+const runBy = (model, account) => otherProvider(account) && !/^codex-(max|strong)$/.test(model) ? [otherProvider(account).label ?? account, model].filter(Boolean).join(" · ") : /^codex-(max|strong)$/.test(model) && account==="codex" ? (model==="codex-max"?"Codex · maximum effort":"Codex · high effort") : [model ? model[0].toUpperCase() + model.slice(1) : null, account ? account + " account" : null].filter(Boolean).join(" on the ");
 function reviewTarget(value, repo, catalog) {
   const input = value.trim();
   const link = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d{0,8})\/?(?:[?#].*)?$/i.exec(input);
@@ -1273,7 +1275,7 @@ function reviewCapacity() {
   const q = S.reviews?.capacity;
   return S.control?.reviews?.state === "on" && Date.parse(q?.until) > Date.now() ? q : null;
 }
-const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? (k ? "Claude " + k : "A reviewer");
+const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
 // Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
 function reviewsRunOn() { const a = S.providerRouting?.roles?.reviewer?.auto; if (!a?.provider || a.hold) return ""; const p = (S.providerRouting.providers ?? []).find((x) => x.id === a.provider); const name = p?.label ?? ((S.accounts ?? []).some((x) => x.key === a.provider) ? acctName(a.provider) : a.provider); return name + (a.model ? " · " + a.model : ""); }
 // Pitwall r1: running reviews by lane, and how many general slots are free. A brain marks a PR's one-at-a-time lane
@@ -1299,7 +1301,7 @@ function reviews(x) {
   const at = quota ? when(quota.until) : "";
   const outNames = (quota?.limited ?? []).map((l) => acctName(l.account) + " is used up until " + when(l.until)), runsOn = reviewsRunOn();
   const copy = !quota ? "" : quota.blocked
-    ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Queued reviews start again on their own then. Do next keeps your place in the queue."
+    ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Next check after " + at + ". Queued reviews start again on their own then; Do next keeps your place in the queue."
     : (outNames.length ? outNames.join(". ") : "A reviewer is used up until " + at) + "." + (runsOn ? " Reviews run on " + runsOn + "." : " Reviews use the other reviewers meanwhile.");
   if (notice.textContent !== copy) notice.textContent = copy;
   if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
@@ -1581,30 +1583,19 @@ function builder(x) {
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
 }
-// OpenRouter (2026-12-03).
-// The brain sends routing.prefs.openrouter (the settings) and openrouter (models to pick, this week's runs). A brain
-// without them gets the old read-only card.
-const OR_LABELS = { tag: "provider", intro: "Runs on prepaid credit; the cap below limits a week.", short: "Roles and models come from local settings.",
-  on: ["Use OpenRouter", "Allow jobs on this provider."], chores: ["Short tasks", "Summaries, lists and sorting."], drafts: ["Longer tasks", "Tasks that need a larger model."],
-  cheapModel: ["Chores model", "Tried first; the others follow if it fails."], midModel: ["Drafts model", "Tried first; the others follow if it fails."] };
-function orCard(u, p, v) {
-  const L = { ...OR_LABELS, ...(v?.labels ?? {}) }, lab = (k) => [esc(L[k]?.[0] ?? OR_LABELS[k][0]), esc(L[k]?.[1] ?? OR_LABELS[k][1])];
-  const head = `<div class="row"><h2>OpenRouter</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
-  const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">${u.openrouter?.remainingUsd != null ? `$${u.openrouter.remainingUsd.toFixed(2)} <span class="small dim" style="font-weight:400">credit left</span>` : `<span style="font-size:18px">Credit unknown</span> <span class="small dim" style="font-weight:400">the provider did not report it</span>`}</div>`;
-  if (hidesLimits()) return `<div class="card acct">${head}${left}<div class="small dim">Choose its roles in <a href="#settings">Who does what</a>.</div></div>`;
-  if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
-  const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg sw" role="radiogroup" aria-label="${label}">${["on", "off"].map((o) => `<button class="${p[k] === o ? "sel " + (o === "on" ? "on" : "stopped") : ""}" role="radio" aria-checked="${p[k] === o}" data-set2="route.openrouter.${k}:${o}">${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
-  const sel = (k, opts, label, sub) => `<div class="set"><div><label for="or-${k}">${label}</label><div class="sub">${sub}</div></div><select id="or-${k}" data-set="route.openrouter.${k}">${["auto", ...opts].map((o) => `<option value="${esc(o)}" ${p[k] === o ? "selected" : ""}>${o === "auto" ? "Auto (list order)" : esc(o)}</option>`).join("")}</select></div>`;
-  const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
-  const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
-  return `<div class="card acct">${head}<div class="small dim">${esc(L.intro)}</div>${left}
-    <div class="small dim">Last 7 days: ${plural(w.runs ?? 0, "run")}, $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}${v.lastRun.ok === false ? ' · <span style="color:var(--warn)">last run failed</span>' : ""}` : " · no runs this week"}</div>
-    <div style="margin-top:8px">${capStep}</div>
-    ${tog("on", ...lab("on"))}
-    ${tog("chores", ...lab("chores"))}
-    ${tog("drafts", ...lab("drafts"))}
-    ${sel("cheapModel", v.models?.cheap ?? [], ...lab("cheapModel"))}
-    ${sel("midModel", v.models?.mid ?? [], ...lab("midModel"))}</div>`;
+// Seats (q2, 14 Dec): providers paid by time with no usage meter (core/seats.mjs). No bar is drawn, because a meter would
+// show a false 0%. The card says what is known: ready or resting (until when and why, and what happens meanwhile), the
+// roles that use it, and when the paid seat ends (amber inside the reminder window, red once it has ended).
+function seatCard(s) {
+  const picks = Object.entries(S.providerRouting?.roles ?? {}).filter(([, r]) => typeof r?.pick === "string" && r.pick.startsWith(s.id + "/"));
+  const uses = picks.map(([role, r]) => `${(PROVIDER_ROLES[role]?.[0] ?? role).toLowerCase()} pick${r.fallbackToAuto ? ", falls back to Auto" : ""}`);
+  const meanwhile = picks.some(([, r]) => r.fallbackToAuto) ? " Meanwhile Auto gives its jobs to another provider." : picks.length ? " Its jobs wait until then." : "";
+  const state = s.ended ? ["bad", "ended"] : s.resting ? ["warn", "resting"] : ["ok", "ready"];
+  const end = s.endsAt ? `<div class="small" style="color:${s.ended ? "var(--bad)" : s.remind ? "var(--warn)" : "var(--dim)"}">${s.ended ? `The paid seat ended on ${esc(s.endsAt)}.` : `The paid seat ends on ${esc(s.endsAt)}${s.daysLeft != null ? ` (in ${plural(s.daysLeft, "day")})` : ""}.`}</div>` : "";
+  return `<div class="card acct"><div class="row"><h2>${esc(s.label)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${s.resting ? "warn" : "mute"}">${uses.length ? esc(uses[0].split(",")[0]) : "seat"}</span><span class="sp"></span>${dot(state[0] === "ok" ? "g" : state[0] === "warn" ? "a" : "r")}<span class="small dim">${state[1]}</span></div>
+    <div class="small dim">No usage meter: this provider does not report usage, so Pitwall shows no percentage for it.</div>
+    <div class="small dim">Models: ${esc((s.models ?? []).join(", ") || "none listed")}${uses.length ? " · your " + esc(uses.join("; ")) : " · Auto may use it"}</div>
+    ${s.resting ? `<div class="small" style="color:var(--warn)">Resting until ${when(s.resting.until)}${s.resting.why ? ` after: ${esc(s.resting.why)}` : ""}.${meanwhile}</div>` : ""}${end}</div>`;
 }
 // Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
 function doingPill(list) {
@@ -1641,7 +1632,7 @@ function accounts(x) {
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
     + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
-    + orCard(u, pf.openrouter, S.openrouter) : "")
+    : "") + (S.seats ?? []).map(seatCard).join("")
     : `<div class="empty">No provider usage has been reported yet.</div>`;
   V("limitDecisions").html = decisionsBlock(S.providerRouting?.decisions, true);
   $("limitDecisions").hidden = !$("limitDecisions").childElementCount;
@@ -1838,6 +1829,7 @@ function providerPickText(pick) {
 }
 function providerRoleExample(role, r, data) {
   if (role === "reviewer" && r.auto?.hold && typeof S !== "undefined" && S.reviewCatalog) return "Some reviews can continue with another model. See Reviews for each PR.";
+  if (r.pick && r.pick !== "auto") return `Your pick: ${providerPickText(r.pick)}. ${r.fallbackToAuto ? "Falls back to Auto when it is unavailable." : "Waits when it is unavailable."}`;
   if (role !== "builder" || !r.auto?.hold) return providerAutoText(r.auto);
   const code = data?.decisions?.now?.find(d => d.kind === "build" && d.lane === "critical" && !d.hold && d.provider);
   return code ? "For example, a critical build can use " + decisionPick(code) + "." : "See model choices by task below.";

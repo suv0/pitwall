@@ -222,7 +222,7 @@ function recordUsage(ap) {
   const at = ap?.usage?.at;
   if (!at || at === lastHist) return;
   const acc = Object.fromEntries((ap.accounts ?? []).map((a) => [a.key, a.usageError ? null : { week: a.week, five: a.fiveHour }]));
-  const row = { at, primary: acc.primary ?? null, review: acc.review ?? null, codex: ap.usage.codex?.week ?? null, orLeft: ap.usage.openrouter?.remainingUsd ?? null };
+  const row = { at, primary: acc.primary ?? null, review: acc.review ?? null, codex: ap.usage.codex?.week ?? null };
   try {
     appendFileSync(HIST, JSON.stringify(row) + "\n"); lastHist = at;
     if (statSync(HIST).size > 600_000) { // about 90 days at one reading per 30 min: keep the last 90 days
@@ -291,7 +291,6 @@ const POLL_MS = 10_000; // how often the brain's --json is read (docs/state-sche
 // ---- actions ------------------------------------------------------------------------------------
 const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel", "builder.model", "builder.mergeModel",
   "route.primary.mode", "route.primary.weekCap", "route.primary.fiveCap", "route.review.mode", "route.review.weekCap", "route.review.fiveCap", "route.codex.weekCap",
-  "route.openrouter.on", "route.openrouter.chores", "route.openrouter.drafts", "route.openrouter.weekCapUsd", "route.openrouter.cheapModel", "route.openrouter.midModel",
   ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
 // Switches that act in your name or run something on this PC (2.25.0): turning one on needs the page's confirm step,
 // sent as a third argument "confirmed". A direct API call without it is refused; turning it off needs nothing.
