@@ -1695,6 +1695,7 @@ function seatCard(s) {
 // Pitwall's own jobs logged, priced with the console's rates, so the card says so, and the number typed from the
 // provider's console (Correct it) becomes the starting point the estimate carries forward.
 const n0 = (v) => Math.round(v).toLocaleString("en-US");
+const seatCrOpen = new Set(); // folds the reader opened stay open across redraws
 function seatCredits(s) {
   const c = s.credits, used = c.usedPct / 100, col = used >= .9 ? "var(--bad)" : used >= .7 ? "var(--warn)" : "var(--ok)";
   const basis = c.source === "corrected" ? `Estimate, carried on from the ${n0(c.reading.remaining)} you typed from the console ${when(c.reading.at)}${c.calib !== 1 ? ` (the logs saw ${Math.round(100 / c.calib)}% of what the console counted, so the estimate is scaled by ${c.calib})` : ""}.` : "Estimate from the tokens Pitwall's own jobs logged, priced with the console's rates. Type the console's number to correct it.";
@@ -1703,7 +1704,7 @@ function seatCredits(s) {
     <div class="small"><b>${n0(c.remaining)}</b> of ${n0(c.total)} credits left · resets ${when(c.resetAt)} (in ${plural(Math.floor(c.daysToReset), "day")})</div>
     <div class="small" style="color:${c.burnPerDay != null && c.lastsToReset === false ? "var(--warn)" : "var(--dim)"}">${burn}</div>
     <div class="small dim">${basis}${c.unpricedTokens ? ` ${n0(c.unpricedTokens)} tokens are on a model or token type with no rate set, so they are not counted.` : ""}${c.sourcesFound < c.sources ? ` ${c.sources - c.sourcesFound} of its ${c.sources} usage sources were not found.` : ""}</div>
-    <details class="more"><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form></details>`;
+    <details class="more" data-seatcro="${esc(s.id)}"${seatCrOpen.has(s.id) ? " open" : ""}><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form></details>`;
 }
 // Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
 function doingPill(list) {
@@ -2193,7 +2194,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "seat-credits": () => "Saving the console number…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();
@@ -2694,6 +2695,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
 // Seat credits: the number typed from the provider's console becomes the estimate's new starting point.
+document.addEventListener("toggle", (ev) => { const id = ev.target.dataset?.seatcro; if (id) ev.target.open ? seatCrOpen.add(id) : seatCrOpen.delete(id); }, true);
 document.addEventListener("submit", async (ev) => {
   const f = ev.target.closest("[data-seatcr]"); if (!f) return;
   ev.preventDefault();
