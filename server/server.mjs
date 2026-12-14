@@ -236,7 +236,8 @@ const SEEN = join(DATA, "needs-seen.json");
 let seenMem = readJson(SEEN, {}), seenJson = JSON.stringify(seenMem); // kept in memory; the file is written only when it changes
 function stampNeeds(list) {
   const now = new Date().toISOString(), keep = {};
-  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
+  // A card's own key (2.28.0, e.g. the usage heads-up) wins, so changed words do not restart its "since" time.
+  const out = (list ?? []).map((n) => { const k = (typeof n.key === "string" && n.key ? "key:" + n.key : "") || n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
   const j = JSON.stringify(keep);
   if (j !== seenJson) { try { writeFileSync(SEEN, j); seenJson = j; } catch {} }
   seenMem = keep;
@@ -389,7 +390,7 @@ function argsCheck(verb, a) {
   if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
   // A value set from the panel never reads this PC's environment: {env:NAME} (a CI token in a trigger URL) stays in the local config file.
   if (verb === "set" && a.length === 2 && /\{env:/i.test(String(a[1]))) return null;
-  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
+  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,1000}$/.test(a[1])) ? a : null; // rule values up to 1000 (PR setup label lists); other keys up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }
 

@@ -55,7 +55,7 @@ jobs:
       - name: CI trigger selftest (every method, command refused from the panel)
         run: node core/citrigger.selftest.mjs
       - name: Verified PR delivery selftests
-        run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs
+        run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs builder/pr-setup.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
       - name: Guided setup and schedule checks
@@ -142,7 +142,7 @@ jobs:
         run: |
           npm ci
           npm run tauri -- build --bundles nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.package.outputs.changed == 'true'
         with:
           name: Pitwall-Windows-unsigned

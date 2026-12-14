@@ -237,7 +237,7 @@ const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
 { const card = limitCard(); if (card) needsYou.push(card); }
 const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
-needsYou.push(...runOutCards(pacingNow));
+needsYou.push(...runOutCards(pacingNow, { memory: `${cfg.dataDir}/usage-card.json` }));
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
