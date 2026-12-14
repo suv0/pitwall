@@ -26,6 +26,27 @@ async function check(browser, width) {
   });
   await page.goto("http://127.0.0.1:47810/#reviews");
   await page.waitForFunction(() => !!S);
+  await page.evaluate(() => {
+    window.oldReviewControl = S.control.reviews.state;
+    S.control.reviews.state = "on";
+    S.reviews.capacity = {blocked:true,count:2,until:new Date(Date.now()+600000).toISOString()};
+    render();
+  });
+  const notice = page.locator("#revCapacity");
+  assert.match(await notice.innerText(), /Next check after/);
+  assert.ok(await notice.isVisible());
+  assert.ok(await notice.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.doesNotMatch(await page.locator("#revState").innerText(), /undefined/);
+  await page.evaluate(() => { S.reviews.capacity.blocked=false; render(); });
+  assert.match(await notice.innerText(), /another eligible reviewer/);
+  await page.evaluate(() => { S.control.reviews.state="paused"; render(); });
+  assert.ok(await notice.isHidden());
+  await page.evaluate(() => {
+    S.control.reviews.state=window.oldReviewControl;
+    S.reviews.capacity.until = new Date(0).toISOString(); render();
+  });
+  assert.ok(await notice.isHidden());
+  await page.evaluate(() => { delete S.reviews.capacity; render(); });
   const dialog = page.locator("#cfm");
   const choose = async yes => {
     await dialog.waitFor();

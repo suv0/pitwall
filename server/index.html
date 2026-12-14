@@ -622,7 +622,7 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-reviews">
-      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
@@ -1126,7 +1126,7 @@ function overview(x) {
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting for today's allowance.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>${reviewCapacity()?.blocked ? "Waiting for review capacity." : "No review running."}${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting for today's allowance.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)}${h.repo ? repoTag(h.repo) : ""} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
@@ -1229,7 +1229,7 @@ function reviewRow(p) {
   if(S.reviewCatalog && p.target) {
     const active=p.status==="active";
     const tr=active||typeof teamRowOf!=="function"?null:teamRowOf(p.repo,p.n), held=!active&&paceHeld().some(h=>+h.n===+p.n&&repoOf(h.repo)===repoOf(p.repo));
-    const label=tr?.state==="paused"?"Paused by focus":held&&!p.blocked?"Waits for allowance":p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
+    const label=tr?.state==="paused"?"Paused by focus":held&&!p.blocked?"Waits for allowance":!active && p.status==="queued" && reviewCapacity()?.blocked && !p.preparing && !p.provider && !p.verifying ? "Waiting for capacity" : p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
     if(tr?.state==="paused") p={...p,why:tr.why}; else if(held&&!p.blocked&&/^Waiting for a reviewer/.test(p.why??"")) p={...p,why:"Waiting for today's allowance. It starts on its own at the next share; nothing failed."};
     const info=[...(Array.isArray(p.detail)?p.detail:[]),...(p.verifying?[p.why]:[]),"Commit "+p.head.slice(0,8)];
     const t = p.progress;
@@ -1252,6 +1252,10 @@ function jobRow(j) {
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
   return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
+function reviewCapacity() {
+  const q = S.reviews?.capacity;
+  return S.control?.reviews?.state === "on" && Date.parse(q?.until) > Date.now() ? q : null;
+}
 function reviews(x) {
   reviewSelector();
   V("revClick").html = clickLine("review");
@@ -1262,6 +1266,14 @@ function reviews(x) {
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
   $("revHead").textContent = (S.reviews?.headline ?? "").split(" | Codex preferences:")[0] + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "");
+  const quota = reviewCapacity(), notice = $("revCapacity");
+  notice.hidden = !quota;
+  const at = quota ? new Date(quota.until).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "";
+  const copy = !quota ? "" : quota.blocked
+    ? "Usage limit reached. Queued reviews will resume automatically when capacity returns. Next check after "+at+". Do next keeps your place in the queue."
+    : "A reviewer is limited until "+at+". Pitwall will use another eligible reviewer if available.";
+  if (notice.textContent !== copy) notice.textContent = copy;
+  if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
   const prefs=(S.reviews?.headline??"").split(" | Codex preferences: ")[1];
   V("revCtl").html = ctl("reviews") + (prefs?'<details class="more"><summary>Preferred Codex models</summary>'+esc(prefs)+'</details>':"");
   const prs = S.watcher?.prs ?? [];
@@ -2368,7 +2380,7 @@ async function skAct(verb, args, quiet = false) {
   finally { issueRequests.delete(key); }
 }
 async function sendIssueAction(verb, args, quiet) {
-  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: reviewCapacity()?.blocked ? "Moving PR "+args[0]+" to the front for when capacity returns." : "Putting PR "+args[0]+" first for review.", okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const j = await callDo(verb, args);
     if (["review", "build"].includes(verb)) { watchClick(verb, args[0], j.ok === false ? (j.output ?? j.error ?? "no reason given") : null); render(); }

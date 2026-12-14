@@ -38,9 +38,13 @@ function room(a, now) {
 // runAnyway: true = skip the daily allowance for this one job; a provider key = skip it and use only that account.
 function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
-  const accounts = cfg.accounts;
+  const paused = a => Date.parse(usage?.providerPauses?.[a.key]);
+  const accounts = cfg.accounts.filter(a => !(paused(a) > now));
+  const deadlines = cfg.accounts.map(paused).filter(t => t > now);
   let model = firstModel(cfg, kind, size);
   const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
+  if (!accounts.length && deadlines.length) return base(cfg.accounts[0],
+    {hold:true, rung:5, waitUntil:iso(Math.min(...deadlines)), why:"Reviewer usage limit"});
   const fresh = usage?.at && now - Date.parse(usage.at) <= cfg.staleMinutes * 60_000;
   const pin = typeof runAnyway === "string" ? runAnyway : null;
   const reads = accounts.filter((acc) => !pin || acc.key === pin).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
@@ -110,6 +114,7 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
     return t.length ? Math.max(...t) : null;
   };
   const times = readable.map(blockedUntil).filter((t) => t && t > now);
+  times.push(...deadlines);
   const waitUntil = times.length ? Math.min(...times) : now + 60 * 60_000;
   const why = [...readable.map(reading), ...readable.map((x) => brake(x).why).filter(Boolean)].join("; ");
 
