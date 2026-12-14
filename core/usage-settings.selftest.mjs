@@ -1,4 +1,4 @@
-// node core/usage-settings.selftest.mjs: the pace brake settings, the job environment and the builds-first marker.
+// node core/usage-settings.selftest.mjs: the daily allowance settings, the job environment and the builds-first marker.
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,11 +13,13 @@ const checks = [];
 const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
 const refused = (key, value) => { try { U.setUsageSetting(key, value); return false; } catch { return true; } };
 
-check("1 defaults: brake on, fixes not held, margin 0, builds first, advisor for critical only", (() => { const v = U.usageValues(); return v["pace.brake"] === true && v["pace.runsOutHoldsFixes"] === false && v["pace.runsOutMarginH"] === 0 && v["route.buildsFirst"] === true && v["jobs.advisor"] === "critical"; })());
-check("2 a saved value reaches the route config", (() => { U.setUsageSetting("rule.pace.holdReviewsWhenFast", "false"); U.setUsageSetting("pace.runsOutMarginH", "6"); U.setUsageSetting("route.buildsFirst", "false"); const c = loadRouteConfig(); return c.pace.holdReviewsWhenFast === false && c.pace.runsOutMarginH === 6 && c.buildsFirst === false && c.pace.target === 98; })());
-check("3 refused: unknown key, a word for a switch, out of range, a fraction, a choice not offered", refused("pace.target", "50") && refused("pace.brake", "yes") && refused("pace.runsOutMarginH", "49") && refused("pace.runsOutMarginH", "1.5") && refused("jobs.advisor", "sometimes") && refused("route.roles.builder.pick", "auto"));
-writeFileSync(U.usageSettingsFile(), JSON.stringify({ "pace.brake": "off", "pace.runsOutMarginH": 999, "providers": [{ id: "x" }], "jobs.advisor": "always" }));
-check("4 a hand-edited file: wrong shapes and other keys are ignored", (() => { const s = U.readUsageSettings(); return !("pace.brake" in s) && !("pace.runsOutMarginH" in s) && !("providers" in s) && s["jobs.advisor"] === "always"; })(), U.readUsageSettings());
+check("1 defaults: Run free, 2 days ahead and nothing kept for chats when spreading, fixes never wait, builds first, advisor for critical only", (() => { const v = U.usageValues(); return v["allowance.mode"] === "free" && v["allowance.aheadDays"] === 2 && v["allowance.keepForChatsPct"] === 0 && v["allowance.fixesWait"] === false && v["route.buildsFirst"] === true && v["jobs.advisor"] === "critical"; })());
+check("2 a saved value reaches the route config", (() => { U.setUsageSetting("rule.allowance.mode", "spread"); U.setUsageSetting("rule.allowance.aheadDays", "0"); U.setUsageSetting("allowance.keepForChatsPct", "20"); U.setUsageSetting("route.buildsFirst", "false"); const c = loadRouteConfig(); return c.allowance.aheadDays === 0 && c.allowance.keepForChatsPct === 20 && c.allowance.mode === "spread" && c.buildsFirst === false && c.pace.target === 98; })());
+check("3 refused: unknown and removed keys, a word for a switch, out of range, a fraction, a choice not offered", refused("pace.target", "50") && refused("pace.brake", "true") && refused("pace.runsOutMarginH", "6") && refused("allowance.on", "true") && refused("allowance.mode", "slow") && refused("allowance.aheadDays", "7") && refused("allowance.keepForChatsPct", "1.5") && refused("jobs.advisor", "sometimes") && refused("route.roles.builder.pick", "auto"));
+writeFileSync(U.usageSettingsFile(), JSON.stringify({ "allowance.mode": "off", "allowance.aheadDays": 999, "providers": [{ id: "x" }], "jobs.advisor": "always" }));
+check("4 a hand-edited file: wrong shapes and other keys are ignored", (() => { const s = U.readUsageSettings(); return !("allowance.mode" in s) && !("allowance.aheadDays" in s) && !("providers" in s) && s["jobs.advisor"] === "always"; })(), U.readUsageSettings());
+writeFileSync(U.usageSettingsFile() + ".old", JSON.stringify({ "pace.brake": false, "pace.runsOutHoldsFixes": true, "pace.holdReviewsWhenFast": false, "pace.runsOutMarginH": 6 }));
+check("4b settings saved before 2.28.0: hold fixes = fixes wait; the brake keys are dropped (Run free stays the mode)", (() => { const s = U.readUsageSettings(U.usageSettingsFile() + ".old"); return s["allowance.fixesWait"] === true && Object.keys(s).length === 1; })(), U.readUsageSettings(U.usageSettingsFile() + ".old"));
 check("5 defaults resets only these keys and keeps a copy", (() => { const gone = U.resetUsageSettings(); const left = JSON.parse(readFileSync(U.usageSettingsFile(), "utf8")); return gone.length === 1 && left.providers && !("jobs.advisor" in left); })());
 const d = { "jobs.advisor": "critical", "jobs.pinSubagents": true };
 check("6 job env: no advisor outside critical work, subagents on the job's model", (() => { const a = U.jobEnv("sonnet", "light", d), b = U.jobEnv("opus", "critical", d), c = U.jobEnv("opus", "light", { ...d, "jobs.advisor": "always", "jobs.pinSubagents": false }); return a.CLAUDE_CODE_DISABLE_ADVISOR_TOOL === "1" && a.CLAUDE_CODE_SUBAGENT_MODEL === "sonnet" && !b.CLAUDE_CODE_DISABLE_ADVISOR_TOOL && !c.CLAUDE_CODE_DISABLE_ADVISOR_TOOL && !c.CLAUDE_CODE_SUBAGENT_MODEL; })());
@@ -25,10 +27,12 @@ check("6b TokenEconomizer off for jobs: TE_DISABLE=1; on: nothing added", U.jobE
 check("7 the builder's busy marker: set, read back, cleared", (() => { U.markBuilderBusy({ kind: "build", target: 12 }); const on = U.builderBusy(); U.markBuilderBusy(null); return on?.kind === "build" && on.target === "12" && U.builderBusy() === null; })());
 check("8 an old busy marker counts as idle", (() => { writeFileSync(U.builderBusyFile(), JSON.stringify({ kind: "fix", at: new Date(Date.now() - 20 * 60_000).toISOString() })); return U.builderBusy() === null; })());
 const cfg = { codex: { enabled: true, weekCap: 90 } };
-check("9 Codex second look obeys the pace brake (critical keeps one while only fast)", !codexDecision({ lane: "light", cfg, weekUsedPct: 30, pace: { state: "fast", brake: true } }).use
-  && codexDecision({ lane: "critical", cfg, weekUsedPct: 30, pace: { state: "fast", brake: true } }).use
-  && !codexDecision({ lane: "critical", cfg, weekUsedPct: 30, pace: { state: "on", runsOut: true, brake: true } }).use
-  && codexDecision({ lane: "light", cfg, weekUsedPct: 30, pace: { state: "fast", brake: false } }).use);
+const al = (left, nextClock = "00:00") => ({ on: true, allowance: { left, nextClock } });
+check("9 Codex second look obeys the daily allowance (critical keeps one while any is left)", !codexDecision({ lane: "light", cfg, weekUsedPct: 30, pace: al(0.001) }).use
+  && codexDecision({ lane: "critical", cfg, weekUsedPct: 30, pace: al(0.001) }).use
+  && !codexDecision({ lane: "critical", cfg, weekUsedPct: 30, pace: al(0) }).use
+  && /next share at 00:00/.test(codexDecision({ lane: "light", cfg, weekUsedPct: 30, pace: al(0) }).why)
+  && codexDecision({ lane: "light", cfg, weekUsedPct: 30, pace: { on: false, allowance: { left: 0 } } }).use);
 const both = mergeStates({ rules: { catalog: [{ key: "builder.a" }, ...U.USAGE_CATALOG], values: {} }, pacing: { windows: [{ key: "a" }] } }, { rules: { catalog: [{ key: "reviewer.b" }, ...U.USAGE_CATALOG], values: {} }, pacing: { windows: [{ key: "a" }] } });
 check("10 the combined brain shows each shared setting once and one pace plan", both.rules.catalog.length === 2 + U.USAGE_CATALOG.length && both.pacing.windows.length === 1, both.rules.catalog.length);
 

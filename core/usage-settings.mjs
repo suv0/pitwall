@@ -1,6 +1,6 @@
-// The pace brake and builds-first settings the panel can change (Settings > Usage and pacing). Shared by both starter
-// brains: one catalog, one file (<data folder>/usage-settings.json), read by loadRouteConfig into config.pace and
-// config.buildsFirst. Only these keys and value shapes are accepted; nothing else in the file is ever merged.
+// The daily allowance and builds-first settings the panel can change (Settings > Usage and pacing). Shared by both starter
+// brains: one catalog, one file (<data folder>/usage-settings.json), read by loadRouteConfig into config.allowance
+// and config.buildsFirst. Only these keys and value shapes are accepted; nothing else in the file is ever merged.
 import { readFileSync, mkdirSync, writeFileSync, renameSync, copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -9,18 +9,16 @@ const folder = () => process.env.PITWALL_DATA || join(homedir(), ".claude", "con
 export const usageSettingsFile = () => join(folder(), "usage-settings.json");
 const SECTION = "Usage and pacing";
 export const USAGE_CATALOG = [
-  { key: "pace.brake", section: SECTION, type: "bool", default: true, label: "Pace brake",
-    help: "Each provider brakes on its own weekly pace. Spending too fast: new reviews on it wait and builds start one model down. On course to run out before its reset: new builds wait too, except issues you put first. Merges and the independent check of a build never brake." },
-  { key: "pace.holdReviewsWhenFast", section: SECTION, type: "bool", default: true, label: "Hold reviews when spending too fast",
-    help: "A review waits in the queue (never dropped) while the provider it would use spends too fast; another provider with room takes it. The Reviews page says why it waits." },
-  { key: "pace.holdBuildsWhenRunsOut", section: SECTION, type: "bool", default: true, label: "Hold new builds when a week would run out",
-    help: "At the last 24 hours' rate the week reaches 100% before it resets: new builds on that provider wait, except issues you put first. Fixes and finishes still start, one model down." },
-  { key: "pace.runsOutHoldsFixes", section: SECTION, type: "bool", default: false, label: "Also hold fixes when a week would run out",
-    help: "Off: fixes and finishes on open PRs still start, one model down. On: they wait like new builds." },
-  { key: "pace.runsOutMarginH", section: SECTION, type: "num", default: 0, min: 0, max: 48, unit: "h", label: "Runs out margin",
-    help: "Counts a week as running out when it would reach 100% at least this many hours before its reset. 0 means any time before the reset." },
+  { key: "allowance.mode", section: SECTION, type: "choice", default: "free", choices: ["free", "spread"], choiceLabels: { free: "Run free", spread: "Spread it out" }, label: "Usage mode",
+    help: "Run free: nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. If a week would run out more than a day before its reset, the Overview warns you and offers Pause all, Pause reviews, Focus and Spread it out. Spread it out: each provider gets a daily share of its week (the room left divided by the days to its reset); work starts while today's share has room, and unspent room rolls into the next days." },
+  { key: "allowance.aheadDays", section: SECTION, type: "num", default: 2, min: 0, max: 6, unit: "days", label: "Spend ahead", showWhen: { key: "allowance.mode", is: ["spread"] },
+    help: "On a busy day a provider may use today's share plus this many future days' shares; later days get less. On the last day before a reset the whole room is spendable, so nothing is left unused. 0 keeps every day to an even share." },
+  { key: "allowance.keepForChatsPct", section: SECTION, type: "num", default: 0, min: 0, max: 50, unit: "%", label: "Keep for my own chats", showWhen: { key: "allowance.mode", is: ["spread"] },
+    help: "Background jobs leave this much of the week free on the account your own chats use (the reserve account in the route config, else the first account). 0: off." },
   { key: "route.buildsFirst", section: SECTION, type: "bool", default: true, label: "Builds before reviews",
-    help: "While the builder runs a job, the reviewer starts at most one review at a time, so builds keep their room. Critical work, then fixes and merges, then new builds, then reviews." },
+    help: "When jobs compete for a slot: critical work, then fixes and merges, then new builds, then reviews. While a build runs the reviewer starts one review at a time, and in Spread it out a review leaves the cost of one build in today's share." },
+  { key: "allowance.fixesWait", section: SECTION, type: "bool", default: false, label: "Fixes wait for the allowance too", showWhen: { key: "allowance.mode", is: ["spread"] },
+    help: "Off: fixes and finishes on open pull requests always start (their spend still counts). On: they wait like new builds when today's allowance is used." },
   { key: "jobs.advisor", section: SECTION, type: "choice", dropdown: true, default: "critical", choices: ["critical", "always", "never"],
     choiceLabels: { critical: "Critical work only", always: "Every job", never: "Never" }, label: "Claude advisor in background jobs",
     help: "Claude Code's advisor tool sends the whole conversation to a stronger model on every call, without the prompt cache, so it costs a lot in long unattended jobs. Critical work only: builds, fixes and reviews on the critical lane keep it; every other background job runs without it." },
@@ -32,8 +30,12 @@ export const USAGE_CATALOG = [
 const byKey = Object.fromEntries(USAGE_CATALOG.map((r) => [r.key, r]));
 export const isUsageKey = (key) => Object.hasOwn(byKey, String(key).replace(/^rule\./, ""));
 
+// Settings saved before 2.28.0 (the pace brake): "also hold fixes" becomes "fixes wait too". The brake itself is gone
+// (Run free is the default; Spread it out is the new way to slow down), so its other keys are ignored.
+export const MIGRATED = { "pace.runsOutHoldsFixes": "allowance.fixesWait" };
 export function readUsageSettings(file = usageSettingsFile()) {
   let saved; try { saved = JSON.parse(readFileSync(file, "utf8")); } catch { return {}; }
+  if (saved && typeof saved === "object") for (const [old, k] of Object.entries(MIGRATED)) if (!(k in saved) && typeof saved[old] === "boolean") saved = { ...saved, [k]: saved[old] };
   const out = {};
   for (const r of USAGE_CATALOG) {
     const v = saved?.[r.key];
@@ -44,11 +46,11 @@ export function readUsageSettings(file = usageSettingsFile()) {
 // Current value of every key: saved, else the default.
 export const usageValues = (file) => ({ ...Object.fromEntries(USAGE_CATALOG.map((r) => [r.key, r.default])), ...readUsageSettings(file) });
 
-// { pace: {...}, buildsFirst } for loadRouteConfig; only the keys that were saved, so a config file value still applies.
+// { allowance: {...}, buildsFirst } for loadRouteConfig; only the keys that were saved, so a config file value still applies.
 export function usageConfig(file) {
-  const s = readUsageSettings(file), pace = {};
-  for (const [k, v] of Object.entries(s)) if (k.startsWith("pace.")) pace[k.slice(5)] = v;
-  return { pace, ...("route.buildsFirst" in s ? { buildsFirst: s["route.buildsFirst"] } : {}) };
+  const s = readUsageSettings(file), allowance = {};
+  for (const [k, v] of Object.entries(s)) if (k.startsWith("allowance.")) allowance[k.slice(10)] = v;
+  return { allowance, ...("route.buildsFirst" in s ? { buildsFirst: s["route.buildsFirst"] } : {}) };
 }
 // The environment a background Claude job adds (jobs.advisor, jobs.pinSubagents). size: the job's lane.
 export function jobEnv(model, size, values = usageValues()) {

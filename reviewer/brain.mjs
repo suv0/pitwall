@@ -15,7 +15,7 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
-import { routingState, pacingState } from '../core/route.mjs';
+import { routingState, pacingState, runOutCards } from '../core/route.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
@@ -113,15 +113,15 @@ if (verb && verb !== "--json") {
     const key = stop ? "stopPr" : "reviewFirst";
     // reviewFirstAt: when each pick was made, so a pick made during a review focus can run past it (core/focus.mjs).
     saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])], ...(stop ? {} : { reviewFirstAt: { ...(control.reviewFirstAt ?? {}), [String(target)]: now() } }) });
-    // A click always gets its answer at once: running, held by the pace brake (and why), or put first.
+    // A click always gets its answer at once: running, held by the daily allowance (and why), or put first.
     const pk = String(target).split("@")[0], held = state.paceHeld?.[pk];
     const runningNow = (state.jobs ?? []).some((j) => `${j.repo}#${j.number}` === pk);
     if (stop) say(true, `${pk}: stop or skip requested for this commit.`);
     if (runningNow) say(true, `${pk}: its review is already running.`);
-    if (held && String(target).endsWith(`@${held.head}`)) say(true, `${pk}: put first, but held right now by the pace brake (${String(held.why).replace(/^pace brake: /, "")}). It starts on its own when the pace allows${(held.roomFor ?? []).length ? ", or press Run anyway on its row" : ""}. Nothing failed.`);
+    if (held && String(target).endsWith(`@${held.head}`)) say(true, `${pk}: put first, but held right now by the daily allowance (${String(held.why).replace(/^(pace brake|allowance): /, "")}). It starts on its own when the pace allows${(held.roomFor ?? []).length ? ", or press Run anyway on its row" : ""}. Nothing failed.`);
     say(true, `${pk}: put first. It starts at the next check if a slot and a provider are free.`);
   }
-  // Run anyway: let one held review skip the pace brake, once, at this commit. Refused unless the brake holds it
+  // Run anyway: let one held review skip the daily allowance, once, at this commit. Refused unless the allowance holds it
   // now and the router named a provider with room (the provider, if given, must be one of those). Usage limits still apply.
   if (verb === "run-anyway" || verb === "run-anyway-cancel") {
     if (arg !== "review") say(false, "This brain runs only reviews anyway. Builds you put first never wait for the pace.");
@@ -139,14 +139,14 @@ if (verb && verb !== "--json") {
     }
     if ((state.jobs ?? []).some((j) => `${j.repo}#${j.number}` === key)) say(false, `${name}: its review is already running.`);
     const held = state.paceHeld?.[key];
-    if (!held || held.head !== m[3]) say(false, `${name} is not held by the pace brake at this commit. Refresh and check its row.`);
+    if (!held || held.head !== m[3]) say(false, `${name} is not held by the daily allowance at this commit. Refresh and check its row.`);
     const room = Array.isArray(held.roomFor) ? held.roomFor : [];
     if (!room.length) say(false, `${name}: no provider has room for it now, so it would still wait. It starts on its own when one has room.`);
     if (arg3 && !room.some((r) => r.id === arg3)) say(false, `${name}: ${arg3} has no room for it now.`);
     saveControl({ ...control, runAnyway: [...list.filter((x) => x.target !== target), { kind: "review", target, ...(arg3 ? { provider: arg3 } : {}), at: now() }] });
-    appendLog(cfg, `panel: run anyway ${key} at ${m[3].slice(0, 8)}${arg3 ? ` on ${arg3}` : ""}: skips the pace brake once`);
+    appendLog(cfg, `panel: run anyway ${key} at ${m[3].slice(0, 8)}${arg3 ? ` on ${arg3}` : ""}: skips the daily allowance once`);
     const on = arg3 ? ` on ${room.find((r) => r.id === arg3).label}` : "";
-    say(true, `${name}: Run anyway set${on}. It skips the pace brake once and starts at the reviewer's next check. Usage limits still apply.`);
+    say(true, `${name}: Run anyway set${on}. It skips the daily allowance once and starts at the reviewer's next check. Usage limits still apply.`);
   }
   if (verb === "focus") {
     // Only the team this reviewer may review (trustedAuthors) can be picked; the file is read by every tick.
@@ -192,6 +192,8 @@ const activity = logLines.map((l) => /^(\S+Z) (.*)$/.exec(l)).filter((m) => m &&
 
 const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now() - Date.parse(a.at) < 2 * 864e5).map(([, a]) => ({ severity: "high", owner: "you", text: a.text, status: "The reviewer stopped on this and waits for a new push.", since: a.at }));
 { const card = limitCard(); if (card) needsYou.push(card); }
+const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
+needsYou.push(...runOutCards(pacingNow));
 if (!cfg.repos.length || !cfg.trustedAuthors.length) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repos" and "trustedAuthors" in ${cfg.configFile}.`, status: "The reviewer has nothing to watch yet." });
 const unposted = !cfg.post ? history.filter((h) => !h.posted).length : 0;
 if (unposted) needsYou.push({ severity: "low", owner: "you", text: `${unposted} review${unposted === 1 ? " is" : "s are"} saved and not posted (dry run).`, status: `Read them in ${cfg.runsDir}, then turn on Post reviews to GitHub in Settings if you like them.` });
@@ -226,7 +228,7 @@ function team() {
     const picked = picks.includes(String(target)) || (cfg.repos.length === 1 && picks.includes(String(n)));
     let st = null, why = r.wait ?? r.why ?? "";
     if (run) st = "reviewing";
-    else if (r.paused === "focus") st = "paused"; // the focus wins: an unfocused PR never reaches the brake
+    else if (r.paused === "focus") st = "paused"; // the focus wins: an unfocused PR never reaches the allowance
     else if (held[r.key]) { st = "held"; why = `Waiting for the pace: builds go first (${held[r.key].why})`; }
     else if (r.ok) st = picked ? "next" : "needs";
     else if (/already reviewed/.test(r.why ?? "")) { const v = verdictOf(r.key); st = /APPROVE/i.test(v) ? "approved" : "author"; why = st === "approved" ? "You approved this push." : "You reviewed this push; waits for the author."; }
@@ -245,7 +247,7 @@ const out = {
   reviews: {
     headline: ctl !== "on" ? `Reviewer ${ctl}` : running.length ? `Reviewing ${running.length} PR${running.length === 1 ? "" : "s"}${queued.length ? ` · ${queued.length} waiting` : ""}` : queued.length ? `${queued.length} waiting to start` : "Nothing to review",
     checkedMin, held: 0,
-    // Reviews the pace brake holds (queued, never failed): docs/state-schema.md reviews.paceHeld.
+    // Reviews the daily allowance holds (queued, never failed): docs/state-schema.md reviews.paceHeld.
     paceHeld: Object.entries(state.paceHeld ?? {}).filter(([, v]) => !v.until || Date.parse(v.until) > Date.now() - 15 * 60_000).map(([key, v]) => ({ repo: key.split("#")[0], n: Number(key.split("#")[1]), head: v.head ?? null, why: v.why, until: v.until ?? null,
       brakes: v.brakes ?? [], roomFor: v.roomFor ?? [], picked: !!v.picked, actions: (v.roomFor ?? []).length ? ["run-anyway"] : [], ...(pendingAnyway(`${key}@${v.head}`) ? { runAnyway: pendingAnyway(`${key}@${v.head}`) } : {}) })),
   },
@@ -262,7 +264,7 @@ const out = {
   needsYou,
   ...(accounts ? { accounts } : {}),
   rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...values, ...(cfg.router ? usageValues() : {}) } },
-  ...(cfg.router ? { pacing: pacingState() } : {}),
+  ...(cfg.router ? { pacing: pacingNow } : {}),
   settings: {},
   extra: {
     verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, verdict: h.verdict, posted: h.posted === true, event: h.posted ? "COMMENT" : "SAVED" })),

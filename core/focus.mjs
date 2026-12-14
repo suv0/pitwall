@@ -2,7 +2,7 @@
 // reviewer (reviewer/tick.mjs, reviewer/brain.mjs) and by any other brain that copies this file. No GitHub, no models.
 //
 // A focus is { people: ["login", ...], since: ISO, until: ISO | null }. While it is active:
-// - a PR whose author is in `people` is reviewed as usual (same re-review rule, same pace brake, same limits);
+// - a PR whose author is in `people` is reviewed as usual (same re-review rule, same daily allowance, same limits);
 // - every other PR waits, shown as "paused by focus", and starts again when the focus ends;
 // - a PR you picked with Do next AFTER the focus began still runs: an explicit pick beats the focus. Picks made before
 //   it (older Up next entries) wait like the rest, so a stale pick never slips past a fresh focus.
@@ -70,7 +70,7 @@ export const names = (people) => people.length <= 2 ? people.join(" and ") : `${
 
 // ---- the Team view ------------------------------------------------------------------------------------------------------
 // rows: one per open PR that asks for your review or that you reviewed, { repo, n, title, url, author, target, state, why }.
-// state: "reviewing" (running now), "next" (picked with Do next), "needs" (waits for your review), "held" (the pace brake
+// state: "reviewing" (running now), "next" (picked with Do next), "needs" (waits for your review), "held" (the daily allowance
 // holds it: builds go first), "paused" (focus pauses it), "author" (you reviewed this head; waits on the author),
 // "approved" (you approved this head).
 export const STATES = ["reviewing", "next", "needs", "held", "paused", "author", "approved"];

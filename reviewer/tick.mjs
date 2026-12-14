@@ -54,7 +54,7 @@ const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); w
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const control = readJson(P.control, {});
 const stops = control.stopPr ?? [], first = control.reviewFirst ?? [];
-// Run anyway: reviews a person let skip the pace brake, one commit each ({ kind, target: "repo#n@head", provider?, at }).
+// Run anyway: reviews a person let skip the daily allowance, one commit each ({ kind, target: "repo#n@head", provider?, at }).
 // Used once: dropped when the review starts, when the PR moves to another commit or leaves the queue, or after 24 hours.
 const anyway = (Array.isArray(control.runAnyway) ? control.runAnyway : []).filter((x) => x && x.kind === "review" && typeof x.target === "string" && Date.now() - Date.parse(x.at) < 24 * 3600_000);
 const anywayFor = (repo, n, head) => anyway.find((x) => x.target === `${prKey(repo, n)}@${head}`) ?? null;
@@ -236,7 +236,7 @@ async function prepare({ repo, pr, st }) {
   const model = route?.model || modelFor(cfg, t.lane);
   const week = cfg.codex.enabled ? readCodexWeek() : null;
   const pl = cfg.codex.enabled ? pacingState() : null, cxw = pl?.windows.find((w) => w.key === "codex");
-  const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null, primaryBuilder: route?.builder ?? "claude", pace: cxw ? { ...cxw, brake: pl.brake.on } : null });
+  const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null, primaryBuilder: route?.builder ?? "claude", pace: cxw ? { ...cxw, on: pl.allowance?.on !== false } : null });
   // An explicitly configured second look keeps its own spend policy.
   if (route?.advisor?.provider === "codex" && cfg.codex.enabled) delete route.advisor;
   if (cx.use && Date.parse(state.providerPauses?.codex) > Date.now()) {
@@ -296,14 +296,14 @@ const busy = buildsFirst ? builderBusy() : null;
 if (busy && slots > 1 - state.jobs.length) slots = Math.max(0, 1 - state.jobs.length);
 // A row's hold, for the panel (docs/state-schema.md "hold"): the reason as fields, so the page words it and offers Run anyway.
 const holdOf = (h) => ({ reason: "pace", why: h.why, until: h.until ?? null, brakes: h.brakes ?? [], picked: !!h.picked, actions: (h.roomFor ?? []).length ? ["run-anyway"] : [], roomFor: h.roomFor ?? [] });
-const paceHeld = {}; let heldAll = null; // reviews the pace brake holds this tick: shown in the panel with the reason, never as failures
+const paceHeld = {}; let heldAll = null; // reviews the daily allowance holds this tick: shown in the panel with the reason, never as failures
 const plans = [];
 if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
 else for (const c of candidates) {
   if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = busy ? `waits: builds go first (the builder runs ${busy.kind} ${busy.target})` : "waits for a free slot"; continue; }
   if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
   if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
-  if (heldAll && !anywayFor(c.repo, c.pr.number, c.pr.headRefOid)) { const key = prKey(c.repo, c.pr.number), row = report.find((r) => r.key === key); row.wait = `waiting: builds go first (${heldAll.why})`; paceHeld[key] = { ...heldAll, head: c.pr.headRefOid, picked: picked(c) }; row.hold = holdOf(paceHeld[key]); continue; }
+  if (heldAll && !anywayFor(c.repo, c.pr.number, c.pr.headRefOid)) { const key = prKey(c.repo, c.pr.number), row = report.find((r) => r.key === key); row.wait = `waiting for the allowance (${heldAll.why})`; paceHeld[key] = { ...heldAll, head: c.pr.headRefOid, picked: picked(c) }; row.hold = holdOf(paceHeld[key]); continue; }
   let p;
   try { p = await prepare(c); } catch (e) { limitStop(e); log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
   const row = report.find((r) => r.key === prKey(c.repo, c.pr.number));
@@ -314,11 +314,11 @@ else for (const c of candidates) {
   }
   if (p.route?.paceHold) {
     const key = prKey(c.repo, c.pr.number);
-    row.wait = `waiting: builds go first (${p.route.why})`;
+    row.wait = `waiting for the allowance (${p.route.why})`;
     paceHeld[key] = { head: c.pr.headRefOid, why: p.route.why, until: p.route.waitUntil, brakes: p.route.brakes ?? [], roomFor: p.route.roomFor ?? [], picked: picked(c) };
     row.hold = holdOf(paceHeld[key]);
-    heldAll = { why: p.route.why, until: p.route.waitUntil, brakes: p.route.brakes ?? [], roomFor: p.route.roomFor ?? [] }; // every review waits on the same pace: no diff fetch for the rest
-    if (state.paceHeld?.[key]?.why !== p.route.why) log(`${key} held by the pace brake, builds go first: ${p.route.why}`);
+    heldAll = { why: p.route.why, until: p.route.waitUntil, brakes: p.route.brakes ?? [], roomFor: p.route.roomFor ?? [] }; // every review waits on the same allowance: no diff fetch for the rest
+    if (state.paceHeld?.[key]?.why !== p.route.why) log(`${key} waits for the daily allowance: ${p.route.why}`);
     continue;
   }
   if (p.route?.hold) {
@@ -330,11 +330,11 @@ else for (const c of candidates) {
   Object.assign(row, { lane: p.tri.lane, mode: p.mode, model: p.model, provider: p.route?.provider ?? null, builder: p.route?.builder ?? "claude", lines: p.tri.lines, huge: p.tri.huge, codex: p.codex.why, map: p.map.why });
   if (PLAN) { plans.push(row); slots--; continue; }
   const ra = anywayFor(c.repo, c.pr.number, c.pr.headRefOid);
-  try { startJob(p); slots--; if (ra) { usedAnyway.add(ra.target); log(`${prKey(c.repo, c.pr.number)}: run anyway, the pace brake was skipped for this review (asked from the panel at ${ra.at})`); } }
+  try { startJob(p); slots--; if (ra) { usedAnyway.add(ra.target); log(`${prKey(c.repo, c.pr.number)}: run anyway, the daily allowance was skipped for this review (asked from the panel at ${ra.at})`); } }
   catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not start (${oneLine(e.message)})`); }
 }
 
-if (!PLAN) { for (const k of Object.keys(state.paceHeld ?? {})) if (!paceHeld[k] && state.jobs.some((j) => prKey(j.repo, j.number) === k)) log(`${k}: pace brake lifted, review started`); state.paceHeld = paceHeld; }
+if (!PLAN) { for (const k of Object.keys(state.paceHeld ?? {})) if (!paceHeld[k] && state.jobs.some((j) => prKey(j.repo, j.number) === k)) log(`${k}: allowance has room again, review started`); state.paceHeld = paceHeld; }
 state.checkedAt = now();
 state.lastReport = report;
 save();

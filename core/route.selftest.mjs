@@ -2,7 +2,7 @@
 import { route } from "./route.mjs";
 import { parseProbe } from "./meter.mjs";
 import { DEFAULTS } from "./config.mjs";
-import { pacePlan, brakeOf, priorityOf } from "./pace.mjs";
+import { pacePlan, priorityOf, allowanceGate, allowanceOf, dayStartOf, nextDayOf, noteResets } from "./pace.mjs";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");
 const HOUR = 3600_000;
@@ -77,7 +77,7 @@ check("P1 pacing: the job goes to the account that is behind, on the ceiling mod
 r = R({ kind: "review", size: "light" }, usage(acc(0.1, 0.985, 2, 40), acc(0.5, 0.7, 2, 40)), cfg(), { history: hist(0.9, 0.6, 0.985, 0.7) });
 check("P2 pacing: an account at its 98% week goal takes nothing new", r, r.account === "b");
 
-r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg(), { history: hist(0.95, 0.4, 0.96, 0.5) });
+r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg({ allowance: { on: false } }), { history: hist(0.95, 0.4, 0.96, 0.5) });
 check("P3 pacing: a week past the fixed 95% cap still runs until the goal", r, r.account === "a" && !r.hold);
 
 r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg({ pace: { enabled: false } }), { history: hist(0.9, 0.4, 0.96, 0.5) });
@@ -86,48 +86,70 @@ check("P4 pacing off: the fixed week cap applies again", r, r.rung !== 1 || r.ac
 r = R({ kind: "review", size: "light" }, usage(acc(0.2, 0.3, 2, 100), acc(0.2, 0.3, 2, 100)), cfg(), { history: [] });
 check("P5 too few readings: counts as on pace, nothing lifted", r, r.model === "sonnet" && r.pace === "on");
 
-// The pace brake (core/pace.mjs brakeOf). Spending too fast: reviews wait, builds step one model down. Would run out
-// before the reset: new builds wait too (issues put first still start). A builder's check never brakes.
-// runOut: 30% to 50% in 20 h with 96 h left, so it reaches 100% in about 50 h. fastOnly: 88.2% to 92% in 20 h with
-// 40 h left: faster than its budget to 98%, but it ends near 99.6%, under 100%.
-const runOut = { u: acc(0.1, 0.5, 2, 96), was: 0.3 }, fastOnly = { u: acc(0.1, 0.92, 2, 40), was: 0.882 }, calm = { u: acc(0.1, 0.3, 2, 96), was: 0.29 };
-const BR = (job, a, b, over = {}) => R(job, usage(a.u, b.u), cfg(over), { history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: a.was }, b: { w: b.was } } }] });
-const pl = pacePlan(usage(runOut.u, fastOnly.u), { history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.882 } } }], now: NOW });
-check("B1 pacePlan says when a week would run out", pl, pl.a.runsOut === true && Math.abs(pl.a.runsOutAt - (NOW + 50 * HOUR)) < HOUR && pl.b.state === "fast" && pl.b.runsOut === false);
-r = BR({ kind: "review", size: "light" }, runOut, calm);
-check("B2 a review avoids the account that spends too fast", r, !r.hold && r.account === "b");
-r = BR({ kind: "review", size: "light" }, runOut, fastOnly);
-check("B3 every account too fast: the review waits (queued), builds go first", r, r.hold && r.paceHold && r.priority === 4 && /reviews wait, builds go first/.test(r.why) && Date.parse(r.waitUntil) <= NOW + 30 * 60_000);
-r = BR({ kind: "build", size: "screens" }, fastOnly, fastOnly);
-check("B4 too fast but not running out: a build starts one model down", r, !r.hold && r.model === "sonnet" && /one model down: opus -> sonnet/.test(r.why));
-r = BR({ kind: "build", size: "screens" }, runOut, runOut);
-check("B5 every account would run out: a new build waits", r, r.hold && r.paceHold && r.priority === 3 && /new builds wait/.test(r.why));
-r = route({ kind: "build", size: "screens", buildFirst: true }, { usage: usage(runOut.u, runOut.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.3 } } }] });
-check("B6 an issue put first still builds, one model down", r, !r.hold && r.model === "sonnet");
-r = BR({ kind: "fix", size: "screens" }, runOut, runOut);
-check("B7 a fix still starts when a week would run out, one model down", r, !r.hold && r.model === "sonnet");
-r = BR({ kind: "fix", size: "critical" }, runOut, runOut);
-check("B8 critical work keeps its model", r, !r.hold && r.model === "opus" && /critical work keeps its model/.test(r.why));
-r = BR({ kind: "fix", size: "screens" }, runOut, runOut, { pace: { ...DEFAULTS.pace, runsOutHoldsFixes: true } });
-check("B9 Also hold fixes on: the fix waits", r, r.hold && r.paceHold);
-r = BR({ kind: "build", size: "screens" }, runOut, runOut, { pace: { ...DEFAULTS.pace, brake: false } });
-check("B10 brake off: the build starts on its model", r, !r.hold && r.model === "opus");
-r = route({ kind: "build", size: "screens", check: true }, { usage: usage(runOut.u, runOut.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.3 } } }] });
-check("B11 a builder's independent check is never held", r, !r.hold && r.model === "opus");
+// The daily allowance (core/pace.mjs). Days are UTC here (timeZone), so NOW (12:00) is half way through 1 January.
+// A reading 20 h ago (16:00 on 31 December) is yesterday's: the day began at the use it shows.
+const AL = { mode: "spread", aheadDays: 2, keepForChatsPct: 10, fixesWait: false, timeZone: "UTC", baseline: null };
+const ACfg = (al = {}, over = {}) => cfg({ allowance: { ...AL, ...al }, ...over });
+const AR = (job, a, b, al = {}, extra = {}) => route(job, { usage: usage(a.u, b.u), config: ACfg(al), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: a.was }, b: { w: b.was } } }], ...extra });
+// spentToday: 20% to 60% since the day began, 96 h left. calm: nothing spent today.
+const spentToday = { u: acc(0.1, 0.6, 2, 96), was: 0.2 }, calm = { u: acc(0.1, 0.5, 2, 96), was: 0.5 };
+r = AR({ kind: "build", size: "screens" }, calm, calm, { aheadDays: 0 });
+check("A1 a burst yesterday does not hold today: nothing spent today, the build starts", r, !r.hold && r.model === "opus");
+r = AR({ kind: "build", size: "screens" }, spentToday, spentToday, { aheadDays: 0 });
+check("A2 today's allowance used on every account: a new build waits, named, until the next share", r, r.hold && r.paceHold && r.priority === 3 && /today's allowance on A is used/.test(r.why) && r.brakes.every((b) => b.state === "allowance" && b.nextAt === Date.parse("2026-01-02T00:00:00Z")) && Date.parse(r.waitUntil) <= NOW + 30 * 60_000);
+r = AR({ kind: "build", size: "screens" }, spentToday, spentToday, { aheadDays: 0, baseline: { on: true, at: NOW - HOUR, used: { a: 0.6, b: 0.6 } } });
+check("A3 a burst earlier today, before the allowance was switched on, does not hold: today counts from the switch-on", r, !r.hold);
+r = AR({ kind: "build", size: "screens" }, spentToday, calm, { aheadDays: 0 });
+check("A4 one account's allowance used: the job goes to the account with allowance left", r, !r.hold && r.account === "b");
+r = AR({ kind: "build", size: "screens" }, spentToday, spentToday, { aheadDays: 2 });
+check("A5 spend ahead 2 days: a busy day may use three days' shares, so the build still starts", r, !r.hold);
+r = route({ kind: "build", size: "screens", buildFirst: true }, { usage: usage(spentToday.u, spentToday.u), config: ACfg({ aheadDays: 0 }), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.2 }, b: { w: 0.2 } } }] });
+check("A6 an issue put first always builds", r, !r.hold && r.model === "opus");
+r = AR({ kind: "fix", size: "screens" }, spentToday, spentToday, { aheadDays: 0 });
+check("A7 fixes on open PRs still start when the allowance is used, on their model", r, !r.hold && r.model === "opus");
+r = AR({ kind: "fix", size: "screens" }, spentToday, spentToday, { aheadDays: 0, fixesWait: true });
+check("A8 Fixes wait too on: the fix waits", r, r.hold && r.paceHold);
+r = route({ kind: "build", size: "screens", check: true }, { usage: usage(spentToday.u, spentToday.u), config: ACfg({ aheadDays: 0 }), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.2 }, b: { w: 0.2 } } }] });
+check("A9 a builder's independent check is never held", r, !r.hold);
+r = AR({ kind: "build", size: "screens" }, spentToday, spentToday, { mode: "free" });
+check("A10 Run free: the build starts though today's share is used", r, !r.hold);
+r = route({ kind: "review", size: "light" }, { usage: usage(spentToday.u, spentToday.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.2 }, b: { w: 0.2 } } }] });
+check("A10b the default is Run free: nothing is held by pace, a review starts", r, !r.hold && DEFAULTS.allowance.mode === "free" && DEFAULTS.allowance.keepForChatsPct === 0);
+const plW = pacePlan(usage(acc(0.1, 0.6, 2, 96), acc(0.1, 0.5, 2, 96)), { history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.2 }, b: { w: 0.49 } } }], now: NOW, allowance: { ...AL, mode: "free" } });
+check("A10c the run-out warning: at 2% an hour a runs out in 20 h, 76 h before its reset (early); b does not", plW, plW.a.runsOut && plW.a.early && plW.a.earlyH === 76 && !plW.b.early);
+// Last day: both weeks reset at 18:00 today; 50% to 90% spent today. The whole room is spendable, even with no spend ahead.
+const lastDay = { u: acc(0.1, 0.9, 2, 6), was: 0.5 };
+r = AR({ kind: "build", size: "screens" }, lastDay, lastDay, { aheadDays: 0, keepForChatsPct: 0 });
+check("A11 a week that resets tonight: everything left may be spent today", r, !r.hold);
+const pl6 = pacePlan(usage(acc(0.1, 0.985, 2, 6), acc(0.1, 0.5, 2, 96)), { history: [], now: NOW, allowance: { ...AL, chat: [] } });
+check("A12 on its last day a week's goal is 100%, so 98.5% is not out", pl6, pl6.a.state !== "out" && pl6.a.allowance.lastDay && Math.abs(pl6.a.allowance.limit - 0.015) < 1e-6);
+// Keep for my own chats: account a (the first) is the chat account; at 90% its 10% reserve is all that is left.
+const nearFull = { u: acc(0.1, 0.9, 2, 96), was: 0.9 };
+r = AR({ kind: "build", size: "screens" }, nearFull, calm);
+check("A13 the chat reserve: jobs leave the last 10% of your own account alone", r, !r.hold && r.account === "b");
+r = AR({ kind: "build", size: "screens" }, nearFull, nearFull, { keepForChatsPct: 0 });
+check("A14 reserve 0: the chat account may be used to the end of its week's share", r, !r.hold && r.account === "a");
+r = AR({ kind: "review", size: "light", runAnyway: "a" }, spentToday, spentToday, { aheadDays: 0 });
+check("A15 Run anyway on one account: it starts there", r, !r.hold && r.account === "a");
+r = AR({ kind: "review", size: "light" }, spentToday, spentToday, { aheadDays: 0 });
+check("A16 a held review names each account and the ones with room (Run anyway)", r, r.paceHold && r.brakes.length === 2 && r.roomFor.map((x) => x.id).sort().join() === "a,b" && r.priority === 4);
+r = route({ kind: "review", size: "light", runAnyway: true }, { usage: usage(acc(0.99, 0.6, 2, 96), acc(0.99, 0.6, 2, 96)), config: ACfg({ aheadDays: 0 }), now: NOW, history: [] });
+check("A17 Run anyway still waits for usage limits (no room in 5 h)", r, r.hold && !r.paceHold);
+// The gate itself
+const g = (left, kind, o = {}) => allowanceGate({ key: "a", left, limit: 0.05, spent: 0.05 - left, nextAt: NOW + 12 * HOUR, resetsAt: NOW + 96 * HOUR }, kind, { cost: kind === "review" ? 0.0012 : 0.005, buildCost: 0.005, now: NOW, timeZone: "UTC", settings: { mode: "spread" }, ...o });
+check("A18 builds before reviews: a review leaves one build's cost in the allowance", null, g(0.0055, "build").hold === false && g(0.0055, "review").hold === true && g(0.0055, "review").brake.forBuilds && /for builds/.test(g(0.0055, "review").why) && g(0.0055, "review", { buildsFirst: false }).hold === false);
+check("A19 a job bigger than a whole day's share starts as the day's first job", null, !allowanceGate({ key: "c", left: 0.01, limit: 0.01, spent: 0, nextAt: NOW + HOUR, resetsAt: NOW + 96 * HOUR }, "build", { cost: 0.03, now: NOW, settings: { mode: "spread" } }).hold && allowanceGate({ key: "c", left: 0.01, limit: 0.02, spent: 0.01, nextAt: NOW + HOUR, resetsAt: NOW + 96 * HOUR }, "build", { cost: 0.03, now: NOW, settings: { mode: "spread" } }).hold);
+check("A20 merges and quick work never wait; Run anyway skips the allowance", null, !g(0, "merge").hold && !g(0, "quick").hold && !g(0, "review", { runAnyway: true }).hold && g(0, "build").hold && /next share at 00:00/.test(g(0, "build").why));
+// Rollover: nothing spent on day 1 makes day 2's share bigger (the room is split over fewer days).
+const wk = { key: "a", used: 0.3, resetsAt: Date.parse("2026-01-05T00:00:00Z") };
+const d1 = allowanceOf(wk, { now: NOW, points: [{ t: NOW - 20 * HOUR, v: 0.3 }], settings: AL, timeZone: "UTC" }), d2 = allowanceOf(wk, { now: NOW + 24 * HOUR, points: [{ t: NOW - 20 * HOUR, v: 0.3 }], settings: AL, timeZone: "UTC" });
+check("A21 rollover: unspent allowance rolls into the next days", { d1, d2 }, d1.share > 0 && d2.share > d1.share && Math.abs(d1.share - 0.7 / 4) < 1e-3 && Math.abs(d2.share - 0.7 / 3) < 1e-3 && Math.abs(d1.limit - 0.7 * 3 / 4) < 1e-3);
+check("A22 a week reset since the day began counts from the reset", null, (() => { const a = allowanceOf({ key: "c", used: 0.05, resetsAt: NOW - 2 * HOUR + 7 * 24 * HOUR }, { now: NOW, points: [{ t: NOW - 5 * HOUR, v: 0.93 }], settings: AL, timeZone: "UTC" }); return a.since === "reset" && a.spent === 0.05 && Math.abs(a.share - 1 / (7 + 2 / 24 - 2 / 24)) < 0.01; })());
+check("A23 the time zone moves the day boundary", null, dayStartOf(NOW, "Asia/Dhaka") === Date.parse("2025-12-31T18:00:00Z") && dayStartOf(NOW, "UTC") === Date.parse("2026-01-01T00:00:00Z") && nextDayOf(NOW, "Asia/Dhaka") === Date.parse("2026-01-01T18:00:00Z"));
+check("A24 a week that dropped is recorded with what it left unused", null, (() => { const s = noteResets({ a: { w: 0.88 }, b: { w: 0.4 } }, { a: { w: 0.01 }, b: { w: 0.41 } }, {}, "t"); return s.a.unused === 0.12 && !s.b && noteResets({ a: { w: 0.5 } }, { a: { w: 0.5 } }) === null; })());
 check("B12 priority: critical, then fixes and merges, then builds, then reviews", null, priorityOf("review", "critical") === 1 && priorityOf("fix", "light") === 2 && priorityOf("merge") === 2 && priorityOf("build", "light") === 3 && priorityOf("review", "light") === 4);
-// Run anyway: a person lets one held job skip the brake; usage limits and caps still apply.
-r = BR({ kind: "review", size: "light" }, runOut, fastOnly);
-check("B14 a pace hold names each brake and the accounts with room", r, r.paceHold && r.brakes.length === 2 && r.brakes.some((b) => b.provider === "a" && b.state === "runsOut" && Math.abs(b.runsOutAt - (NOW + 50 * HOUR)) < HOUR) && r.brakes.some((b) => b.provider === "b" && b.state === "fast" && b.runsOutAt === null) && r.roomFor.map((x) => x.id).sort().join() === "a,b");
-r = BR({ kind: "review", size: "light", runAnyway: true }, runOut, fastOnly);
-check("B15 Run anyway: the held review starts", r, !r.hold && !r.paceHold && ["a", "b"].includes(r.account));
-r = BR({ kind: "review", size: "light", runAnyway: "b" }, runOut, fastOnly);
-check("B16 Run anyway on one account: it starts there", r, !r.hold && r.account === "b");
-r = BR({ kind: "review", size: "light", runAnyway: "zz" }, runOut, fastOnly);
+r = AR({ kind: "review", size: "light", runAnyway: "zz" }, spentToday, spentToday);
 check("B17 Run anyway on an account that does not exist: held, with the reason", r, r.hold && !r.paceHold && /not a configured account/.test(r.why));
-r = route({ kind: "review", size: "light", runAnyway: true }, { usage: usage(acc(0.99, 0.5, 2, 96), acc(0.99, 0.92, 2, 40)), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.882 } } }] });
-check("B18 Run anyway still waits for usage limits (no room in 5 h)", r, r.hold && !r.paceHold);
-check("B19 brakeOf with runAnyway never holds or steps down", null, (() => { const b = brakeOf({ key: "a", state: "fast", runsOut: true, runsOutAt: NOW + HOUR, resetsAt: NOW + 9 * HOUR }, "review", { now: NOW, runAnyway: true }); return !b.hold && !b.stepDown; })());
-check("B13 merges and quick work never brake", null, !brakeOf({ state: "fast", runsOut: true, resetsAt: NOW + HOUR }, "merge", { now: NOW }).hold && !brakeOf({ state: "fast", runsOut: true }, "quick", { now: NOW }).hold);
 
 // Deprecated otherBuilder becomes a peer, retaining configured kinds/sizes and local argv.
 const ob = (over = {}) => ({ enabled: true, tool: "codex", command: ["codex", "exec", "-"], kinds: ["build", "fix", "finish"], sizes: ["words", "light"], when: "claudeLow", ...over });
@@ -207,14 +229,16 @@ check("E14 a fixed pick keeps its model: engine filters apply to Auto only", r, 
 r = route({ kind: "build", size: "light" }, { usage: usage(acc(0.2, 0.3), acc(0.5, 0.5)), config: cfg({ engine: { minCapability: 0 } }), now: NOW, history: [] });
 check("E15 engine on an accounts-only config routes through the engine (candidates), not the legacy table", r, !r.hold && Array.isArray(r.candidates) && r.candidates.length === 2);
 
-const runsOutW = { w: 0.6, was: 0.3 };
-E("B14 Codex would run out, Claude on pace: Claude takes the light fix", eRun({ kind: "build", size: "light" }, onP, onP, runsOutW), "primary", null);
-r = eRun({ kind: "build", size: "light" }, runsOutW, runsOutW, runsOutW);
-check("B15 every provider would run out: the build waits, with the brake as the reason", r, r.hold && r.paceHold && /pace brake/.test(r.why));
-r = eRun({ kind: "fix", size: "light" }, runsOutW, runsOutW, fresh);
-check("B16 Claude running out still checks Codex's work: the check is never held", r, !r.hold && r.provider === "codex" && r.checkBy?.provider);
-r = eRun({ kind: "review", size: "light" }, runsOutW, runsOutW, fresh);
-check("B17 a review goes to the provider on pace", r, !r.hold && r.provider === "codex");
+// The daily allowance with the engine: Claude and Codex each have their own allowance (aheadDays 0, UTC days).
+const usedW = { w: 0.6, was: 0.3 };
+const eAl = { allowance: { ...AL, aheadDays: 0 } }; // Spread it out
+E("A30 Codex's allowance used, Claude has some: Claude takes the light build", eRun({ kind: "build", size: "light" }, onP, onP, usedW, eAl), "primary", null);
+r = eRun({ kind: "build", size: "light" }, usedW, usedW, usedW, eAl);
+check("A31 every provider's allowance used: the build waits, with the allowance as the reason", r, r.hold && r.paceHold && /today's allowance/.test(r.why));
+r = eRun({ kind: "build", size: "light" }, usedW, usedW, fresh, eAl);
+check("A32 Claude's allowance used still checks Codex's work: the check is never held", r, !r.hold && r.provider === "codex" && r.checkBy?.provider);
+r = eRun({ kind: "review", size: "light" }, usedW, usedW, fresh, eAl);
+check("A33 a review goes to the provider with allowance left", r, !r.hold && r.provider === "codex");
 
 let failed = 0;
 for (const c of checks) { if (!c.ok) failed++; console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : "\n     got " + JSON.stringify(c.got)}`); }

@@ -58,7 +58,9 @@ r = run(critical, { main: reading(.99) }); assert.equal(r.provider, 'codex'); as
 r = run(critical, { main: reading(.99), codex: { ...reading(.1), at: new Date(now - 3 * H).toISOString() } }); assert.equal(r.hold, true);
 r = run(critical, { main: reading(.4), codex: reading(.4) }); assert.equal(r.provider, 'main');
 r = run({ kind: 'build', size: 'light' }, { main: reading(.4), codex: reading(.1) }, {}, [{ at: new Date(now - 20 * H).toISOString(), a: { codex: { w: .09 }, main: { w: .39 } } }]); assert.equal(r.model, 'gpt-6-sol'); assert.equal(r.pace, 'behind');
-r = run(critical, { main: reading(.99, .99, now + 2 * H, now + 3 * H), codex: reading(.99, .99, now + H, now + 4 * H) }); assert.equal(r.waitUntil, new Date(now + 3 * H).toISOString());
+// Both weeks are on their last day, where the whole week may be spent (2.28.0): Codex's 1% left opens with its 5 h reset.
+r = run(critical, { main: reading(.99, .99, now + 2 * H, now + 3 * H), codex: reading(.99, .99, now + H, now + 4 * H) }); assert.equal(r.waitUntil, new Date(now + H).toISOString());
+r = run(critical, { main: reading(.99, .99, now + 2 * H, now + 30 * H), codex: reading(.99, .99, now + H, now + 40 * H) }); assert.equal(r.waitUntil, new Date(now + 30 * H).toISOString());
 r = run(critical, { main: reading(.99, .99, now - 1, now - 1), codex: reading(.99) }); assert.equal(r.provider, 'main'); assert.equal(r.hold, false);
 r = run(critical, { main: reading(.1), codex: reading(.1) }, { providers: [{ ...config.providers[0], models: [{ id: 'bad', tier: 0 }] }] }); assert.equal(r.hold, true); assert.match(r.why, /config/i);
 r = run(critical, { main: reading(.55, .55), codex: reading(.7, .7) }, { reserve: { account: 'main', fiveHour: 60, week: 60 }, pace: { enabled: false } }); assert.equal(r.provider, 'codex', 'rank remaining capacity against actual caps');
