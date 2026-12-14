@@ -12,8 +12,11 @@ assert.equal(page.includes("reached its weekly target"), false, "100% reads as u
 // Seats and providers (q1-q3): no OpenRouter card, a seat never draws a meter, a fixed pick says it is yours.
 assert.equal(/openrouter/i.test(page), false, "OpenRouter is no longer built into the page");
 assert.ok(page.includes("No usage meter: this provider does not report usage"), "a seat card says it has no meter");
-const seatFn = page.slice(page.indexOf("function seatCard"), page.indexOf("// Pitwall a1:"));
-assert.ok(seatFn.length > 100 && !/lbar\(|class="track"/.test(seatFn), "a seat card draws no usage bar");
+const seatFn = page.slice(page.indexOf("function seatCard"), page.indexOf("// Seat credits (core/seat-credits.mjs)"));
+assert.ok(seatFn.length > 100 && !/lbar\(|class="track"/.test(seatFn), "a seat card draws no usage bar of its own");
+assert.ok(seatFn.includes("s.credits ? seatCredits(s) :"), "only a seat with a credit allowance gets the credits bar");
+const crFn = page.slice(page.indexOf("function seatCredits"), page.indexOf("// Pitwall a1:"));
+assert.ok(/Estimate/.test(crFn) && /data-seatcr/.test(crFn), "the credits bar says it is an estimate and can be corrected");
 assert.ok(page.includes("Your pick: "), "a fixed pick is named as the user's pick");
 // Everywhere, Overview and Reviews (e1-e7, o1, o4, r4-r7).
 const between = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));

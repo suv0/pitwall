@@ -1687,9 +1687,24 @@ function seatCard(s) {
   const state = s.ended ? ["bad", "ended"] : s.resting ? ["warn", "resting"] : ["ok", "ready"];
   const end = s.endsAt ? `<div class="small" style="color:${s.ended ? "var(--bad)" : s.remind ? "var(--warn)" : "var(--dim)"}">${s.ended ? `The paid seat ended on ${esc(s.endsAt)}.` : `The paid seat ends on ${esc(s.endsAt)}${s.daysLeft != null ? ` (in ${plural(s.daysLeft, "day")})` : ""}.`}</div>` : "";
   return `<div class="card acct"><div class="row"><h2>${esc(s.label)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${s.resting ? "warn" : "mute"}">${uses.length ? esc(uses[0].split(",")[0]) : "seat"}</span><span class="sp"></span>${dot(state[0] === "ok" ? "g" : state[0] === "warn" ? "a" : "r")}<span class="small dim">${state[1]}</span></div>
-    <div class="small dim">No usage meter: this provider does not report usage, so Pitwall shows no percentage for it.</div>
+    ${s.credits ? seatCredits(s) : `<div class="small dim">No usage meter: this provider does not report usage, so Pitwall shows no percentage for it.</div>`}
     <div class="small dim">Models: ${esc((s.models ?? []).join(", ") || "none listed")}${uses.length ? " · your " + esc(uses.join("; ")) : " · Auto may use it"}</div>
     ${s.resting ? `<div class="small" style="color:var(--warn)">Resting until ${when(s.resting.until)}${s.resting.why ? ` after: ${esc(s.resting.why)}` : ""}.${meanwhile}</div>` : ""}${end}</div>`;
+}
+// Seat credits (core/seat-credits.mjs): a seat with a credit allowance gets a bar, but it is an estimate from the tokens
+// Pitwall's own jobs logged, priced with the console's rates, so the card says so, and the number typed from the
+// provider's console (Correct it) becomes the starting point the estimate carries forward.
+const n0 = (v) => Math.round(v).toLocaleString("en-US");
+const seatCrOpen = new Set(); // folds the reader opened stay open across redraws
+function seatCredits(s) {
+  const c = s.credits, used = c.usedPct / 100, col = used >= .9 ? "var(--bad)" : used >= .7 ? "var(--warn)" : "var(--ok)";
+  const basis = c.source === "corrected" ? `Estimate, carried on from the ${n0(c.reading.remaining)} you typed from the console ${when(c.reading.at)}${c.calib !== 1 ? ` (the logs saw ${Math.round(100 / c.calib)}% of what the console counted, so the estimate is scaled by ${c.calib})` : ""}.` : "Estimate from the tokens Pitwall's own jobs logged, priced with the console's rates. Type the console's number to correct it.";
+  const burn = c.burnPerDay == null ? "Not enough use yet to say how fast it goes." : c.burnPerDay === 0 ? "No use in the last days." : `Uses about ${n0(c.burnPerDay)} a day${c.basisHours < 48 ? ` (from the first ${plural(c.basisHours, "hour")} only)` : ""}. ${c.lastsToReset ? `At this rate it lasts past the reset.` : `At this rate it runs out ${when(c.runOutAt)}, before the reset.`}`;
+  return `<div class="lb"><span class="small dim">Credits</span><div class="track" role="img" aria-label="Credits: ${c.usedPct}% used (estimate)"><i style="width:${Math.min(100, c.usedPct)}%;background:${col}"></i></div><div class="lbt">${c.usedPct}% used</div></div>
+    <div class="small"><b>${n0(c.remaining)}</b> of ${n0(c.total)} credits left · resets ${when(c.resetAt)} (in ${plural(Math.floor(c.daysToReset), "day")})</div>
+    <div class="small" style="color:${c.burnPerDay != null && c.lastsToReset === false ? "var(--warn)" : "var(--dim)"}">${burn}</div>
+    <div class="small dim">${basis}${c.unpricedTokens ? ` ${n0(c.unpricedTokens)} tokens are on a model or token type with no rate set, so they are not counted.` : ""}${c.sourcesFound < c.sources ? ` ${c.sources - c.sourcesFound} of its ${c.sources} usage sources were not found.` : ""}</div>
+    <details class="more" data-seatcro="${esc(s.id)}"${seatCrOpen.has(s.id) ? " open" : ""}><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form></details>`;
 }
 // Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
 function doingPill(list) {
@@ -1734,7 +1749,7 @@ function accounts(x) {
   const steerCtl = (a, p) => `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
       <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`;
   const cxCap = pf.codex?.weekCap ?? 60;
-  if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
+  if (document.activeElement?.matches?.("select, input") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
     + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
     : "") + (S.seats ?? []).map(seatCard).join("")
     : `<div class="empty">No provider usage has been reported yet.</div>`;
@@ -2179,7 +2194,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "seat-credits": () => "Saving the console number…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();
@@ -2678,6 +2693,17 @@ document.addEventListener("click", async (ev) => {
     skMark(n, verb);
     if (["build", "okay"].includes(verb) && S?.upNext) unSet("build", [n, ...unList("build").map((u) => u.n).filter((x) => x !== n)]);
   }
+});
+// Seat credits: the number typed from the provider's console becomes the estimate's new starting point.
+document.addEventListener("toggle", (ev) => { const id = ev.target.dataset?.seatcro; if (id) ev.target.open ? seatCrOpen.add(id) : seatCrOpen.delete(id); }, true);
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target.closest("[data-seatcr]"); if (!f) return;
+  ev.preventDefault();
+  const v = f.v.value.replace(/[, ]/g, "").trim();
+  if (!/^\d+(\.\d+)?$/.test(v)) { toast("Type the remaining credits the console shows, as a number.", "bad"); return; }
+  f.querySelector("button").disabled = true;
+  if (await act("seat-credits", [f.dataset.seatcr, v])) f.v.value = "";
+  f.querySelector("button").disabled = false; f.v.blur();
 });
 document.addEventListener("submit", async (ev) => {
   const f = ev.target.closest("[data-skf]"); if (!f) return;

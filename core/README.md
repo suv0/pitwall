@@ -68,6 +68,21 @@ Some providers are paid by time, not by usage: a monthly token plan, a team seat
 
 `endsAt` is when the paid time ends; `remindDays` (default 7) before it, a Needs-you card says so, and a red one once it has ended. `restFile` is a JSON file your brain writes when the provider fails and must rest, `{ "until": "<ISO time>", "why": "..." }`; a missing file means it is ready. All three are optional and live only in this local file. The Accounts page shows one card per seat: ready or resting (until when, why, and whether its jobs fall back to Auto or wait meanwhile), the roles that use it and the end date. `core/seat-state.mjs` gives a brain `seats` and the reminder cards in one call.
 
+### Seats with a credit allowance
+
+Many token plans are a seat with a monthly credit allowance ("250,000 credits until the reset") and no usage API a key can read. Add `credits` to the seat and Pitwall estimates them from the tokens its own jobs already log, priced with the per-token rates the provider's console shows:
+
+```json
+"seat": { "endsAt": "2027-01-14", "credits": {
+  "total": 250000, "resetAt": "2027-01-14T19:00:00+06:00", "stateFile": "/home/you/.pitwall/seat-credits.json",
+  "factors": { "seat-large": { "input": 0.0011, "cacheRead": 0.00005, "cacheWrite": 0.0014, "output": 0.0033 } },
+  "sources": [ { "type": "claude-transcripts", "dir": "/home/you/.claude-seat/projects" },
+               { "type": "codex-sessions", "dir": "/home/you/.codex/sessions" },
+               { "type": "jsonl", "file": "/home/you/.pitwall/seat-usage.jsonl" } ] } }
+```
+
+`factors` are credits per token for each model and token type, copied from the console; a model or token type with no rate is counted apart as "not priced", never guessed. `sources` default to the seat's own `configDir` transcripts for a `claude` seat. A `jsonl` source takes one line per call from any tool: `{"at": ISO, "model", "input", "cacheRead", "cacheWrite", "output"}`. The cycle starts one calendar month before `resetAt` (or at `cycleStart`) and rolls on by itself after a reset. The card shows the bar, the credits left, the use per day and whether it lasts to the reset, always labelled as an estimate. "Correct it from the console" saves the number the console shows into `stateFile`; from then on the estimate starts from that number, scaled by how much of the console's count the logs saw. `core/seat-credits.mjs` does the work; it caches what it read in `stateFile`, so a refresh reads only files that changed.
+
 A trusted brain may preflight one task:
 
 ```js

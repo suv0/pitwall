@@ -11,7 +11,12 @@ import { runOutCards } from "../core/route.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { seatList, seatCards } from "../core/seats.mjs";
 // The demo seat rests for 40 minutes after a made-up overload (the demo writes no files, so the rest state is given here).
-const demoSeats = (now) => seatList(providersFor(routeConfig()), { now, read: () => ({ until: new Date(T0 + 40 * 60e3).toISOString(), why: "the provider answered 529 (overloaded)" }) });
+// Its credits are a made-up estimate (the real one reads the seat's logged tokens, core/seat-credits.mjs).
+const demoCredits = (c, { now }) => ({ total: c.total, remaining: 151840.5, used: 98159.5, usedPct: 39.3, source: "corrected", calib: 1.04,
+  reading: { at: new Date(now - 26 * 3600e3).toISOString(), remaining: 162310 }, cycleStart: new Date(now - 12 * 864e5).toISOString(),
+  resetAt: new Date(now + 18 * 864e5).toISOString(), rolled: false, daysToReset: 18, burnPerDay: 9420, basisHours: 168,
+  runOutAt: new Date(now + 16.1 * 864e5).toISOString(), lastsToReset: false, unpricedTokens: 0, sourcesFound: 1, sources: 1 });
+const demoSeats = (now) => seatList(providersFor(routeConfig()), { now, credits: demoCredits, read: () => ({ until: new Date(T0 + 40 * 60e3).toISOString(), why: "the provider answered 529 (overloaded)" }) });
 import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
 
 export const UI = {
@@ -504,8 +509,10 @@ export function routeConfig() {
       { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }, { id: "haiku", tier: 1, capability: CAP.haiku }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
       { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
       { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4, capability: { words: 8, light: 9, critical: 9 } }, { id: "gpt-6.1-mini", tier: 2, capability: { words: 8, light: 7 } }], tools: ["browser"], meter: "unknown", checkedBy: ["primary", "review"], jobCost: { build: 0.03, fix: 0.01, finish: 0.015 }, command: ["codex", "exec", "-m", "{model}", "-"] },
-      // A seat: a monthly token plan on an Anthropic-compatible endpoint. No meter; the rest file and end date are local config.
-      { id: "teamseat", label: "Team seat", kind: "claude", configDir: "/demo/.claude-seat", models: [{ id: "seat-large", tier: 4, capability: { words: 8, light: 8 } }], tools: [], meter: "unknown", seat: { endsAt: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), restFile: "/demo/seat-rest.json", remindDays: 7 } },
+      // A seat: a monthly token plan on an Anthropic-compatible endpoint with a credit allowance; the rest file, end date and
+      // credit rates are local config.
+      { id: "teamseat", label: "Team seat", kind: "claude", configDir: "/demo/.claude-seat", models: [{ id: "seat-large", tier: 4, capability: { words: 8, light: 8 } }], tools: [], meter: "unknown", seat: { endsAt: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), restFile: "/demo/seat-rest.json", remindDays: 7,
+        credits: { total: 250000, resetAt: new Date(Date.now() + 18 * 864e5).toISOString(), stateFile: "/demo/seat-credits.json", factors: { "seat-large": { input: 0.0011, cacheRead: 0.00005, cacheWrite: 0.0014, output: 0.0033 } } } } },
     ],
     roles: W.providerRoles,
   };

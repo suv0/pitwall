@@ -39,4 +39,13 @@ assert.equal(seatCards(seatList([{ ...seat(undefined), seat: { restFile: '/r' } 
 const cli = { id: 'openrouter', kind: 'cli', models: [{ id: 'm', tier: 1 }], tools: ['read'], command: ['tool'] };
 assert.equal(providersFor({ providers: [cli] })[0].legworkOnly, undefined);
 assert.throws(() => providersFor({ providers: [{ ...cli, legworkOnly: true }] }), /legwork/);
-console.log('seats selftest: 6 groups passed');
+
+// 7 credits: a seat with a credit allowance gets the estimate; a bad credits block is refused
+const cr = { total: 1000, resetAt: '2027-01-10T00:00:00Z', stateFile: '/s.json', factors: { big: { output: 1 } } };
+assert.equal(validSeat({ credits: cr }), true);
+assert.equal(validSeat({ credits: { ...cr, total: 0 } }), false);
+assert.equal(validSeat({ credits: { ...cr, factors: { big: { tokens: 1 } } } }), false);
+const withCr = seatList([{ ...seat('2027-01-13'), seat: { credits: cr } }], { now: NOW, read: rest(null), credits: () => ({ usedPct: 10 }) })[0];
+assert.equal(withCr.meter, 'credits'); assert.equal(withCr.credits.usedPct, 10);
+assert.equal(seatList([seat('2027-01-13')], { now: NOW, read: rest(null) })[0].credits, null, 'no allowance, no credits');
+console.log('seats selftest: 7 groups passed');
