@@ -70,7 +70,7 @@ check("11 up to date: nothing to do", !s.can && s.behind === 0 && /Up to date/.t
   try { await fetch(`http://127.0.0.1:${port}/api/ping`); early = true; } catch {}
   for (let i = 0; i < 60 && !up; i++) { await new Promise((r) => setTimeout(r, 250)); try { up = (await (await fetch(`http://127.0.0.1:${port}/api/ping`)).json()).ok === true; } catch {} }
   check("12 restart (no task): starts again only after the old process ended", up && !early, { up, early });
-  try { const { execFileSync } = await import("node:child_process"); if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", `Get-NetTCPConnection -LocalPort ${port} -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }`], { stdio: "ignore" }); else execFileSync("sh", ["-c", `kill $(lsof -ti tcp:${port}) 2>/dev/null || fuser -k ${port}/tcp`], { stdio: "ignore" }); } catch {}
+  try { const { execFileSync } = await import("node:child_process"); if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", `Get-NetTCPConnection -LocalPort ${port} -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }`], { stdio: "ignore" }); else execFileSync("sh", ["-c", `p=$(lsof -ti tcp:${port} -sTCP:LISTEN 2>/dev/null); [ -n "$p" ] && kill $p; true`], { stdio: "ignore" }); // only the listener, never this test (its own client socket uses the port too) } catch {}
 }
 
 let failed = 0;
