@@ -181,6 +181,21 @@ async function check(browser, width) {
   await page.evaluate(() => setRule("rule.builder.caps.startsPer24h", "5"));
   await page.waitForTimeout(100);
   assert.equal(await dialog.isVisible(), false);
+  // Team focus (2.27.0): Focus sends the person and the chosen timer; Add to focus keeps the timer; End focus sends none.
+  await page.evaluate(() => { location.hash = "#reviews"; });
+  await page.waitForSelector('#teamCard:not([hidden]) [data-focus="+dana"]');
+  await page.selectOption("#focusFor", "4");
+  await page.click('[data-focus="+dana"]'); await idle();
+  assert.deepEqual(posts.at(-1), { verb: "focus", args: ["dana", "4"] });
+  await page.evaluate(() => { S.team.focus = { people: ["dana"], hours: 4, since: new Date().toISOString(), until: new Date(Date.now() + 4 * 3600e3).toISOString() }; S.team.people.find(p => p.login === "dana").focused = true; render(); });
+  await page.waitForSelector('[data-focus="+alice"]');
+  assert.match(await page.innerText("#allState"), /Focus: dana/);
+  assert.match(await page.innerText("#teamFocus"), /Focus: dana/);
+  await page.click('[data-focus="+alice"]'); await idle();
+  assert.deepEqual(posts.at(-1), { verb: "focus", args: ["dana,alice", "4"] });
+  await page.click('#teamFocus [data-focus="none"]'); await idle();
+  assert.deepEqual(posts.at(-1), { verb: "focus", args: ["none", "0"] });
+  await page.evaluate(() => { S.team.focus = null; S.team.people.forEach(p => { p.focused = false; }); render(); });
   // Hand-off states: a sign-in fallback is amber with a copy-only command, nothing started is red, the default stays blue.
   const ho = await page.evaluate(() => {
     const ext = (u, l) => `<a href="${u}">${l}</a>`;

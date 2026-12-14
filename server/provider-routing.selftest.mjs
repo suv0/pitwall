@@ -80,8 +80,10 @@ state.providerRouting.roles.builder.pick = "auto";
 render();
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
 // Provider engine: why each job goes where, recent decisions, every provider compared; all escaped.
-assert.match(element("providerSummary").html, /Examples for new jobs/);
-assert.match(element("providerSummary").html, /Light fix/);
+// 2.27.0: the Overview keeps one line (who does what); the examples live on Settings and Accounts and limits only.
+assert.doesNotMatch(element("providerSummary").html, /Examples for new jobs/);
+assert.match(element("providerSettings").html, /Examples for new jobs/);
+assert.match(element("providerSettings").html, /Light fix/);
 assert.match(element("providerSettings").html, /How Pitwall chooses models/);
 assert.match(element("providerSettings").html, /Recent decisions \(4\)/);
 assert.match(element("providerSettings").html, /checks it before it is pushed/);
@@ -228,7 +230,7 @@ assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviews(x)"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String,
+  ...ctx, reviewSelector() {}, reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });
