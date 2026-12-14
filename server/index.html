@@ -212,6 +212,8 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skmain{flex:1 1 320px;min-width:0}
 .skmain .t{font-size:13.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .skline{font-size:13.5px;margin-top:3px}
+.held{margin-top:4px;font-size:13.5px;overflow-wrap:anywhere}.held b{color:var(--warn)}.held .hact{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.clickst{margin-top:8px;font-size:13.5px;overflow-wrap:anywhere}.clickst:empty{display:none}
 .skshared{font-size:13.5px;margin:2px 0 8px;padding:8px 10px;border-radius:6px;background:var(--hover,oklch(1 0 0 / .04))}
 .skshared .sksub{display:block;font-size:13.5px;opacity:.7;margin-top:2px}
 .sknote{margin-top:5px;font-size:13.5px;max-width:760px}.sknote>summary{cursor:pointer;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;list-style:none}.sknote>summary::before{content:'▸ ';color:var(--dim)}.sknote[open]>summary::before{content:'▾ '}.sknote[open]>summary{white-space:normal}.sknote b{color:var(--fg,inherit)}.sknote .nl{margin-top:3px;line-height:1.4;overflow-wrap:anywhere}.sknote .nh{font-size:12.5px;color:var(--dim);margin-top:4px}
@@ -616,7 +618,7 @@ a.qh{width:24px;height:24px}
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
-      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revUp"></div></div>
+      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
       <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">newest first</span></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
@@ -634,7 +636,7 @@ a.qh{width:24px;height:24px}
       </div>
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div><div class="list" id="bldProgress"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
-        <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form></div>
+        <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div></div>
       <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div><div id="bldUp"></div></div>
       <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><a href="#follow-up">See pending PRs in PR follow-up</a></div>
@@ -1115,6 +1117,8 @@ function overview(x) {
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting: builds go first.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  // Reviews you asked for that the pace brake holds: each named, with why, when it is checked again and Run anyway.
+  for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)}${h.repo ? repoTag(h.repo) : ""} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting: builds go first. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   if (teamFocus()) r = `<div class="item"><span class="pill info">focus</span><div>${esc(focusSummary())}. <a href="#reviews">Team</a></div><div class="meta stamp">${teamFocus().until ? "until " + esc(when(teamFocus().until)) : ""}</div></div>` + r;
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
@@ -1225,11 +1229,13 @@ function reviewRow(p) {
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
     const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Do next</button>';
+    const hd=!active&&tr?.state!=="paused"&&holdFor(p);
+    if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+lk("https://github.com/"+p.repo+"/pull/"+p.n,esc(p.repo.split("/").pop()+" #"+p.n))+reviewMeta(p)+' '+esc(p.title)+'</div>'+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'">Skip this push</button></div></div>';
     return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+lk("https://github.com/"+p.repo+"/pull/"+p.n,esc(p.repo.split("/").pop()+" #"+p.n))+reviewMeta(p)+' '+esc(p.title)+'</div><div class="sub">'+esc(p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':tidy(p.why))+'</div>'+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="'+(active?'Stop this review now. A new push reviews it again.':'Leave this PR alone until the author pushes again')+'">'+(active?'Stop':'Skip this push')+'</button></div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
-  const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused";
-  return `<div class="item"><span class="pill ${act ? "ok" : "mute"}"${paused ? ` title="${esc(tr.why)}"` : ""}>${act ? (S.monitoring ? "CI running" : "reviewing") : paused ? "paused by focus" : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div><div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " size" : ""} · <b class="who">${esc(w || "?")}</b> · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${act ? workMeter(p.progress, Number.isFinite(p.elapsed) ? p.elapsed*60 : null, Number.isFinite(p.typical) ? p.typical*60 : null) : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${esc(p.target ?? +p.n)}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
+  const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused", hd = !act && !paused && holdFor(p);
+  return `<div class="item"><span class="pill ${act ? "ok" : hd ? "warn" : "mute"}"${paused ? ` title="${esc(tr.why)}"` : ""}>${act ? (S.monitoring ? "CI running" : "reviewing") : paused ? "paused by focus" : hd ? "held" : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div>${hd ? holdBlock(hd, { kind: "review", target: p.target ?? heldTarget({ ...p }), n: p.n }) : ""}<div class="sub">${esc(p.step ?? "")}${p.lane ? " · " + esc(p.lane) + " size" : ""} · <b class="who">${esc(w || "?")}</b> · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${act ? workMeter(p.progress, Number.isFinite(p.elapsed) ? p.elapsed*60 : null, Number.isFinite(p.typical) ? p.typical*60 : null) : ""}</div><div class="meta"><span class="stamp">${p.elapsed != null ? p.elapsed + " min" : ""}${p.by ? " · done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : ""}" data-do="review-stop:${esc(p.target ?? +p.n)}" aria-label="${act ? "Stop the review of" : "Skip"} PR ${+p.n}" title="${act ? "Stop this review now. A new push reviews it again." : "Skip this PR until its next push"}">${act ? "Stop" : "Skip"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? lk("https://github.com/"+j.repo+(isPrWork(j)?"/pull/":"/issues/")+Number(j.target),esc(j.repo+" #"+Number(j.target)))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
@@ -1238,6 +1244,7 @@ function jobRow(j) {
 }
 function reviews(x) {
   reviewSelector();
+  V("revClick").html = clickLine("review");
   const held = paceHeld(), pn = $("revPace");
   pn.hidden = !held.length;
   const ptxt = held.length ? `${plural(held.length, "review")} waiting: builds go first. ${(paceWhy(held[0].why) || "a provider spends too fast").replace(/^./, (c) => c.toUpperCase())}. They start on their own when the pace allows; nothing failed.` : "";
@@ -1270,6 +1277,89 @@ function reviews(x) {
 function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
 function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /pace brake/.test(x)).map((x) => x.replace(/^pace brake: /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
 const isPrWork = j => ["merge", "fix", "finish", "held"].includes(j?.kind);
+// ---- Held work: why a queued job waits, what happens next, and Run anyway -----------------------------------
+// A row's hold comes from the brain (row.hold, docs/state-schema.md) or, for brains that send only reviews.paceHeld,
+// from that list. The reason is worded here from fields (provider, state, runsOutAt), in the panel's time zone.
+const anywayLocal = new Map(); // target -> { at, provider }: a Run anyway the brain accepted, until its state shows it
+const heldTarget = (h) => h?.target ?? (h?.repo && h?.head ? `${h.repo}#${h.n}@${h.head}` : String(h?.n ?? ""));
+function holdFor(p) {
+  if (!p) return null;
+  const ph = paceHeld().find((h) => Number(h.n) === Number(p.n) && (!h.repo || !p.repo || h.repo === p.repo) && (!h.head || !p.head || h.head === p.head));
+  const h = p.hold ? { ...(ph ?? {}), ...p.hold } : ph ? { reason: "pace", ...ph } : null;
+  if (!h) return null;
+  const local = anywayLocal.get(heldTarget({ ...ph, ...p }));
+  return !h.runAnyway && local ? { ...h, runAnyway: local } : h;
+}
+const tzL = () => (UI.tzLabel ? " " + UI.tzLabel : "");
+function aroundWhen(x) { // "tomorrow around 12:47 BD": a forecast, so "around"
+  const d = bdD(x); if (!d) return "?";
+  const k = dayKey(x), t = dayKey(Date.now()), tm = dayKey(Date.now() + 864e5);
+  return (k === t ? "today" : k === tm ? "tomorrow" : `on ${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`) + " around " + hm(x) + tzL();
+}
+function holdReason(h, kind = "review") {
+  if (!h) return "";
+  if (h.reason !== "pace") return String(h.text ?? h.why ?? "waiting for capacity");
+  const brakes = Array.isArray(h.brakes) ? h.brakes.filter((b) => b && (b.label || b.provider)) : [];
+  const what = brakes.length ? brakes.map((b) => `${b.label ?? providerName(b.provider)} ${b.state === "runsOut" && b.runsOutAt ? `would run out ${aroundWhen(b.runsOutAt)}, before its weekly reset` : "is spending faster than its weekly budget"}`).join(", and ")
+    : (paceWhy(h.why) || "a provider is spending too fast");
+  return `${what.replace(/^./, (c) => c.toUpperCase())}, so ${kind === "build" ? "new builds wait" : "builds go first"}`;
+}
+// The held line for one job: reason, next check, nothing failed, and what you can do about it.
+function holdBlock(h, { kind = "review", target = "", n = null } = {}) {
+  if (!h) return "";
+  const next = h.until ? ` Next check ${hm(h.until)}${tzL()}.` : "";
+  let line = `<b>Held:</b> ${esc(holdReason(h, kind))}.${esc(next)} Nothing failed${h.picked ? "; you asked for it, so it goes first once the pace allows" : ""}.`;
+  const room = Array.isArray(h.roomFor) ? h.roomFor.filter((r) => r && r.id) : [];
+  let acts = "";
+  if (h.runAnyway) {
+    const on = h.runAnyway.provider ? ` on ${providerName(h.runAnyway.provider)}` : "";
+    line = `<b>Run anyway is set${esc(on)}:</b> it skips the pace brake once and starts at the next check (last check ${esc(ago(kind === "build" ? S.builder?.checkedMin : S.reviews?.checkedMin))}). Usage limits still apply. It was held because ${esc(holdReason(h, kind).replace(/^./, (c) => c.toLowerCase()))}.`;
+    if (kind === "review" && target) acts = `<button class="small ghost" data-ra="cancel|review|${esc(target)}">Cancel Run anyway</button>`;
+  } else if (h.reason === "pace" && kind === "review" && target && (h.actions ?? []).includes("run-anyway") && room.length && !notLive()) {
+    acts = `<button class="small go" data-ra="run|review|${esc(target)}|">Run anyway</button>`
+      + (room.length > 1 ? room.map((r) => `<button class="small" data-ra="run|review|${esc(target)}|${esc(r.id)}">Run on ${esc(r.label ?? providerName(r.id))}</button>`).join("") : "");
+  } else if (h.reason === "pace" && Array.isArray(h.roomFor) && !room.length) line += " No provider has room for it now either, so it starts once one has room.";
+  return `<div class="held" role="status">${line}${acts ? `<div class="hact">${acts}</div>` : ""}</div>`;
+}
+// After a click (Review, Do next, Build next, Run anyway): what happened to it, kept up to date for 15 minutes.
+let CLICK = null; // { kind, key, at, refused }
+function watchClick(kind, key, refused = null) { CLICK = { kind, key: String(key), at: Date.now(), refused }; }
+function clickLine(kind) {
+  const c = CLICK;
+  if (!c || c.kind !== kind || Date.now() - c.at > 15 * 60_000) return "";
+  const k = c.key.split("@")[0], n = Number(k.split("#").pop()), repo = k.includes("#") ? k.split("#")[0] : null;
+  const name = (kind === "build" ? "Issue " : "PR ") + n;
+  if (c.refused) return `<b>${esc(name)} was not queued:</b> ${esc(tidy(c.refused))}`;
+  const same = (p) => p && Number(p.n) === n && (!repo || !p.repo || p.repo === repo);
+  if (kind === "build") {
+    const job = S.builderDetail?.job ?? S.builder?.job;
+    if (job && Number(job.target) === n) return `${esc(name)}: building now.`;
+    const q = (S.buildQueue ?? []).find((r) => Number(r.n) === n);
+    if (q?.hold) return `${esc(name)}: ${holdBlock(q.hold, { kind: "build", n })}`;
+    if (q) return `${esc(name)}: queued${q.pos ? `, number ${+q.pos} in line` : ""}. ${esc(tidy([q.when, q.what].filter(Boolean).join(" ")))}`;
+    if (unList("build").some((u) => Number(u.n) === n)) return `${esc(name)}: first in Up next. It starts when the builder is free.`;
+    return `${esc(name)}: sent. The builder lists it at its next check (last check ${esc(ago(S.builder?.checkedMin))}).`;
+  }
+  if ((S.watcher?.prs ?? []).some((p) => p.status === "active" && same(p))) return `${esc(name)}: reviewing now.`;
+  const row = [...(S.watcher?.prs ?? []), ...unList("review")].find(same) ?? paceHeld().find(same);
+  const h = holdFor(row ?? { repo, n });
+  if (h) return `${esc(name)}: ${holdBlock(h, { kind: "review", target: row?.target ?? heldTarget(h), n })}`;
+  if (row) return `${esc(name)}: queued. It starts when a reviewer is free. ${esc(tidy(row.why ?? ""))}`;
+  const a = S.providerRouting?.roles?.reviewer?.auto;
+  const pace = a?.hold && /pace brake/.test(a.why ?? "") ? ` Right now new reviews wait for the pace (${paceWhy(a.why) || "a provider spends too fast"}), so it will likely show as held then, with Run anyway.` : "";
+  return `${esc(name)}: sent. The reviewer lists it at its next check (last check ${esc(ago(S.reviews?.checkedMin))}).${esc(pace)}`;
+}
+// Run anyway: asks first, because it spends room the pace brake was saving for builds.
+async function runAnyway(kind, target, provider) {
+  const row = [...(S.watcher?.prs ?? []), ...unList("review"), ...paceHeld()].find((p) => heldTarget(p) === target || p.target === target);
+  const h = holdFor(row);
+  if (!h || notLive()) return toast("Refresh the review list before trying again.", "bad");
+  const on = provider ? ` on ${providerName(provider)}` : "";
+  if (!(await ask({ title: `Run this review anyway${on}?`, yes: "Run anyway", no: "Keep it waiting",
+    body: `It skips the pace brake once, for this commit only. ${holdReason(h, kind)}. Running it now spends that room, so a build may have to wait later this week. Usage limits and the reserve still apply, and it starts at the reviewer's next check.` }))) return;
+  const args = [kind, target, ...(provider ? [provider] : [])];
+  if (await act("run-anyway", args)) { anywayLocal.set(target, { at: new Date().toISOString(), ...(provider ? { provider } : {}) }); watchClick(kind, target); render(); }
+}
 function followStatus(p) {
   const checked = typeof p.checkedAt === "number" ? p.checkedAt : Date.parse(p.checkedAt ?? "");
   const age = Date.now() - checked;
@@ -1301,7 +1391,7 @@ function teamView() {
   const row = (r) => {
     const [cls, label] = TEAM_STATE[r.state] ?? ["mute", r.state];
     const pick = ro || !["needs", "paused", "held"].includes(r.state) || (!r.target && S.reviewCatalog) ? "" : `<button class="small go" data-do="review:${esc(r.target ?? +r.n)}" title="Put PR ${+r.n} first${r.state === "paused" ? ". It runs even during the focus" : ""}">Do next</button>`;
-    return `<div class="prow"><span class="pill ${cls}">${label}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${prLink(r)} ${esc(r.title ?? "")}</div>${r.why ? `<div class="sub">${esc(tidy(r.why))}</div>` : ""}</div><div class="meta">${pick}</div></div>`;
+    return `<div class="prow"><span class="pill ${cls}">${label}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${prLink(r)} ${esc(r.title ?? "")}</div>${r.state === "held" && holdFor(r) ? holdBlock(holdFor(r), { kind: "review", target: r.target ?? heldTarget(holdFor(r)), n: r.n }) : r.why ? `<div class="sub">${esc(tidy(r.why))}</div>` : ""}</div><div class="meta">${pick}</div></div>`;
   };
   const person = (p) => {
     const c = p.counts ?? {}, k = String(p.login).toLowerCase();
@@ -1384,6 +1474,7 @@ function projectInfo(p){
   return '<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc(p.repo)+'</b> · '+esc(p.mode==="build"?p.base:p.branch)+'<div class="sub">'+(p.mode==="build"?"Build assigned issues and open PRs":p.mode==="draft"?"Local drafts only":"Monitoring")+' · '+p.assigned.length+' assigned · '+p.prs.length+' of your PRs'+(p.partial?' · partial list':'')+' · '+esc(when(p.checkedAt))+'</div>'+work+p.assigned.map(i=>'<div class="sub">'+lk("https://github.com/"+p.repo+"/issues/"+i.n,"#"+Number(i.n))+' '+esc(i.title)+' · '+esc(i.author||"Unknown author")+(i.hold?' · '+esc(i.hold):p.mode==='draft'&&i.author!==p.me?' · Monitoring only':'')+'</div>').join("")+'</div></div>';
 }
 function builder(x) {
+  V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
   V("projectRows").html=(S.projects??[]).map(projectInfo).join("");
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
@@ -1868,7 +1959,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting PR ${String(a[0]).replace(/^.*#(\d+)@.*$/, "$1")} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting PR ${String(a[0]).replace(/^.*#(\d+)@.*$/, "$1")} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Stopping the review of PR ${a[0]}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // What a finished action says when the controller sent no words (or only a raw prefix).
 const DONE = { defaults: "Every setting is back to its default.", pause: "Paused.", resume: "Turned on.", stop: "Stopped.", build: "Asked the builder to build it next.", review: "Added to Up next.", "review-stop": "Review stopped, or skipped until the next push.", focus: "Focus saved.", set: "Saved.", note: "Note sent.", meter: "Limits read.", order: "Order saved.", sync: "Sync started.", close: "Issue closed.", hide: "Hidden.", unhide: "Unhidden.", okay: "Done.", tell: "Saved." };
@@ -1927,6 +2018,7 @@ function act(verb, args) {
   const post = async () => {
     try {
       const j = await callDo(verb, args);
+      if (["review", "build"].includes(verb)) watchClick(verb, args[0], j.ok === false ? (j.output ?? j.error ?? "no reason given") : null);
       if (j.ok === false) { sent.delete(key); toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
       else if (switching) {
         const next = j.state;
@@ -1998,7 +2090,7 @@ function buildQueueView() {
       ? unPos("build", n, i, last + 1) + `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
     return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
-      + (grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
+      + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
   }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
@@ -2020,7 +2112,7 @@ function upNext(kind) {
       <div class="skact">${u.target ? `<button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}">Skip</button>` : `<span class="dim small">Waiting for its commit</span>`}</div></div>`).join(""));
     return;
   }
-  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
+  put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div>${(kind === "review" ? holdFor(u) : u.hold) ? holdBlock(kind === "review" ? holdFor(u) : u.hold, { kind, target: u.target ?? String(u.n), n: u.n }) : `<div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div>`}</div>`
     + `<div class="skact">${unPos(kind, u.n, i, L.length)}<button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
     : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
 }
@@ -2261,6 +2353,7 @@ async function sendIssueAction(verb, args, quiet) {
   if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: `Putting PR ${args[0]} first for review…`, okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const j = await callDo(verb, args);
+    if (["review", "build"].includes(verb)) { watchClick(verb, args[0], j.ok === false ? (j.output ?? j.error ?? "no reason given") : null); render(); }
     if (j.ok === false) { toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); return { ok: false, output: j.output ?? j.error ?? "" }; }
     if (!quiet) toast(doneText(verb, j.output), "ok");
     return { ok: true, output: j.output ?? "" };
@@ -2389,8 +2482,13 @@ $("retryBtn").onclick = () => { $("upd").textContent = "Loading…"; poll(); };
 setInterval(() => { if (!S) return; const was = document.body.classList.contains("notlive"), now = notLive(); if (now) poll(); if (was !== now) render(); }, 10_000)
 
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go]");
+  const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra]");
   if (!t) return;
+  if (t.dataset.ra) { // Run anyway / Cancel on a held job
+    const [what, kind, target, provider] = t.dataset.ra.split("|");
+    if (what === "cancel") { if (await act("run-anyway-cancel", [kind, target])) { anywayLocal.delete(target); render(); } return; }
+    return runAnyway(kind, target, provider || null);
+  }
   if (t.dataset.go) { if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
   if (t.dataset.days) {
     const days = Number(t.dataset.days);

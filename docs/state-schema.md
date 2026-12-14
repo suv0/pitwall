@@ -464,6 +464,30 @@ The settings live in `<data folder>/usage-settings.json`, written only through t
 
 The page shows a Team card at the top of Reviews (each person with Focus or Add to focus, their PRs, and a timer), a "Focus: ..." pill on every page, a line in the Overview's Running now and in the Auto reviews headline. While a focus is active the brain starts only the focused people's PRs; the others stay queued with `state: "paused"` and the reason. A PR picked with Do next after the focus began still starts (keep the pick time; the starter reviewer stores it in `control.reviewFirstAt`); a pick from before it waits like the rest. Running reviews finish. The re-review rule, the pace brake and every limit are unchanged: focus changes which PRs start, never how many or on which model. Keep the focus in its own small file written atomically (the starter reviewer: `<data folder>/focus.json`), so it survives restarts and every process reads the same one. Leave `team` out and the page shows no Team card.
 
+### Held work and Run anyway
+
+A job you asked for must never look ignored. Every queued row that waits can carry `hold`, and the page shows it on that row (Reviews, Up next, the Build queue, and the Overview for reviews you picked) with the reason, the next check in the panel's time zone and "Nothing failed".
+
+`hold` (optional, on `upNext.review[]`, `upNext.build[]`, `buildQueue[]` and `watcher.prs[]` rows): `{ "reason", "why", "text", "until", "brakes", "roomFor", "picked", "actions", "runAnyway" }`.
+
+- `reason`: `pace` (the pace brake holds it) or anything else (`capacity` when no provider has room); for anything else the page shows `text` as it is.
+- `brakes`: for `pace`, one entry per provider that holds it: `{ "provider", "label", "state": "fast" | "runsOut", "runsOutAt", "resetsAt" }` (times in epoch ms). The page words the reason from these fields ("Primary would run out tomorrow around 12:47, before its weekly reset, so builds go first"), so a brain never has to phrase it. `why` is the brain's own sentence, shown only when `brakes` is missing.
+- `until`: when the brain checks it again (ISO). `picked`: a person asked for it (Do next, or a typed PR).
+- `roomFor`: `[{ "id", "label" }]`, the providers that the brake alone holds and that still have room. `actions` includes `"run-anyway"` when the brain accepts the override. With more than one provider the page also offers "Run on <label>".
+- `runAnyway`: `{ "at", "provider"? }` while a Run anyway click waits for the next check; the page then shows "Run anyway is set" and Cancel.
+
+`reviews.paceHeld[]` entries take the same optional fields (`brakes`, `roomFor`, `picked`, `actions`, `runAnyway`), so a brain that sends only that list still gets the held line and the buttons on the matching rows.
+
+Verbs (both answer at once in plain words, and the server lets them through only in this shape):
+
+- `run-anyway review <owner/name#n@commit | n> [provider]`: this one review skips the pace brake once, at this commit. The provider, if given, must be one the brain listed in `roomFor` for that review; the server refuses any other, and the brain checks again. The brain refuses a review that is not held at that commit, or when no provider has room (it would still wait). It saves `control.runAnyway: [{ "kind": "review", "target", "provider"?, "at" }]`; its next check starts that review first, logs "run anyway, the pace brake was skipped for this review", and drops the entry once it starts, when the PR moves to another commit, or after 24 hours. Usage limits, caps and the reserve still apply.
+- `run-anyway-cancel review <target>`: takes a waiting Run anyway back.
+- `run-anyway build <n>`: the same as putting the issue first, because issues put first never wait for the pace brake.
+
+Routers take `runAnyway` on the job: `true` (skip the brake) or a provider id (skip it and use only that provider). A pace hold answers `brakes` and `roomFor` as above. `core/pace.mjs` `brakeOf(..., { runAnyway: true })` never holds or steps down, and a hold carries `brake: { provider, label, state, runsOutAt, resetsAt }`.
+
+The `review` and `build` verbs answer with what happens now: running, held by the pace brake and why, or put first. After a click the page keeps a line under the input for 15 minutes: running, queued, held (with Run anyway), or not queued and why.
+
 ### Updates (2.26.0)
 
 GET /api/update returns `{ repo, branch, current, latest, behind, ahead, dirty, can, why }` for the checkout the server runs from. POST /api/update takes exactly `{"action":"check"}` (fetch, then the same answer) or `{"action":"apply","confirm":"confirmed"}`; any other field is refused. Apply fetches the branch, refuses a checkout of another repository, another branch, or one with commits the branch lacks (diverged), stashes local edits to tracked files, fast-forwards only, restores the edits (a clash leaves them in the stash, named in the answer, never discarded) and restarts the panel: through `update.restartTask` (a Windows scheduled task) when config.json names one, else the same node command. The repository and branch come from config.json `update` only (default `suv0/pitwall` `main`; `"enabled": false` turns it off). An installed app that is not a git checkout shows why and does nothing.

@@ -17,6 +17,8 @@ export function route(verb, args) {
     return m ? [{ name: m[1], args: ["set", ...args] }] : { error: `${args[0]} is not a setting of this brain (rule.builder.* or rule.reviewer.*)` };
   }
   if (verb === "defaults") return [{ name: "builder", args: ["defaults"] }, { name: "reviewer", args: ["defaults"] }];
+  // Run anyway: the first argument names the kind of work, and so the part that owns it.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") return args[0] === "build" ? [{ name: "builder", args: [verb, ...args] }] : args[0] === "review" ? [{ name: "reviewer", args: [verb, ...args] }] : { error: "run-anyway takes review or build first" };
   if (ROUTES[verb]) return [{ name: ROUTES[verb], args: [verb, ...args] }];
   if (verb === "meter") return { say: "This brain has no usage meters." };
   return { error: `${verb} is not supported by this brain` };

@@ -302,6 +302,13 @@ function riskyOn(key, value) {
   const c = /^rule\./.test(key) ? cache.data?.rules?.catalog?.find?.((r) => r?.key === k)?.confirm : null;
   return Array.isArray(c?.values) && c.values.map(String).includes(v);
 }
+// Is this provider one the brain offered for Run anyway on this held review (reviews.paceHeld[].roomFor)?
+function offeredProvider(target, id) {
+  const m = /^(?:([\w.-]+\/[\w.-]+)#)?(\d+)(?:@([a-f0-9]{40}))?$/.exec(target);
+  const held = Array.isArray(cache.data?.reviews?.paceHeld) ? cache.data.reviews.paceHeld : [];
+  return !!m && held.some((h) => h && Number(h.n) === Number(m[2]) && (!m[1] || h.repo === m[1]) && (!m[3] || !h.head || h.head === m[3])
+    && Array.isArray(h.roomFor) && h.roomFor.some((r) => r && r.id === id));
+}
 function argsFor(verb, args) {
   const raw = (Array.isArray(args) ? args : []).map(String);
   if (verb !== "set") return argsCheck(verb, raw);
@@ -316,6 +323,16 @@ function argsCheck(verb, a) {
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop"].includes(verb) && a.length === 1 && /^[\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0])) return a;
   if (["review", "review-stop", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  // Run anyway: one held job skips the pace brake once. A review is named by repo#n@commit (or a number), a build
+  // by its issue number. An optional provider must be one the brain itself offered for that review (reviews.paceHeld
+  // roomFor); the brain checks again. It only sets a flag the brain's next check reads: nothing runs on this PC.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") {
+    if (a[0] === "build") return verb === "run-anyway" && a.length === 2 && /^\d{1,6}$/.test(a[1]) ? a : null;
+    if (a[0] !== "review" || !/^([\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}|\d{1,6})$/.test(a[1] ?? "")) return null;
+    if (a.length === 2) return a;
+    if (verb !== "run-anyway" || a.length !== 3 || !/^[A-Za-z][\w-]{0,39}$/.test(a[2])) return null;
+    return offeredProvider(a[1], a[2]) ? a : null;
+  }
   // Held merges (2.12): the Merge and track and Hold buttons of a held-merge card take one PR number. The brain acts only
   // on the commit the card was raised for, and its tick re-checks approval, green checks and open threads first.
   if (["hold-merge", "hold-keep"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;

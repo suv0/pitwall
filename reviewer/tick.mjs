@@ -54,6 +54,11 @@ const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); w
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const control = readJson(P.control, {});
 const stops = control.stopPr ?? [], first = control.reviewFirst ?? [];
+// Run anyway: reviews a person let skip the pace brake, one commit each ({ kind, target: "repo#n@head", provider?, at }).
+// Used once: dropped when the review starts, when the PR moves to another commit or leaves the queue, or after 24 hours.
+const anyway = (Array.isArray(control.runAnyway) ? control.runAnyway : []).filter((x) => x && x.kind === "review" && typeof x.target === "string" && Date.now() - Date.parse(x.at) < 24 * 3600_000);
+const anywayFor = (repo, n, head) => anyway.find((x) => x.target === `${prKey(repo, n)}@${head}`) ?? null;
+const usedAnyway = new Set();
 const consumed = new Set(), completedRepos = new Set();
 // Review focus (2.27.0, core/focus.mjs): only the chosen people's PRs start; picks made with Do next during the focus too.
 const focus = activeFocus(readFocus(P.focus));
@@ -202,7 +207,8 @@ for (const repo of cfg.repos) {
   }
 }
 const picked = c => matches(first, c.repo, c.pr.number, c.pr.headRefOid);
-candidates.sort((a, b) => (picked(b) ? 1 : 0) - (picked(a) ? 1 : 0) || Date.parse(a.pr.updatedAt) - Date.parse(b.pr.updatedAt));
+const rank = c => anywayFor(c.repo, c.pr.number, c.pr.headRefOid) ? 2 : picked(c) ? 1 : 0;
+candidates.sort((a, b) => rank(b) - rank(a) || Date.parse(a.pr.updatedAt) - Date.parse(b.pr.updatedAt));
 
 // ---- 3. prepare and start ---------------------------------------------------------------------------------------------
 // Everything a run needs, decided here: the diff (full, or only what changed since the last reviewed head), the lane,
@@ -225,7 +231,8 @@ async function prepare({ repo, pr, st }) {
   if (t.huge && mode === "delta") risky = riskyFiles(deltaFiles.filter((f) => !matcher(cfg.triage.ignorePaths)(f.path)), cfg.triage);
   let useDiff = t.huge ? filterDiff(diff, risky) : diff;
   if (useDiff.length > MAX_DIFF_CHARS) useDiff = `${useDiff.slice(0, MAX_DIFF_CHARS)}\n\n[the diff was cut here at ${MAX_DIFF_CHARS} characters]\n`;
-  const route = cfg.router ? await routeNow({ kind: "review", size: t.lane }, { running: state.jobs.length, providerPauses: state.providerPauses }).catch((e) => ({ hold: true, why: `provider routing failed: ${oneLine(e.message)}`, waitUntil: null })) : null;
+  const ra = anywayFor(repo, pr.number, pr.headRefOid);
+  const route = cfg.router ? await routeNow({ kind: "review", size: t.lane, ...(ra ? { runAnyway: ra.provider || true } : {}) }, { running: state.jobs.length, providerPauses: state.providerPauses }).catch((e) => ({ hold: true, why: `provider routing failed: ${oneLine(e.message)}`, waitUntil: null })) : null;
   const model = route?.model || modelFor(cfg, t.lane);
   const week = cfg.codex.enabled ? readCodexWeek() : null;
   const pl = cfg.codex.enabled ? pacingState() : null, cxw = pl?.windows.find((w) => w.key === "codex");
@@ -287,6 +294,8 @@ let slots = cfg.maxParallel - state.jobs.length;
 let buildsFirst = true; try { buildsFirst = loadRouteConfig().buildsFirst !== false; } catch {}
 const busy = buildsFirst ? builderBusy() : null;
 if (busy && slots > 1 - state.jobs.length) slots = Math.max(0, 1 - state.jobs.length);
+// A row's hold, for the panel (docs/state-schema.md "hold"): the reason as fields, so the page words it and offers Run anyway.
+const holdOf = (h) => ({ reason: "pace", why: h.why, until: h.until ?? null, brakes: h.brakes ?? [], picked: !!h.picked, actions: (h.roomFor ?? []).length ? ["run-anyway"] : [], roomFor: h.roomFor ?? [] });
 const paceHeld = {}; let heldAll = null; // reviews the pace brake holds this tick: shown in the panel with the reason, never as failures
 const plans = [];
 if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
@@ -294,7 +303,7 @@ else for (const c of candidates) {
   if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = busy ? `waits: builds go first (the builder runs ${busy.kind} ${busy.target})` : "waits for a free slot"; continue; }
   if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
   if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
-  if (heldAll) { const key = prKey(c.repo, c.pr.number); report.find((r) => r.key === key).wait = `waiting: builds go first (${heldAll.why})`; paceHeld[key] = { ...heldAll, head: c.pr.headRefOid }; continue; }
+  if (heldAll && !anywayFor(c.repo, c.pr.number, c.pr.headRefOid)) { const key = prKey(c.repo, c.pr.number), row = report.find((r) => r.key === key); row.wait = `waiting: builds go first (${heldAll.why})`; paceHeld[key] = { ...heldAll, head: c.pr.headRefOid, picked: picked(c) }; row.hold = holdOf(paceHeld[key]); continue; }
   let p;
   try { p = await prepare(c); } catch (e) { limitStop(e); log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
   const row = report.find((r) => r.key === prKey(c.repo, c.pr.number));
@@ -306,19 +315,22 @@ else for (const c of candidates) {
   if (p.route?.paceHold) {
     const key = prKey(c.repo, c.pr.number);
     row.wait = `waiting: builds go first (${p.route.why})`;
-    paceHeld[key] = { head: c.pr.headRefOid, why: p.route.why, until: p.route.waitUntil };
-    heldAll = { why: p.route.why, until: p.route.waitUntil }; // every review waits on the same pace: no diff fetch for the rest
+    paceHeld[key] = { head: c.pr.headRefOid, why: p.route.why, until: p.route.waitUntil, brakes: p.route.brakes ?? [], roomFor: p.route.roomFor ?? [], picked: picked(c) };
+    row.hold = holdOf(paceHeld[key]);
+    heldAll = { why: p.route.why, until: p.route.waitUntil, brakes: p.route.brakes ?? [], roomFor: p.route.roomFor ?? [] }; // every review waits on the same pace: no diff fetch for the rest
     if (state.paceHeld?.[key]?.why !== p.route.why) log(`${key} held by the pace brake, builds go first: ${p.route.why}`);
     continue;
   }
   if (p.route?.hold) {
     state.waiting = p.route.why;
+    row.hold = { reason: "capacity", text: p.route.why, until: p.route.waitUntil ?? null, ...(anywayFor(c.repo, c.pr.number, c.pr.headRefOid) ? { runAnyway: true } : {}) };
     if (state.holdLoggedFor !== p.route.waitUntil) { log(`${state.waiting} (${p.route.why})`); state.holdLoggedFor = p.route.waitUntil; }
     break;
   }
   Object.assign(row, { lane: p.tri.lane, mode: p.mode, model: p.model, provider: p.route?.provider ?? null, builder: p.route?.builder ?? "claude", lines: p.tri.lines, huge: p.tri.huge, codex: p.codex.why, map: p.map.why });
   if (PLAN) { plans.push(row); slots--; continue; }
-  try { startJob(p); slots--; }
+  const ra = anywayFor(c.repo, c.pr.number, c.pr.headRefOid);
+  try { startJob(p); slots--; if (ra) { usedAnyway.add(ra.target); log(`${prKey(c.repo, c.pr.number)}: run anyway, the pace brake was skipped for this review (asked from the panel at ${ra.at})`); } }
   catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not start (${oneLine(e.message)})`); }
 }
 
@@ -327,8 +339,14 @@ state.checkedAt = now();
 state.lastReport = report;
 save();
 // Acknowledge only after persisting the skip and only for repositories we could read.
-if (!PLAN && (stops.length || first.length)) {
+if (!PLAN && (stops.length || first.length || anyway.length || (control.runAnyway ?? []).length)) {
   const latest = readJson(P.control, {});
+  // Run anyway entries: keep only the ones still waiting for this exact commit (a newer click is kept as it is).
+  latest.runAnyway = (Array.isArray(latest.runAnyway) ? latest.runAnyway : []).filter((x) => {
+    if (!x || typeof x.target !== "string" || !(Date.now() - Date.parse(x.at) < 24 * 3600_000) || usedAnyway.has(x.target)) return false;
+    if (!completedRepos.has(x.target.split("#")[0])) return true;
+    return candidates.some((c) => `${prKey(c.repo, c.pr.number)}@${c.pr.headRefOid}` === x.target);
+  });
   const scanned = x => completedRepos.has(typeof x === "string" ? x.split("#")[0] : cfg.repos[0]);
   latest.stopPr = (latest.stopPr ?? []).filter(x => !stops.includes(x) || (!consumed.has(x) && !scanned(x)));
   latest.reviewFirst = (latest.reviewFirst ?? []).filter(x => !first.includes(x) || !scanned(x) ||

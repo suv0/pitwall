@@ -2,6 +2,12 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- A review or build you asked for never looks ignored: its row says it is held, why in plain words ("Primary would run out tomorrow around 12:47, before its weekly reset, so builds go first"), when it is checked again and that nothing failed. The Overview names held reviews you picked.
+- Run anyway: one held review can skip the pace brake once, after a confirm, on the provider with room (or a chosen one when several have room). It is logged, shown on the row until it starts, and can be cancelled. Usage limits still apply.
+- Review, Do next and Build next answer at once (running, held and why, or put first), and a line under the input follows the click for 15 minutes.
+
 ## 2.27.0 (2026-12-14)
 
 - **Team and review focus.** A Team card at the top of Reviews lists everyone whose PRs ask for your review: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved). **Focus** on one or more people and only their PRs are reviewed, re-review requests included; everyone else's wait, shown as paused, until you end it or its timer (1 hour to 3 days) runs out. A PR you pick with Do next still runs during a focus. Running reviews finish, and the pace brake and limits still apply. The focus survives restarts and shows on every page ("Focus: ..."), on the Overview and in the Auto reviews headline. Brains: the `focus` verb and the `team` state, with the rules in `core/focus.mjs`.

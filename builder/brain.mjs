@@ -127,13 +127,17 @@ if (verb && verb !== "--json") {
     appendLog(cfg, `panel: ${verb} builder`);
     say(true, verb === "stop" ? "Builder stopped; the running job was ended." : verb === "pause" ? "Builder paused: the running job finishes, nothing new starts." : "Builder is back on.");
   }
-  if (verb === "build") {
-    const n = Number(arg);
+  // build <n>, and run-anyway build <n>: an issue put first never waits for the pace brake, so Run anyway on a
+  // build is the same as putting it first. The answer says at once what happens to it.
+  if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
+    const n = Number(verb === "build" ? arg : arg2);
     if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
+    if (state.job && Number(state.job.target) === n && state.job.pid && pidUp(state.job.pid)) say(true, `Issue ${n} is being built now.`);
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
-    appendLog(cfg, `panel: build ${n} next`);
-    say(true, `Issue ${n} goes first on the next tick.`);
+    appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
+    say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the pace brake; usage limits still apply.`);
   }
+  if (verb === "run-anyway-cancel" && arg === "build") say(false, "Remove the issue from Up next instead.");
   if (verb === "note") {
     const text = REST.slice(1).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     if (!text) say(false, "note needs some text");
