@@ -43,4 +43,20 @@ assert.equal(run.realStep("Tests"), "Tests");
 // r4: two counts in words; r6: Skip this version, and it can be undone.
 assert.ok(page.includes("for our review") && page.includes("to fix`") && !page.includes("waiting on you"), "team counts in words");
 assert.ok(!page.includes("Skip this push") && page.includes("Skip this version") && page.includes('"review-unskip"'), "Skip this version with Undo");
+// b4/f2: long text is cut at a word with "…"; the first sentence of an update.
+const clip = vm.runInNewContext(between("// Pitwall b4/f2", "function builder(x) {") + "\n({ clipText, firstSentence })", { esc: String });
+assert.deepEqual(JSON.parse(JSON.stringify(clip.clipText("short note"))), { cut: "short note", more: false });
+const cut = clip.clipText("the reviewer asked for each seen row to keep its order and the Jenkins queue to drain first before merging anything", 60);
+assert.ok(cut.more && cut.cut.endsWith("…") && cut.cut.length <= 61 && !cut.cut.includes("Jenk"), "cut at a word: " + cut.cut);
+assert.equal(clip.firstSentence("Waits for a teammate's review. Sam asked for more."), "Waits for a teammate's review.");
+// b2/b3: prepared patches are full-width rows that say who checks before a push; b5: one main action, the rest in More.
+assert.ok(page.includes('class="item wide"') && page.includes("wrote this patch offline") && page.includes("before anything is pushed"), "prepared patch rows");
+assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && page.includes("SK_TOP = 5"), "hold rows: one action and a More menu, top 5");
+// b4: Skipped is grey; b6: next run says today or tomorrow; b8: the queue comes before the folded repositories and sync.
+assert.ok(page.includes('["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute"'), "Skipped is neutral");
+assert.ok(page.includes('"tomorrow" : "today"') && !page.includes("next automatic run"), "next run today or tomorrow");
+const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-follow-up"'));
+assert.ok(bp.indexOf("Working on") < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
+// f3: follow-up rows grouped by repository; each row says only "PR n".
+assert.ok(page.includes('"PR " + (+p.n)') && page.includes("grouped by repository"), "follow-up grouped by repo");
 console.log("page selftest ok");

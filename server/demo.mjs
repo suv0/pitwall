@@ -209,6 +209,7 @@ export function state() {
       { n: 1188, title: "Invoices: show the tax line per country", url: "https://github.com/example/storefront/pull/1188", base: "development", draft: false, decision: "CHANGES_REQUESTED", ci: "green", changesBy: ["sam"] },
       { n: 1196, title: "Dashboard: weekly revenue chart", url: "https://github.com/example/storefront/pull/1196", base: "development", draft: false, decision: "APPROVED", ci: "waiting", changesBy: [] },
       { n: 1200, title: "Shipping: adjust the packing label", url: "https://github.com/example/storefront/pull/1200", base: "development", draft: false, decision: "APPROVED", ci: "green", changesBy: [] },
+      { n: 214, repo: "octo-org/specs", title: "Specs: the refund webhook retry rules", url: "https://github.com/octo-org/specs/pull/214", base: "main", draft: false, decision: "REVIEW_REQUIRED", ci: "green", changesBy: [] },
     ],
     issueSync: syncView(W.sync, hhmm),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
@@ -251,7 +252,7 @@ export function state() {
       job,
       localWork: { state: "review-patch-ready", providerLabel: "Codex", target: "421", readyCount: 2, unsubmitted: true },
       openPrs: [
-        { n: 1188, issue: 402, title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "a teammate's review" },
+        { n: 1188, issue: 402, url: "https://github.com/example/storefront/pull/1188", title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "Waits for a teammate's review. Sam asked to keep the tax line hidden for countries without VAT, and the fix is pushed; the open thread about rounding stays until Sam answers whether totals round per line or per invoice." },
         { n: 1196, issue: 411, title: "Dashboard: weekly revenue chart", decision: "APPROVED", held: null, wait: "CI on the latest push" },
       ],
       queue: [
@@ -262,6 +263,11 @@ export function state() {
       ],
       skipped: W.skipped,
     },
+    // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
+    builderChecks: [
+      { n: "421", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude" },
+      { n: "433", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude" },
+    ],
     base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
     docker: "up",
     stack: { missing: [], unhealthy: [] },
