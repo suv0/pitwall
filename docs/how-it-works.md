@@ -117,6 +117,8 @@ When a brain sends a scorecard, the Reviews page shows whether the main reviewer
 - **Found later by people**: review threads teammates opened after the review whose code then changed, or a Request changes from them.
 - **Cost per review**: credits for a seat with a credit allowance, otherwise the provider's own price figure.
 
+Catch rate, false alarms and found later count only reviews whose PR is merged or closed, so a PR still in review shows a dash, not 0%.
+
 **Shadow comparison.** For a share of the main reviewer's reviews (Settings, Reviews: "Shadow review: 1 in every"), the other reviewer reviews the same commit privately. It is blind: it gets the diff and the changed files on disk and can only read, so it posts nothing and never sees the posted review. The card shows how often the two verdicts agree, how many findings they share, and how many must-fix points the shadow found that the main reviewer missed, for light and for critical reviews apart. The verdict line uses the thresholds in Settings and says "Not enough data yet" until there are enough reviews and comparisons. A sampled shadow that could not run (no room on the account, reviews paused) is counted, not retried.
 
 ### Team and focus

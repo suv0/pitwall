@@ -39,6 +39,9 @@ assert.deepEqual(q.costPerReview, { credits: 1500 }); assert.deepEqual(w.byRevie
 assert.equal(w.shadow.pairs, 2); assert.equal(w.shadow.agree, 50); assert.equal(w.shadow.light.pairs, 1); assert.equal(w.shadow.critical.pairs, 1);
 assert.equal(w.shadow.light.missedPerPair, 1); assert.equal(w.shadow.skipped, 1);
 assert.equal(scoreWindow(rows, { now: NOW, days: 30, primary: 'qwen' }).byReviewer.qwen.reviews, 3);
+// an outcome of a PR that is still open (final: false) does not count yet
+const openOnly = scoreWindow([rev('r#7@x', 'qwen', { reviewId: '7' }), { type: 'outcome', reviewId: '7', fixed: 0, dismissed: 0, open: 2, laterOthers: 3, final: false }], { now: NOW, days: 7, primary: 'qwen' }).byReviewer.qwen;
+assert.equal(openOnly.withOutcome, 0); assert.equal(openOnly.catchRate, null);
 
 // 4 the verdict line: not enough data, then reliable or not per lane group by the thresholds
 assert.equal(verdictLine(w, { primary: 'qwen', label: 'Qwen' }).light, 'unknown');
