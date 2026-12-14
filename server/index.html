@@ -643,7 +643,7 @@ a.qh{width:24px;height:24px}
       <div class="grid2" id="accts"></div>
       <div class="card" id="effCard">
         <div class="sh"><h2>AI efficiency</h2><span id="effAge" class="note"></span></div>
-        <p class="sub">Two separate helpers. <b>Pitwall hints</b> are Pitwall's own: short tips added to the prompts of the background jobs it starts, learned from their logs. <b>TokenEconomizer</b> is Microsoft's optional plugin: it runs inside the agent itself (Claude Code, Codex and others), in background jobs and in your own chats, wherever it is installed.</p>
+        <p class="sub">Two separate helpers. <b>Pitwall hints</b> are Pitwall's own: short tips added to the prompts of the background jobs it starts, learned from their logs. <b>TokenEconomizer</b> is Microsoft's optional plugin: it runs inside the agent itself (Claude Code, Codex, opencode and others), on whichever provider a job goes to and in your own chats, wherever it is installed. Runs by agent below compare jobs with and without it.</p>
         <h3 style="margin:12px 0 4px">Pitwall hints</h3>
         <div class="row"><label for="effMode">New jobs</label>
           <select id="effMode" disabled><option value="assist">Assist</option><option value="observe">Observe only</option><option value="off">Off</option></select>
@@ -2733,13 +2733,13 @@ async function loadTE() {
     const d = await (await fetch("/api/tokeneconomizer")).json();
     if (d?.pending) { V("teBox").html = '<p class="sub">Reading its state…</p>'; teAt = Date.now() - 50_000; return; }
     teAt = Date.now();
-    const host = (k) => `${k === "claude" ? "Claude Code" : "Codex"}: ${d.hosts?.[k] ? "installed" : "not installed"}${d.versions?.[k] ? " (" + esc(d.versions[k]) + ")" : ""}`;
+    const host = (k) => `${({ claude: "Claude Code", codex: "Codex", opencode: "opencode" })[k]}: ${d.hosts?.[k] ? "installed" : "not installed"}${d.versions?.[k] ? " (" + esc(d.versions[k]) + ")" : ""}`;
     const num = (n) => Number(n ?? 0).toLocaleString();
     const rows = (d.repos ?? []).map((r) => `<div style="margin-top:6px;overflow-wrap:anywhere"><b>${esc(r.repo)} · ${esc(r.host)}</b> · ${num(r.sessions)} sessions folded · ${num(r.effectiveTokens)} effective tokens · plugin overhead ${esc(r.overheadPct)}%
-      <div class="dim">Facts injected: ${r.facts == null ? "unknown" : num(r.facts)}${r.microskills ? " (micro-skills " + esc(r.microskills) + ")" : ""} · Tools it would prune: ${r.prune?.proposal?.length ? esc(r.prune.proposal.join(", ")) : "none yet"}${r.prune?.applied?.length ? " · applied: " + esc(r.prune.applied.join(", ")) : ""} · Loop-guard redirects: ${num(r.redirects)}</div></div>`).join("");
+      <div class="dim">Facts injected: ${r.facts == null ? "unknown" : num(r.facts)}${r.microskills ? " (micro-skills " + esc(r.microskills) + ")" : ""} · Tools it would prune: ${r.prune?.proposal?.length ? esc(r.prune.proposal.slice(0, 6).join(", ")) + (r.prune.proposal.length > 6 ? ` and ${r.prune.proposal.length - 6} more (te toolprune show)` : "") : "none yet"}${r.prune?.applied?.length ? " · applied: " + esc(r.prune.applied.join(", ")) : ""} · Loop-guard redirects: ${num(r.redirects)}</div></div>`).join("");
     const setupBtn = `<button type="button" id="teSetup">${d.installed ? "Check the setup again" : "Set up TokenEconomizer"}</button>`;
     V("teBox").html = (d.installed
-      ? `<div>${host("claude")} · ${host("codex")}. Prune proposals stay proposals (toolprune=${esc(d.config?.toolprune ?? "default")}); nothing is removed without you.</div>`
+      ? `<div>${host("claude")} · ${host("codex")}${d.hosts?.opencode ? " · " + host("opencode") : ""}. Prune proposals stay proposals (toolprune=${esc(d.config?.toolprune ?? "default")}); nothing is removed without you.</div>`
       : `<div>Not installed. It is a free, open-source plugin from Microsoft (MIT). Set up downloads it to ${esc(d.dir ?? "~/tools/TokenEconomizer")} and adds it to each agent CLI found here.</div>`)
       + (d.notes ?? []).map((n) => `<div class="sub" style="color:var(--warn)">${esc(n)}</div>`).join("")
       + (rows || (d.installed ? '<div class="sub">No sessions folded yet.</div>' : ""))

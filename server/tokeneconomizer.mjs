@@ -7,7 +7,7 @@
 //             plugin with each agent CLI found, point TE_PYTHON at a Python 3.10+ when none is on PATH, and write safe
 //             defaults to its config without replacing keys you set. Nothing here comes from the browser.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, statSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
@@ -65,13 +65,15 @@ export function hosts({ home = homedir(), codexToml } = {}) {
   const toml = codexToml ?? readText(join(home, ".codex", "config.toml")) ?? "";
   const codex = /\[plugins\."tokeneconomizer@tokeneconomizer"\]\s*\r?\n\s*enabled\s*=\s*true/.test(toml);
   const codexHooksTrusted = toml.includes(`[hooks.state."${TE_ID}:`);
-  return { claude, codex, codexHooksTrusted };
+  // opencode (experimental in TokenEconomizer) loads it from a link in its plugins folder.
+  const opencode = existsSync(join(home, ".config", "opencode", "plugins", "tokeneconomizer.ts"));
+  return { claude, codex, codexHooksTrusted, opencode };
 }
 
 // Whether TokenEconomizer runs inside a job on this agent: installed for it and not paused with TE_DISABLE. null: not an
 // agent it knows. A job started with only project settings does not load user plugins; that brain passes its own answer.
 export function teActive(agent, { home = homedir(), env = process.env } = {}) {
-  if (!["claude", "codex"].includes(agent)) return null;
+  if (!["claude", "codex", "opencode"].includes(agent)) return null;
   if (env.TE_DISABLE === "1") return false;
   try { return hosts({ home })[agent] === true; } catch { return null; }
 }
@@ -177,6 +179,12 @@ export async function setup({ home = homedir(), cfg = {}, run = realRun, env = p
       say(okish, `${host} ${a.slice(0, 3).join(" ")}: ${okish ? "done" : (r.err || r.out).split("\n").at(-1).slice(0, 200)}`);
       if (!okish) break;
     }
+  }
+  // opencode (experimental): a link to the clone's plugin file in its plugins folder, when opencode is installed.
+  const oc = resolveCli("opencode", { env, platform, exists }), link = join(home, ".config", "opencode", "plugins", "tokeneconomizer.ts");
+  if (oc && !h.opencode) {
+    try { mkdirSync(dirname(link), { recursive: true }); symlinkSync(join(loc.dir, "plugin", "opencode", "tokeneconomizer.ts"), link, "file"); say(true, "opencode: linked the plugin (experimental)."); }
+    catch { say(false, `opencode: could not create the link (Windows needs Developer Mode for links). Link ${slash(join(loc.dir, "plugin", "opencode", "tokeneconomizer.ts"))} into ${slash(dirname(link))} by hand.`); }
   }
   const py = findPython({ env, platform, exists });
   if (!py) say(false, "No Python 3.10 or newer was found. Install Python, then run this again.");
