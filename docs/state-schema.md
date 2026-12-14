@@ -143,6 +143,10 @@ The `ci` chip works with any CI. Send `{ "label": "Jenkins CI", "color": "r", "t
 
 A card on the Overview listing the apps and tools running on the machine, grouped by `group` in the order sent, each a link that opens in a new tab. `up` is `true` (green), `false` (red, "not running", not clickable) or `null` (amber, unknown). The first `note` in a group is shown beside its name. Without `places` the card is hidden.
 
+### Reviewer scorecard (optional, 2.30)
+
+- `scorecard`: `{ "primary", "label", "shadowOf", "shadowEvery", "at", "windows": [7 days, 30 days], "verdict": { "light", "critical", "text" } }`, built by `core/review-scorecard.mjs`'s `scorecard(rows, { primary, label, shadowOf, settings })` from a ledger the brain keeps (one JSON line per review, shadow review, outcome or skipped shadow; the line formats are at the top of that file). Each window: `{ "days", "byReviewer": { "<id>": { "reviews", "medianMinutes", "blocked", "findingsPerReview", "mustPerReview", "withOutcome", "fixed", "dismissed", "laterOthers", "catchRate", "falseAlarms", "costPerReview": { "credits" } | { "usd" } | null } }, "shadow": { "pairs", "agree", "overlap", "missedPerPair", "light": {...}, "critical": {...}, "skipped" } | null }`. `verdict.light` and `verdict.critical` are `"yes"`, `"no"` or `"unknown"`. `shadowEvery` is the brain's own sample setting (0 = off), shown as a note. Without `scorecard` the Reviews page shows no scorecard card.
+
 ### Who runs a job, the builder's queue, seats (optional)
 
 - A running review (`watcher.prs[]`) and the builder's job (`builderDetail.job`) may carry `model` and `account`. The page shows them as "Fable on the review account" on the row and in the log's title.

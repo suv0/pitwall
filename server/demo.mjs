@@ -10,6 +10,21 @@ import { USAGE_CATALOG } from "../core/usage-settings.mjs";
 import { runOutCards } from "../core/route.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { seatList, seatCards } from "../core/seats.mjs";
+import { scorecard } from "../core/review-scorecard.mjs";
+// A made-up reviewer scorecard: the team seat reviews, Claude reviews when it rests and shadows 1 in 5 privately.
+function demoScorecard(now) {
+  const rows = [], f = (path, line, severity) => ({ path, line, severity });
+  for (let i = 0; i < 26; i++) {
+    const key = `acme/shop#${300 + i}@${String(i).padStart(40, "a")}`, t = new Date(now - (i * 1.1 + 0.3) * 864e5).toISOString(), lane = i % 4 === 0 ? "critical" : "light";
+    const findings = i % 3 ? [f("src/cart.ts", 40 + i, "must"), f("src/ui.tsx", 12, "nit")] : [f("src/ui.tsx", 12, "nit")];
+    rows.push({ type: "review", key, reviewer: "teamseat", model: "seat-large", lane, shadow: false, at: t, minutes: 14 + (i % 5) * 3, verdict: i % 3 ? "REQUEST_CHANGES" : "APPROVE", findings, cost: { credits: 1400 + (i % 4) * 300 }, reviewId: "d" + i });
+    rows.push({ type: "outcome", reviewId: "d" + i, fixed: i % 3 ? 1 : 0, dismissed: i % 7 === 0 ? 1 : 0, open: 0, laterOthers: i % 6 === 0 ? 1 : 0 });
+    if (i % 5 === 0) rows.push({ type: "review", key, reviewer: "claude", model: "opus", lane, shadow: true, at: t, minutes: 21, verdict: lane === "critical" ? "REQUEST_CHANGES" : i % 3 ? "REQUEST_CHANGES" : "APPROVE", findings: lane === "critical" ? [...findings, f("src/pay.ts", 7, "must")] : findings, cost: { usd: 2.1 } });
+    if (i % 9 === 4) rows.push({ type: "review", key: `acme/shop#${400 + i}@${"b".repeat(40)}`, reviewer: "claude", model: "opus", lane, shadow: false, at: t, minutes: 19, verdict: "APPROVE", findings: [f("src/a.ts", 3, "should")], cost: { usd: 1.9 }, reviewId: "c" + i });
+  }
+  rows.push({ type: "skip", key: "acme/shop#399@" + "c".repeat(40), at: new Date(now - 2 * 864e5).toISOString(), why: "no Claude room" });
+  return { ...scorecard(rows, { now, primary: "teamseat", label: "Team seat", shadowOf: "claude", settings: { minPairs: 4 } }), shadowEvery: 5 };
+}
 // The demo seat rests for 40 minutes after a made-up overload (the demo writes no files, so the rest state is given here).
 // Its credits are a made-up estimate (the real one reads the seat's logged tokens, core/seat-credits.mjs).
 const demoCredits = (c, { now }) => ({ total: c.total, remaining: 151840.5, used: 98159.5, usedPct: 39.3, source: "corrected", calib: 1.04,
@@ -309,6 +324,7 @@ export function state() {
     // A seat (q2): paid by time, no usage meter. Resting after a failure and inside its reminder window, so the
     // Accounts card and the Needs-you reminder both show in the demo.
     seats: demoSeats(now),
+    scorecard: demoScorecard(now),
     settings: W.settings,
     rules: { reset: true, catalog: RULES, values: W.rules },
     authors: AUTHORS,
