@@ -1191,7 +1191,7 @@ function reviewRow(p) {
       if (Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin)) info.unshift("Estimate based on the median of " + t.samples + " completed reviews in this repository (" + Math.round(t.typicalMin) + " min).");
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
-    const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Prioritize</button>';
+    const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Do next</button>';
     return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+lk("https://github.com/"+p.repo+"/pull/"+p.n,esc(p.repo.split("/").pop()+" #"+p.n))+reviewMeta(p)+' '+esc(p.title)+'</div><div class="sub">'+esc(p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':p.why)+'</div>'+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'">'+(active?'Stop':'Skip this version')+'</button></div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
@@ -1903,7 +1903,7 @@ function upNext(kind) {
   }
   if (kind === "review" && L.some(u => u.target)) {
     put(box, L.map(u => `<div class="skrow"><div class="skmain">${prL(u.n,u.repo)} ${esc(u.repo)} · ${esc(u.title)}</div>
-      <div class="skact"><button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}">Skip</button></div></div>`).join(""));
+      <div class="skact"><button data-do="review:${esc(u.target ?? u.n)}">Do next</button><button data-do="review-stop:${esc(u.target ?? u.n)}">Skip</button></div></div>`).join(""));
     return;
   }
   put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo) + repoTag(u.repo)}${u.title ? " · " + esc(u.title) : ""}</div><div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div></div>`
@@ -2321,7 +2321,7 @@ document.addEventListener("click", async (ev) => {
     catch(err){input.focus();return toast(err.message,"bad");}
   }
   if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if (!/^[1-9]\d*$/.test(n) || !Number.isSafeInteger(Number(n))) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } return submitInput(inp, t.dataset.act, [n]); }
-  const [verb, part] = t.dataset.do.split(":");
+  const cut = t.dataset.do.indexOf(":"), verb = cut < 0 ? t.dataset.do : t.dataset.do.slice(0, cut), part = cut < 0 ? "" : t.dataset.do.slice(cut + 1); // only the first ":" splits: a target may hold one
   if (verb === "proc-stop" && !(await ask({ title: "Stop this program?", danger: true, yes: "Stop it", no: "Keep it", body: "It ends at once and anything it was doing is lost. Windows parts are never stopped from here." }))) return;
   if (verb === "restart" && part === "now" && !(await ask({ title: "Restart the PC now?", danger: true, yes: "Restart in 60 seconds", no: "Not yet", body: "The PC restarts after a 60 second countdown. Running jobs end. Press Cancel on the card during the countdown to stop it. Reviews and builds switch back on after you log in." }))) return;
   if (verb === "stop") {

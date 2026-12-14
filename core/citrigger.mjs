@@ -89,7 +89,7 @@ export function startCi(o, io) {
     const filled = fillUrl(o.url, v, io.env ?? process.env);
     if (!/^https?:\/\/[^\s]+$/.test(filled)) throw new Error("no URL set");
     let code;
-    try { code = String(exec("curl", ["-s", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "-w", "%{http_code}", "-X", "POST", "--max-time", "30", filled], { timeout: 60_000 })).trim(); }
+    try { code = String(exec("curl", ["-s", "--globoff", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "-w", "%{http_code}", "-X", "POST", "--max-time", "30", filled], { timeout: 60_000 })).trim(); }
     catch (e) { throw new Error(`the URL could not be reached (curl ${e.code === "ETIMEDOUT" ? "timed out" : "exit " + (e.status ?? "?")})`); } // never e.message: it repeats the filled URL
     if (!/^2/.test(code)) throw new Error(`the URL answered ${code || "nothing"}`);
     return {};
@@ -145,7 +145,7 @@ export function ciRows({ keys: K, section, group, defaultMethod = "off", setIn }
     } },
   { key: K.comment, section, ...(group ? { group } : {}), label: "Comment that starts CI", help: "Examples: /check, /retest, /azp run, jenkins rebuild.", type: "text", textKind: "phrase", default: "/check", showWhen: { key: K.method, is: ["comment"] } },
   { key: K.workflow, section, ...(group ? { group } : {}), label: "Workflow to start when the commit has no run", help: "The workflow file or name, such as ci.yml. It needs a workflow_dispatch trigger. Empty: only re-run what exists.", type: "text", textKind: "phrase", default: "", placeholder: "ci.yml", showWhen: { key: K.method, is: ["actions"] } },
-  { key: K.url, section, ...(group ? { group } : {}), label: "URL that starts CI", help: "{repo}, {pr}, {sha} and {branch} are filled in. Keep tokens out of Settings: {env:PITWALL_CI_TOKEN} reads an environment variable (only names starting with PITWALL_).", type: "text", textKind: "url", default: "", placeholder: "https://ci.example.com/job/x/build?token={env:PITWALL_CI_TOKEN}", showWhen: { key: K.method, is: ["url"] } },
+  { key: K.url, section, ...(group ? { group } : {}), label: "URL that starts CI", help: "{repo}, {pr}, {sha} and {branch} are filled in. Keep tokens out of Settings: {env:PITWALL_CI_TOKEN} reads an environment variable (only names starting with PITWALL_), and a URL that uses it is set in the config file on this PC; the panel refuses it.", type: "text", textKind: "url", default: "", placeholder: "https://ci.example.com/job/x/build?token={env:PITWALL_CI_TOKEN}", showWhen: { key: K.method, is: ["url"] } },
   { key: K.command, section, ...(group ? { group } : {}), label: "Command that starts CI", help: "An argument list run with no shell. \"{pr}\", \"{sha}\", \"{branch}\" or \"{repo}\" as a whole argument is filled in; PITWALL_PR, PITWALL_SHA, PITWALL_BRANCH, PITWALL_REPO and PITWALL_PR_URL are set. Stopped after 2 minutes unless the config file gives a longer time.", type: "text", default: "", readOnly: true, setIn, showWhen: { key: K.method, is: ["command"] } },
   { key: K.wait, section, ...(group ? { group } : {}), label: "Wait before starting CI", help: "Minutes a commit sits with no CI check before CI is started, and again before the builder says it still hasn't started.", type: "num", default: 10, min: 1, max: 240, unit: "min", showWhen: { key: K.method, is: ["comment", "actions", "url", "empty", "reopen", "command"] } },
 ];

@@ -4,6 +4,14 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+## 2.24.0 (2026-12-14)
+
+- **Fix hand-offs show when a login got in the way.** A hand-off card can say it started but needs you (amber "Handed off") or that nothing was started (red "Not opened"), with one command to copy, such as the sign-in for the right account. The page only copies it. For brain authors: `handoff.state`, `handoff.cmd` and `handoff.cmdLabel` in docs/state-schema.md, plus how to check a Claude Code login first.
+
+- Safer Settings: the panel refuses a value that reads this PC's environment (`{env:...}`, such as a CI token in a trigger URL). Put such a URL in the config file.
+
+- Fixes: the Up next review buttons work for a queued review that has no commit yet; a card button whose value holds a ":" sends the whole value; the CI trigger URL is sent with curl's globbing off, so `[` and `{` in it pass as written; a custom `PITWALL_DATA` folder reaches the scheduled builder job too. "Prioritize" in the review queue is now "Do next", like the Up next list.
+
 - Accounts and limits now shows AI efficiency. Choose Assist, Observe only or Off. Local checks can inform future jobs without removing tools or skipping verification.
 
 - Support per-stage provider routing and independent model fallback for additional projects. Preserve every issue comment and reject incomplete pages.
@@ -24,7 +32,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 - Show elapsed review time, recent activity and a history-based estimate on active review cards when the controller provides measurements.
 
-## [2.23.0] - 2026-12-13
+## 2.23.0 (2026-12-13)
 
 - Keep failed submissions editable, prevent duplicate requests and check for changed reviews, issues and sync suggestions before acting. Confirm builder schedule changes and cloning. Stop bulk closes on failure and show progress.
 
