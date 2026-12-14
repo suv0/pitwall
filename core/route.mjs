@@ -165,7 +165,20 @@ export function pacingState({ config = loadRouteConfig(), usage = readCache(), n
 // owner "you"). Nothing in it is broken, so it carries no hand-off (noHandoff). The words change at most once a day.
 // Buttons, each saying what it does: Pause all, Pause reviews only, Focus, and in Run free "Make it last until reset"
 // (switches the usage mode; never styled as the main action).
-export function runOutCards(pacing, { now = Date.now() } = {}) {
+// memory: a file that keeps the card's words for the rest of the day, so a moving 6 hour rate does not rewrite it
+// (and re-raise it) on every reading: the same providers keep the same words until midnight, and the owner only
+// goes up (Heads-up to Needs you) within a day.
+export function runOutCards(pacing, { now = Date.now(), memory = null } = {}) {
+  const cards = runOutCardsNow(pacing, { now });
+  if (!memory) return cards;
+  const day = new Date(now).toDateString(), c = cards[0];
+  let saved = null; try { saved = JSON.parse(readFileSync(memory, "utf8")); } catch {}
+  if (!c) { if (saved) try { writeFileSync(memory, "null"); } catch {} return []; }
+  if (saved?.day === day && saved.providers === c.providers.join(",")) Object.assign(c, { text: saved.text, notes: saved.notes, actions: saved.actions, owner: saved.owner === "you" ? "you" : c.owner });
+  try { writeFileSync(memory, JSON.stringify({ day, providers: c.providers.join(","), text: c.text, notes: c.notes, actions: c.actions, owner: c.owner })); } catch {}
+  return cards;
+}
+export function runOutCardsNow(pacing, { now = Date.now() } = {}) {
   const ws = (pacing?.windows ?? []).filter((w) => w.early && w.runsOutAt && w.state !== "out");
   if (!ws.length) return [];
   const spread = pacing.allowance?.mode === "spread";
@@ -174,7 +187,7 @@ export function runOutCards(pacing, { now = Date.now() } = {}) {
   const lasts = ws.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
   const soon = ws.some((w) => w.runsOutAt - now < 24 * 3600_000);
   const make = `Make it last until reset: new builds and reviews wait for each provider's daily share, so ${lasts}; fixes, merges and Build first issues still run. Switch back in Settings > Usage and pacing.`;
-  return [{ severity: "medium", owner: soon ? "you" : "info", key: "usage-runout", noHandoff: true,
+  return [{ severity: "medium", owner: soon ? "you" : "info", key: "usage-runout", noHandoff: true, providers: ws.map((w) => w.key),
     text: `Usage: at this rate ${each.join(", and ")}.`,
     status: spread ? "Make it last until reset is on, so new jobs already wait for each day's share." : "Nothing is slowed down now (Run free). If you want it to last:",
     notes: ["Pause all: stops new builds and reviews on every provider until you switch them on again; running jobs finish.",

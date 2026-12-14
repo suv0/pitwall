@@ -89,12 +89,14 @@ export function readHistory(hours = 30, file = historyFile()) {
   return out;
 }
 
-// The week's spend per hour over the last 24 h (never before `since`), counting only readings after the last reset.
-// null: too few readings.
+// The week's spend per hour over the last 6 h (never before `since`), counting only readings after the last reset.
+// When the readings in those 6 h span under 3 h, the last reading before them joins, so a quiet spell is judged by
+// what happens now, not by a burst a day ago, and a thin history still gets a slope. null: too few readings.
 export function weekRate(hist, key, cur, now, since = 0) {
   let pts = points(hist, key, now);
   let i0 = 0; for (let i = 1; i < pts.length; i++) if (pts[i].v < pts[i - 1].v - 0.03) i0 = i;
-  pts = pts.slice(i0).filter((p) => p.t >= Math.max(now - 24 * H, since));
+  const all = pts.slice(i0).filter((p) => p.t >= since), from = now - 6 * H, inside = all.filter((p) => p.t >= from), before = all.filter((p) => p.t < from).at(-1);
+  pts = inside.length && (inside.at(-1).t - inside[0].t) / H >= 3 ? inside : before ? [before, ...inside] : inside;
   if (cur && pts.length && cur.t > pts.at(-1).t && cur.v >= pts.at(-1).v - 0.03) pts.push(cur);
   const span = pts.length ? (pts.at(-1).t - pts[0].t) / H : 0;
   return span >= 3 ? Math.max(0, (pts.at(-1).v - pts[0].v) / span) : null;
@@ -209,6 +211,8 @@ export function pacePlan(usage, { history = [], now = Date.now(), pace = {}, cap
     if (hoursLeft <= 0) { out[key] = { key, state: "on", runsOut: false, runsOutAt: null, allowance: null, why: "the week just reset" }; continue; }
     const wall = Math.min(1, caps[key] ?? 1), used = a.week;
     // On the last day the goal is the whole week, so nothing is left unused at the reset.
+    // Jobs stop at the pace target (config pace.target, 98 by default; set 100 to run until truly out), the whole
+    // week on its last day.
     const goal = hoursLeft < 24 ? wall : Math.min(target, wall);
     const line = Math.min(1, Math.max(0, 1 - hoursLeft / WEEK_H)) * goal;
     const budget = Math.max(0, goal - used) / Math.max(hoursLeft, 0.5);

@@ -236,7 +236,8 @@ const SEEN = join(DATA, "needs-seen.json");
 let seenMem = readJson(SEEN, {}), seenJson = JSON.stringify(seenMem); // kept in memory; the file is written only when it changes
 function stampNeeds(list) {
   const now = new Date().toISOString(), keep = {};
-  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
+  // A card's own key (2.28.0, e.g. the usage heads-up) wins, so changed words do not restart its "since" time.
+  const out = (list ?? []).map((n) => { const k = (typeof n.key === "string" && n.key ? "key:" + n.key : "") || n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
   const j = JSON.stringify(keep);
   if (j !== seenJson) { try { writeFileSync(SEEN, j); seenJson = j; } catch {} }
   seenMem = keep;

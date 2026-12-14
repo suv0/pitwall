@@ -1,5 +1,8 @@
 // node core/route.selftest.mjs: scenario checks for route.mjs with made-up usage. Exits 1 on any failure.
-import { route } from "./route.mjs";
+import { route, runOutCards } from "./route.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseProbe } from "./meter.mjs";
 import { DEFAULTS } from "./config.mjs";
 import { pacePlan, priorityOf, allowanceGate, allowanceOf, dayStartOf, nextDayOf, noteResets } from "./pace.mjs";
@@ -147,6 +150,25 @@ check("A21 rollover: unspent allowance rolls into the next days", { d1, d2 }, d1
 check("A22 a week reset since the day began counts from the reset", null, (() => { const a = allowanceOf({ key: "c", used: 0.05, resetsAt: NOW - 2 * HOUR + 7 * 24 * HOUR }, { now: NOW, points: [{ t: NOW - 5 * HOUR, v: 0.93 }], settings: AL, timeZone: "UTC" }); return a.since === "reset" && a.spent === 0.05 && Math.abs(a.share - 1 / (7 + 2 / 24 - 2 / 24)) < 0.01; })());
 check("A23 the time zone moves the day boundary", null, dayStartOf(NOW, "Asia/Dhaka") === Date.parse("2025-12-31T18:00:00Z") && dayStartOf(NOW, "UTC") === Date.parse("2026-01-01T00:00:00Z") && nextDayOf(NOW, "Asia/Dhaka") === Date.parse("2026-01-01T18:00:00Z"));
 check("A24 a week that dropped is recorded with what it left unused", null, (() => { const s = noteResets({ a: { w: 0.88 }, b: { w: 0.4 } }, { a: { w: 0.01 }, b: { w: 0.41 } }, {}, "t"); return s.a.unused === 0.12 && !s.b && noteResets({ a: { w: 0.5 } }, { a: { w: 0.5 } }) === null; })());
+// The usage warning card: one card for every early provider, a heads-up unless one runs out within a day, no hand-off,
+// no primary button, and the same words all day (memory) even when the rate moves.
+{
+  const win = (key, name, inH, resetInH) => ({ key, name, state: "fast", early: true, earlyH: resetInH - inH, runsOutAt: NOW + inH * HOUR, resetsAt: NOW + resetInH * HOUR });
+  const P = (ws, mode = "free") => ({ allowance: { mode }, windows: ws });
+  let c = runOutCards(P([win("a", "A", 48, 120), win("c", "Codex", 30, 100)]), { now: NOW });
+  check("A40 one usage card lists both providers, as a heads-up with no hand-off and no primary button", c, c.length === 1 && c[0].owner === "info" && c[0].noHandoff && /A runs out on .*, and Codex on /.test(c[0].text) && c[0].actions.length === 4 && !c[0].actions.some((x) => x.primary) && c[0].notes.length === 4 && c[0].actions.every((x) => x.help));
+  c = runOutCards(P([win("a", "A", 20, 120)]), { now: NOW });
+  check("A41 a provider running out within a day makes it Needs you", c, c[0].owner === "you");
+  c = runOutCards(P([win("a", "A", 48, 120)], "spread"), { now: NOW });
+  check("A42 in Make it last until reset the card offers no switch to it", c, c[0].actions.length === 3 && !c[0].notes.some((n) => /^Make it last/.test(n)));
+  check("A43 no early provider: no card", null, runOutCards(P([{ ...win("a", "A", 48, 120), early: false }]), { now: NOW }).length === 0);
+  const mem = join(mkdtempSync(join(tmpdir(), "pw-card-")), "usage-card.json");
+  const first = runOutCards(P([win("a", "A", 48, 120)]), { now: NOW, memory: mem })[0];
+  const later = runOutCards(P([win("a", "A", 60, 120)]), { now: NOW + HOUR, memory: mem })[0];
+  const soon = runOutCards(P([win("a", "A", 10, 120)]), { now: NOW + 2 * HOUR, memory: mem })[0];
+  const back = runOutCards(P([win("a", "A", 60, 120)]), { now: NOW + 3 * HOUR, memory: mem })[0];
+  check("A44 the words stay the same all day while the rate moves; the owner only goes up", { first, later, back }, later.text === first.text && soon.owner === "you" && back.owner === "you" && back.text === first.text);
+}
 check("B12 priority: critical, then fixes and merges, then builds, then reviews", null, priorityOf("review", "critical") === 1 && priorityOf("fix", "light") === 2 && priorityOf("merge") === 2 && priorityOf("build", "light") === 3 && priorityOf("review", "light") === 4);
 r = AR({ kind: "review", size: "light", runAnyway: "zz" }, spentToday, spentToday);
 check("B17 Run anyway on an account that does not exist: held, with the reason", r, r.hold && !r.paceHold && /not a configured account/.test(r.why));
