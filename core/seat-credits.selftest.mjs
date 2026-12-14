@@ -57,6 +57,15 @@ assert.equal(r.source, 'corrected'); assert.equal(r.calib, 3, 'scaling is capped
 assert.equal(r.burnPerDay, Math.round(1000 * 3 / (10 / 24))); assert.equal(r.basisHours, 10);
 assert.equal(r.lastsToReset, false); assert.ok(Date.parse(r.runOutAt) < Date.parse(r.resetAt));
 
+// 5b a saved reading survives the scans after it (each scan keeps the reading on disk when it writes its cache)
+{
+  const c2 = { ...c, stateFile: join(dir, 'race.json') };
+  seatCredits(c2, { now: T0 + 10 * H }); // a first scan fills the cache
+  saveReading(c2, '7000', T0 + 9 * H);
+  seatCredits(c2, { now: T0 + 10 * H });
+  assert.equal(seatCredits(c2, { now: T0 + 10 * H }).reading.remaining, 7000);
+}
+
 // 6 creditsIn counts part of an hour by its share
 assert.equal(creditsIn({ [iso(T0)]: { big: [0, 0, 0, 100] } }, base.factors, T0 + H / 2, T0 + H).credits, 0.5);
-console.log('seat-credits selftest: 6 groups passed');
+console.log('seat-credits selftest: 7 groups passed');

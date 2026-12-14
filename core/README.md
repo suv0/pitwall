@@ -70,11 +70,11 @@ Some providers are paid by time, not by usage: a monthly token plan, a team seat
 
 ### Seats with a credit allowance
 
-Many token plans are a seat with a monthly credit allowance ("250,000 credits until the reset") and no usage API a key can read. Add `credits` to the seat and Pitwall estimates them from the tokens its own jobs already log, priced with the per-token rates the provider's console shows:
+Many token plans are a seat with a monthly credit allowance ("100,000 credits until the reset") and no usage API a key can read. Add `credits` to the seat and Pitwall estimates them from the tokens its own jobs already log, priced with the per-token rates the provider's console shows:
 
 ```json
-"seat": { "endsAt": "2027-01-14", "credits": {
-  "total": 250000, "resetAt": "2027-01-14T19:00:00+06:00", "stateFile": "/home/you/.pitwall/seat-credits.json",
+"seat": { "endsAt": "2027-03-01", "credits": {
+  "total": 100000, "resetAt": "2027-03-01T09:00:00Z", "stateFile": "/home/you/.pitwall/seat-credits.json",
   "factors": { "seat-large": { "input": 0.0011, "cacheRead": 0.00005, "cacheWrite": 0.0014, "output": 0.0033 } },
   "sources": [ { "type": "claude-transcripts", "dir": "/home/you/.claude-seat/projects" },
                { "type": "codex-sessions", "dir": "/home/you/.codex/sessions" },

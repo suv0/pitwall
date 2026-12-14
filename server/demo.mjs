@@ -528,7 +528,7 @@ export function routeConfig() {
       // A seat: a monthly token plan on an Anthropic-compatible endpoint with a credit allowance; the rest file, end date and
       // credit rates are local config.
       { id: "teamseat", label: "Team seat", kind: "claude", configDir: "/demo/.claude-seat", models: [{ id: "seat-large", tier: 4, capability: { words: 8, light: 8 } }], tools: [], meter: "unknown", seat: { endsAt: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), restFile: "/demo/seat-rest.json", remindDays: 7,
-        credits: { total: 250000, resetAt: new Date(Date.now() + 18 * 864e5).toISOString(), stateFile: "/demo/seat-credits.json", factors: { "seat-large": { input: 0.0011, cacheRead: 0.00005, cacheWrite: 0.0014, output: 0.0033 } } } } },
+        credits: { total: 100000, resetAt: new Date(Date.now() + 18 * 864e5).toISOString(), stateFile: "/demo/seat-credits.json", factors: { "seat-large": { input: 0.0011, cacheRead: 0.00005, cacheWrite: 0.0014, output: 0.0033 } } } } },
     ],
     roles: W.providerRoles,
   };
