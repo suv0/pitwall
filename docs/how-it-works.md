@@ -71,6 +71,14 @@ A fixed role keeps its chosen provider/model and waits if it cannot run. The **F
 
 A provider configured with a meter waits when that reading is stale or unreadable. A provider explicitly configured without a meter may run with unknown room. Older Claude-only configurations keep their existing behavior, including their default choice when usage cannot be read. Brains may still send an **If limits run low** card with their own step names; the job's reason explains its actual route.
 
+### Usage mode: Run free or Make it last until reset
+
+- **Run free** (the default): nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. When a week would run out more than a day before its reset, the Overview and Needs you say so ("At this rate Primary runs out Wed 16 Dec 14:00, 4 days before its reset") with **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset**.
+- **Make it last until reset**: each provider gets a daily share of its week (the room left divided by the days to its reset, unspent room rolls forward, a busy day may spend ahead, and on the last day everything left may be spent). A job starts while it fits in today's share, else another provider takes it or it waits for the next share at midnight.
+- In both modes, when jobs compete for a slot: fixes and merges first, then builds, then reviews. Each switch is under Settings > Usage and pacing.
+
+Background jobs also run without Claude's advisor tool, except on critical work (it re-reads the whole job on every call), and the agents a job starts use the job's own model.
+
 ## Health
 
 Small chips on the Overview, one per check: Docker, the build stack, the review base, the watch keeper, CI, the phone door and so on. The brain says which checks exist. A chip is green (fine), amber (look soon) or red (broken). Problems come first. When every check is fine they fold into one line, "All N checks OK", which you can open. A chip that has a link opens it in a new tab.
@@ -90,12 +98,22 @@ The page has these parts:
 
 - **The switch** (On, Paused, Stopped). On works normally. Paused lets running reviews finish and starts nothing new. Stopped ends everything that is running.
 - **Running and waiting**: each review in progress and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip** leaves a waiting PR alone until its next push. Both ask first.
-- **Review now**: type a PR number and press it. That PR goes first and skips the queue.
-- **Do next**: on a waiting PR, puts it first in Up next.
+- **Review next** (under Up next): type a PR number or link and press it. That PR goes first in Up next.
+- **Do next**: on a waiting PR, puts it first in Up next. It changes the order only: checks and limits still apply.
 - **Up next**: the reviews you picked, in your order. The arrows move one, the cross removes it. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
 - **Posted reviews**: every verdict posted, newest first, with approved, changes asked or comment.
 
 The starter reviewer only ever posts a comment, and only when its `post` setting is on. Until then it is a dry run.
+
+### Team and focus
+
+The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
+
+- **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
+- **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
+- **Do next** on any PR still works during a focus: a PR you pick runs even if its author is not in focus.
+- A focus changes which PRs start, not how many or on which model. The usage mode and the limits still apply; the card says when focused PRs wait for today's share.
+- The focus is saved on the PC, so it survives a restart. The top of every page shows "Focus: ..." while it is on.
 
 ## Issue builder
 
@@ -157,6 +175,18 @@ For each issue it finds one of these:
 - **Not finished** or **Checked, not trusted**: the check did not finish, or its proof did not hold up, so nothing is posted.
 
 Depending on a setting, it either posts when it is sure or only proposes. A proposal waits for **Okay**, which shows you the text first. It never closes an issue by itself and never builds anything. The switches for it are in Settings.
+
+## Updates
+
+Settings > Updates shows this copy's version and the latest on GitHub. **Check for updates** asks GitHub; **Update and restart** asks first, then fast-forwards this checkout, puts your local edits aside and restores them, and restarts the panel. It never merges: a checkout with its own commits, on another branch, or of another repository is left alone with the reason. If your edits clash with the update they stay in the git stash, named in the message. The installed desktop app updates with its installer instead.
+
+## TokenEconomizer
+
+AI efficiency on the Limits page has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
+
+**Set up TokenEconomizer** asks first, then downloads it (or updates your copy), adds it to each agent CLI found and saves safe defaults. Codex then asks once, on your next interactive start, to approve its hooks: pick "Hooks need review" and then "Trust all and continue". Pitwall warns when an agent's version is outside the range it was tested with.
+
+Privacy: it keeps what it learns on this PC in ~/.tokeneconomizer, its few model calls go through your own agent login, and it makes no other network calls. To pause it set TE_DISABLE=1; to remove it run `claude plugin uninstall tokeneconomizer@tokeneconomizer`.
 
 ## Settings
 

@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { OTHER_DEFAULTS } from "./other-builder.mjs";
 import { readRoleSettings } from "./provider-settings.mjs";
+import { usageConfig } from "./usage-settings.mjs";
 
 export const CORE_DIR = dirname(fileURLToPath(import.meta.url));
 const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
@@ -36,6 +37,13 @@ export const DEFAULTS = {
   otherBuilder: OTHER_DEFAULTS, // local config only; the panel cannot set executable configuration
   // Pacing (core/pace.mjs): end each week near `target`% at its reset, slow when spending too fast, spend more when behind.
   pace: { enabled: true, target: 98, fastAt: 125, behindBy: 5, liftModel: true },
+  // Usage mode (core/pace.mjs): "free" runs until a provider is out; "spread" gives each a daily share of its week. chat: provider ids your own
+  // chats use (default: reserve.account, else the first account); timeZone: IANA name for the day (default: this PC's);
+  // costs: a job's share of a week per "kind" or "kind|size" (default: measured Opus jobs).
+  allowance: { mode: "free", aheadDays: 2, keepForChatsPct: 0, fixesWait: false },
+  // Builds before reviews (Settings > Usage and pacing): a review leaves room for one build in today's allowance, and
+  // the reviewer runs one review at a time while a build runs.
+  buildsFirst: true,
 };
 
 const isObj = (x) => x != null && typeof x === "object" && !Array.isArray(x);
@@ -64,5 +72,8 @@ export function loadRouteConfig(file) {
   delete c.autoDir;
   managed(c, f, raw);
   c.roles = { ...c.roles, ...readRoleSettings(c) };
+  const u = usageConfig();
+  c.allowance = { ...c.allowance, ...u.allowance };
+  if ("buildsFirst" in u) c.buildsFirst = u.buildsFirst;
   return c;
 }

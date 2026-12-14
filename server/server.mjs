@@ -28,6 +28,9 @@ if (!DEMO) try { mkdirSync(DATA, { recursive: true }); } catch {} // first run: 
 const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
 const CFG = readConfig();
 import { summary as efficiency, setMode } from "../core/efficiency.mjs";
+import { updateStatus, applyUpdate, updateConfig } from "./update.mjs";
+import * as te from "./tokeneconomizer.mjs";
+import { spawn as spawnChild } from "node:child_process";
 let demoMode="assist", efficiencyCache;
 function efficiencyState() {
   if (DEMO) return {mode:demoMode,runs:12,assisted:6,metered:12,priced:12,tokens:120500,cache:80300,cost:1.24,at:Date.now(),
@@ -233,7 +236,8 @@ const SEEN = join(DATA, "needs-seen.json");
 let seenMem = readJson(SEEN, {}), seenJson = JSON.stringify(seenMem); // kept in memory; the file is written only when it changes
 function stampNeeds(list) {
   const now = new Date().toISOString(), keep = {};
-  const out = (list ?? []).map((n) => { const k = n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
+  // A card's own key (2.28.0, e.g. the usage heads-up) wins, so changed words do not restart its "since" time.
+  const out = (list ?? []).map((n) => { const k = (typeof n.key === "string" && n.key ? "key:" + n.key : "") || n.link || n.fix || n.text; keep[k] = seenMem[k] ?? now; return { ...n, since: keep[k] }; });
   const j = JSON.stringify(keep);
   if (j !== seenJson) { try { writeFileSync(SEEN, j); seenJson = j; } catch {} }
   seenMem = keep;
@@ -289,12 +293,47 @@ const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel"
   "route.primary.mode", "route.primary.weekCap", "route.primary.fiveCap", "route.review.mode", "route.review.weekCap", "route.review.fiveCap", "route.codex.weekCap",
   "route.openrouter.on", "route.openrouter.chores", "route.openrouter.drafts", "route.openrouter.weekCapUsd", "route.openrouter.cheapModel", "route.openrouter.midModel",
   ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
+// Switches that act in your name or run something on this PC (2.25.0): turning one on needs the page's confirm step,
+// sent as a third argument "confirmed". A direct API call without it is refused; turning it off needs nothing.
+// A brain can mark more with `confirm: { values: [...], text }` on a catalog entry.
+const RISKY = { "reviewer.post": ["true"], "builder.merge.whenHeld": ["ai"], "builder.ci.trigger.method": ["command"] };
+function riskyOn(key, value) {
+  const k = String(key).replace(/^rule\./, ""), v = String(value);
+  if (RISKY[k]?.includes(v)) return true;
+  const c = /^rule\./.test(key) ? cache.data?.rules?.catalog?.find?.((r) => r?.key === k)?.confirm : null;
+  return Array.isArray(c?.values) && c.values.map(String).includes(v);
+}
+// Is this provider one the brain offered for Run anyway on this held review (reviews.paceHeld[].roomFor)?
+function offeredProvider(target, id) {
+  const m = /^(?:([\w.-]+\/[\w.-]+)#)?(\d+)(?:@([a-f0-9]{40}))?$/.exec(target);
+  const held = Array.isArray(cache.data?.reviews?.paceHeld) ? cache.data.reviews.paceHeld : [];
+  return !!m && held.some((h) => h && Number(h.n) === Number(m[2]) && (!m[1] || h.repo === m[1]) && (!m[3] || !h.head || h.head === m[3])
+    && Array.isArray(h.roomFor) && h.roomFor.some((r) => r && r.id === id));
+}
 function argsFor(verb, args) {
-  const a = (Array.isArray(args) ? args : []).map(String);
+  const raw = (Array.isArray(args) ? args : []).map(String);
+  if (verb !== "set") return argsCheck(verb, raw);
+  const confirmed = raw.length === 3 && raw[2] === "confirmed";
+  if (raw.length === 3 && !confirmed) return null;
+  const two = confirmed ? raw.slice(0, 2) : raw;
+  if (two.length === 2 && riskyOn(two[0], two[1]) && !confirmed) return null;
+  return argsCheck(verb, two);
+}
+function argsCheck(verb, a) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop"].includes(verb) && a.length === 1 && /^[\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0])) return a;
   if (["review", "review-stop", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  // Run anyway: one held job skips the daily allowance once. A review is named by repo#n@commit (or a number), a build
+  // by its issue number. An optional provider must be one the brain itself offered for that review (reviews.paceHeld
+  // roomFor); the brain checks again. It only sets a flag the brain's next check reads: nothing runs on this PC.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") {
+    if (a[0] === "build") return verb === "run-anyway" && a.length === 2 && /^\d{1,6}$/.test(a[1]) ? a : null;
+    if (a[0] !== "review" || !/^([\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}|\d{1,6})$/.test(a[1] ?? "")) return null;
+    if (a.length === 2) return a;
+    if (verb !== "run-anyway" || a.length !== 3 || !/^[A-Za-z][\w-]{0,39}$/.test(a[2])) return null;
+    return offeredProvider(a[1], a[2]) ? a : null;
+  }
   // Held merges (2.12): the Merge and track and Hold buttons of a held-merge card take one PR number. The brain acts only
   // on the commit the card was raised for, and its tick re-checks approval, green checks and open threads first.
   if (["hold-merge", "hold-keep"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
@@ -303,6 +342,9 @@ function argsFor(verb, args) {
   // re-checks each issue on GitHub and refuses what does not fit (closed, not assigned, a bot report).
   // Up next order (2026-12-07): reorder or drop the queued builds or reviews; the brain refuses numbers not queued.
   if (verb === "order") return a.length === 2 && ["build", "review"].includes(a[0]) && /^(none|\d{1,6}(,\d{1,6}){0,49})$/.test(a[1]) ? a : null;
+  // focus <login,login,...|none> <hours>: review only these people's PRs (core/focus.mjs). Logins and a fixed timer only;
+  // the brain also refuses a login that is not on its team list.
+  if (verb === "focus") return a.length === 2 && /^(none|[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:,[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}){0,9})$/.test(a[0]) && /^(0|1|2|4|8|24|72)$/.test(a[1]) && (a[0] !== "none" || a[1] === "0") ? a : null;
   if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (["tell", "close"].includes(verb)) {
     if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;
@@ -348,7 +390,7 @@ function argsFor(verb, args) {
   if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
   // A value set from the panel never reads this PC's environment: {env:NAME} (a CI token in a trigger URL) stays in the local config file.
   if (verb === "set" && a.length === 2 && /\{env:/i.test(String(a[1]))) return null;
-  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
+  if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,1000}$/.test(a[1])) ? a : null; // rule values up to 1000 (PR setup label lists); other keys up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }
 
@@ -531,6 +573,47 @@ const server = http.createServer(async (req, res) => {
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
       return send(res, 200, { name: basename(f), lines });
     }
+    // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
+    const fixedBody = async () => {
+      if (!originOk(req)) return [403, { error: "bad origin" }];
+      if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? "")) return [415, { error: "json only" }];
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 200) return [413, { error: "too big" }]; }
+      let b; try { b = JSON.parse(raw); } catch { return [400, { error: "bad json" }]; }
+      if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some((k) => !["action", "confirm"].includes(k))) return [400, { error: "only action and confirm" }];
+      return [0, b];
+    };
+    // Update this checkout from GitHub (Settings > Updates). Check = fetch and compare; apply needs the confirm step.
+    if (url.pathname === "/api/update") {
+      const root = join(CODE, "..");
+      if (req.method === "GET") return send(res, 200, DEMO ? demo.update() : { ...(await updateStatus({ root, cfg: CFG })), restartsWith: updateConfig(CFG).restartTask ? "task" : "self" });
+      if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
+      const [code, b] = await fixedBody();
+      if (code) return send(res, code, b);
+      if (b.action === "check") return send(res, 200, DEMO ? demo.update() : await updateStatus({ root, cfg: CFG, fetch: true }));
+      if (b.action !== "apply") return send(res, 400, { error: "check or apply" });
+      if (b.confirm !== "confirmed") return send(res, 400, { ok: false, why: "Updating needs the confirm step in the panel." });
+      if (DEMO) return send(res, 200, { ok: false, why: "The demo does not update itself." });
+      const r = await applyUpdate({ root, cfg: CFG });
+      if (r.updated) {
+        r.restarting = true;
+        const task = updateConfig(CFG).restartTask;
+        try { spawnChild(process.execPath, [join(CODE, "restart.mjs"), String(process.pid), ...(task ? ["--task", task] : []), "--", ...process.argv.slice(2)], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch { r.restarting = false; }
+        if (r.restarting) setTimeout(() => process.exit(0), 800);
+      }
+      return send(res, 200, r);
+    }
+    // TokenEconomizer (optional plugin): what it learned, read-only; and the fixed Set up action with the confirm step.
+    if (url.pathname === "/api/tokeneconomizer") {
+      if (req.method === "GET") return send(res, 200, DEMO ? demo.tokenEconomizer() : te.cachedStatus({ cfg: CFG }) ?? { pending: true });
+      if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
+      const [code, b] = await fixedBody();
+      if (code) return send(res, code, b);
+      if (b.action !== "setup") return send(res, 400, { error: "setup only" });
+      if (b.confirm !== "confirmed") return send(res, 400, { ok: false, why: "Setting up needs the confirm step in the panel." });
+      if (DEMO) return send(res, 200, { ok: false, why: "The demo installs nothing." });
+      if (viaTailnet(req) || viaServe(req)) return send(res, 403, { ok: false, why: "Set it up from the panel on this PC." });
+      return send(res, 200, await te.setup({ cfg: CFG }));
+    }
     // Setup: only on this PC (never through the phone door), never in the demo.
     if (url.pathname === "/api/setup") {
       if (DEMO || !setup) return send(res, 404, { error: "no setup in the demo" });
@@ -553,7 +636,8 @@ const server = http.createServer(async (req, res) => {
       let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       const args = argsFor(String(body.verb), body.args);
-      if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
+      const bare = Array.isArray(body.args) ? body.args.map(String) : [];
+      if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
       const r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
       // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
       const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);

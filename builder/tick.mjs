@@ -17,6 +17,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig, now, paths, pidUp, readJson, slash, tailText, trustedLogins, writeJsonAtomic } from "./common.mjs";
 import { firstAvailable } from "../core/pr-continuity.mjs";
+import { markBuilderBusy } from "../core/usage-settings.mjs";
 import { buildLane } from "../core/build-work-selection.mjs";
 import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
 import { sizeFromLabels } from "../core/other-builder.mjs";
@@ -27,6 +28,7 @@ import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildRec
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
+import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -213,7 +215,7 @@ if (state.job) {
   const cap = cfg.caps.jobMinutes[j.kind] ?? 60;
   const st = jobState(j, cfg.caps.quietDeadMinutes);
   if (DRY) console.log(`a ${j.kind} job for ${j.target} is ${st.alive ? "running" : "finished"} (${Math.round(ageMin)} min); the dry run shows what would come next`);
-  else if (st.alive && ageMin < cap && !st.hung) { save(); process.exit(0); }
+  else if (st.alive && ageMin < cap && !st.hung) { markBuilderBusy(j); save(); process.exit(0); }
   else {
     if (st.alive) { log(`${j.kind} ${j.target} ${st.hung ? st.why : `ran past ${cap} minutes`}: stopping it`); killTree(j.pid); }
     else if (st.stale) { // the runner's pid may still be up: end its tree first, so two jobs never share the checkout
@@ -227,6 +229,7 @@ if (state.job) {
 }
 if (!DRY && Date.now() - Date.parse(state.lessonsArchivedAt ?? 0) > DAY_MS) { archiveOld(cfg.lessonsDir, 30, log); state.lessonsArchivedAt = now(); save(); }
 if (state.job && DRY) state.job = null;
+if (!DRY && !state.job) markBuilderBusy(null);
 
 // ---- gates before anything starts --------------------------------------------------------------------------------
 const control = readControl();
@@ -511,6 +514,17 @@ function adoptOwnPrs() {
   }
 }
 
+// Your open PRs get their assignee, labels and reviewers (cfg.prSetup, off by default): once as a draft (no reviewers
+// unless reviewersOnDrafts), once when ready. Covers PRs opened by hand, by draft delivery or by the builder.
+function setupOwnPrs() {
+  const settings = settingsFrom(cfg.prSetup, { assignee: cfg.assignee });
+  if (!settings.on) return;
+  const mine = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "400", "--json", "number,isDraft,headRefName,author"])
+    .filter((pr) => pr.author?.login?.toLowerCase() === String(cfg.assignee).toLowerCase());
+  state.prSetup ??= {};
+  setupOpenPrs({ prs: mine, store: state.prSetup, repo: cfg.repo, settings, gh, dry: DRY, log, alert, rethrow: isLimitError });
+}
+
 function doMerge(m) {
   const p = state.prs[m.target];
   const flagFor = { squash: "--squash", merge: "--merge", rebase: "--rebase" }[cfg.merge.method] ?? "--squash";
@@ -585,6 +599,7 @@ const report = [];
 }
 try {
   adoptOwnPrs();
+  setupOwnPrs();
   for (const [n, p] of Object.entries(state.prs)) {
     if (p.mergedAt || p.closedAt) continue;
     let need;
@@ -620,7 +635,8 @@ else if (cfg.router && job && !localDecision(job.kind)) {
   try {
     const config = job.kind === "check" ? { ...routeConfig, roles: { ...routeConfig.roles, builder: { provider: job.checkBy.provider, model: job.checkBy.model } } } : routeConfig;
     const selected = await firstAvailable(job.kind === "check" ? [job] : followUps.length ? followUps : eligibleBuilds.length ? eligibleBuilds : [job],
-      candidate => routeNow({ kind: candidate.checkOf ?? candidate.kind, size: candidate.size }, { config, providerPauses: state.providerPauses }));
+      candidate => routeNow({ kind: candidate.checkOf ?? candidate.kind, size: candidate.size, ...(candidate.kind === "check" ? { check: true } : {}),
+        ...((readControl().buildFirst ?? []).map(Number).includes(Number(candidate.target)) ? { buildFirst: true } : {}) }, { config, providerPauses: state.providerPauses }));
     job = selected.job;
     routed = selected.route;
     if (!DRY && routed?.candidates) recordDecision(routed, job.target);
@@ -708,6 +724,7 @@ try {
 const child = spawn(process.execPath, [join(here, "runner.mjs"), promptFile, join(runDir, "run.log"), MODEL, cfg.checkout, BUILDER, job.kind, job.size ?? "", PROVIDER, CHECK_BY ? "nopush" : "", cfg.repo, tip ? "assisted" : ""], { cwd: here, detached: true, stdio: "ignore", windowsHide: true, env: jobEnv });
 child.unref();
 state.job = { ...job, ...(CHECK_BY ? { checkBy: CHECK_BY } : {}), builder: BUILDER, provider: PROVIDER || null, ...(BUILDER === "cli" ? { tool: PROVIDER } : {}), pid: child.pid, startedAt: now(), runDir, log: join(runDir, "run.log"), model: MODEL, ...(routed ? { account: routed.account, accountDir: routed.configDir } : {}) };
+markBuilderBusy(state.job);
 state.starts.push(now());
 if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {

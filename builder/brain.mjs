@@ -15,7 +15,8 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
-import { routingState } from '../core/route.mjs';
+import { routingState, pacingState, runOutCards } from '../core/route.mjs';
+import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
@@ -53,7 +54,7 @@ const CATALOG = [
   ...CI_ROWS,
   { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
   // When a merge is held (2.12): what happens to an approved, green PR that a change request still stops after a fix try.
-  { key: "builder.merge.whenHeld", section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
+  { key: "builder.merge.whenHeld", confirm: { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." }, section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
     choices: ["hold", "ask", "ai"], choiceLabels: { hold: "Always hold", ask: "Always ask", ai: "AI decides" },
     choiceHelp: {
       hold: "The PR waits until the reviewer approves. No card.",
@@ -63,6 +64,7 @@ const CATALOG = [
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
+  if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule./, "");
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
@@ -91,7 +93,7 @@ function setRule(key, raw) {
 // config file itself is kept: the page then still shows it as changed.
 function resetRules() {
   const saved = readJson(P.settings, {});
-  const gone = [];
+  const gone = cfg.router ? resetUsageSettings() : [];
   for (const r of CATALOG.filter((x) => !x.readOnly)) {
     const parts = r.key.replace(/^builder./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
@@ -125,13 +127,17 @@ if (verb && verb !== "--json") {
     appendLog(cfg, `panel: ${verb} builder`);
     say(true, verb === "stop" ? "Builder stopped; the running job was ended." : verb === "pause" ? "Builder paused: the running job finishes, nothing new starts." : "Builder is back on.");
   }
-  if (verb === "build") {
-    const n = Number(arg);
+  // build <n>, and run-anyway build <n>: an issue put first never waits for the daily allowance, so Run anyway on a
+  // build is the same as putting it first. The answer says at once what happens to it.
+  if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
+    const n = Number(verb === "build" ? arg : arg2);
     if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
+    if (state.job && Number(state.job.target) === n && state.job.pid && pidUp(state.job.pid)) say(true, `Issue ${n} is being built now.`);
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
-    appendLog(cfg, `panel: build ${n} next`);
-    say(true, `Issue ${n} goes first on the next tick.`);
+    appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
+    say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the daily allowance; usage limits still apply.`);
   }
+  if (verb === "run-anyway-cancel" && arg === "build") say(false, "Remove the issue from Up next instead.");
   if (verb === "note") {
     const text = REST.slice(1).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     if (!text) say(false, "note needs some text");
@@ -230,6 +236,8 @@ const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
 { const card = limitCard(); if (card) needsYou.push(card); }
+const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
+needsYou.push(...runOutCards(pacingNow, { memory: `${cfg.dataDir}/usage-card.json` }));
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
@@ -267,7 +275,8 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
-  rules: { reset: true, catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
+  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
+  ...(cfg.router ? { pacing: pacingNow } : {}),
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

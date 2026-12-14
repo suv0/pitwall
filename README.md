@@ -116,6 +116,8 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 | `setKeys` | More setting keys the `set` verb may change, on top of the built-in ones. |
 | `keeperTask` | Name of a Windows scheduled task whose last result shows as a health chip. |
 | `phone` | Phone access over Tailscale (see Security model). Leave it out to turn phone access off. |
+| `update` | Settings > Updates: `repo` (default `suv0/pitwall`, set it to your fork), `branch` (default `main`), `restartTask` (a Windows scheduled task that runs the panel, started again after an update) and `enabled` (`false` hides the action). |
+| `tokenEconomizer` | Optional: `dir`, where Set up TokenEconomizer keeps its clone (default `~/tools/TokenEconomizer`), and `home`, its state folder (default `~/.tokeneconomizer`). |
 | `paths` | Log folders, read when the brain doesn't send its own history. `paths.reviewRunPattern` is a regex for review run folder names (group 1 the repo, group 2 the PR number; default `^(.+)-([0-9]+)$`). |
 
 ## Phone: add it to the home screen

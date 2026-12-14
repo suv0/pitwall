@@ -76,11 +76,14 @@ for (let i = 0; i < 40 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:
 const st = up ? [await post("set", ["rule.builder.ciCommand", "calc.exe"]), await post("set", ["rule.anything.runCommand", "calc.exe"]), await post("set", ["rule.builder.ciTrigger", "empty"])] : [];
 const otherSettings = up ? await Promise.all(["rule.route.otherBuilder.command", "route.otherBuilder.command", "rule.route.otherBuilder.timeoutSeconds", "rule.route.otherBuilder", "rule.builder.otherBuilder.enabled"].map((k) => post("set", [k, "true"]))) : [];
 const envUrl = up ? [await post("set", ["rule.builder.ci.trigger.url", "https://ci.example.com/x?t={env:PITWALL_CI_TOKEN}"]), await post("set", ["rule.builder.ci.trigger.url", "https://ci.example.com/x?b={branch}"])] : [];
+const risky = up ? [await post("set", ["rule.reviewer.post", "true"]), await post("set", ["rule.builder.merge.whenHeld", "ai"]), await post("set", ["rule.builder.ci.trigger.method", "command"]),
+  await post("set", ["rule.reviewer.post", "true", "confirmed"]), await post("set", ["rule.reviewer.post", "false"]), await post("set", ["rule.builder.merge.whenHeld", "hold"]), await post("set", ["rule.reviewer.post", "true", "yes"])] : [];
 srv.kill(); await new Promise((r) => (srv.exitCode != null ? r() : srv.once("exit", r)));
 check("13 the server refuses set on any key ending in command (the demo command row and any other); a normal set passes", st.join() === "400,400,200", { up, st });
 check("14 the server refuses all other-builder executable config paths", otherSettings.length === 5 && otherSettings.every((s) => s === 400), otherSettings);
 
 check("15 the panel can't set a value that reads this PC's environment ({env:...}); a plain URL passes", envUrl.join() === "400,200", envUrl);
+check("16 turning a risky switch on needs the confirm flag; off and confirmed pass; a wrong flag is refused", risky.join() === "400,400,400,200,200,200,400", risky);
 
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;

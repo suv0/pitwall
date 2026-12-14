@@ -6,6 +6,9 @@ import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
 import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
+import { USAGE_CATALOG } from "../core/usage-settings.mjs";
+import { runOutCards } from "../core/route.mjs";
+import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -16,6 +19,11 @@ export const UI = {
 
 const T0 = Date.now();
 const MIN = 60_000, H = 60 * MIN, D = 24 * H;
+const HELD = 1219; // the review the daily allowance holds in the demo
+// The next share of the daily allowance: the demo's next local midnight.
+const nextMidnight = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+// The usage mode the demo runs in: Run free (the default) until Make it last until reset is pressed or set in Settings.
+const demoMode = () => W.rules["allowance.mode"] ?? "free";
 const iso = (ms) => new Date(ms).toISOString();
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 // Small seeded random numbers, so the history is the same on every refresh.
@@ -113,8 +121,16 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
     { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
   ],
-  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items" }, { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar" }],
-  reviewFirst: [1219, 1211],
+  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states", author: "carol" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items", author: "dana" },
+    { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar", author: "alice" }, { n: 1222, repo: "storefront", title: "Orders table: add CSV export", author: "dana" },
+    { n: 1224, repo: "storefront", title: "Emails: plain-text fallback for receipts", author: "erin" }],
+  reviewFirst: [1219, 1211], reviewFirstAt: {},
+  // Review focus (2.27.0) and the PRs you already reviewed: they wait on their author, or you approved them.
+  focus: null,
+  reviewed: [{ n: 1192, repo: "storefront", title: "Search: the empty state names the filter", author: "bob", state: "author" }, { n: 1201, repo: "storefront", title: "Invoices: round the tax line once", author: "carol", state: "author" },
+    { n: 1161, repo: "storefront", title: "Product page: lazy-load the gallery", author: "alice", state: "approved" }, { n: 1198, repo: "storefront", title: "Settings: let admins rename a store", author: "erin", state: "approved" }],
+  // Run anyway clicks on held reviews: PR number -> { at, provider? }.
+  anyway: {},
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
@@ -165,17 +181,18 @@ const RULES = [
   ["handoff.default", "Hand-offs", "", "Fix button uses", "Every Needs you card gets a Fix button for each agent the brain offers, plus Copy context. This one comes first and is the main button.", "choice", "claude", { choices: ["claude", "codex", "gemini"], choiceLabels: { claude: "Claude", codex: "Codex", gemini: "Gemini CLI" } }],
   ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
   ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
-].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }));
+].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }))
+  .concat(USAGE_CATALOG.map((r) => ({ ...r, id: r.key.replace(/\./g, "-"), group: "Usage and accounts" })));
 // When CI didn't run: the same rows a real brain sends (core/citrigger.mjs), after the Limits rows.
 RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciRows({ group: "Builder", section: "CI that didn't run", setIn: "the builder's config.json, ciCommand",
   keys: { method: "builder.ciTrigger", comment: "builder.ciTriggerText", workflow: "builder.ciTriggerWorkflow", url: "builder.ciTriggerUrl", command: "builder.ciCommand", wait: "builder.ciTriggerWaitMin" } }));
-const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
+const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
     ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
-    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, status: "waiting", lane: "light" })),
+    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light" })),
   ];
   const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1, model: W.settings["builder.model"], account: "primary" } : null;
   const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
@@ -213,8 +230,16 @@ export function state() {
       }
       return rows;
     })(),
-    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
+    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0,
+      // A review you picked that the daily allowance holds (2.28.0): Claude primary keeps the rest of today's allowance
+      // for builds, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
+      paceHeld: demoMode() === "spread" && W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
+        why: "allowance: Claude primary keeps its last 0.4% of today's allowance for builds (builds before reviews); next share at 00:00", until: new Date(Date.now() + 30 * 60_000).toISOString(),
+        brakes: [{ provider: "primary", label: "Claude primary", state: "allowance", left: 0.004, limit: 0.12, spent: 0.116, nextAt: nextMidnight(), forBuilds: true, resetsAt: ENDS.primary }],
+        roomFor: [{ id: "primary", label: "Claude primary" }, { id: "review", label: "Claude review" }], picked: W.reviewFirst.includes(HELD), actions: ["run-anyway"],
+        ...(W.anyway[HELD] ? { runAnyway: W.anyway[HELD] } : {}) }] : [] },
     watcher: { state: W.control.reviews, prs },
+    team: demoTeam(),
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
     builderDetail: {
       job,
@@ -277,7 +302,9 @@ export function state() {
       { group: "Production build of main", name: "Web app", port: 8000, what: "what users will get", url: "http://localhost:8000", up: true, note: "commit 4f2a9c1" },
       { group: "Production build of main", name: "API", port: 8400, what: "health check", url: "http://localhost:8400/health", up: true },
     ],
-    needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) })),
+    needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) }))
+      // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts and limits.
+      .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H, resetsAt: ENDS.codex }] })),
     extra: {
       verdicts, builds,
       usageHistory: usageHistory.filter((r) => Date.parse(r.at) > now - 8 * D),
@@ -304,6 +331,23 @@ function handoffButtons(key) {
 }
 const DEMO_PACK = (n) => ["# Pitwall hand-off (demo)", "", "## The card", "", `- Text: ${n.text}`, "", "## Ground rules", "", "1. Back up every file before you change it.", "2. Never post anywhere without asking first.", "3. Log what you changed.", "", "## Files this code lives in", "", "- reviewer/tick.mjs", "- reviewer/runner.mjs", "", "## Activity events (last 4)", "", "12:01 reviews info check failed: GitHub request timed out", "12:31 reviews info check failed: GitHub request timed out", "", "## Related settings", "", "- Look for new PRs every (review.checkEveryMin = 5)"].join("\n");
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
+// The Team view (docs/state-schema.md team): every author with what waits on your review, built by core/focus.mjs.
+const TEAM = ["alice", "bob", "carol", "dana", "erin"];
+const heldN = () => (W.waiting.some((r) => r.n === HELD) ? HELD : null); // the one review the daily allowance holds in the demo
+function demoTeam() {
+  const url = (repo, n) => `https://github.com/octo-org/${repo}/pull/${n}`;
+  const rows = [
+    ...W.reviews.map((r) => ({ repo: r.repo, n: r.n, title: r.title, url: url(r.repo, r.n), author: AUTHORS.pr[r.n], target: null, state: "reviewing", why: r.step })),
+    ...W.waiting.map((r) => {
+      const fd = focusDecision({ focus: W.focus, author: r.author, pickedAt: W.reviewFirstAt[r.n] ?? null });
+      const state = !fd.ok ? "paused" : r.n === heldN() ? "held" : W.reviewFirst.includes(r.n) ? "next" : "needs";
+      const why = state === "paused" ? fd.why : state === "held" ? "Waiting for the pace: builds go first (Codex would run out about Friday 09:00)." : state === "next" ? "You picked it with Do next; it goes first." : "Waits for a free review slot.";
+      return { repo: r.repo, n: r.n, title: r.title, url: url(r.repo, r.n), author: r.author, target: null, state, why };
+    }),
+    ...W.reviewed.map((r) => ({ ...r, url: url(r.repo, r.n), target: null, why: r.state === "approved" ? "You approved this push." : "You asked for changes; waits for the author." })),
+  ];
+  return teamView({ rows, focus: W.focus, extraPeople: TEAM });
+}
 export function act(verb, args) {
   const [a, b] = args;
   if (verb === "sync" || verb === "sync-apply") return syncAct(W.sync, verb, args);
@@ -342,11 +386,30 @@ export function act(verb, args) {
     if (W.control.builder !== "on" && W.job?.target !== Number(a)) return { ok: true, output: `Issue ${a} queued. The builder is ${W.control.builder}. (demo)` };
     return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };
   }
+  if (verb === "focus") {
+    let f; try { f = parseFocusArgs(a, b, TEAM); } catch (e) { return { ok: false, output: `${e.message} (demo)` }; }
+    W.focus = nextFocus(W.focus, f.people, f.hours);
+    note(W.focus ? `focus on ${f.people.join(", ")}` : "focus ended");
+    return { ok: true, output: W.focus ? `Focus on ${f.people.join(", ")}${f.hours ? ` for ${f.hours} h` : " until you end it"}. Other people's PRs wait; running reviews finish. (demo)` : "Focus ended. Every PR can be reviewed again. (demo)" };
+  }
   if (verb === "review") {
-    if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES) });
+    if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES), author: "erin" });
     W.reviewFirst = [Number(a), ...W.reviewFirst.filter((x) => x !== Number(a))];
+    W.reviewFirstAt[Number(a)] = Date.now();
     note(`review ${a}`);
+    if (W.reviews.some((r) => r.n === Number(a))) return { ok: true, output: `PR ${a}: its review is already running. (demo)` };
+    if (Number(a) === HELD) return { ok: true, output: `PR ${a}: put first, but held right now by the daily allowance (Claude primary keeps the rest of today's allowance for builds). It starts on its own at the next share, or press Run anyway on its row. Nothing failed. (demo)` };
     return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };
+  }
+  // Run anyway: only the held review, only on a provider it offered.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") {
+    const n = Number(String(b ?? "").split("@")[0].split("#").pop()), prov = args[2];
+    if (a !== "review") return { ok: true, output: `Issue ${b} goes first at the next check. Issues put first skip the daily allowance. (demo)` };
+    if (verb === "run-anyway-cancel") { if (!W.anyway[n]) return { ok: false, output: `PR ${n}: Run anyway is not set. (demo)` }; delete W.anyway[n]; note(`run anyway cancelled for PR ${n}`); return { ok: true, output: `PR ${n}: Run anyway cancelled. It waits for the pace again. (demo)` }; }
+    if (n !== HELD || W.reviews.some((r) => r.n === n)) return { ok: false, output: `PR ${n} is not held by the daily allowance. Refresh and check its row. (demo)` };
+    if (prov && !["primary", "review"].includes(prov)) return { ok: false, output: `PR ${n}: ${prov} has no room for it now. (demo)` };
+    W.anyway[n] = { at: new Date().toISOString(), ...(prov ? { provider: prov } : {}) }; note(`run anyway PR ${n}${prov ? ` on ${prov}` : ""}: skips the daily allowance once`);
+    return { ok: true, output: `PR ${n}: Run anyway set${prov ? ` on ${prov === "primary" ? "Claude primary" : "Claude review"}` : ""}. It skips the daily allowance once and starts at the reviewer's next check. Usage limits still apply. (demo)` };
   }
   if (verb === "order") {
     const key = a === "build" ? "queue" : "reviewFirst", want = b === "none" ? [] : [...new Set(b.split(",").map(Number))];
@@ -512,9 +575,21 @@ export function ladder(normal = LIMITS_NORMAL) {
     const one = (key, name, used, resetsAt, perHour) => {
       const hoursLeft = Math.max(0.5, (resetsAt - now) / h), goal = 0.98, budget = Math.max(0, goal - used) / hoursLeft, projected = Math.min(1, used + perHour * hoursLeft);
       const state = used >= goal ? "out" : perHour > budget * 1.25 && used > (1 - hoursLeft / 168) * goal ? "fast" : projected < goal - 0.05 ? "behind" : "on";
-      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, why: state };
+      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, runsOutAt: perHour > 0 ? Math.round(now + ((1 - used) / perHour) * h) : null, runsOut: perHour > 0 && now + ((1 - used) / perHour) * h < resetsAt,
+        earlyH: perHour > 0 ? Math.max(0, Math.round((resetsAt - (now + ((1 - used) / perHour) * h)) / h)) : 0, early: perHour > 0 && resetsAt - (now + ((1 - used) / perHour) * h) > D, why: state };
     };
-    return { target: 0.98, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 0.5 / 168)] };
+    // The daily allowance (2.28.0): primary spent ahead today and keeps the rest for builds, review has plenty, Codex
+    // used today's share, so its next job waits for midnight. Primary keeps 10% for your own chats.
+    const allow = (w, spentOf, reserve = 0) => {
+      const room = Math.max(0, 1 - reserve - w.used), daysLeft = Math.max(0.1, (w.resetsAt - now) / D), lastDay = daysLeft < 1;
+      const share = lastDay ? room : room / daysLeft, limit = lastDay ? room : Math.min(room, share * 3), spent = Math.min(limit, spentOf(share, limit)), left = Math.max(0, limit - spent);
+      const nextAt = nextMidnight(), fit = (c) => ({ fits: left >= c, at: left >= c ? null : nextAt });
+      return { ...w, allowance: { share, limit, ahead: limit - share, spent, left, room, reserve, lastDay, since: "day", from: now, nextAt, nextClock: "00:00", resetsAt: w.resetsAt, daysLeft: +daysLeft.toFixed(2), next: { build: fit(0.005), review: fit(0.0062) } },
+        unusedAtLastReset: { at: new Date(w.resetsAt - 7 * D).toISOString(), unused: w.key === "codex" ? 0.27 : w.key === "review" ? 0.04 : 0 } };
+    };
+    return { target: 0.98, allowance: { mode: demoMode(), on: demoMode() === "spread", aheadDays: 2, keepForChatsPct: 10, fixesWait: false, buildsFirst: true, chat: ["primary"], since: null },
+      windows: [allow(one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), (s, l) => l - 0.004, 0.1), allow(one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), (s) => s * 0.4),
+        allow(one("codex", "Codex", last.codex, ENDS.codex, 1.6 / 168), (s, l) => l)] }; // Codex would run out: a warning line
   }
   // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
   const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });
@@ -523,4 +598,16 @@ export function ladder(normal = LIMITS_NORMAL) {
     fc("codex", "Codex", "week", last.codex, ENDS.codex, 0.5 / 168)];
   return { at: new Date(W.usageAt).toISOString(), accounts: Object.entries(acc).map(([key, a]) => ({ key, ...a })),
     codex: { week: last.codex, weekResets: ENDS.codex }, rows, forecasts, pacing: demoPacing(acc, last, now), names: { primary: "Primary", review: "Review", codex: "Codex" } };
+}
+
+// Settings > Updates in the demo: a made-up checkout one release behind; it never updates itself.
+export function update() {
+  return { repo: "suv0/pitwall", branch: "main", current: "2.26.0", latest: "2.27.0", behind: 3, ahead: 0, dirty: [], can: true, restartsWith: "self", why: "3 new commits on main." };
+}
+// The TokenEconomizer block of AI efficiency in the demo: installed for both agents, one repository.
+export function tokenEconomizer() {
+  return { installed: true, cloned: true, dir: "~/tools/TokenEconomizer", stateDir: "~/.tokeneconomizer", hosts: { claude: true, codex: true, codexHooksTrusted: true }, config: { toolprune: "propose", history_import: true },
+    versions: { claude: "2.1.320", codex: "0.167.0" }, notes: [], at: new Date().toISOString(),
+    repos: [{ repo: "example/shop", host: "claude", sessions: 14, effectiveTokens: 1840000, overheadPct: 0.4, redirects: 2, facts: 3, microskills: "on", prune: { mode: "propose", proposal: ["NotebookEdit"], applied: [] }, loopguard: "nudge", source: "status" },
+      { repo: "example/shop", host: "codex", sessions: 9, effectiveTokens: 920000, overheadPct: 0, redirects: 0, facts: 0, microskills: "off", prune: { mode: "propose", proposal: [], applied: [] }, loopguard: "nudge", source: "status" }] };
 }

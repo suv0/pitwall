@@ -5,6 +5,47 @@ What changed in each release. Installers for every version are on the [Releases]
 ## Unreleased
 
 - Reviews remember provider usage limits, preserve queue priority and show the next capacity check. Other eligible providers can continue reviewing.
+- **PR setup.** Your PRs get their assignee, labels and reviewers even when nobody opened them through the builder: draft delivery adds the assignee and labels as it opens a draft, and the builder's check adds whatever is missing on any open PR of yours, once as a draft and again when it turns ready (reviewers then). Additive only, never re-asks someone who already reviewed, and only labels your repository has. Settings: `prSetup` in the starter builder's config; Settings > Builder > PR setup on the AllChrono brain. A Settings text box can now hold a longer list (the label rules).
+- The usage card keeps the same words for the rest of the day, even when the recent rate moves its dates, and only goes up from Heads-up to Needs you within a day. Its "since" time follows the card, not its words.
+- "Would run out" is judged on the last 6 hours (with the reading before them when they are too few), not 24, so a quiet spell is not judged by yesterday's burst.
+- Accounts and limits shows what each week left unused at its last reset in Run free too.
+- Tests for the usage card: one card, Heads-up or Needs you, no hand-off, no main button, same words all day.
+
+## 2.28.0 (2026-12-14)
+
+- **Run free is the default: the pace brake is gone.** Nothing is slowed down or held by pace any more. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. Fixes and merges, then builds, then reviews still go first when jobs compete for a slot.
+- **A clear warning instead.** When a week, at the recent rate, would run out more than a day before its reset, the Overview, Accounts and limits and one Heads-up card (it shows on the phone too, is not counted as needing you unless a provider runs out within a day, and changes at most once a day) list every provider that would run out early ("Usage: at this rate Primary runs out on Wed 16 Dec (its week resets Sun 20 Dec)"), with plain **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset** buttons and a line saying what each one does. It has no Fix with ... buttons: nothing is broken.
+- **Make it last until reset**, the other usage mode (Settings > Usage and pacing): each provider gets a daily share of its week, the room left divided by the days to its reset, with the day at your midnight. Unspent room rolls into the next days, **Spend ahead** (2 days) lets a busy day use more, and on the last day before a reset everything left may be spent, so nothing expires unused. When one provider's share is used, Auto gives the job to another with share left. Accounts and limits shows each provider as "Today: used X of Y · resets in N days · next job fits", plus "Today you can use up to X (Y ahead of the even pace allowed)". Optional: **Keep for my own chats** (0% by default) and **Fixes wait for the allowance too** (off). The share counts from when you switch it on, so a busy morning before that does not hold the rest of the day.
+- Each provider shows what its week left unused at its last reset, so waste is visible.
+- On a week's last day its goal is the whole week, so the last 2% are no longer left unused.
+- Settings saved for the pace brake: "Also hold fixes" carries over to "Fixes wait for the allowance too"; the other brake switches are removed.
+- A review or build you asked for never looks ignored: its row says it is held, why in plain words ("Today's allowance on Primary is used; it starts tomorrow at 00:00, when the next share opens"), when it is checked again and that nothing failed. The Overview names held reviews you picked.
+- Run anyway: one held review can skip today's allowance once, after a confirm, on the provider with room (or a chosen one when several have room). It is logged, shown on the row until it starts, and can be cancelled. Usage limits still apply.
+- Review, Do next and Build next answer at once (running, held and why, or put first), and a line under the input follows the click for 15 minutes.
+
+## 2.27.0 (2026-12-14)
+
+- **Team and review focus.** A Team card at the top of Reviews lists everyone whose PRs ask for your review: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved). **Focus** on one or more people and only their PRs are reviewed, re-review requests included; everyone else's wait, shown as paused, until you end it or its timer (1 hour to 3 days) runs out. A PR you pick with Do next still runs during a focus. Running reviews finish, and the pace brake and limits still apply. The focus survives restarts and shows on every page ("Focus: ..."), on the Overview and in the Auto reviews headline. Brains: the `focus` verb and the `team` state, with the rules in `core/focus.mjs`.
+- **Reviews page, reordered.** The On, Paused and Stopped switch comes first, then Team, Running now and Up next. Adding a PR now sits inside Up next as **Review next**, since that is where it goes.
+- Clearer words: **Skip this push** (was Skip this version) says the PR comes back on its next push; the top bar says **All on** (was Switches on); Up next says Do next changes the order only.
+- A queued review the pace brake holds now says so on its row, instead of "Waiting for a reviewer".
+- Times a brain writes in UTC ("12-15 06:24Z", "07:24 UTC") show in your time zone, and AI efficiency's "Last run" uses the panel's time format.
+- Review history shows each verdict once, instead of once more as "GitHub status not verified".
+- The Overview no longer repeats the model selection examples (they stay on Settings and Accounts and limits). Recent decisions name a PR of another repository as "docs #12", not "#owner/docs#12". Settings hides the empty "Configured providers" table.
+- If limits run low no longer says "waits for the reset" for jobs the pace brake holds: they show as waiting for the pace, in one Overview line.
+
+## 2.26.0 (2026-12-14)
+
+- **The pace brake: builds before reviews.** Each provider brakes on its own weekly pace. Spending too fast: new reviews on it wait and builds start one model down. On course to run out before its reset: new builds wait too, except issues you put first. Fixes, merges and the independent check of a build keep going. Six switches under Settings > Usage and pacing, all on except Also hold fixes.
+- Held reviews show as waiting, with the reason ("builds go first"), on Reviews, the Overview and AI efficiency, never as failures. The Limits page reads each provider as on pace, spending fast or would run out at a time, and says what that does to reviews and builds.
+- While the builder runs a job, the reviewer starts one review at a time. Priority is critical work, then fixes and merges, then builds, then reviews.
+- Codex second looks follow Codex's own pace. Background jobs run without Claude's advisor tool except on critical work, and agents a job starts use the job's model. Reviews post every occurrence of a pattern in one round.
+- **One-click update**: Settings > Updates checks GitHub and, after a confirm, fast-forwards this checkout, keeps your local edits and restarts the panel. It never merges or discards anything.
+- **TokenEconomizer** (Microsoft's optional plugin) shows inside AI efficiency: installed per agent, sessions, tokens, overhead, facts, proposed prunes and loop-guard redirects, with a Set up action. AI efficiency records which agent ran each job and whether TokenEconomizer was active.
+
+## 2.25.0 (2026-12-14)
+
+- **Risky switches ask first.** Turning on Post reviews to GitHub, AI decides held merges, or CI started by a command shows one sentence on what will happen, with Cancel as the default. Turning them off and every other setting stay one click. The server refuses those values without the confirm step, so a direct API call can't skip it. Brains can mark their own switches with `confirm` in the catalog.
 
 ## 2.24.0 (2026-12-14)
 
