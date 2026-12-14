@@ -1802,6 +1802,22 @@ async function submitInput(input, verb, args) {
   const original = input.value;
   if (await act(verb, args) && input.value === original) input.value = "";
 }
+// Switches that act in your name or run something on this PC ask first when turned on (2.25.0). The server refuses
+// them without the "confirmed" flag. A brain can add its own with `confirm: { values, text }` on a catalog entry.
+const RISKY = { "reviewer.post": { values: ["true"], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." },
+  "builder.merge.whenHeld": { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." },
+  "builder.ci.trigger.method": { values: ["command"], title: "Start CI with a command on this PC?", text: "Pitwall will run the CI command from your config file on this PC whenever a PR's checks don't start." } };
+function riskyText(key, value) {
+  const k = String(key).replace(/^rule\./, ""), r = S?.rules?.catalog?.find?.((x) => x?.key === k), c = r?.confirm ?? RISKY[k];
+  return c && Array.isArray(c.values) && c.values.map(String).includes(String(value)) ? { text: String(c.text ?? "This switch acts for you once it is on."), title: String(c.title ?? `Turn on "${r?.label ?? k}"?`) } : null;
+}
+// Every setting the page sends goes through here: a risky value asks first (Cancel is the default), then sends the flag.
+async function setRule(key, value, revert) {
+  const r = riskyText(key, value);
+  if (!r) return act("set", [key, value]);
+  if (!(await ask({ title: r.title, body: r.text, yes: "Turn it on", no: "Cancel" }))) { revert?.(); return false; }
+  return act("set", [key, value, "confirmed"]);
+}
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   const switching = ["pause", "resume", "stop"].includes(verb);
@@ -2295,7 +2311,7 @@ document.addEventListener("click", async (ev) => {
     actDays = days; return render();
   }
   if (t.getAttribute("aria-checked") === "true" && t.getAttribute("role") !== "switch") return; // the current state of a radio: nothing to do
-  if (t.dataset.set2) { const i = t.dataset.set2.lastIndexOf(":"); return act("set", [t.dataset.set2.slice(0, i), t.dataset.set2.slice(i + 1)]); }
+  if (t.dataset.set2) { const i = t.dataset.set2.lastIndexOf(":"); return setRule(t.dataset.set2.slice(0, i), t.dataset.set2.slice(i + 1)); }
   if (t.dataset.meter) { t.disabled = true; t.textContent = "Reading (1 to 3 min)…"; await act("meter", []); t.disabled = false; t.textContent = "Read limits now"; return; }
   if (t.dataset.f) { filter = t.dataset.f; return render(); }
   if(t.dataset.reviewActivity){
@@ -2370,9 +2386,9 @@ document.addEventListener("click", (ev) => {
 lookBtn();
 // Enter in a number or note field presses its button.
 document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset?.rule) { ev.preventDefault(); ev.target.dispatchEvent(new Event("change", { bubbles: true })); return; } if (ev.key === "Enter" && ev.target.matches?.("form:not([data-skf]) input")) { ev.preventDefault(); ev.target.closest("form").querySelector("button[data-act]")?.click(); } });
-document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) { if (k.startsWith("route.roles.")) ev.target.blur(); act("set", [k, ev.target.value]); } const rk = ev.target.dataset?.rule; if (rk) ruleChange(ev.target, rk);
+document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) { if (k.startsWith("route.roles.")) ev.target.blur(); setRule(k, ev.target.value); } const rk = ev.target.dataset?.rule; if (rk) ruleChange(ev.target, rk);
   // A dropdown choice: show the picked method's rows at once (the page does not redraw while the select has focus).
-  const rc = ev.target.dataset?.ruleChoice; if (rc && S?.rules) { S.rules.values = { ...(S.rules.values ?? {}), [rc]: ev.target.value }; ev.target.blur(); rulesPage(); act("set", ["rule." + rc, ev.target.value]); } });
+  const rc = ev.target.dataset?.ruleChoice; if (rc && S?.rules) { const was = S.rules.values?.[rc], v = ev.target.value; S.rules.values = { ...(S.rules.values ?? {}), [rc]: v }; ev.target.blur(); rulesPage(); setRule("rule." + rc, v, () => { S.rules.values = { ...(S.rules.values ?? {}), [rc]: was }; rulesPage(); }); } });
 // A number outside its range is explained next to the field, not silently put back.
 function ruleChange(inp, rk) {
   if (inp.dataset.text) { // textKind: url (a web address), phrase (one line with spaces), else names separated by /; empty means none

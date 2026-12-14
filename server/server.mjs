@@ -289,8 +289,26 @@ const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel"
   "route.primary.mode", "route.primary.weekCap", "route.primary.fiveCap", "route.review.mode", "route.review.weekCap", "route.review.fiveCap", "route.codex.weekCap",
   "route.openrouter.on", "route.openrouter.chores", "route.openrouter.drafts", "route.openrouter.weekCapUsd", "route.openrouter.cheapModel", "route.openrouter.midModel",
   ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
+// Switches that act in your name or run something on this PC (2.25.0): turning one on needs the page's confirm step,
+// sent as a third argument "confirmed". A direct API call without it is refused; turning it off needs nothing.
+// A brain can mark more with `confirm: { values: [...], text }` on a catalog entry.
+const RISKY = { "reviewer.post": ["true"], "builder.merge.whenHeld": ["ai"], "builder.ci.trigger.method": ["command"] };
+function riskyOn(key, value) {
+  const k = String(key).replace(/^rule\./, ""), v = String(value);
+  if (RISKY[k]?.includes(v)) return true;
+  const c = /^rule\./.test(key) ? cache.data?.rules?.catalog?.find?.((r) => r?.key === k)?.confirm : null;
+  return Array.isArray(c?.values) && c.values.map(String).includes(v);
+}
 function argsFor(verb, args) {
-  const a = (Array.isArray(args) ? args : []).map(String);
+  const raw = (Array.isArray(args) ? args : []).map(String);
+  if (verb !== "set") return argsCheck(verb, raw);
+  const confirmed = raw.length === 3 && raw[2] === "confirmed";
+  if (raw.length === 3 && !confirmed) return null;
+  const two = confirmed ? raw.slice(0, 2) : raw;
+  if (two.length === 2 && riskyOn(two[0], two[1]) && !confirmed) return null;
+  return argsCheck(verb, two);
+}
+function argsCheck(verb, a) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop"].includes(verb) && a.length === 1 && /^[\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0])) return a;
@@ -553,7 +571,8 @@ const server = http.createServer(async (req, res) => {
       let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       const args = argsFor(String(body.verb), body.args);
-      if (!args) return send(res, 400, { ok: false, output: `not allowed: ${String(body.verb).slice(0, 20)}` });
+      const bare = Array.isArray(body.args) ? body.args.map(String) : [];
+      if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
       const r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
       // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
       const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);

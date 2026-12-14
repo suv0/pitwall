@@ -53,7 +53,7 @@ const CATALOG = [
   ...CI_ROWS,
   { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
   // When a merge is held (2.12): what happens to an approved, green PR that a change request still stops after a fix try.
-  { key: "builder.merge.whenHeld", section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
+  { key: "builder.merge.whenHeld", confirm: { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." }, section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
     choices: ["hold", "ask", "ai"], choiceLabels: { hold: "Always hold", ask: "Always ask", ai: "AI decides" },
     choiceHelp: {
       hold: "The PR waits until the reviewer approves. No card.",

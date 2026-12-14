@@ -30,7 +30,7 @@ const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJ
 
 // ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
 const CATALOG = [
-  { key: "reviewer.post", section: "Reviewer", label: "Post reviews to GitHub", help: "Off: each review is saved to a file and nothing is posted. On: it is posted as a plain comment (never an approval).", type: "bool", default: false },
+  { key: "reviewer.post", confirm: { values: [true], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." }, section: "Reviewer", label: "Post reviews to GitHub", help: "Off: each review is saved to a file and nothing is posted. On: it is posted as a plain comment (never an approval).", type: "bool", default: false },
   { key: "reviewer.maxParallel", section: "Reviewer", label: "Reviews at once", help: "How many reviews may run side by side.", type: "num", default: 2, min: 1, max: 6 },
   { key: "reviewer.caps.quietDeadMinutes", section: "Reviewer", label: "Quiet minutes before a review counts as dead", help: "A running review with no heartbeat for this long is ended and retried.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
   { key: "reviewer.triage.criticalMinLines", section: "Reviewer lanes", label: "Critical from this many lines", help: "A PR this big goes in the critical lane even without a risky path.", type: "num", default: 800, min: 50, max: 20000, unit: "lines" },

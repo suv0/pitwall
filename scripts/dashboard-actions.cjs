@@ -162,6 +162,25 @@ async function check(browser, width) {
   assert.match(cases.quiet,/Taking longer than usual/);
   assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
   assert.match(cases.offline,/Updates paused/);
+  // Risky switches (2.25.0): turning one on asks first with Cancel focused; Cancel sends nothing, Yes sends the flag; off asks nothing.
+  const before = posts.length;
+  await page.evaluate(() => { window.__r = setRule("rule.reviewer.post", "true"); });
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /post review verdicts on GitHub in your name/);
+  await choose(false);
+  assert.equal(await page.evaluate(() => window.__r), false);
+  assert.equal(posts.length, before);
+  await page.evaluate(() => { window.__r = setRule("rule.builder.merge.whenHeld", "ai"); });
+  await choose(true);
+  await page.waitForTimeout(100);
+  assert.deepEqual(posts.at(-1), { verb: "set", args: ["rule.builder.merge.whenHeld", "ai", "confirmed"] });
+  await page.evaluate(() => setRule("rule.reviewer.post", "false"));
+  await page.waitForTimeout(100);
+  assert.equal(await dialog.isVisible(), false);
+  assert.deepEqual(posts.at(-1), { verb: "set", args: ["rule.reviewer.post", "false"] });
+  await page.evaluate(() => setRule("rule.builder.caps.startsPer24h", "5"));
+  await page.waitForTimeout(100);
+  assert.equal(await dialog.isVisible(), false);
   // Hand-off states: a sign-in fallback is amber with a copy-only command, nothing started is red, the default stays blue.
   const ho = await page.evaluate(() => {
     const ext = (u, l) => `<a href="${u}">${l}</a>`;
