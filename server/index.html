@@ -2574,7 +2574,7 @@ const KIND_N = { review: "Review jobs", build: "Build jobs", fix: "Fix jobs", me
 function ladderGroups(rows) {
   const g = new Map();
   for (const r of rows) {
-    const k = [r.rung, r.kind, r.model, r.account, r.draftOnly ?? "", r.waitUntil ?? ""].join("|");
+    const k = [r.rung, r.kind, r.model, r.account, r.draftOnly ?? "", r.paceHold ? "pace" : r.waitUntil ?? ""].join("|");
     if (!g.has(k)) g.set(k, { ...r, lanes: [], afters: [] });
     const e = g.get(k); if (r.lane) e.lanes.push(r.lane); if (typeof r.after === "number") e.afters.push(r.after);
   }
@@ -2593,11 +2593,12 @@ function loadLadderView(d) {
     if (e.rung === 2) return `${who(e)} start only once running jobs finish: ${c}.`;
     if (e.rung === 3) return `${who(e)} use ${cap1(e.model)} now: ${c}.`;
     if (e.rung === 4) return `${who(e)} use ${cap1(e.draftOnly ?? "the configured fallback")}${e.draftOnly ? " for a draft" : ""}: ${c}.`;
+    if (e.paceHold) return `${who(e)} wait for the pace brake (${e.kind === "review" ? "builds go first" : "the week would run out before its reset"}); they are checked again every 30 minutes.`;
     return `${who(e)} wait for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}: ${c}.`;
   };
   const kindLow = (e) => `${e.kind}${e.lanes.length ? ` (${e.lanes.join(", ")})` : ""}`;
   const movePhrase = (e) => e.rung === 2 ? `${kindLow(e)} waits for running jobs` : e.rung === 3 ? `${kindLow(e)} uses ${cap1(e.model)}`
-    : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
+    : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : e.paceHold ? `${kindLow(e)} waits for the pace` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
   // Pace: shown only when a window would run out before it resets.
   // Pacing (2.13.0): each paid week against its goal. A brain without `pacing` gets no lines.
   const pw = Array.isArray(d.pacing?.windows) ? d.pacing.windows : [];
@@ -2632,7 +2633,9 @@ function loadLadderView(d) {
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
     const byCause = new Map();
-    for (const e of moved) { const k = e.cause ? `${e.cause.account}|${e.cause.window}` : "?"; if (!byCause.has(k)) byCause.set(k, []); byCause.get(k).push(e); }
+    const pHeld = moved.filter((e) => e.paceHold);
+    if (pHeld.length) ov.push(line("stale", "warn", `Pace brake: ${pHeld.map(movePhrase).join("; ")}. Builds go before reviews until the pace allows.`, more));
+    for (const e of moved.filter((x) => !x.paceHold)) { const k = e.cause ? `${e.cause.account}|${e.cause.window}` : "?"; if (!byCause.has(k)) byCause.set(k, []); byCause.get(k).push(e); }
     const paced = new Set(); // a pace warning about the same window joins that line instead of repeating the reading
     for (const [k, es] of byCause) {
       const worst = es[0].rung >= 4, f = short.find((x) => `${x.account}|${wnd(x.window)}` === k);

@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- If limits run low no longer says "waits for the reset" for jobs the pace brake holds: they show as waiting for the pace, in one Overview line.
+
 ## 2.26.0 (2026-12-14)
 
 - **The pace brake: builds before reviews.** Each provider brakes on its own weekly pace. Spending too fast: new reviews on it wait and builds start one model down. On course to run out before its reset: new builds wait too, except issues you put first. Fixes, merges and the independent check of a build keep going. Six switches under Settings > Usage and pacing, all on except Also hold fixes.
