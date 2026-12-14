@@ -31,7 +31,8 @@ export function reviewMode(st, head, deltaOk = true) {
 }
 
 // Optional Codex second look: a lane can request it but neither require it nor override its quota cap.
-export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude" }) {
+// pace: the Codex window of pacingState() (with its allowance), plus on = whether the daily allowance is on.
+export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude", pace = null }) {
   const c = cfg.codex ?? {};
   if (!c.enabled) return { use: false, why: "Codex is off" };
   if (primaryBuilder !== "claude") return { use: false, why: "No independently identified second reviewer for this CLI primary; primary review continues" };
@@ -40,6 +41,10 @@ export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude
   const cap = c.weekCap ?? 60;
   if (!Number.isFinite(cap) || cap < 0 || cap > 100 || weekUsedPct >= cap)
     return { use: false, why: `Codex week at ${Math.round(weekUsedPct)}%, no room under the ${cap}% cap; primary review continues` };
+  // The daily allowance: a second look needs Codex allowance left for today (critical work only needs some left).
+  const al = pace?.on ? pace.allowance : null;
+  if (al && (al.left <= 0 || (lane !== "critical" && al.left < 0.002)))
+    return { use: false, why: `allowance: today's Codex allowance is used; next share at ${al.nextClock ?? "midnight"}; primary review continues` };
   return { use: true, why: `Codex week at ${Math.round(weekUsedPct)}%, under the ${cap}% cap` };
 }
 

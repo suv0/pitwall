@@ -2685,7 +2685,7 @@ dependencies = [
 
 [[package]]
 name = "pitwall"
-version = "2.24.0"
+version = "2.28.0"
 dependencies = [
  "serde_json",
  "tauri",

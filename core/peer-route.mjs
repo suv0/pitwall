@@ -1,7 +1,7 @@
 // Provider-neutral routing. Tier is a property of a model; capacity is a property of a provider.
 import { preferPeer } from "./build-work-selection.mjs";
 import { providersFor, roleFor, rolePick, ROLES, quickPrompt } from './providers.mjs';
-import { pacePlan, SLOWNESS } from './pace.mjs';
+import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings } from './pace.mjs';
 
 const build = { words: { tier: 3, floor: 3 }, light: { tier: 3, floor: 3 }, screens: { tier: 4, floor: 3, needs: ['pen'] }, critical: { tier: 4, floor: 4 }, '*': { tier: 4, floor: 4 } };
 export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
@@ -18,13 +18,15 @@ export function requirementFor(job, config) {
   return { tier, floor, needs: [...new Set([...needs, ...(job.needs ?? [])])] };
 }
 
-export function providerRooms(config, usage, now, history = []) {
+// persist: write the allowance baseline file (real routing only, never tests or previews).
+export function providerRooms(config, usage, now, history = [], { persist = false } = {}) {
   const providers = providersFor(config), readings = {};
   for (const p of providers) {
     const a = usage?.providers?.[p.id] ?? usage?.accounts?.[p.id] ?? usage?.tools?.[p.id];
     if (a) readings[p.id] = a;
   }
-  const plan = pacePlan({ at: usage?.at, accounts: readings }, { history, now, pace: config.pace,
+  const al = allowanceSettings(config, Object.fromEntries(Object.entries(readings).map(([k, v]) => [k, v?.week])), { now, firstKey: providers.find((p) => p.kind === 'claude')?.id ?? providers[0]?.id, persist });
+  const plan = pacePlan({ at: usage?.at, accounts: readings }, { history, now, pace: config.pace, allowance: al,
     caps: Object.fromEntries(providers.map((p) => [p.id, config.reserve?.account === p.id ? config.reserve.week / 100 : (p.caps?.week ?? 100) / 100])) });
   return providers.map((p) => {
     const a = readings[p.id];
@@ -38,7 +40,7 @@ export function providerRooms(config, usage, now, history = []) {
     const week = valid && a.week != null ? a.weekResets > 0 && a.weekResets <= now ? 0 : a.week : null;
     const pace = valid ? plan?.[p.id] : null;
     const summary = unknown ? 'room unknown (no meter)' : !valid ? 'meter unavailable or stale' : [five != null ? `${pc(five)} of 5 h used` : '', week != null ? `${pc(week)} of week used` : '', pace ? pace.state === 'out' ? 'at its goal' : `${pace.state} pace` : ''].filter(Boolean).join(', ');
-    return { p, a, unknown, valid, five, week, pace, summary };
+    return { p, a, unknown, valid, five, week, pace, summary, al };
   });
 }
 
@@ -88,16 +90,25 @@ export function classifyJob(job, engine = ENGINE_DEFAULTS) {
   return { category, scale, heavy: typeof job.heavy === 'boolean' ? job.heavy : category === 'critical' || scale === 'large' };
 }
 
-export function peerRoute(job, { config, usage, now, history = [], running = 0 }) {
-  const role = roleFor(job), needed = requirementFor(job, config), rows = providerRooms(config, usage, now, history);
+export function peerRoute(job, { config, usage, now, history = [], running = 0, persist = false }) {
+  const role = roleFor(job), needed = requirementFor(job, config), pin = typeof job.runAnyway === 'string' ? job.runAnyway : null;
+  // Run anyway on one provider: only that provider is considered.
+  const rows = providerRooms(config, usage, now, history, { persist }).filter((r) => !pin || r.p.id === pin);
   const pick = rolePick(config, role);
   if (pick !== 'auto' && (!pick || typeof pick !== 'object' || typeof pick.provider !== 'string' || typeof pick.model !== 'string' || (pick.fallbackToAuto !== undefined && typeof pick.fallbackToAuto !== 'boolean') || Object.keys(pick).some((k) => !['provider', 'model', 'fallbackToAuto'].includes(k)))) throw new Error('invalid fixed role config');
   const eng = engineFor(config), cls = eng ? classifyJob(job, eng) : null;
   const capOf = (m) => !eng ? null : m.capability ? m.capability[cls.category] ?? 0 : eng.qualityFirst ? m.tier * 2 : Math.max(eng.minCapability, 1); // no map: neutral
   const topOf = (p) => [...p.models].sort((a, b) => b.tier - a.tier || (capOf(b) ?? 0) - (capOf(a) ?? 0))[0];
   const base = { kind: job.kind, size: job.size ?? job.lane ?? null, role, model: null, provider: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, ...(cls ?? {}) };
+  // The daily allowance per provider (core/pace.mjs brakeOf). A provider whose allowance for today is used takes no new
+  // job of this kind (another provider with allowance left gets it); its room still
+  // counts for checking another provider's work (roomFits), because a check is never held.
+  const critical = (job.size ?? job.lane) === 'critical' || cls?.category === 'critical';
+  for (const row of rows) row.brake = brakeOf(row.valid ? row.pace : null, job.kind, { allowance: row.al, size: job.size ?? job.lane, buildsFirst: config.buildsFirst !== false, buildFirst: !!job.buildFirst, check: !!job.check, runAnyway: !!job.runAnyway, now, name: row.p.label });
   const pairs = rows.flatMap((row) => row.p.models.map((m) => {
     const x = { row, m, ...availability(row, m, config, now) };
+    x.roomFits = x.fits;
+    if (x.fits && row.brake.hold) Object.assign(x, { fits: false, small: row.brake.why, until: row.brake.waitUntil, braked: true });
     // Room for the job's size: jobCost (per kind) x sizeRoom (per scale). No jobCost: no extra room needed.
     const need = eng && !row.unknown ? (row.p.jobCost?.[job.kind] ?? 0) * eng.sizeRoom[cls.scale] : 0;
     if (x.fits && need > 0 && x.room < need) {
@@ -117,12 +128,18 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   };
   // Engine filters apply to Auto only: a fixed role pick keeps the model you chose.
   const skipped = ({ row, m }) => !eng ? '' : capOf(m) < eng.minCapability ? `not strong enough for ${cls.category} work` : !eng.qualityFirst && cls.heavy && eng.heavyTakesTop && topOf(row.p) !== m ? 'heavy work takes its top model' : '';
-  const unfit = (x) => incompatible(x) || skipped(x);
+  // Spending too fast (not held): this provider takes the job one model lower when it has one at or above the floor.
+  const stepped = (x) => {
+    if (!x.row.brake.stepDown || critical || pick !== 'auto' || x.m.tier < needed.tier) return '';
+    const lower = x.row.p.models.some((m) => m.tier < needed.tier && m.tier >= needed.floor && !incompatible({ row: x.row, m }) && !skipped({ row: x.row, m }));
+    return lower ? `${x.row.brake.why}, so not ${x.m.id}` : '';
+  };
+  const unfit = (x) => incompatible(x) || skipped(x) || stepped(x);
   // checkedBy: another provider checks this provider's work before it is pushed. It must have room now, at the floor tier
   // or above; its strongest fitting model does the check. Providers without checkedBy need no checker.
   const checkerFor = (row) => {
     if (!row.p.checkedBy) return null;
-    return pairs.filter((y) => row.p.checkedBy.includes(y.row.p.id) && !y.row.p.legworkOnly && !incompatible(y) && y.fits && y.m.tier >= needed.floor)
+    return pairs.filter((y) => row.p.checkedBy.includes(y.row.p.id) && !y.row.p.legworkOnly && !incompatible(y) && y.roomFits && y.m.tier >= needed.floor)
       .sort((a, b) => Number(a.row.unknown) - Number(b.row.unknown) || b.m.tier - a.m.tier || (capOf(b.m) ?? 0) - (capOf(a.m) ?? 0) || b.room - a.room)[0] ?? null;
   };
   const unchecked = (x) => x.row.p.checkedBy && !checkerFor(x.row);
@@ -158,12 +175,14 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   }
   const eligible = pairs.filter(x => !unfit(x) &&
     !(config.autoDir && x.row.p.adapter === 'codex' && x.m.id === 'default' && x.row.p.models.length > 1));
+  // A provider the brake steps down ranks like one that spends too fast.
+  const paceKey = (row) => row.brake.stepDown && !critical && row.pace?.state !== 'out' ? 'fast' : row.pace?.state;
   const order = (a, b) => Number(a.row.unknown) - Number(b.row.unknown)
-    || (SLOWNESS[a.row.pace?.state] ?? 1) - (SLOWNESS[b.row.pace?.state] ?? 1)
+    || (SLOWNESS[paceKey(a.row)] ?? 1) - (SLOWNESS[paceKey(b.row)] ?? 1)
     || (a.row.pace?.state === 'behind' && b.row.pace?.state === 'behind' ? (b.row.pace.expires ?? 0) - (a.row.pace.expires ?? 0) : 0)
     || b.room - a.room;
   const fits = eligible.filter((x) => x.fits && !unchecked(x));
-  const weight = (x) => eng.paceWeight[x.row.pace?.state ?? 'on'] ?? 1;
+  const weight = (x) => eng.paceWeight[paceKey(x.row) ?? 'on'] ?? 1;
   const score = (x) => +(capOf(x.m) * weight(x)).toFixed(2);
   // Engine: one model per provider (heavy work already kept only the top one; otherwise the lowest tier that meets the
   // need, the most capable on a tie), then the best capability x pace weight. A zero weight (out) takes nothing.
@@ -195,13 +214,23 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
     return `${row.p.label}: not needed (a stronger tier has room)`;
   });
   const extra = eng ? { candidates: lines } : {};
+  const brakeNote = (x) => x.row.brake.stepDown && !critical ? `; ${x.row.brake.why}${x.m.tier < needed.tier ? '' : ' (no lower model, keeps its model)'}` : '';
   if (sorted.length) {
     const x = sorted[0];
     const excluded = rows.filter((r) => r !== x.row && r.valid && r.pace?.state === 'out').map((r) => `${r.p.label} at its goal`).join(', ');
     const lead = eng?.qualityFirst ? 'quality first for ' + cls.category + ', selected tier ' + x.m.tier + '; ' : eng ? `${cls.heavy ? 'a big or critical job, so its strongest model; ' : ''}best fit with room (${capOf(x.m)} of 10 at ${cls.category} work, score ${score(x)}); ` : '';
-    return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}`, tier < needed.tier ? 3 : 1, extra);
+    return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}${brakeNote(x)}`, tier < needed.tier ? 3 : 1, { ...extra, ...(x.row.brake.stepDown && !critical ? { brake: 'stepDown' } : {}) });
   }
   const waiting = eligible.filter((x) => x.m.tier >= needed.floor);
+  // Every provider that could take it has used today's allowance: it waits in its queue, with the reason first.
+  const paceHeld = waiting.length > 0 && waiting.some((x) => x.braked) && waiting.every((x) => x.braked || !x.roomFits);
+  if (paceHeld) {
+    const whys = [...new Set(waiting.filter((x) => x.braked).map((x) => x.row.brake.why))];
+    const until = Math.min(...waiting.filter((x) => x.braked).map((x) => x.until));
+    const roomy = [...new Map(waiting.filter((x) => x.braked && x.roomFits).map((x) => [x.row.p.id, { id: x.row.p.id, label: x.row.p.label }])).values()];
+    const brakes = [...new Map(waiting.filter((x) => x.braked && x.row.brake.brake).map((x) => [x.row.p.id, x.row.brake.brake])).values()];
+    return { ...base, why: `${whys.join('; ')}; checks again by ${iso(until)}`, waitUntil: iso(until), paceHold: true, priority: priorityOf(job.kind, job.size ?? job.lane), brakes, roomFor: roomy, ...extra };
+  }
   const exclusions = [...new Set(pairs.map((x) => unfit(x) ? `${x.row.p.label}: ${unfit(x)}` : x.fits && unchecked(x) ? `${x.row.p.label}: no provider that checks its work has room` : '').filter(Boolean))];
   return hold(waiting, `${fallback}No provider fits tier ${needed.tier} (floor ${needed.floor})${needed.needs.length ? ` with ${needed.needs.join(', ')}` : ''}; ${[...rows.map((r) => `${r.p.label}: ${r.summary}`), ...exclusions].join('; ')}`, null, extra);
 }

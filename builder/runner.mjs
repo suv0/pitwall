@@ -11,6 +11,8 @@ import { noPushEnv } from "./jobkit.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
+import { jobEnv } from "../core/usage-settings.mjs";
+import { teRan } from "../server/tokeneconomizer.mjs";
 
 const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId, pushMode, repo, assistance] = process.argv.slice(2);
 const builder = requestedBuilder === "other" ? "cli" : requestedBuilder;
@@ -54,6 +56,7 @@ function launch() {
     if (/\.(cmd|bat)$/i.test(file)) throw new Error("provider batch shims require a shell; configure node and the CLI's script or a native executable");
     return { child: spawn(file, invocation.args, opts), stdin: invocation.stdin, timeoutMs: Math.min(invocation.timeoutMs, (c.caps.jobMinutes[kind] ?? 60) * 60_000) };
   }
+  Object.assign(opts.env, jobEnv(model, size));
   if (selected?.configDir) opts.env.CLAUDE_CONFIG_DIR = selected.configDir;
   if (selected?.tokenEnv && process.env[selected.tokenEnv]) opts.env.CLAUDE_CODE_OAUTH_TOKEN = process.env[selected.tokenEnv];
   if (process.platform !== "win32") return { child: spawn(c.claudeCommand, args, opts), stdin: true };
@@ -73,7 +76,8 @@ function finish(code) {
   // result.json remains authoritative; a clean exit with no file counts as a final failed turn.
   if (builder === "cli") logLine({ type: "result", is_error: code !== 0 });
   logLine({ type: "runner_exit", code });
-  recordRun({repo,kind,model,logFile,ok:code===0,assisted:assistance==="assisted"});
+  const agent = builder === "cli" ? provider || null : "claude";
+  recordRun({repo,kind,model,logFile,ok:code===0,assisted:assistance==="assisted",provider:agent,te:teRan(logFile, agent)});
   // A new tick right away instead of waiting for the scheduler (tick.mjs has its own lock, so a double start just exits).
   try { spawn(process.execPath, [join(HERE, "tick.mjs")], { detached: true, stdio: "ignore", windowsHide: true, env: process.env }).unref(); } catch {}
   setTimeout(() => process.exit(0), 500);

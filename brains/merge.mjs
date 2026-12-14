@@ -1,7 +1,7 @@
 // The pure parts of brains/both.mjs: which part gets a verb, and how two states merge. No files, no processes.
 
 // ---- which part gets which verb ------------------------------------------------------------------------------------------
-const ROUTES = { build: "builder", note: "builder", "hold-merge": "builder", "hold-keep": "builder", review: "reviewer", "review-stop": "reviewer" };
+const ROUTES = { build: "builder", note: "builder", "hold-merge": "builder", "hold-keep": "builder", review: "reviewer", "review-stop": "reviewer", focus: "reviewer" };
 const PART_NAMES = { builder: "builder", reviews: "reviewer" }; // the panel's part name -> the brain that owns it
 
 export function route(verb, args) {
@@ -17,6 +17,8 @@ export function route(verb, args) {
     return m ? [{ name: m[1], args: ["set", ...args] }] : { error: `${args[0]} is not a setting of this brain (rule.builder.* or rule.reviewer.*)` };
   }
   if (verb === "defaults") return [{ name: "builder", args: ["defaults"] }, { name: "reviewer", args: ["defaults"] }];
+  // Run anyway: the first argument names the kind of work, and so the part that owns it.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") return args[0] === "build" ? [{ name: "builder", args: [verb, ...args] }] : args[0] === "review" ? [{ name: "reviewer", args: [verb, ...args] }] : { error: "run-anyway takes review or build first" };
   if (ROUTES[verb]) return [{ name: ROUTES[verb], args: [verb, ...args] }];
   if (verb === "meter") return { say: "This brain has no usage meters." };
   return { error: `${verb} is not supported by this brain` };
@@ -51,7 +53,11 @@ export function mergeStates(b, r) {
   }
   if (acc.size) out.accounts = [...acc.values()]; else delete out.accounts;
   // rules: one catalog; values keep their full keys, so the two never clash.
-  out.rules = { reset: !!(b.rules?.reset && r.rules?.reset), catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])], values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
+  // Shared settings (core/usage-settings.mjs) come from both brains: each key shows once.
+  const keys = new Set();
+  out.rules = { reset: !!(b.rules?.reset && r.rules?.reset), catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])].filter((x) => !keys.has(x?.key) && keys.add(x?.key)), values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
+  // Both read the same meter and history, so one pace plan.
+  if (b.pacing || r.pacing) out.pacing = b.pacing ?? r.pacing;
   // history: the builder's builds, the reviewer's verdicts, and one activity list with both parts' lines.
   out.extra = { ...(b.extra ?? {}), ...(r.extra ?? {}), activity: [...(b.extra?.activity ?? []), ...(r.extra?.activity ?? [])].sort(byTimeDesc) };
   return out;

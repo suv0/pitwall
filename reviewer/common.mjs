@@ -72,7 +72,7 @@ export function loadConfig(file) {
   return c;
 }
 
-export const paths = (c) => ({ state: join(c.dataDir, "state.json"), log: join(c.dataDir, "reviewer.log"), control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"), spend: join(c.dataDir, "prmap-spend.jsonl"), settings: join(c.dataDir, "settings.json") });
+export const paths = (c) => ({ state: join(c.dataDir, "state.json"), log: join(c.dataDir, "reviewer.log"), control: join(c.dataDir, "control.json"), lock: join(c.dataDir, "tick.lock"), spend: join(c.dataDir, "prmap-spend.jsonl"), settings: join(c.dataDir, "settings.json"), focus: join(c.dataDir, "focus.json") });
 
 export function appendLog(c, line, dry = false) {
   if (dry) return console.log(`log: ${line}`);

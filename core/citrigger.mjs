@@ -131,7 +131,7 @@ export function startCi(o, io) {
 // is set (it is readOnly: no panel can change it).
 export function ciRows({ keys: K, section, group, defaultMethod = "off", setIn }) {
   return [
-  { key: K.method, section, ...(group ? { group } : {}), label: "When CI didn't run", help: "A PR whose latest commit has no CI check after the wait below gets CI started this way, once per commit.", type: "choice", dropdown: true, advanced: false, default: defaultMethod,
+  { key: K.method, confirm: { values: ["command"], title: "Start CI with a command on this PC?", text: "Pitwall will run the CI command from your config file on this PC whenever a PR's checks don't start." }, section, ...(group ? { group } : {}), label: "When CI didn't run", help: "A PR whose latest commit has no CI check after the wait below gets CI started this way, once per commit.", type: "choice", dropdown: true, advanced: false, default: defaultMethod,
     choices: ["off", "comment", "actions", "url", "empty", "reopen", "command"],
     choiceLabels: { off: "Off", comment: "Post a comment", actions: "GitHub Actions", url: "Call a URL", empty: "Push an empty commit", reopen: "Close and reopen the PR", command: "Run a command" },
     choiceHelp: {

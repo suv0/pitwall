@@ -6,10 +6,11 @@
 import { refreshAuto } from './auto.mjs';
 import { DEFAULTS, loadRouteConfig } from "./config.mjs";
 import { readCache, readUsage } from "./meter.mjs";
-import { pacePlan, readHistory, SLOWNESS } from "./pace.mjs";
+import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, allowanceSettings, unusedAtReset, clockOf, spreading } from "./pace.mjs";
+export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
-import { peerRoute, peerState } from './peer-route.mjs';
+import { peerRoute, peerState, providerRooms } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dataDir } from "./config.mjs";
@@ -34,19 +35,22 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+// runAnyway: true = skip the daily allowance for this one job; a provider key = skip it and use only that account.
+function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
   const accounts = cfg.accounts;
   let model = firstModel(cfg, kind, size);
   const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
   const fresh = usage?.at && now - Date.parse(usage.at) <= cfg.staleMinutes * 60_000;
-  const reads = accounts.map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
+  const pin = typeof runAnyway === "string" ? runAnyway : null;
+  const reads = accounts.filter((acc) => !pin || acc.key === pin).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
   const readable = reads.filter((x) => x.r);
-  if (!readable.length) return base(accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
+  if (pin && !reads.length) return { ...base(accounts[0], { why: `Run anyway asked for ${pin}, which is not a configured account` }), rung: 5, hold: true, waitUntil: iso(now + 5 * 60_000) };
+  if (!readable.length) return base(reads[0]?.acc ?? accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
   let plan = null;
-  try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
+  const al = allowanceSettings(cfg, Object.fromEntries(readable.map((x) => [x.acc.key, x.r.week])), { now, firstKey: accounts[0]?.key, persist: history === undefined });
+  try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, allowance: al, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
   const st = (x) => plan?.[x.acc.key]?.state ?? null;
-
   // Caps per model: a cheaper model uses less of a window, so config.caps.byModel may let it fill an account further.
   const capsFor = (m) => ({ ...cfg.caps, ...(cfg.caps.byModel?.[m] ?? {}) });
   // The reserved account is for your own sessions: jobs use it only while it is under the reserve levels.
@@ -54,6 +58,15 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
   const limitsFor = (key, m) => (key === reserveKey ? [cfg.reserve.fiveHour / 100, cfg.reserve.week / 100] : [capsFor(m).fiveHour / 100, capsFor(m).week / 100]);
   // With pacing the week has room until it reaches its goal; the reserve account keeps its own week level.
   const fits = (m) => (x) => { const [lf, lw] = limitsFor(x.acc.key, m); const s = st(x); return x.r.five < lf && (s && x.acc.key !== reserveKey ? s !== "out" : x.r.week < lw); };
+  // The daily allowance per account: an account whose allowance for today is used takes no new job of this kind.
+  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { allowance: al, size, buildsFirst: cfg.buildsFirst !== false, buildFirst, check, runAnyway: !!runAnyway, now, name: x.acc.label });
+  const unheld = readable.filter((x) => !brake(x).hold);
+  if (!unheld.length) {
+    const until = Math.min(...readable.map((x) => brake(x).waitUntil));
+    // brakes: what holds each account; roomFor: the accounts only the allowance holds (they have room), which Run anyway may use.
+    return { ...base(readable[0].acc, { why: readable.map((x) => brake(x).why).join("; ") }), rung: 5, hold: true, paceHold: true, priority: priorityOf(kind, size), waitUntil: iso(until),
+      brakes: readable.map((x) => brake(x).brake).filter(Boolean), roomFor: readable.filter(fits(model)).map((x) => ({ id: x.acc.key, label: x.acc.label })) };
+  }
   const load = (x) => Math.max(x.r.five, x.r.week);
   const reading = (x) => `${x.acc.key} 5 h ${pct(x.r.five)}, week ${pct(x.r.week)}${st(x) ? ` (${st(x)})` : ""}`;
   const slow = (x) => SLOWNESS[st(x)] ?? 1;
@@ -63,23 +76,28 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
     const top = Math.max(...limitsFor(x.acc.key, m));
     const advice = load(x) >= 0.85 * top || (running > 0 && load(x) >= 0.7 * top)
       ? `rung 2 (advisory): ${x.acc.key} is close to its caps, run fewer jobs at once${running > 0 ? ` (${running} running)` : ""}` : null;
-    const s = st(x);
+    const s = st(x), b = brake(x), r0 = cfg.models.indexOf(m);
+    if (b.stepDown) {
+      const keep = size === "critical" || (cfg.noStepDown ?? []).includes(size), down = r0 - 1 >= Math.max(cfg.models.indexOf(cfg.floor), 0) ? cfg.models[r0 - 1] : null;
+      why = `${why}; ${b.why}${keep ? " (critical work keeps its model)" : down ? `: ${m} -> ${down}` : ` (already at the ${m} floor)`}`;
+      if (!keep && down) m = down;
+    }
     // Behind: the leftover would expire anyway, so the job may use the ceiling model.
-    if (s === "behind" && (cfg.pace?.liftModel ?? true) && rung === 1 && cfg.models.indexOf(cfg.ceiling) > cfg.models.indexOf(m) && cfg.models.indexOf(m) >= 0) {
+    else if (s === "behind" && (cfg.pace?.liftModel ?? true) && rung === 1 && cfg.models.indexOf(cfg.ceiling) > cfg.models.indexOf(m) && cfg.models.indexOf(m) >= 0) {
       why = `${why}; ${x.acc.key} is behind its pace, lifted ${m} to ${cfg.ceiling}`; m = cfg.ceiling;
     }
     return { ...base(x.acc, { why: `${why}; ${reading(x)}` }), model: m, rung, ...(s ? { pace: s } : {}), ...(advice ? { advice } : {}) };
   };
 
   // 1. the model the table asks for
-  const fit1 = readable.filter(fits(model));
+  const fit1 = unheld.filter(fits(model));
   if (fit1.length) return go(1, model, best(fit1), "fits");
 
   // 3. one step down at a time, never below the floor, never for a size that keeps its model
   const rank = cfg.models.indexOf(model), floor = Math.max(cfg.models.indexOf(cfg.floor), 0);
   if (rank > 0 && !(cfg.noStepDown ?? []).includes(size))
     for (let i = rank - 1; i >= floor; i--) {
-      const fit3 = readable.filter(fits(cfg.models[i]));
+      const fit3 = unheld.filter(fits(cfg.models[i]));
       if (fit3.length) return go(3, cfg.models[i], best(fit3), `${model} has no room anywhere, stepped down to ${cfg.models[i]}`);
     }
 
@@ -93,7 +111,7 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
   };
   const times = readable.map(blockedUntil).filter((t) => t && t > now);
   const waitUntil = times.length ? Math.min(...times) : now + 60 * 60_000;
-  const why = readable.map(reading).join("; ");
+  const why = [...readable.map(reading), ...readable.map((x) => brake(x).why).filter(Boolean)].join("; ");
 
   // 5. wait for the reset
   return { ...base(readable[0].acc, { why: `no account has room (${why}); waits for the limit to reset at ${iso(waitUntil)}` }), rung: 5, hold: true, waitUntil: iso(waitUntil) };
@@ -107,7 +125,7 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
   try {
     const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
-    return peerRoute(job, { usage, config: cfg, now, running, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
+    return peerRoute(job, { usage, config: cfg, now, running, persist: history === undefined, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {
     return { kind: job.kind, size: job.size ?? null, role: roleFor(job), provider: null, model: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, why: `Route config needs attention: ${e.message}` };
   }
@@ -118,6 +136,67 @@ export function routingState({ config = loadRouteConfig(), usage = readCache(), 
   const cfg = { ...DEFAULTS, ...config };
   try { const st = peerState(cfg, readProviderUsage(cfg, usage), now, history, route); const decisions = cfg.engine ? decisionsState({ config: cfg, usage, now, history, recent }) : null; return decisions ? { ...st, decisions } : st; }
   catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
+}
+
+// Each provider week against its pace, and its daily allowance: the panel's "pacing" field (docs/state-schema.md).
+// null when pacing is off or nothing was read. Read-only (the baseline file aside); never throws.
+//   allowance per window: { share, limit, ahead, spent, left, lastDay, nextAt, resetsAt, daysLeft, reserve, since,
+//   next: { build: { fits, at }, review: { fits, at } } } and unusedAtLastReset: { at, unused } | null.
+export function pacingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history } = {}) {
+  try {
+    const cfg = { ...DEFAULTS, ...config };
+    if (cfg.pace?.enabled === false) return null;
+    const persist = history === undefined;
+    const rows = providerRooms(cfg, readProviderUsage(cfg, usage), now, history ?? readHistory(30), { persist }).filter((r) => r.valid && r.pace && r.pace.used != null);
+    if (!rows.length) return null;
+    const al = rows[0].al ?? {}, unused = persist ? unusedAtReset() : {};
+    const next = (row, kind) => { const g = brakeOf(row.pace, kind, { allowance: row.al, buildsFirst: cfg.buildsFirst !== false, now, name: row.p.label }); return { fits: !g.hold, at: g.hold ? g.brake?.nextAt ?? null : null }; };
+    return { target: (cfg.pace?.target ?? 98) / 100,
+      allowance: { mode: spreading(al) ? "spread" : "free", on: spreading(al), aheadDays: al.aheadDays, keepForChatsPct: al.keepForChatsPct, fixesWait: !!al.fixesWait, buildsFirst: cfg.buildsFirst !== false, chat: al.chat ?? [], since: al.baseline?.on ? al.baseline.at : null },
+      windows: rows.map((row) => { const { p, pace: w } = row; return { key: p.id, name: p.label, state: w.state, used: w.used, goal: w.goal, line: w.line,
+        perHour: w.perHour, budgetPerHour: w.budgetPerHour, projected: w.projected, expires: w.expires, hoursLeft: w.hoursLeft, resetsAt: w.resetsAt, runsOut: !!w.runsOut, runsOutAt: w.runsOutAt ?? null, earlyH: w.earlyH ?? 0, early: !!w.early, why: w.why,
+        allowance: w.allowance ? { ...w.allowance, nextClock: clockOf(w.allowance.nextAt, al.timeZone), next: { build: next(row, "build"), review: next(row, "review") } } : null,
+        unusedAtLastReset: unused?.[p.id] ?? null }; }) };
+  } catch { return null; }
+}
+
+// The run-out warning as ONE card for every provider whose week, at the recent rate, runs out more than a day before
+// its reset. A heads-up (owner "info": shown, not counted as needing you) unless one runs out within a day (then
+// owner "you"). Nothing in it is broken, so it carries no hand-off (noHandoff). The words change at most once a day.
+// Buttons, each saying what it does: Pause all, Pause reviews only, Focus, and in Run free "Make it last until reset"
+// (switches the usage mode; never styled as the main action).
+// memory: a file that keeps the card's words for the rest of the day, so a moving 6 hour rate does not rewrite it
+// (and re-raise it) on every reading: the same providers keep the same words until midnight, and the owner only
+// goes up (Heads-up to Needs you) within a day.
+export function runOutCards(pacing, { now = Date.now(), memory = null } = {}) {
+  const cards = runOutCardsNow(pacing, { now });
+  if (!memory) return cards;
+  const day = new Date(now).toDateString(), c = cards[0];
+  let saved = null; try { saved = JSON.parse(readFileSync(memory, "utf8")); } catch {}
+  if (!c) { if (saved) try { writeFileSync(memory, "null"); } catch {} return []; }
+  if (saved?.day === day && saved.providers === c.providers.join(",")) Object.assign(c, { text: saved.text, notes: saved.notes, actions: saved.actions, owner: saved.owner === "you" ? "you" : c.owner });
+  try { writeFileSync(memory, JSON.stringify({ day, providers: c.providers.join(","), text: c.text, notes: c.notes, actions: c.actions, owner: c.owner })); } catch {}
+  return cards;
+}
+export function runOutCardsNow(pacing, { now = Date.now() } = {}) {
+  const ws = (pacing?.windows ?? []).filter((w) => w.early && w.runsOutAt && w.state !== "out");
+  if (!ws.length) return [];
+  const spread = pacing.allowance?.mode === "spread";
+  const day = (t) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(t);
+  const each = ws.map((w, i) => `${w.name}${i ? "" : " runs out"} on ${day(w.runsOutAt)} (its week resets ${day(w.resetsAt)})`);
+  const lasts = ws.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
+  const soon = ws.some((w) => w.runsOutAt - now < 24 * 3600_000);
+  const make = `Make it last until reset: new builds and reviews wait for each provider's daily share, so ${lasts}; fixes, merges and Build first issues still run. Switch back in Settings > Usage and pacing.`;
+  return [{ severity: "medium", owner: soon ? "you" : "info", key: "usage-runout", noHandoff: true, providers: ws.map((w) => w.key),
+    text: `Usage: at this rate ${each.join(", and ")}.`,
+    status: spread ? "Make it last until reset is on, so new jobs already wait for each day's share." : "Nothing is slowed down now (Run free). If you want it to last:",
+    notes: ["Pause all: stops new builds and reviews on every provider until you switch them on again; running jobs finish.",
+      "Pause reviews only: stops new reviews on every provider; builds and fixes keep going.",
+      "Focus: on the Reviews page, review only the people you pick; the others wait.", ...(spread ? [] : [make])],
+    actions: [{ label: "Pause all", verb: "pause", args: ["all"], help: "Stops new builds and reviews on every provider; running jobs finish." },
+      { label: "Pause reviews only", verb: "pause", args: ["reviews"], help: "Stops new reviews on every provider; builds and fixes keep going." },
+      { label: "Focus", go: "reviews", help: "Opens Reviews, where you pick whose PRs to review." },
+      ...(spread ? [] : [{ label: "Make it last until reset", verb: "set", args: ["rule.allowance.mode", "spread"], help: `Slows new jobs so ${lasts}; fixes and Build first still run.` }])] }];
 }
 
 // ---- Provider engine view (config.engine): what sample jobs would get now, and the last real decisions. --------------

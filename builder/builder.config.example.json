@@ -20,6 +20,16 @@
     "jobMinutes": { "build": 90, "fix": 45, "held": 30 }
   },
   "fix": { "adoptOwnPrs": false },
+  "prSetup": {
+    "on": false,
+    "assignee": "your-github-login",
+    "reviewers": "teammate-one/teammate-two",
+    "reviewersOnDrafts": false,
+    "skipHeads": "main/staging",
+    "areaLabels": "apps/=Frontend; services/=Backend; .github/workflows/=Platform; Dockerfile=Platform; docs/=documentation",
+    "moduleLabels": "payments=Payment Module; billing=Billing Module",
+    "kindLabels": "fix=bug; feat=enhancement"
+  },
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10, "stuckMinutes": 30 } },
   "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true }
 }
