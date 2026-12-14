@@ -27,9 +27,9 @@ function demoScorecard(now) {
 }
 // The demo seat rests for 40 minutes after a made-up overload (the demo writes no files, so the rest state is given here).
 // Its credits are a made-up estimate (the real one reads the seat's logged tokens, core/seat-credits.mjs).
-const demoCredits = (c, { now }) => ({ total: c.total, remaining: 151840.5, used: 98159.5, usedPct: 39.3, source: "corrected", calib: 1.04,
-  reading: { at: new Date(now - 26 * 3600e3).toISOString(), remaining: 162310 }, cycleStart: new Date(now - 12 * 864e5).toISOString(),
-  resetAt: new Date(now + 18 * 864e5).toISOString(), rolled: false, daysToReset: 18, burnPerDay: 9420, basisHours: 168,
+const demoCredits = (c, { now }) => ({ total: c.total, remaining: 60736.2, used: 39263.8, usedPct: 39.3, source: "corrected", calib: 1.04,
+  reading: { at: new Date(now - 26 * 3600e3).toISOString(), remaining: 64924 }, cycleStart: new Date(now - 12 * 864e5).toISOString(),
+  resetAt: new Date(now + 18 * 864e5).toISOString(), rolled: false, daysToReset: 18, burnPerDay: 3768, basisHours: 168,
   runOutAt: new Date(now + 16.1 * 864e5).toISOString(), lastsToReset: false, unpricedTokens: 0, sourcesFound: 1, sources: 1 });
 const demoSeats = (now) => seatList(providersFor(routeConfig()), { now, credits: demoCredits, read: () => ({ until: new Date(T0 + 40 * 60e3).toISOString(), why: "the provider answered 529 (overloaded)" }) });
 import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
