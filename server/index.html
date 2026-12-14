@@ -1356,7 +1356,6 @@ function scorecardView() {
     ${who.length ? `<div class="tablewrap"><table><thead><tr><th>Last ${w.days} days</th>${who.map((k) => `<th>${esc(name(k))}</th>`).join("")}</tr></thead><tbody>${ROWS.map(([label, f]) => `<tr><td>${label}</td>${who.map((k) => `<td>${f(w.byReviewer[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No posted reviews in the last ${w.days} days.</div>`}
     ${sh ? `<div class="small" style="margin-top:10px"><b>Shadow comparison</b> <span class="dim">(${esc(name(sc.shadowOf))} reviews the same commit privately and blind, and posts nothing)</span></div><div class="small">Light reviews: ${pr(sh.light)}.</div><div class="small">Critical reviews: ${pr(sh.critical)}.</div>${sh.skipped ? `<div class="small dim">${plural(sh.skipped, "sampled shadow")} could not run.</div>` : ""}` : ""}`;
 }
-document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-scorewin]"); if (!b) return; scoreDays = +b.dataset.scorewin; scorecardView(); });
 const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
 // Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
 function reviewsRunOn() { const a = S.providerRouting?.roles?.reviewer?.auto; if (!a?.provider || a.hold) return ""; const p = (S.providerRouting.providers ?? []).find((x) => x.id === a.provider); const name = p?.label ?? ((S.accounts ?? []).some((x) => x.key === a.provider) ? acctName(a.provider) : a.provider); return name + (a.model ? " · " + a.model : ""); }
@@ -2724,6 +2723,8 @@ document.addEventListener("click", async (ev) => {
     if (["build", "okay"].includes(verb) && S?.upNext) unSet("build", [n, ...unList("build").map((u) => u.n).filter((x) => x !== n)]);
   }
 });
+// Reviewer scorecard: the 7 / 30 days switch.
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-scorewin]"); if (!b) return; scoreDays = +b.dataset.scorewin; scorecardView(); });
 // Seat credits: the number typed from the provider's console becomes the estimate's new starting point.
 document.addEventListener("toggle", (ev) => { const id = ev.target.dataset?.seatcro; if (id) ev.target.open ? seatCrOpen.add(id) : seatCrOpen.delete(id); }, true);
 document.addEventListener("submit", async (ev) => {
