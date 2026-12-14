@@ -64,13 +64,17 @@ const act = vm.runInNewContext(between("// x1: Activity reads as events", "funct
 assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("review started for docs 1271 in docs -> C:\\x\\run.log"))), { text: "Review of docs 1271 started.", tech: false });
 assert.equal(act.plainEvent("review finished for docs 1269 with code 0").text, "Review of docs 1269 finished.");
 assert.equal(act.plainEvent("review finished for docs 1269 with code 1").text, "Review of docs 1269 stopped with an error.");
-for (const t of ["guard: core reloading", "docs 1231: docs b4a24ab", "check failed: spawnSync C:\\node.exe ETIMEDOUT", "timings for docs 1269: 15.7 min", "worker pid 46368 exited"]) assert.equal(act.plainEvent(t).tech, true, t);
+for (const t of ["guard: core reloading", "docs 1231: docs b4a24ab", "timings for docs 1269: 15.7 min", "worker pid 46368 exited"]) assert.equal(act.plainEvent(t).tech, true, t);
+// A failure is never hidden; its path is cut to the file name.
+for (const t of ["check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT", "GitHub check failed:spawnSync gh ETIMEDOUT", "fix 3010 Codex draft: failed (Codex ended with code 1 after 11 min)"]) assert.equal(act.plainEvent(t).tech, false, t);
+assert.equal(act.plainEvent("check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT").text, "check failed: spawnSync node.exe ETIMEDOUT");
+assert.equal(act.plainEvent("review finished for monorepo 3013 with code 1, stopped (no longer needs a review)").text, "Review of monorepo 3013 ended with an error: stopped (no longer needs a review).");
 for (const t of ["PR 2992: PR changed or held, recheck next scan", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
 const folded = act.foldRepeats([{ t: "2026-12-14T10", src: "b", text: "x" }, { t: "2026-12-14T09", src: "b", text: "y" }, { t: "2026-12-14T08", src: "b", text: "x" }]);
 assert.equal(folded.length, 2); assert.equal(folded[0].count, 2); assert.equal(folded[0].first, "2026-12-14T08");
 // s13: a plain-sentence confirm on a switch means "ask when it is turned on".
 const conf = vm.runInNewContext(between("// s13: a catalog's `confirm`", "function riskyText") + "\n({ confirmOf })");
-assert.deepEqual(JSON.parse(JSON.stringify(conf.confirmOf({ type: "bool", confirm: "Turn on? It posts." }))), { values: ["true"], text: "Turn on? It posts." });
+assert.deepEqual(JSON.parse(JSON.stringify(conf.confirmOf({ type: "bool", confirm: "Turn on? It posts." }))), { values: ["true"], text: "It posts." });
 assert.equal(conf.confirmOf({ type: "num", confirm: "x" }), null);
 // a5: the sign-in date is read with or without a zone word; an unreadable one keeps the command folded.
 const sig = vm.runInNewContext(between("// a5: the sign-in command", "function signInLine") + "\n({ signInDays })");
