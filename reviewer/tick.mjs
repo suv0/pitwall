@@ -25,6 +25,7 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { builderBusy } from "../core/usage-settings.mjs";
 import { missingToolsPrompt } from "../core/providers.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
+import { activeFocus, focusDecision, names, readFocus } from "../core/focus.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -54,6 +55,10 @@ const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] 
 const control = readJson(P.control, {});
 const stops = control.stopPr ?? [], first = control.reviewFirst ?? [];
 const consumed = new Set(), completedRepos = new Set();
+// Review focus (2.27.0, core/focus.mjs): only the chosen people's PRs start; picks made with Do next during the focus too.
+const focus = activeFocus(readFocus(P.focus));
+const pickedAt = (repo, n, head) => (control.reviewFirstAt ?? {})[`${prKey(repo, n)}@${head}`] ?? (cfg.repos.length === 1 ? (control.reviewFirstAt ?? {})[n] : null) ?? null;
+if (!PLAN && (state.focusLogged ?? "") !== JSON.stringify(focus)) { log(focus ? `focus on ${names(focus.people)}${focus.until ? ` until ${focus.until}` : ""}: other reviews wait` : "focus ended: every PR can be reviewed again"); state.focusLogged = JSON.stringify(focus); }
 const matches = (list, repo, n, head) => list.includes(`${prKey(repo,n)}@${head}`) ||
   (cfg.repos.length === 1 && list.includes(n));
 const QUIET_MIN = cfg.caps.quietDeadMinutes; // a running review with no heartbeat for this long counts as dead
@@ -187,11 +192,13 @@ for (const repo of cfg.repos) {
   for (const pr of prs) {
     const key = prKey(repo, pr.number);
     const st = state.prs[key];
-    if (state.jobs.some((j) => j.repo === repo && j.number === pr.number)) { report.push({ key, why: "a review is running" }); continue; }
+    if (state.jobs.some((j) => j.repo === repo && j.number === pr.number)) { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), why: "a review is running" }); continue; }
     if (matches(stops, repo, pr.number, pr.headRefOid) && !PLAN) { (state.prs[key] ??= {}).skipHead = pr.headRefOid; report.push({ key, why: "skipped from the panel until the next push" }); continue; }
     const e = eligibility(pr, st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
-    report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), ok: e.ok, why: e.why });
-    if (e.ok) candidates.push({ repo, pr, st });
+    const author = String(pr.author?.login ?? pr.author ?? "");
+    const fd = e.ok ? focusDecision({ focus, author, pickedAt: pickedAt(repo, pr.number, pr.headRefOid) }) : { ok: true };
+    report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author, ok: e.ok && fd.ok, why: fd.ok ? e.why : fd.why, ...(fd.ok ? {} : { paused: "focus" }) });
+    if (e.ok && fd.ok) candidates.push({ repo, pr, st });
   }
 }
 const picked = c => matches(first, c.repo, c.pr.number, c.pr.headRefOid);
@@ -327,6 +334,7 @@ if (!PLAN && (stops.length || first.length)) {
   latest.reviewFirst = (latest.reviewFirst ?? []).filter(x => !first.includes(x) || !scanned(x) ||
     (candidates.some(c => matches([x], c.repo, c.pr.number, c.pr.headRefOid)) &&
       !state.jobs.some(j => matches([x], j.repo, j.number, j.head))));
+  if (latest.reviewFirstAt) latest.reviewFirstAt = Object.fromEntries(Object.entries(latest.reviewFirstAt).filter(([k]) => latest.reviewFirst.some((x) => String(x) === k)));
   writeJsonAtomic(P.control, latest);
 }
 if (PLAN) console.log(JSON.stringify({ post: cfg.post, wouldStart: plans, report, waiting: state.waiting }, null, 2));

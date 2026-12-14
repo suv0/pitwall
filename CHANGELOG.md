@@ -2,8 +2,15 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 2.27.0 (2026-12-14)
 
+- **Team and review focus.** A Team card at the top of Reviews lists everyone whose PRs ask for your review: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved). **Focus** on one or more people and only their PRs are reviewed, re-review requests included; everyone else's wait, shown as paused, until you end it or its timer (1 hour to 3 days) runs out. A PR you pick with Do next still runs during a focus. Running reviews finish, and the pace brake and limits still apply. The focus survives restarts and shows on every page ("Focus: ..."), on the Overview and in the Auto reviews headline. Brains: the `focus` verb and the `team` state, with the rules in `core/focus.mjs`.
+- **Reviews page, reordered.** The On, Paused and Stopped switch comes first, then Team, Running now and Up next. Adding a PR now sits inside Up next as **Review next**, since that is where it goes.
+- Clearer words: **Skip this push** (was Skip this version) says the PR comes back on its next push; the top bar says **All on** (was Switches on); Up next says Do next changes the order only.
+- A queued review the pace brake holds now says so on its row, instead of "Waiting for a reviewer".
+- Times a brain writes in UTC ("12-15 06:24Z", "07:24 UTC") show in your time zone, and AI efficiency's "Last run" uses the panel's time format.
+- Review history shows each verdict once, instead of once more as "GitHub status not verified".
+- The Overview no longer repeats the model selection examples (they stay on Settings and Accounts and limits). Recent decisions name a PR of another repository as "docs #12", not "#owner/docs#12". Settings hides the empty "Configured providers" table.
 - If limits run low no longer says "waits for the reset" for jobs the pace brake holds: they show as waiting for the pace, in one Overview line.
 
 ## 2.26.0 (2026-12-14)

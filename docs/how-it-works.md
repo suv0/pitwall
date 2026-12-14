@@ -102,12 +102,22 @@ The page has these parts:
 
 - **The switch** (On, Paused, Stopped). On works normally. Paused lets running reviews finish and starts nothing new. Stopped ends everything that is running.
 - **Running and waiting**: each review in progress and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip** leaves a waiting PR alone until its next push. Both ask first.
-- **Review now**: type a PR number and press it. That PR goes first and skips the queue.
-- **Do next**: on a waiting PR, puts it first in Up next.
+- **Review next** (under Up next): type a PR number or link and press it. That PR goes first in Up next.
+- **Do next**: on a waiting PR, puts it first in Up next. It changes the order only: checks and limits still apply.
 - **Up next**: the reviews you picked, in your order. The arrows move one, the cross removes it. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
 - **Posted reviews**: every verdict posted, newest first, with approved, changes asked or comment.
 
 The starter reviewer only ever posts a comment, and only when its `post` setting is on. Until then it is a dry run.
+
+### Team and focus
+
+The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed: how many are pending, and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
+
+- **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
+- **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
+- **Do next** on any PR still works during a focus: a PR you pick runs even if its author is not in focus.
+- A focus changes which PRs start, not how many or on which model. The pace brake and the limits still apply; the card says when focused PRs wait for the pace.
+- The focus is saved on the PC, so it survives a restart. The top of every page shows "Focus: ..." while it is on.
 
 ## Issue builder
 

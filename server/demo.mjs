@@ -7,6 +7,7 @@ import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { USAGE_CATALOG } from "../core/usage-settings.mjs";
+import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -114,8 +115,14 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
     { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
   ],
-  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items" }, { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar" }],
-  reviewFirst: [1219, 1211],
+  waiting: [{ n: 1211, repo: "docs", title: "Explain the new refund states", author: "carol" }, { n: 1215, repo: "storefront", title: "Cart: show saved-for-later items", author: "dana" },
+    { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar", author: "alice" }, { n: 1222, repo: "storefront", title: "Orders table: add CSV export", author: "dana" },
+    { n: 1224, repo: "storefront", title: "Emails: plain-text fallback for receipts", author: "erin" }],
+  reviewFirst: [1219, 1211], reviewFirstAt: {},
+  // Review focus (2.27.0) and the PRs you already reviewed: they wait on their author, or you approved them.
+  focus: null,
+  reviewed: [{ n: 1192, repo: "storefront", title: "Search: the empty state names the filter", author: "bob", state: "author" }, { n: 1201, repo: "storefront", title: "Invoices: round the tax line once", author: "carol", state: "author" },
+    { n: 1161, repo: "storefront", title: "Product page: lazy-load the gallery", author: "alice", state: "approved" }, { n: 1198, repo: "storefront", title: "Settings: let admins rename a store", author: "erin", state: "approved" }],
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
@@ -171,13 +178,13 @@ const RULES = [
 // When CI didn't run: the same rows a real brain sends (core/citrigger.mjs), after the Limits rows.
 RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciRows({ group: "Builder", section: "CI that didn't run", setIn: "the builder's config.json, ciCommand",
   keys: { method: "builder.ciTrigger", comment: "builder.ciTriggerText", workflow: "builder.ciTriggerWorkflow", url: "builder.ciTriggerUrl", command: "builder.ciCommand", wait: "builder.ciTriggerWaitMin" } }));
-const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
+const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
     ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
-    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, status: "waiting", lane: "light" })),
+    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light" })),
   ];
   const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1, model: W.settings["builder.model"], account: "primary" } : null;
   const acc = (key, email, role, week, five, doing) => ({ key, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
@@ -219,6 +226,7 @@ export function state() {
       // One review the pace brake holds (2.26.0): Codex would run out before its reset, the others are busy.
       paceHeld: [{ repo: "example/docs", n: W.waiting[0].n, head: null, why: "pace brake: Codex would run out about Friday 09:00, before its reset; reviews wait, builds go first", until: new Date(Date.now() + 30 * 60_000).toISOString() }] },
     watcher: { state: W.control.reviews, prs },
+    team: demoTeam(),
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
     builderDetail: {
       job,
@@ -308,6 +316,23 @@ function handoffButtons(key) {
 }
 const DEMO_PACK = (n) => ["# Pitwall hand-off (demo)", "", "## The card", "", `- Text: ${n.text}`, "", "## Ground rules", "", "1. Back up every file before you change it.", "2. Never post anywhere without asking first.", "3. Log what you changed.", "", "## Files this code lives in", "", "- reviewer/tick.mjs", "- reviewer/runner.mjs", "", "## Activity events (last 4)", "", "12:01 reviews info check failed: GitHub request timed out", "12:31 reviews info check failed: GitHub request timed out", "", "## Related settings", "", "- Look for new PRs every (review.checkEveryMin = 5)"].join("\n");
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
+// The Team view (docs/state-schema.md team): every author with what waits on your review, built by core/focus.mjs.
+const TEAM = ["alice", "bob", "carol", "dana", "erin"];
+const heldN = () => W.waiting[0]?.n; // the one review the pace brake holds in the demo
+function demoTeam() {
+  const url = (repo, n) => `https://github.com/octo-org/${repo}/pull/${n}`;
+  const rows = [
+    ...W.reviews.map((r) => ({ repo: r.repo, n: r.n, title: r.title, url: url(r.repo, r.n), author: AUTHORS.pr[r.n], target: null, state: "reviewing", why: r.step })),
+    ...W.waiting.map((r) => {
+      const fd = focusDecision({ focus: W.focus, author: r.author, pickedAt: W.reviewFirstAt[r.n] ?? null });
+      const state = !fd.ok ? "paused" : r.n === heldN() ? "held" : W.reviewFirst.includes(r.n) ? "next" : "needs";
+      const why = state === "paused" ? fd.why : state === "held" ? "Waiting for the pace: builds go first (Codex would run out about Friday 09:00)." : state === "next" ? "You picked it with Do next; it goes first." : "Waits for a free review slot.";
+      return { repo: r.repo, n: r.n, title: r.title, url: url(r.repo, r.n), author: r.author, target: null, state, why };
+    }),
+    ...W.reviewed.map((r) => ({ ...r, url: url(r.repo, r.n), target: null, why: r.state === "approved" ? "You approved this push." : "You asked for changes; waits for the author." })),
+  ];
+  return teamView({ rows, focus: W.focus, extraPeople: TEAM });
+}
 export function act(verb, args) {
   const [a, b] = args;
   if (verb === "sync" || verb === "sync-apply") return syncAct(W.sync, verb, args);
@@ -346,9 +371,16 @@ export function act(verb, args) {
     if (W.control.builder !== "on" && W.job?.target !== Number(a)) return { ok: true, output: `Issue ${a} queued. The builder is ${W.control.builder}. (demo)` };
     return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };
   }
+  if (verb === "focus") {
+    let f; try { f = parseFocusArgs(a, b, TEAM); } catch (e) { return { ok: false, output: `${e.message} (demo)` }; }
+    W.focus = nextFocus(W.focus, f.people, f.hours);
+    note(W.focus ? `focus on ${f.people.join(", ")}` : "focus ended");
+    return { ok: true, output: W.focus ? `Focus on ${f.people.join(", ")}${f.hours ? ` for ${f.hours} h` : " until you end it"}. Other people's PRs wait; running reviews finish. (demo)` : "Focus ended. Every PR can be reviewed again. (demo)" };
+  }
   if (verb === "review") {
-    if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES) });
+    if (!W.waiting.some((r) => r.n === Number(a))) W.waiting.push({ n: Number(a), repo: "storefront", title: pick(TITLES), author: "erin" });
     W.reviewFirst = [Number(a), ...W.reviewFirst.filter((x) => x !== Number(a))];
+    W.reviewFirstAt[Number(a)] = Date.now();
     note(`review ${a}`);
     return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };
   }

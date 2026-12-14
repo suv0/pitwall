@@ -40,6 +40,8 @@ jobs:
         run: node core/provider-settings.selftest.mjs
       - name: Pace brake settings, job environment and builds first
         run: node core/usage-settings.selftest.mjs
+      - name: Team and review focus (filtering, persistence, Do next, the pace brake, refusals)
+        run: node core/focus.selftest.mjs
       - name: One-click update (fast-forward only, local edits kept, refusals)
         run: node server/update.selftest.mjs
       - name: TokenEconomizer detection and setup with fake CLIs

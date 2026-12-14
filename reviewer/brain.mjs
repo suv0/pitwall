@@ -6,6 +6,7 @@
 //   node reviewer/brain.mjs pause|resume|stop reviews|all
 //   node reviewer/brain.mjs review <PR number>          put this PR first on the next tick
 //   node reviewer/brain.mjs review-stop <PR number>     end its running review, or skip it until its next push
+//   node reviewer/brain.mjs focus <login,login|none> <hours>  review only these people's PRs (0 h = until you end it)
 //   node reviewer/brain.mjs set rule.reviewer.<key> <value>
 //   node reviewer/brain.mjs defaults                         every setting back to its default (settings.json is copied first)
 //
@@ -18,6 +19,7 @@ import { routingState, pacingState } from '../core/route.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
+import { names, nextFocus, parseFocusArgs, readFocus, teamView, writeFocus } from "../core/focus.mjs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -99,7 +101,7 @@ if (verb && verb !== "--json") {
     const stop = verb === "review-stop";
     const targets = new Set([
       ...(state.jobs ?? []).map(j => `${j.repo}#${j.number}@${j.head}`),
-      ...(state.lastReport ?? []).filter(r => r.ok && r.head).map(r => `${r.key}@${r.head}`),
+      ...(state.lastReport ?? []).filter(r => (r.ok || r.paused) && r.head).map(r => `${r.key}@${r.head}`), // a PR the focus pauses can still be picked
     ]);
     let target = arg;
     if (/^[1-9]\d{0,8}$/.test(arg) && cfg.repos.length === 1) {
@@ -109,8 +111,18 @@ if (verb && verb !== "--json") {
         (!targets.has(target) || !cfg.repos.includes(target.split("#")[0]) || !/@[0-9a-f]{40}$/.test(target)))
       say(false, "Choose a current PR row with its repository and commit.");
     const key = stop ? "stopPr" : "reviewFirst";
-    saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])] });
+    // reviewFirstAt: when each pick was made, so a pick made during a review focus can run past it (core/focus.mjs).
+    saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])], ...(stop ? {} : { reviewFirstAt: { ...(control.reviewFirstAt ?? {}), [String(target)]: now() } }) });
     say(true, `${String(target).split("@")[0]}: ${stop ? "stop or skip requested for this commit" : "requested first on the next tick"}.`);
+  }
+  if (verb === "focus") {
+    // Only the team this reviewer may review (trustedAuthors) can be picked; the file is read by every tick.
+    let f;
+    try { f = parseFocusArgs(arg, arg2, cfg.trustedAuthors); } catch (e) { say(false, e.message); }
+    const next = nextFocus(readFocus(P.focus), f.people, f.hours); // adding or removing people keeps its start and timer
+    writeFocus(P.focus, next);
+    appendLog(cfg, next ? `panel: focus on ${names(next.people)}${next.until ? ` until ${next.until}` : ""}` : "panel: focus ended");
+    say(true, next ? `Focus on ${names(next.people)}${next.until ? ` for ${f.hours} h` : " until you end it"}. Other people's PRs wait; running reviews finish.` : "Focus ended. Every PR can be reviewed again.");
   }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
@@ -164,6 +176,32 @@ const meterAccounts = () => {
 const accounts = meterAccounts();
 const queued = (state.lastReport ?? []).filter((r) => r.ok && !running.some((j) => prKeyOf(j) === r.key));
 function prKeyOf(j) { return `${j.repo}#${j.number}`; }
+// The Team view (core/focus.mjs): each trusted author with the PRs that wait on a review, what is running, and what waits
+// on them. Built from the last tick, so it never calls GitHub.
+function team() {
+  const trusted = new Set(cfg.trustedAuthors.map((a) => String(a).toLowerCase()));
+  const held = state.paceHeld ?? {}, picks = (control.reviewFirst ?? []).map(String);
+  const verdictOf = (key) => history.find((h) => `${h.repo}#${h.number}` === key)?.verdict ?? "";
+  const rows = [];
+  for (const r of state.lastReport ?? []) {
+    if (!r.key || !r.author || !trusted.has(String(r.author).toLowerCase())) continue;
+    const [repo, n] = [r.key.split("#")[0], Number(r.key.split("#")[1])];
+    const target = r.head ? `${r.key}@${r.head}` : null;
+    const run = running.some((j) => prKeyOf(j) === r.key);
+    const picked = picks.includes(String(target)) || (cfg.repos.length === 1 && picks.includes(String(n)));
+    let st = null, why = r.wait ?? r.why ?? "";
+    if (run) st = "reviewing";
+    else if (r.paused === "focus") st = "paused"; // the focus wins: an unfocused PR never reaches the brake
+    else if (held[r.key]) { st = "held"; why = `Waiting for the pace: builds go first (${held[r.key].why})`; }
+    else if (r.ok) st = picked ? "next" : "needs";
+    else if (/already reviewed/.test(r.why ?? "")) { const v = verdictOf(r.key); st = /APPROVE/i.test(v) ? "approved" : "author"; why = st === "approved" ? "You approved this push." : "You reviewed this push; waits for the author."; }
+    else if (/skipped from the panel/.test(r.why ?? "")) { st = "author"; why = "Skipped until the author pushes again."; }
+    else if (/runs failed|retry/.test(r.why ?? "")) st = "needs";
+    if (st) rows.push({ repo, n, title: r.title ?? "", url: prUrl(repo, n), author: r.author, target, state: st, why });
+  }
+  return teamView({ rows, focus: readFocus(P.focus), extraPeople: cfg.trustedAuthors });
+}
+
 const values = Object.fromEntries(CATALOG.map((r) => [r.key, r.key.replace(/^reviewer\./, "").split(".").reduce((o, p) => o?.[p], cfg)]).filter(([, v]) => v !== undefined));
 
 const out = {
@@ -176,7 +214,8 @@ const out = {
     paceHeld: Object.entries(state.paceHeld ?? {}).filter(([, v]) => !v.until || Date.parse(v.until) > Date.now() - 15 * 60_000).map(([key, v]) => ({ repo: key.split("#")[0], n: Number(key.split("#")[1]), head: v.head ?? null, why: v.why, until: v.until ?? null })),
   },
   watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, target: `${j.repo}#${j.number}@${j.head}`, title: j.title, status: "active", step: step(j), lane: j.lane, provider: j.provider ?? j.account ?? null, builder: j.builder ?? 'claude', model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
-  upNext: { review: queued.slice(0, 8).map((r) => ({ repo: r.key.split("#")[0], target: r.head ? `${r.key}@${r.head}` : null, n: Number(String(r.key).split("#")[1]), title: r.title ?? "", why: r.wait ?? "Starts on the next tick.", stuck: false })) },
+  upNext: { review: queued.slice(0, 8).map((r) => ({ repo: r.key.split("#")[0], target: r.head ? `${r.key}@${r.head}` : null, n: Number(String(r.key).split("#")[1]), title: r.title ?? "", author: r.author ?? null, why: r.wait ?? "Starts on the next tick.", stuck: false })) },
+  team: team(),
   health: [
     { name: "Reviewer tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },
     { name: "Posting", color: cfg.post ? "g" : "a", text: cfg.post ? "on: comments are posted" : "dry run: nothing is posted" },
