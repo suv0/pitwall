@@ -263,6 +263,15 @@ svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);fo
 .list>.item{display:grid;grid-template-columns:136px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
 .list>.item:first-child{border-top:0;padding-top:2px}
 .list>.item>.pill{justify-self:start}
+.list>.item.wide{grid-template-columns:minmax(0,1fr) auto}
+details.fold>summary{cursor:pointer;list-style:none;margin:0}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h2::before{content:"▸ ";color:var(--dim)}details.fold[open]>summary h2::before{content:"▾ "}details.fold[open]>summary{margin-bottom:12px}
+details.skmenu{position:relative}details.skmenu>summary{list-style:none;cursor:pointer;color:var(--dim);font-size:13.5px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;min-height:32px;display:flex;align-items:center}
+details.skmenu>summary::-webkit-details-marker{display:none}details.skmenu[open]>summary{color:var(--fg)}
+details.skmenu>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+details.clip>summary{cursor:pointer;list-style:none}details.clip>summary::-webkit-details-marker{display:none}details.clip>summary .mo{color:var(--accent,var(--dim));white-space:nowrap}
+details.clip[open]>summary .cut{display:none}details.clip:not([open]) .full{display:none}
+.skmore{padding:8px 0 2px}
 .list .sub{font-size:13px;color:var(--dim);margin-top:3px}
 .list .meta{display:flex;align-items:center;gap:10px;justify-content:flex-end}
 .prog{height:4px;background:var(--line2);border-radius:2px;margin-top:8px;overflow:hidden;max-width:520px}.prog i{display:block;height:100%;background:var(--accent);border-radius:2px}
@@ -642,14 +651,6 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-builder">
       <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
-      <div class="card" id="projectCard" hidden><div class="sh"><h2>Additional repositories</h2><a href="#setup">Manage</a></div><div id="projectRows"></div></div>
-      <div class="card" id="syncCard" hidden>
-        <div class="sh"><h2>Issue sync</h2><a class="qh" href="#help/issue-sync" aria-label="How Issue sync works" title="How Issue sync works">?</a><span class="note" id="syncNote"></span></div>
-        <div class="synctop"><span id="syncPill"></span><span class="small dim" id="syncWhen"></span><button type="button" id="syncBtn" data-sync="start">Sync now</button></div>
-        <div class="skline" id="syncLine"></div>
-        <div class="small dim" id="syncHelp" style="margin-top:4px"></div><div id="syncReport" aria-live="polite"></div>
-        <details class="skg" id="syncDet" hidden><summary><b>What it found</b><span class="gd" id="syncSum"></span></summary><div class="skbody" id="syncItems"></div></details>
-      </div>
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div><div class="list" id="bldProgress"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div></div>
@@ -657,6 +658,14 @@ a.qh{width:24px;height:24px}
       <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <div class="card"><a href="#follow-up">See pending PRs in PR follow-up</a></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
+      <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
+      <details class="card fold" id="syncCard" hidden>
+        <summary class="sh"><h2>Issue sync</h2><a class="qh" href="#help/issue-sync" aria-label="How Issue sync works" title="How Issue sync works">?</a><span class="note" id="syncFoldNote"></span></summary><div class="small dim" id="syncNote"></div>
+        <div class="synctop"><span id="syncPill"></span><span class="small dim" id="syncWhen"></span><button type="button" id="syncBtn" data-sync="start">Sync now</button></div>
+        <div class="skline" id="syncLine"></div>
+        <div class="small dim" id="syncHelp" style="margin-top:4px"></div><div id="syncReport" aria-live="polite"></div>
+        <details class="skg" id="syncDet" hidden><summary><b>What it found</b><span class="gd" id="syncSum"></span></summary><div class="skbody" id="syncItems"></div></details>
+      </details>
       <div class="grid2">
         <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">Code used for comparison.</div><div id="baseCtl"></div></div>
         <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockCtl"></div></div>
@@ -1548,6 +1557,11 @@ function progressSummary() {
     rows.slice(0,3).map(p => progressNote(p,true)).join("") +
     '<div class="sub"><a href="#follow-up">All PRs and blockers</a></div></div>';
 }
+// f2: "Latest update" is one sentence; a longer note opens with "more".
+function latestUpdate(t) {
+  const first = firstSentence(t), full = String(t).trim();
+  return first === full ? clipBlock(full, 160, "sub", "Latest update:&nbsp;") : `<details class="clip sub"><summary>Latest update:&nbsp;<span class="cut">${esc(first)} <span class="mo">more</span></span><span class="full">${esc(full)}</span></summary></details>`;
+}
 function followUp() {
   const f = S.prFollowUp ?? {}, stale = notLive();
   const rows = f.rows ?? [];
@@ -1557,16 +1571,22 @@ function followUp() {
   const tally = rows.reduce((acc, p) => (acc[statusOf(p)]++, acc), { ready:0, wait:0, unknown:0 });
   $("followSummary").textContent = !f.available ? "This setup has not reported open PRs yet." : f.localOnly ? "Local records only. Open status is not verified." :
     tally.ready + " ready at last check, " + tally.wait + " waiting, " + tally.unknown + " not verified." + (stale ? " These results may be out of date." : "");
-  V("followRows").html = rows.map(p => {
-    const state = statusOf(p), repo = p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"", title = " "+(p.title??"")+(p.author?" · by "+p.author:"");
+  const repoOfRow = (p) => p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"";
+  // f3: grouped by repository (the main one first); a heading names the repository once, so each row says only "PR 3010".
+  const repos = [...new Set(rows.map(p => repoShort(repoOfRow(p)) || ""))].sort((a, b) => (otherRepo(a) - otherRepo(b)) || a.localeCompare(b));
+  const grouped = repos.flatMap(r => rows.filter(p => (repoShort(repoOfRow(p)) || "") === r));
+  let lastRepo = null;
+  V("followRows").html = grouped.map(p => {
+    const state = statusOf(p), repo = repoOfRow(p), title = " "+(p.title??"")+(p.author?" · by "+p.author:"");
+    const rk = repoShort(repo) || "", head = repos.length > 1 && rk !== lastRepo ? '<div class="skwho">' + esc(rk || "Other") + '</div>' : ""; lastRepo = rk;
     const reasons = state === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
     const unique = [...new Set(reasons)];
-    return '<div class="item"><span class="pill ' + tags[state] + '">' + texts[state] +
-      '</span><div><div class="title2">' + refLink("pr", p.n, repo, p.url) + esc(title) + '</div><div class="sub">' +
+    return head + '<div class="item"><span class="pill ' + tags[state] + '">' + texts[state] +
+      '</span><div><div class="title2">' + lk(p.url ?? linkTo(UI.links?.pr, repo, p.n), "PR " + (+p.n)) + esc(title) + '</div><div class="sub">' +
       (p.base ? 'Target: ' + esc(p.base) + ' · ' : '') + esc(unique[0] ?? p.reason ?? "") + '</div>' +
       (unique.length > 1 ? '<details><summary class="small dim">View checks and blockers</summary><div class="sub">' + unique.slice(1).map(esc).join(" · ") + '</div></details>' : '') +
       (p.nextAction && !stale ? '<div class="sub"><strong>Builder</strong> · ' + esc(p.nextAction) + '</div>' : "") +
-      progressNote(p) + (!p.nextAction && p.localNote && !p.progress ? '<div class="sub">Latest update: ' + esc(p.localNote) + '</div>' : '') + '</div></div>';
+      progressNote(p) + (!p.nextAction && p.localNote && !p.progress ? latestUpdate(p.localNote) : '') + '</div></div>';
   }).join("") || (f.available ? '<div class="empty">No PRs in the last snapshot.</div>' : "");
   const d = S.builderDetail ?? {}, tracked = (S.buildQueue ?? []).filter(isPrWork);
   const running = isPrWork(d.job) ? jobRow(d.job) : "";
@@ -1589,10 +1609,32 @@ function resumePreview() {
   bits.push(b.eligible ? `${plural(b.eligible, "issue")} can be built` : "nothing else is eligible");
   return `If you resume: ${bits.join("; ")}${held ? ` (${held} on hold)` : ""}.`;
 }
+// Pitwall b2/b3: a patch prepared on this PC and not pushed yet. One full-width row: whose patch it is, what is still
+// missing and who checks it before anything is pushed (from the brain: writtenOffline, missing[], pushedBy). The models
+// and the brain's raw phase sit in the row's details. An old brain that sends only { n, phase } still shows its phase.
+function checkRow(x) {
+  const who = String(x.by ?? "").trim().split(/\s+/)[0], prov = who ? who[0].toUpperCase() + who.slice(1) : "A coding agent";
+  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [];
+  const text = x.writtenOffline ? `${prov} wrote this patch offline. ${missing.length ? "Not run yet: " + missing.join(", ") + "." : "Its checks are done."} ${x.pushedBy ? esc(x.pushedBy) + " checks it" : "A check that is allowed to push looks at it"} before anything is pushed.` : esc(x.phase ?? "");
+  const det = [x.by ? `Written by ${esc(x.by)}${x.checker ? ", checked by " + esc(x.checker) : ""}.` : "", x.writtenOffline && x.status ? "Last check: " + esc(x.status) + "." : ""].filter(Boolean).join(" ");
+  return `<div class="item wide"><div style="min-width:0;overflow-wrap:anywhere"><strong>${isL(x.n)}</strong><div class="sub">${text}</div>${det ? `<details class="more"><summary>Details</summary><div class="sub">${det}</div></details>` : ""}</div><span></span></div>`;
+}
+// Pitwall b4/f2: a long brain sentence is cut at a word with "…"; the whole text opens in place.
+function clipText(t, max = 140) {
+  const s = String(t ?? "").trim(); if (s.length <= max) return { cut: s, more: false };
+  const sp = s.lastIndexOf(" ", max); return { cut: s.slice(0, sp > max * 0.6 ? sp : max).replace(/[\s,;:·.-]+$/, "") + "…", more: true };
+}
+function clipBlock(t, max, cls = "dim small", lead = "") {
+  const c = clipText(t, max); if (!c.more) return `<div class="${cls}">${lead}${esc(c.cut)}</div>`;
+  return `<details class="clip ${cls}"><summary>${lead}<span class="cut">${esc(c.cut)} <span class="mo">more</span></span><span class="full">${esc(String(t).trim())}</span></summary></details>`;
+}
+// f2: the first sentence of a long update, the rest behind "more".
+function firstSentence(t) { const s = String(t ?? "").trim(), m = /^(.{20,}?[.!?])\s+\S/.exec(s); return m ? m[1] : s; }
 function builder(x) {
   V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
   V("projectRows").html=(S.projects??[]).map(projectInfo).join("");
+  $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.
   const job = d.job ?? b.job, local = localWork(S);
@@ -1601,7 +1643,7 @@ function builder(x) {
   const badge = c.state === "paused" ? '<span class="pill warn">New starts paused</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Limited capacity" : "Some tasks limited") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "eligible issue")}`;
-  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + (S.builderChecks?.length ? '<h3>Local changes awaiting publication</h3><div class="list" aria-label="Prepared changes">'+S.builderChecks.map(x=>'<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(refText("issue",x.n))+'</strong><div class="sub">'+esc(x.phase)+'</div>'+(x.by?'<details class="more"><summary>Models</summary>'+esc([x.by,x.checker].filter(Boolean).join(" → "))+'</details>':"")+'</div></div>').join("")+'</div>' : "");
+  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + (S.builderChecks?.length ? '<h3>Local changes awaiting publication</h3><div class="list" aria-label="Prepared changes">'+S.builderChecks.map(checkRow).join("")+'</div>' : "");
   $("bldNoteRow").hidden = !d.job;
   V("bldJob").html = isPrWork(job) ? '<div class="empty">Working on an open pull request. <a href="#follow-up">See PR follow-up</a>.</div>' : job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">No active issue build. Check PR follow-up for work on existing changes.</div>`;
   V("bldProgress").html = progressSummary();
@@ -1623,8 +1665,8 @@ function builder(x) {
   for (const r of (x.builds ?? []).filter(j => !isPrWork(j))) {
     const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
     const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
-    const tone = bad ? "bad" : r.outcome === "held" ? "warn" : r.outcome === "nothing" ? "mute" : "ok";
-    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? `<div class="dim small" title="${esc(r.note)}">${esc(tidy(r.note).slice(0, 180))}</div>` : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
+    const tone = bad ? "bad" : r.outcome === "held" ? "warn" : ["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute" : "ok";
+    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 140) : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
   V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
@@ -2341,7 +2383,10 @@ function issueSync() {
   const running = y.status === "running" || (syncKick && Date.now() - syncKick < 20000 && y.status !== "running");
   const pill = running ? '<span class="pill info">running</span>' : y.status === "done" ? '<span class="pill ok">done</span>' : y.status === "failed" ? '<span class="pill bad">failed</span>' : y.status === "waiting" ? '<span class="pill warn">waiting for limits</span>' : '<span class="pill mute">never run</span>';
   V("syncPill").html = pill;
-  const next = y.on ? `next automatic run ${y.at} ${UI.tzLabel}` : "daily run is off in Settings";
+  // b6: the daily time is in the page's zone; once it has passed today (or today's run is done) the next one is tomorrow.
+  const ranToday = y.finishedAt && dayKey(y.finishedAt) === dayKey(Date.now()) && hm(y.finishedAt) >= String(y.at);
+  const next = y.on ? `next run ${String(y.at) <= hm(Date.now()) || ranToday ? "tomorrow" : "today"} ${y.at}` : "daily run is off in Settings";
+  $("syncFoldNote").textContent = running ? "running now" : y.status === "failed" ? "last run failed" : y.on ? next : "off";
   $("syncWhen").textContent = running ? `started ${y.startedAt ? when(y.startedAt) : "just now"}${y.phase ? " · " + y.phase : ""}` : y.finishedAt ? `last run ${when(y.finishedAt)} · ${next}` : next;
   $("syncNote").textContent = y.docsSha ? `docs ${y.docsSha} · development ${y.devSha ?? "?"}` : "";
   const btn = $("syncBtn"); btn.disabled = running || (y.scope && !y.on); btn.textContent = running ? "Running…" : y.scope && !y.on?"Paused in Settings":"Sync now";
@@ -2415,6 +2460,8 @@ const SKG = [
 ];
 const skOpen = { close: true, call: true, waiting: false, notcode: false, hidden: false };
 const skNoteOpen = new Set(), skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
+const skAll = new Set(); // b5: groups (or "waiting:<who>") showing every row, not just the first SK_TOP
+const SK_TOP = 5;
 const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept out of the list until the next check shows them changed
 let skSig = "";
 const SK_BTN = { build: ["Do next", "go"], okay: ["Clear hold and queue", "go"], tell: ["Add instructions…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
@@ -2441,7 +2488,12 @@ function skNote(s, n) {
 function skRow(s, shared = { line: "", reason: "" }) {
   if (shared.line) s = { ...s, line: "" };
   if (shared.reason) s = { ...s, reason: "" };
-  const n = +s.issue, btns = s.actions.filter((a) => SK_BTN[a]).map((a) => `<button class="small ${SK_BTN[a][1]}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`).join("");
+  const n = +s.issue, acts = s.actions.filter((a) => SK_BTN[a]);
+  const btn = (a, cls = SK_BTN[a][1]) => `<button class="small ${cls}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`;
+  // b5: the row's one main action stays a button; Close is never the main one, and never red in the menu.
+  const main = ["build", "okay", "unhide"].find((a) => acts.includes(a)) ?? (acts.length === 1 && acts[0] !== "close" ? acts[0] : null);
+  const rest = acts.filter((a) => a !== main);
+  const btns = (main ? btn(main) : "") + (rest.length ? `<details class="skmenu"><summary aria-label="More actions for issue ${n}">More</summary><div>${rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join("")}</div></details>` : "");
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
   return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
@@ -2449,6 +2501,11 @@ function skRow(s, shared = { line: "", reason: "" }) {
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
     + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
+}
+// b5: a long list shows its first SK_TOP rows and one "Show all N" button.
+function skTop(rs, key, sh) {
+  const all = skAll.has(key) || rs.length <= SK_TOP + 1;
+  return (all ? rs : rs.slice(0, SK_TOP)).map((r) => skRow(r, sh)).join("") + (all ? "" : `<div class="skmore"><button type="button" class="small ghost" data-skall="${esc(key)}">Show all ${rs.length}</button></div>`);
 }
 function skips(list) {
   const wrap = $("bldSkipWrap"), box = $("bldSkip");
@@ -2458,7 +2515,7 @@ function skips(list) {
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
   V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
-  const sig = JSON.stringify([rows, [...skTellOpen], skOpen]);
+  const sig = JSON.stringify([rows, [...skTellOpen], skOpen, [...skAll]]);
   if (sig === skSig || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
   skSig = sig;
   put(box, SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
@@ -2466,8 +2523,8 @@ function skips(list) {
     const sharedNote = (sh) => (sh.line || sh.reason ? `<div class="skshared">${esc(sh.line || sh.reason)}${sh.line && sh.reason && sh.reason !== sh.line ? `<span class="sksub">${esc(sh.reason)}</span>` : ""}</div>` : "");
     if (g === "waiting") { // listed by whom they wait on, the longest list first
       const who = new Map(); for (const r of by[g]) { const w = r.who || "Others"; who.set(w, [...(who.get(w) ?? []), r]); }
-      body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => { const sh = skShared(rs); return `<div class="skwho">${esc(w)} (${rs.length})</div>${sharedNote(sh)}${rs.map((r) => skRow(r, sh)).join("")}`; }).join("");
-    } else { const sh = skShared(by[g]); body = by[g].length ? sharedNote(sh) + by[g].map((r) => skRow(r, sh)).join("") : `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`; }
+      body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => { const sh = skShared(rs); return `<div class="skwho">${esc(w)} (${rs.length})</div>${sharedNote(sh)}${skTop(rs, "waiting:" + w, sh)}`; }).join("");
+    } else { const sh = skShared(by[g]); body = by[g].length ? sharedNote(sh) + skTop(by[g], g, sh) : `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`; }
     const bulk = g === "close" && by[g].filter((r) => r.actions.includes("close")).length > 1 ? `<button class="small stop" data-sk="closeall:0">Close all ${by[g].length}</button>` : "";
     return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}" role="img" aria-label="${by[g].length} issue${by[g].length === 1 ? "" : "s"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
   }).join(""));
@@ -2537,6 +2594,7 @@ const skConfirmClose = (rows) => { const one = rows.length === 1; return ask({ t
   list: rows.map((r) => `<li>${isL(r.issue)} · ${esc(r.title ?? "")}<div class="small dim">${esc(r.line ?? "")}</div></li>`).join(""), comment: { label: "Comment posted on GitHub before it closes (edit it if you like)", value: rows[0].closeText || "Closing this, it's no longer needed." } }); };
 const skConfirm = (title, body, yes) => ask({ title, body, yes });
 document.addEventListener("click", async (ev) => {
+  const all = ev.target.closest("[data-skall]"); if (all) { skAll.add(all.dataset.skall); skSig = ""; skips(S?.builderDetail?.skipped ?? []); return; }
   const t = ev.target.closest("[data-sk]"); if (!t) return;
   ev.preventDefault(); ev.stopPropagation(); // the bulk button sits in a <summary>: don't fold the group
   const [verb, num] = t.dataset.sk.split(":"), n = +num;

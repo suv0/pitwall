@@ -414,7 +414,7 @@ Optional reviewCatalog contains repos (trusted owner/repository names) and rows 
 
 ### Independent checks
 
-A review row can set verifying to true while the independent checker runs. The why field describes its progress or the hold. Optional builderChecks lists prepared issues with n, by, checker and phase. Display values are advisory. Controllers retain exclusive responsibility for tests, evidence, permissions and publication.
+A review row can set verifying to true while the independent checker runs. The why field describes its progress or the hold. Optional builderChecks lists prepared issues with n, by, checker and phase. A row may also carry writtenOffline (true when a coding agent wrote the patch on this PC and has not pushed it), missing (the checks not run yet, such as ["tests", "typecheck"]), pushedBy (the label of the check that is allowed to push, such as "Claude") and status (the last check result in a few words). With writtenOffline the page says who wrote it, what is not run yet and who checks it before anything is pushed; without it the page shows phase as sent. Display values are advisory. Controllers retain exclusive responsibility for tests, evidence, permissions and publication.
 
 ### Controller policy
 
