@@ -35,26 +35,21 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-function legacyRoute({ kind, size, buildFirst = false, check = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+// runAnyway: true = skip the pace brake for this one job; a provider key = skip it and use only that account.
+function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
   const accounts = cfg.accounts;
   let model = firstModel(cfg, kind, size);
   const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
   const fresh = usage?.at && now - Date.parse(usage.at) <= cfg.staleMinutes * 60_000;
-  const reads = accounts.map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
+  const pin = typeof runAnyway === "string" ? runAnyway : null;
+  const reads = accounts.filter((acc) => !pin || acc.key === pin).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
   const readable = reads.filter((x) => x.r);
-  if (!readable.length) return base(accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
+  if (pin && !reads.length) return { ...base(accounts[0], { why: `Run anyway asked for ${pin}, which is not a configured account` }), rung: 5, hold: true, waitUntil: iso(now + 5 * 60_000) };
+  if (!readable.length) return base(reads[0]?.acc ?? accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
   let plan = null;
   try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
   const st = (x) => plan?.[x.acc.key]?.state ?? null;
-  // The pace brake per account: held accounts take no new job of this kind; stepDown starts it one model lower.
-  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { pace: cfg.pace, buildFirst, check, now, name: x.acc.label });
-  const unheld = readable.filter((x) => !brake(x).hold);
-  if (!unheld.length) {
-    const until = Math.min(...readable.map((x) => brake(x).waitUntil));
-    return { ...base(readable[0].acc, { why: readable.map((x) => brake(x).why).join("; ") }), rung: 5, hold: true, paceHold: true, priority: priorityOf(kind, size), waitUntil: iso(until) };
-  }
-
   // Caps per model: a cheaper model uses less of a window, so config.caps.byModel may let it fill an account further.
   const capsFor = (m) => ({ ...cfg.caps, ...(cfg.caps.byModel?.[m] ?? {}) });
   // The reserved account is for your own sessions: jobs use it only while it is under the reserve levels.
@@ -62,6 +57,15 @@ function legacyRoute({ kind, size, buildFirst = false, check = false }, { usage,
   const limitsFor = (key, m) => (key === reserveKey ? [cfg.reserve.fiveHour / 100, cfg.reserve.week / 100] : [capsFor(m).fiveHour / 100, capsFor(m).week / 100]);
   // With pacing the week has room until it reaches its goal; the reserve account keeps its own week level.
   const fits = (m) => (x) => { const [lf, lw] = limitsFor(x.acc.key, m); const s = st(x); return x.r.five < lf && (s && x.acc.key !== reserveKey ? s !== "out" : x.r.week < lw); };
+  // The pace brake per account: held accounts take no new job of this kind; stepDown starts it one model lower.
+  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { pace: cfg.pace, buildFirst, check, runAnyway: !!runAnyway, now, name: x.acc.label });
+  const unheld = readable.filter((x) => !brake(x).hold);
+  if (!unheld.length) {
+    const until = Math.min(...readable.map((x) => brake(x).waitUntil));
+    // brakes: what holds each account; roomFor: the accounts only the brake holds (they have room), which Run anyway may use.
+    return { ...base(readable[0].acc, { why: readable.map((x) => brake(x).why).join("; ") }), rung: 5, hold: true, paceHold: true, priority: priorityOf(kind, size), waitUntil: iso(until),
+      brakes: readable.map((x) => brake(x).brake).filter(Boolean), roomFor: readable.filter(fits(model)).map((x) => ({ id: x.acc.key, label: x.acc.label })) };
+  }
   const load = (x) => Math.max(x.r.five, x.r.week);
   const reading = (x) => `${x.acc.key} 5 h ${pct(x.r.five)}, week ${pct(x.r.week)}${st(x) ? ` (${st(x)})` : ""}`;
   const slow = (x) => SLOWNESS[st(x)] ?? 1;

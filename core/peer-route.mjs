@@ -89,7 +89,9 @@ export function classifyJob(job, engine = ENGINE_DEFAULTS) {
 }
 
 export function peerRoute(job, { config, usage, now, history = [], running = 0 }) {
-  const role = roleFor(job), needed = requirementFor(job, config), rows = providerRooms(config, usage, now, history);
+  const role = roleFor(job), needed = requirementFor(job, config), pin = typeof job.runAnyway === 'string' ? job.runAnyway : null;
+  // Run anyway on one provider: only that provider is considered.
+  const rows = providerRooms(config, usage, now, history).filter((r) => !pin || r.p.id === pin);
   const pick = rolePick(config, role);
   if (pick !== 'auto' && (!pick || typeof pick !== 'object' || typeof pick.provider !== 'string' || typeof pick.model !== 'string' || (pick.fallbackToAuto !== undefined && typeof pick.fallbackToAuto !== 'boolean') || Object.keys(pick).some((k) => !['provider', 'model', 'fallbackToAuto'].includes(k)))) throw new Error('invalid fixed role config');
   const eng = engineFor(config), cls = eng ? classifyJob(job, eng) : null;
@@ -99,7 +101,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   // The pace brake per provider (core/pace.mjs brakeOf). A held provider takes no new job of this kind; its room still
   // counts for checking another provider's work (roomFits), because a check is never held.
   const critical = (job.size ?? job.lane) === 'critical' || cls?.category === 'critical';
-  for (const row of rows) row.brake = brakeOf(row.valid ? row.pace : null, job.kind, { pace: config.pace, buildFirst: !!job.buildFirst, check: !!job.check, now, name: row.p.label });
+  for (const row of rows) row.brake = brakeOf(row.valid ? row.pace : null, job.kind, { pace: config.pace, buildFirst: !!job.buildFirst, check: !!job.check, runAnyway: !!job.runAnyway, now, name: row.p.label });
   const pairs = rows.flatMap((row) => row.p.models.map((m) => {
     const x = { row, m, ...availability(row, m, config, now) };
     x.roomFits = x.fits;
@@ -222,7 +224,9 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
   if (paceHeld) {
     const whys = [...new Set(waiting.filter((x) => x.braked).map((x) => x.row.brake.why))];
     const until = Math.min(...waiting.filter((x) => x.braked).map((x) => x.until));
-    return { ...base, why: `${whys.join('; ')}; checks again by ${iso(until)}`, waitUntil: iso(until), paceHold: true, priority: priorityOf(job.kind, job.size ?? job.lane), ...extra };
+    const roomy = [...new Map(waiting.filter((x) => x.braked && x.roomFits).map((x) => [x.row.p.id, { id: x.row.p.id, label: x.row.p.label }])).values()];
+    const brakes = [...new Map(waiting.filter((x) => x.braked && x.row.brake.brake).map((x) => [x.row.p.id, x.row.brake.brake])).values()];
+    return { ...base, why: `${whys.join('; ')}; checks again by ${iso(until)}`, waitUntil: iso(until), paceHold: true, priority: priorityOf(job.kind, job.size ?? job.lane), brakes, roomFor: roomy, ...extra };
   }
   const exclusions = [...new Set(pairs.map((x) => unfit(x) ? `${x.row.p.label}: ${unfit(x)}` : x.fits && unchecked(x) ? `${x.row.p.label}: no provider that checks its work has room` : '').filter(Boolean))];
   return hold(waiting, `${fallback}No provider fits tier ${needed.tier} (floor ${needed.floor})${needed.needs.length ? ` with ${needed.needs.join(', ')}` : ''}; ${[...rows.map((r) => `${r.p.label}: ${r.summary}`), ...exclusions].join('; ')}`, null, extra);

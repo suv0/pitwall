@@ -115,6 +115,18 @@ check("B10 brake off: the build starts on its model", r, !r.hold && r.model === 
 r = route({ kind: "build", size: "screens", check: true }, { usage: usage(runOut.u, runOut.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.3 } } }] });
 check("B11 a builder's independent check is never held", r, !r.hold && r.model === "opus");
 check("B12 priority: critical, then fixes and merges, then builds, then reviews", null, priorityOf("review", "critical") === 1 && priorityOf("fix", "light") === 2 && priorityOf("merge") === 2 && priorityOf("build", "light") === 3 && priorityOf("review", "light") === 4);
+// Run anyway: a person lets one held job skip the brake; usage limits and caps still apply.
+r = BR({ kind: "review", size: "light" }, runOut, fastOnly);
+check("B14 a pace hold names each brake and the accounts with room", r, r.paceHold && r.brakes.length === 2 && r.brakes.some((b) => b.provider === "a" && b.state === "runsOut" && Math.abs(b.runsOutAt - (NOW + 50 * HOUR)) < HOUR) && r.brakes.some((b) => b.provider === "b" && b.state === "fast" && b.runsOutAt === null) && r.roomFor.map((x) => x.id).sort().join() === "a,b");
+r = BR({ kind: "review", size: "light", runAnyway: true }, runOut, fastOnly);
+check("B15 Run anyway: the held review starts", r, !r.hold && !r.paceHold && ["a", "b"].includes(r.account));
+r = BR({ kind: "review", size: "light", runAnyway: "b" }, runOut, fastOnly);
+check("B16 Run anyway on one account: it starts there", r, !r.hold && r.account === "b");
+r = BR({ kind: "review", size: "light", runAnyway: "zz" }, runOut, fastOnly);
+check("B17 Run anyway on an account that does not exist: held, with the reason", r, r.hold && !r.paceHold && /not a configured account/.test(r.why));
+r = route({ kind: "review", size: "light", runAnyway: true }, { usage: usage(acc(0.99, 0.5, 2, 96), acc(0.99, 0.92, 2, 40)), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.882 } } }] });
+check("B18 Run anyway still waits for usage limits (no room in 5 h)", r, r.hold && !r.paceHold);
+check("B19 brakeOf with runAnyway never holds or steps down", null, (() => { const b = brakeOf({ key: "a", state: "fast", runsOut: true, runsOutAt: NOW + HOUR, resetsAt: NOW + 9 * HOUR }, "review", { now: NOW, runAnyway: true }); return !b.hold && !b.stepDown; })());
 check("B13 merges and quick work never brake", null, !brakeOf({ state: "fast", runsOut: true, resetsAt: NOW + HOUR }, "merge", { now: NOW }).hold && !brakeOf({ state: "fast", runsOut: true }, "quick", { now: NOW }).hold);
 
 // Deprecated otherBuilder becomes a peer, retaining configured kinds/sizes and local argv.

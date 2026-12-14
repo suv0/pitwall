@@ -25,7 +25,7 @@ import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText,
 const cfg = loadConfig();
 const P = paths(cfg);
 const REST = process.argv.slice(2).filter((a, i, all) => a !== "--config" && all[i - 1] !== "--config" && !/^--config=/.test(a));
-const [verb, arg, arg2] = REST;
+const [verb, arg, arg2, arg3] = REST;
 const control = readJson(P.control, {});
 const state = readJson(P.state, {});
 const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
@@ -113,7 +113,40 @@ if (verb && verb !== "--json") {
     const key = stop ? "stopPr" : "reviewFirst";
     // reviewFirstAt: when each pick was made, so a pick made during a review focus can run past it (core/focus.mjs).
     saveControl({ ...control, [key]: [...new Set([target, ...(control[key] ?? [])])], ...(stop ? {} : { reviewFirstAt: { ...(control.reviewFirstAt ?? {}), [String(target)]: now() } }) });
-    say(true, `${String(target).split("@")[0]}: ${stop ? "stop or skip requested for this commit" : "requested first on the next tick"}.`);
+    // A click always gets its answer at once: running, held by the pace brake (and why), or put first.
+    const pk = String(target).split("@")[0], held = state.paceHeld?.[pk];
+    const runningNow = (state.jobs ?? []).some((j) => `${j.repo}#${j.number}` === pk);
+    if (stop) say(true, `${pk}: stop or skip requested for this commit.`);
+    if (runningNow) say(true, `${pk}: its review is already running.`);
+    if (held && String(target).endsWith(`@${held.head}`)) say(true, `${pk}: put first, but held right now by the pace brake (${String(held.why).replace(/^pace brake: /, "")}). It starts on its own when the pace allows${(held.roomFor ?? []).length ? ", or press Run anyway on its row" : ""}. Nothing failed.`);
+    say(true, `${pk}: put first. It starts at the next check if a slot and a provider are free.`);
+  }
+  // Run anyway: let one held review skip the pace brake, once, at this commit. Refused unless the brake holds it
+  // now and the router named a provider with room (the provider, if given, must be one of those). Usage limits still apply.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") {
+    if (arg !== "review") say(false, "This brain runs only reviews anyway. Builds you put first never wait for the pace.");
+    let target = String(arg2 ?? "");
+    if (/^[1-9]\d{0,8}$/.test(target) && cfg.repos.length === 1) { const h = state.paceHeld?.[`${cfg.repos[0]}#${target}`]; if (h?.head) target = `${cfg.repos[0]}#${target}@${h.head}`; }
+    const m = /^([\w.-]+\/[\w.-]+)#([1-9]\d{0,8})@([0-9a-f]{40})$/.exec(target);
+    if (!m || !cfg.repos.includes(m[1])) say(false, "Choose a held PR row with its repository and commit.");
+    const key = `${m[1]}#${m[2]}`, name = `${m[1].split("/").pop()} #${m[2]}`;
+    const list = (Array.isArray(control.runAnyway) ? control.runAnyway : []).filter((x) => x && Date.now() - Date.parse(x.at) < 24 * 3600_000);
+    if (verb === "run-anyway-cancel") {
+      if (!list.some((x) => x.target === target)) say(false, `${name}: Run anyway is not set for this commit.`);
+      saveControl({ ...control, runAnyway: list.filter((x) => x.target !== target) });
+      appendLog(cfg, `panel: run anyway cancelled for ${key}`);
+      say(true, `${name}: Run anyway cancelled. It waits for the pace again.`);
+    }
+    if ((state.jobs ?? []).some((j) => `${j.repo}#${j.number}` === key)) say(false, `${name}: its review is already running.`);
+    const held = state.paceHeld?.[key];
+    if (!held || held.head !== m[3]) say(false, `${name} is not held by the pace brake at this commit. Refresh and check its row.`);
+    const room = Array.isArray(held.roomFor) ? held.roomFor : [];
+    if (!room.length) say(false, `${name}: no provider has room for it now, so it would still wait. It starts on its own when one has room.`);
+    if (arg3 && !room.some((r) => r.id === arg3)) say(false, `${name}: ${arg3} has no room for it now.`);
+    saveControl({ ...control, runAnyway: [...list.filter((x) => x.target !== target), { kind: "review", target, ...(arg3 ? { provider: arg3 } : {}), at: now() }] });
+    appendLog(cfg, `panel: run anyway ${key} at ${m[3].slice(0, 8)}${arg3 ? ` on ${arg3}` : ""}: skips the pace brake once`);
+    const on = arg3 ? ` on ${room.find((r) => r.id === arg3).label}` : "";
+    say(true, `${name}: Run anyway set${on}. It skips the pace brake once and starts at the reviewer's next check. Usage limits still apply.`);
   }
   if (verb === "focus") {
     // Only the team this reviewer may review (trustedAuthors) can be picked; the file is read by every tick.
@@ -174,6 +207,8 @@ const meterAccounts = () => {
   return list.length ? list : undefined;
 };
 const accounts = meterAccounts();
+// A Run anyway click still waiting for the tick: { at, provider? } for that exact commit.
+function pendingAnyway(target) { const x = (Array.isArray(control.runAnyway) ? control.runAnyway : []).find((e) => e?.target === target && Date.now() - Date.parse(e.at) < 24 * 3600_000); return x ? { at: x.at, ...(x.provider ? { provider: x.provider } : {}) } : null; }
 const queued = (state.lastReport ?? []).filter((r) => r.ok && !running.some((j) => prKeyOf(j) === r.key));
 function prKeyOf(j) { return `${j.repo}#${j.number}`; }
 // The Team view (core/focus.mjs): each trusted author with the PRs that wait on a review, what is running, and what waits
@@ -211,10 +246,13 @@ const out = {
     headline: ctl !== "on" ? `Reviewer ${ctl}` : running.length ? `Reviewing ${running.length} PR${running.length === 1 ? "" : "s"}${queued.length ? ` · ${queued.length} waiting` : ""}` : queued.length ? `${queued.length} waiting to start` : "Nothing to review",
     checkedMin, held: 0,
     // Reviews the pace brake holds (queued, never failed): docs/state-schema.md reviews.paceHeld.
-    paceHeld: Object.entries(state.paceHeld ?? {}).filter(([, v]) => !v.until || Date.parse(v.until) > Date.now() - 15 * 60_000).map(([key, v]) => ({ repo: key.split("#")[0], n: Number(key.split("#")[1]), head: v.head ?? null, why: v.why, until: v.until ?? null })),
+    paceHeld: Object.entries(state.paceHeld ?? {}).filter(([, v]) => !v.until || Date.parse(v.until) > Date.now() - 15 * 60_000).map(([key, v]) => ({ repo: key.split("#")[0], n: Number(key.split("#")[1]), head: v.head ?? null, why: v.why, until: v.until ?? null,
+      brakes: v.brakes ?? [], roomFor: v.roomFor ?? [], picked: !!v.picked, actions: (v.roomFor ?? []).length ? ["run-anyway"] : [], ...(pendingAnyway(`${key}@${v.head}`) ? { runAnyway: pendingAnyway(`${key}@${v.head}`) } : {}) })),
   },
   watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, target: `${j.repo}#${j.number}@${j.head}`, title: j.title, status: "active", step: step(j), lane: j.lane, provider: j.provider ?? j.account ?? null, builder: j.builder ?? 'claude', model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
-  upNext: { review: queued.slice(0, 8).map((r) => ({ repo: r.key.split("#")[0], target: r.head ? `${r.key}@${r.head}` : null, n: Number(String(r.key).split("#")[1]), title: r.title ?? "", author: r.author ?? null, why: r.wait ?? "Starts on the next tick.", stuck: false })) },
+  upNext: { review: queued.slice(0, 8).map((r) => { const target = r.head ? `${r.key}@${r.head}` : null, ra = target ? pendingAnyway(target) : null;
+    return { repo: r.key.split("#")[0], target, n: Number(String(r.key).split("#")[1]), title: r.title ?? "", author: r.author ?? null, why: r.wait ?? (ra ? "Run anyway is set: starts at the next check." : "Starts on the next tick."), stuck: false,
+      ...(r.hold || ra ? { hold: { ...(r.hold ?? { reason: "pace" }), ...(ra ? { runAnyway: ra } : {}) } } : {}) }; }) },
   team: team(),
   health: [
     { name: "Reviewer tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },

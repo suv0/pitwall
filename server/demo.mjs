@@ -18,6 +18,7 @@ export const UI = {
 
 const T0 = Date.now();
 const MIN = 60_000, H = 60 * MIN, D = 24 * H;
+const HELD = 1219; // the review the pace brake holds in the demo
 const iso = (ms) => new Date(ms).toISOString();
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 // Small seeded random numbers, so the history is the same on every refresh.
@@ -123,6 +124,8 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   focus: null,
   reviewed: [{ n: 1192, repo: "storefront", title: "Search: the empty state names the filter", author: "bob", state: "author" }, { n: 1201, repo: "storefront", title: "Invoices: round the tax line once", author: "carol", state: "author" },
     { n: 1161, repo: "storefront", title: "Product page: lazy-load the gallery", author: "alice", state: "approved" }, { n: 1198, repo: "storefront", title: "Settings: let admins rename a store", author: "erin", state: "approved" }],
+  // Run anyway clicks on held reviews: PR number -> { at, provider? }.
+  anyway: {},
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
   skipped: SKIPPED.map((r) => ({ ...r })),
@@ -223,8 +226,13 @@ export function state() {
       return rows;
     })(),
     reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0,
-      // One review the pace brake holds (2.26.0): Codex would run out before its reset, the others are busy.
-      paceHeld: [{ repo: "example/docs", n: W.waiting[0].n, head: null, why: "pace brake: Codex would run out about Friday 09:00, before its reset; reviews wait, builds go first", until: new Date(Date.now() + 30 * 60_000).toISOString() }] },
+      // A review you picked that the pace brake holds (2.26.0): Claude primary would run out before its
+      // weekly reset, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
+      paceHeld: W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
+        why: "pace brake: Claude primary would run out tomorrow, before its reset; reviews wait, builds go first", until: new Date(Date.now() + 30 * 60_000).toISOString(),
+        brakes: [{ provider: "primary", label: "Claude primary", state: "runsOut", runsOutAt: T0 + 20 * 3600_000 + 47 * MIN, resetsAt: T0 + 3 * 864e5 }],
+        roomFor: [{ id: "primary", label: "Claude primary" }, { id: "review", label: "Claude review" }], picked: W.reviewFirst.includes(HELD), actions: ["run-anyway"],
+        ...(W.anyway[HELD] ? { runAnyway: W.anyway[HELD] } : {}) }] : [] },
     watcher: { state: W.control.reviews, prs },
     team: demoTeam(),
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
@@ -318,7 +326,7 @@ const DEMO_PACK = (n) => ["# Pitwall hand-off (demo)", "", "## The card", "", `-
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
 // The Team view (docs/state-schema.md team): every author with what waits on your review, built by core/focus.mjs.
 const TEAM = ["alice", "bob", "carol", "dana", "erin"];
-const heldN = () => W.waiting[0]?.n; // the one review the pace brake holds in the demo
+const heldN = () => (W.waiting.some((r) => r.n === HELD) ? HELD : null); // the one review the pace brake holds in the demo
 function demoTeam() {
   const url = (repo, n) => `https://github.com/octo-org/${repo}/pull/${n}`;
   const rows = [
@@ -382,7 +390,19 @@ export function act(verb, args) {
     W.reviewFirst = [Number(a), ...W.reviewFirst.filter((x) => x !== Number(a))];
     W.reviewFirstAt[Number(a)] = Date.now();
     note(`review ${a}`);
+    if (W.reviews.some((r) => r.n === Number(a))) return { ok: true, output: `PR ${a}: its review is already running. (demo)` };
+    if (Number(a) === HELD) return { ok: true, output: `PR ${a}: put first, but held right now by the pace brake (Claude primary would run out tomorrow, before its reset). It starts on its own when the pace allows, or press Run anyway on its row. Nothing failed. (demo)` };
     return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };
+  }
+  // Run anyway: only the held review, only on a provider it offered.
+  if (verb === "run-anyway" || verb === "run-anyway-cancel") {
+    const n = Number(String(b ?? "").split("@")[0].split("#").pop()), prov = args[2];
+    if (a !== "review") return { ok: true, output: `Issue ${b} goes first at the next check. Issues put first skip the pace brake. (demo)` };
+    if (verb === "run-anyway-cancel") { if (!W.anyway[n]) return { ok: false, output: `PR ${n}: Run anyway is not set. (demo)` }; delete W.anyway[n]; note(`run anyway cancelled for PR ${n}`); return { ok: true, output: `PR ${n}: Run anyway cancelled. It waits for the pace again. (demo)` }; }
+    if (n !== HELD || W.reviews.some((r) => r.n === n)) return { ok: false, output: `PR ${n} is not held by the pace brake. Refresh and check its row. (demo)` };
+    if (prov && !["primary", "review"].includes(prov)) return { ok: false, output: `PR ${n}: ${prov} has no room for it now. (demo)` };
+    W.anyway[n] = { at: new Date().toISOString(), ...(prov ? { provider: prov } : {}) }; note(`run anyway PR ${n}${prov ? ` on ${prov}` : ""}: skips the pace brake once`);
+    return { ok: true, output: `PR ${n}: Run anyway set${prov ? ` on ${prov === "primary" ? "Claude primary" : "Claude review"}` : ""}. It skips the pace brake once and starts at the reviewer's next check. Usage limits still apply. (demo)` };
   }
   if (verb === "order") {
     const key = a === "build" ? "queue" : "reviewFirst", want = b === "none" ? [] : [...new Set(b.split(",").map(Number))];

@@ -179,6 +179,25 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
   writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused"}));
   check("stale stop is refused",command("o/r#3@"+"b".repeat(40)).code === 1);
   check("exact stop accepted",command(pin).code === 0);
+  { // Run anyway: only a review the pace brake holds at this commit, only on a provider with room, once.
+    const saved = readFileSync(join(data, "state.json"), "utf8"), savedCtl = readFileSync(join(data, "control.json"), "utf8");
+    const ra = (...xs) => run(brain, ["--config", cfgFile, ...xs], env);
+    const ctl = () => JSON.parse(readFileSync(join(data, "control.json"), "utf8"));
+    writeFileSync(join(data, "control.json"), "{}");
+    writeFileSync(join(data, "state.json"), JSON.stringify({ lastReport: [{ key: "o/r#3", ok: true, head }], paceHeld: { "o/r#3": { head, why: "pace brake: A would run out", until: new Date(Date.now() + 9e5).toISOString(), roomFor: [{ id: "a", label: "A" }], picked: true } } }));
+    check("RA1 a provider it did not offer is refused", ra("run-anyway", "review", pin, "b").code === 1 && !ctl().runAnyway);
+    check("RA2 another commit is refused", ra("run-anyway", "review", "o/r#3@" + "b".repeat(40)).code === 1 && !ctl().runAnyway);
+    check("RA3 a PR that is not held is refused", ra("run-anyway", "review", "o/other#3@" + head).code === 1);
+    const ok = ra("run-anyway", "review", pin, "a");
+    check("RA4 the held review is set to run anyway on the offered provider", ok.code === 0 && ctl().runAnyway?.[0]?.target === pin && ctl().runAnyway[0].provider === "a" && ctl().runAnyway[0].kind === "review", ok);
+    const st = JSON.parse(run(brain, ["--config", cfgFile, "--json"], env).out || run(brain, ["--config", cfgFile], env).out || "{}");
+    check("RA5 the state shows the held reason as fields and the pending Run anyway", st.reviews?.paceHeld?.[0]?.picked === true && st.reviews.paceHeld[0].actions?.includes("run-anyway") && st.reviews.paceHeld[0].runAnyway?.provider === "a", st.reviews);
+    check("RA6 cancel takes it back; a second cancel is refused", ra("run-anyway-cancel", "review", pin).code === 0 && !ctl().runAnyway.length && ra("run-anyway-cancel", "review", pin).code === 1);
+    writeFileSync(join(data, "state.json"), JSON.stringify({ lastReport: [{ key: "o/r#3", ok: true, head }], paceHeld: { "o/r#3": { head, why: "pace brake: A", roomFor: [] } } }));
+    check("RA7 no provider with room: refused, it would still wait", ra("run-anyway", "review", pin).code === 1);
+    check("RA8 a build cannot be run anyway by the reviewer", ra("run-anyway", "build", "5").code === 1);
+    writeFileSync(join(data, "state.json"), saved); writeFileSync(join(data, "control.json"), savedCtl);
+  }
   const scoped = run(TICK,["--config",cfgFile],env);
   const afterStop = JSON.parse(readFileSync(join(data,"state.json")));
   check("same-number PR in another repo remains eligible",scoped.code===0 &&

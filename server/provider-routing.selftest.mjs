@@ -230,7 +230,7 @@ assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviews(x)"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String,
+  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });
@@ -313,3 +313,54 @@ assert.match(linked("PR 82: tracked in #91","builder"),/app\/pull\/82.*app\/issu
 assert.match(linked("started build 51","builder"),/app\/issues\/51/);
 assert.match(linked("issue #9","actions"),/issues\/9/);
 assert.doesNotMatch(linked("run 15 min, 2026-12-13, #123abc <img>","builder"),/https:|<img>/);
+
+// Run anyway: the server lets through only a held job's own target and a provider the brain offered for it.
+{
+  const H = "f".repeat(40), T = `acme/shop#12@${H}`;
+  const held = { reviews: { paceHeld: [{ repo: "acme/shop", n: 12, head: H, why: "pace brake: x", roomFor: [{ id: "primary", label: "Primary" }] }] } };
+  const gateRA = runInNewContext(`${gate}\nargsFor`, { CFG: { setKeys: [] }, DEMO: true, demo, cache: { data: held }, validateRoleSetting, loadRouteConfig: demo.routeConfig });
+  assert.deepEqual(Array.from(gateRA("run-anyway", ["review", T])), ["review", T], "run anyway on a held review");
+  assert.deepEqual(Array.from(gateRA("run-anyway", ["review", T, "primary"])), ["review", T, "primary"], "run anyway on an offered provider");
+  assert.deepEqual(Array.from(gateRA("run-anyway", ["review", "12"])), ["review", "12"], "a number is passed on; the brain checks it");
+  assert.deepEqual(Array.from(gateRA("run-anyway", ["build", "409"])), ["build", "409"], "run anyway on a build");
+  assert.deepEqual(Array.from(gateRA("run-anyway-cancel", ["review", T])), ["review", T], "cancel");
+  for (const bad of [["review", T, "review"], ["review", `acme/shop#13@${H}`, "primary"], ["review", T, "rm -rf"], ["review", "x; ls"], ["merge", "12"], ["build", "12", "primary"], ["review"], ["review", T, "primary", "more"]])
+    assert.equal(gateRA("run-anyway", bad), null, `refused: run-anyway ${bad.join(" ")}`);
+  assert.equal(gateRA("run-anyway-cancel", ["review", T, "primary"]), null, "cancel takes no provider");
+  assert.equal(gateRA("run-anyway-cancel", ["build", "12"]), null, "builds have nothing to cancel");
+  // The demo brain: Run anyway only on its held review, the flag shows on the row, and cancel takes it back.
+  const ph = () => demo.state().reviews.paceHeld[0];
+  assert.equal(ph().picked, true, "the demo's held review is a pick");
+  assert.ok(ph().roomFor.length === 2 && ph().actions.includes("run-anyway") && ph().brakes[0].state === "runsOut", "held review carries its reason as fields");
+  assert.equal(demo.act("run-anyway", ["review", "1211"]).ok, false, "a review that is not held is refused");
+  assert.equal(demo.act("run-anyway", ["review", "1219", "codex"]).ok, false, "a provider it did not offer is refused");
+  assert.equal(demo.act("run-anyway", ["review", "1219", "review"]).ok, true);
+  assert.equal(ph().runAnyway.provider, "review", "the row shows Run anyway is set");
+  assert.equal(demo.act("run-anyway-cancel", ["review", "1219"]).ok, true);
+  assert.equal(ph().runAnyway, undefined, "cancel takes it back");
+  assert.match(demo.act("review", ["1219"]).output, /held right now by the pace brake/, "a Review click on a held PR says so at once");
+}
+console.log("run anyway: server gate and demo ok");
+// The held line on the page: worded from fields, with Run anyway only when a provider has room.
+{
+  const p = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const code = p.slice(p.indexOf("const bdD ="), p.indexOf("function dayName(")) + p.slice(p.indexOf("// ---- Held work"), p.indexOf("// After a click (Review"));
+  const NOW = Date.parse("2026-12-14T07:00:00Z");
+  const env = { UI: { tzOffsetHours: 6, tzLabel: "BD" }, MON: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], pad: (n) => String(n).padStart(2, "0"),
+    esc: (s) => String(s ?? "").replace(/[&<>"']/g, ""), ago: (m) => `${m} min ago`, providerName: (id) => id, paceHeld: () => [], paceWhy: (w) => String(w ?? ""), notLive: () => false, S: { reviews: { checkedMin: 2 } }, Date: class extends Date { static now() { return NOW; } } };
+  const H = runInNewContext(`${code}\n({ holdBlock, holdReason })`, env);
+  const h = { reason: "pace", until: "2026-12-14T07:44:00Z", picked: true, actions: ["run-anyway"], roomFor: [{ id: "primary", label: "Primary" }], brakes: [{ provider: "primary", label: "Primary", state: "runsOut", runsOutAt: Date.parse("2026-12-15T06:47:00Z") }] };
+  assert.equal(H.holdReason(h), "Primary would run out tomorrow around 12:47 BD, before its weekly reset, so builds go first");
+  const html = H.holdBlock(h, { kind: "review", target: "a/b#1@x", n: 1 });
+  assert.match(html, /Next check 13:44 BD\. Nothing failed; you asked for it/);
+  assert.match(html, /data-ra="run\|review\|a\/b#1@x\|">Run anyway/);
+  assert.doesNotMatch(html, /Run on /, "one provider with room: no per-provider buttons");
+  assert.match(H.holdBlock({ ...h, roomFor: [{ id: "primary" }, { id: "review" }] }, { target: "t" }), /Run on review/);
+  assert.doesNotMatch(H.holdBlock({ ...h, roomFor: [], actions: [] }, { target: "t" }), /Run anyway/, "no room: no Run anyway");
+  assert.match(H.holdBlock({ ...h, roomFor: [], actions: [] }, { target: "t" }), /No provider has room/);
+  const set = H.holdBlock({ ...h, runAnyway: { at: "x", provider: "primary" } }, { kind: "review", target: "t" });
+  assert.match(set, /Run anyway is set on primary:.*Cancel Run anyway/);
+  assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Codex", state: "fast" }] }, "build"), "Codex is spending faster than its weekly budget, so new builds wait");
+  assert.equal(H.holdReason({ reason: "capacity", text: "no account has room" }), "no account has room");
+}
+console.log("held line on the page ok");

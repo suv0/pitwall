@@ -88,17 +88,21 @@ const stamp = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") 
 // w: one window of pacePlan(); pace: the pace settings (PACE_DEFAULTS merged with config.pace).
 // { hold, stepDown, why, waitUntil }: hold = do not start it on this provider now (queued, never dropped; checked again
 // at waitUntil at the latest); stepDown = start it one model lower. buildFirst = an issue someone put first: never held.
-export function brakeOf(w, kind, { pace = {}, buildFirst = false, check = false, now = Date.now(), name } = {}) {
+// runAnyway = a person pressed Run anyway on this one job: the brake does not act on it at all. Usage limits,
+// caps and the reserve still apply in the router. A hold also says which provider, its state and when it runs out
+// (`brake`), so a panel can word the reason itself instead of parsing `why`.
+export function brakeOf(w, kind, { pace = {}, buildFirst = false, check = false, runAnyway = false, now = Date.now(), name } = {}) {
   const p = { ...PACE_DEFAULTS, ...pace };
   const none = { hold: false, stepDown: false, why: null, waitUntil: null };
-  if (!w || !p.enabled || !p.brake || check || !BRAKE_KINDS.includes(kind) || w.state === "out") return none;
+  if (!w || !p.enabled || !p.brake || check || runAnyway || !BRAKE_KINDS.includes(kind) || w.state === "out") return none;
   const fast = w.state === "fast", runsOut = Boolean(w.runsOut);
   if (!fast && !runsOut) return none;
   const label = `${name ?? w.key} ${runsOut ? `would run out ${stamp(w.runsOutAt)}, before its reset` : "is spending too fast"}`;
   const waitUntil = Math.min(Number.isFinite(w.resetsAt) ? w.resetsAt : Infinity, now + 30 * 60_000);
-  if (kind === "review") return p.holdReviewsWhenFast ? { ...none, hold: true, waitUntil, why: `pace brake: ${label}; reviews wait, builds go first` } : none;
+  const brake = { provider: w.key, label: name ?? w.key, state: runsOut ? "runsOut" : "fast", runsOutAt: runsOut ? w.runsOutAt ?? null : null, resetsAt: Number.isFinite(w.resetsAt) ? w.resetsAt : null };
+  if (kind === "review") return p.holdReviewsWhenFast ? { ...none, hold: true, waitUntil, brake, why: `pace brake: ${label}; reviews wait, builds go first` } : none;
   if (runsOut && p.holdBuildsWhenRunsOut && (kind === "build" || p.runsOutHoldsFixes) && !buildFirst)
-    return { ...none, hold: true, waitUntil, why: `pace brake: ${label}; new ${kind === "build" ? "builds" : "jobs"} wait (issues put first still start)` };
+    return { ...none, hold: true, waitUntil, brake, why: `pace brake: ${label}; new ${kind === "build" ? "builds" : "jobs"} wait (issues put first still start)` };
   return { ...none, stepDown: true, why: `pace brake: ${label}; the ${kind} starts one model down` };
 }
 // Who goes first when work competes for room: critical work, then fixes, finishes and merges on open PRs, then new
