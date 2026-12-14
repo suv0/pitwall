@@ -4,6 +4,10 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+## 2.25.0 (2026-12-14)
+
+- **Risky switches ask first.** Turning on Post reviews to GitHub, AI decides held merges, or CI started by a command shows one sentence on what will happen, with Cancel as the default. Turning them off and every other setting stay one click. The server refuses those values without the confirm step, so a direct API call can't skip it. Brains can mark their own switches with `confirm` in the catalog.
+
 ## 2.24.0 (2026-12-14)
 
 - **Fix hand-offs show when a login got in the way.** A hand-off card can say it started but needs you (amber "Handed off") or that nothing was started (red "Not opened"), with one command to copy, such as the sign-in for the right account. The page only copies it. For brain authors: `handoff.state`, `handoff.cmd` and `handoff.cmdLabel` in docs/state-schema.md, plus how to check a Claude Code login first.
