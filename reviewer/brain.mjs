@@ -14,7 +14,8 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
-import { routingState } from '../core/route.mjs';
+import { routingState, pacingState } from '../core/route.mjs';
+import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
@@ -42,6 +43,7 @@ const CATALOG = [
 ];
 
 function setRule(key, raw) {
+  if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule\./, "");
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
@@ -64,7 +66,7 @@ function setRule(key, raw) {
 // config file itself is kept: the page then still shows it as changed.
 function resetRules() {
   const saved = readJson(P.settings, {});
-  const gone = [];
+  const gone = cfg.router ? resetUsageSettings() : [];
   for (const r of CATALOG) {
     const parts = r.key.replace(/^reviewer./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
@@ -170,6 +172,8 @@ const out = {
   reviews: {
     headline: ctl !== "on" ? `Reviewer ${ctl}` : running.length ? `Reviewing ${running.length} PR${running.length === 1 ? "" : "s"}${queued.length ? ` · ${queued.length} waiting` : ""}` : queued.length ? `${queued.length} waiting to start` : "Nothing to review",
     checkedMin, held: 0,
+    // Reviews the pace brake holds (queued, never failed): docs/state-schema.md reviews.paceHeld.
+    paceHeld: Object.entries(state.paceHeld ?? {}).filter(([, v]) => !v.until || Date.parse(v.until) > Date.now() - 15 * 60_000).map(([key, v]) => ({ repo: key.split("#")[0], n: Number(key.split("#")[1]), head: v.head ?? null, why: v.why, until: v.until ?? null })),
   },
   watcher: { prs: running.map((j) => ({ n: j.number, repo: j.repo, target: `${j.repo}#${j.number}@${j.head}`, title: j.title, status: "active", step: step(j), lane: j.lane, provider: j.provider ?? j.account ?? null, builder: j.builder ?? 'claude', model: j.model, ...(j.account ? { account: j.account } : {}), elapsed: min(j.startedAt), typical: j.minutes, over: (min(j.startedAt) ?? 0) > j.minutes, by: null, url: prUrl(j.repo, j.number) })) },
   upNext: { review: queued.slice(0, 8).map((r) => ({ repo: r.key.split("#")[0], target: r.head ? `${r.key}@${r.head}` : null, n: Number(String(r.key).split("#")[1]), title: r.title ?? "", why: r.wait ?? "Starts on the next tick.", stuck: false })) },
@@ -180,7 +184,8 @@ const out = {
   ],
   needsYou,
   ...(accounts ? { accounts } : {}),
-  rules: { reset: true, catalog: CATALOG, values },
+  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...values, ...(cfg.router ? usageValues() : {}) } },
+  ...(cfg.router ? { pacing: pacingState() } : {}),
   settings: {},
   extra: {
     verdicts: history.map((h) => ({ t: h.at, repo: h.repo, n: h.number, verdict: h.verdict, posted: h.posted === true, event: h.posted ? "COMMENT" : "SAVED" })),

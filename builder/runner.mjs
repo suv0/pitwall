@@ -11,6 +11,7 @@ import { noPushEnv } from "./jobkit.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
+import { jobEnv } from "../core/usage-settings.mjs";
 
 const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId, pushMode, repo, assistance] = process.argv.slice(2);
 const builder = requestedBuilder === "other" ? "cli" : requestedBuilder;
@@ -54,6 +55,7 @@ function launch() {
     if (/\.(cmd|bat)$/i.test(file)) throw new Error("provider batch shims require a shell; configure node and the CLI's script or a native executable");
     return { child: spawn(file, invocation.args, opts), stdin: invocation.stdin, timeoutMs: Math.min(invocation.timeoutMs, (c.caps.jobMinutes[kind] ?? 60) * 60_000) };
   }
+  Object.assign(opts.env, jobEnv(model, size));
   if (selected?.configDir) opts.env.CLAUDE_CONFIG_DIR = selected.configDir;
   if (selected?.tokenEnv && process.env[selected.tokenEnv]) opts.env.CLAUDE_CODE_OAUTH_TOKEN = process.env[selected.tokenEnv];
   if (process.platform !== "win32") return { child: spawn(c.claudeCommand, args, opts), stdin: true };

@@ -2,6 +2,7 @@
 import { route } from "./route.mjs";
 import { parseProbe } from "./meter.mjs";
 import { DEFAULTS } from "./config.mjs";
+import { pacePlan, brakeOf, priorityOf } from "./pace.mjs";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");
 const HOUR = 3600_000;
@@ -76,7 +77,7 @@ check("P1 pacing: the job goes to the account that is behind, on the ceiling mod
 r = R({ kind: "review", size: "light" }, usage(acc(0.1, 0.985, 2, 40), acc(0.5, 0.7, 2, 40)), cfg(), { history: hist(0.9, 0.6, 0.985, 0.7) });
 check("P2 pacing: an account at its 98% week goal takes nothing new", r, r.account === "b");
 
-r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg(), { history: hist(0.9, 0.4, 0.96, 0.5) });
+r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg(), { history: hist(0.95, 0.4, 0.96, 0.5) });
 check("P3 pacing: a week past the fixed 95% cap still runs until the goal", r, r.account === "a" && !r.hold);
 
 r = R({ kind: "build", size: "screens" }, usage(acc(0.1, 0.96, 2, 40), acc(0.95, 0.5, 2, 40)), cfg({ pace: { enabled: false } }), { history: hist(0.9, 0.4, 0.96, 0.5) });
@@ -84,6 +85,37 @@ check("P4 pacing off: the fixed week cap applies again", r, r.rung !== 1 || r.ac
 
 r = R({ kind: "review", size: "light" }, usage(acc(0.2, 0.3, 2, 100), acc(0.2, 0.3, 2, 100)), cfg(), { history: [] });
 check("P5 too few readings: counts as on pace, nothing lifted", r, r.model === "sonnet" && r.pace === "on");
+
+// The pace brake (core/pace.mjs brakeOf). Spending too fast: reviews wait, builds step one model down. Would run out
+// before the reset: new builds wait too (issues put first still start). A builder's check never brakes.
+// runOut: 30% to 50% in 20 h with 96 h left, so it reaches 100% in about 50 h. fastOnly: 88.2% to 92% in 20 h with
+// 40 h left: faster than its budget to 98%, but it ends near 99.6%, under 100%.
+const runOut = { u: acc(0.1, 0.5, 2, 96), was: 0.3 }, fastOnly = { u: acc(0.1, 0.92, 2, 40), was: 0.882 }, calm = { u: acc(0.1, 0.3, 2, 96), was: 0.29 };
+const BR = (job, a, b, over = {}) => R(job, usage(a.u, b.u), cfg(over), { history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: a.was }, b: { w: b.was } } }] });
+const pl = pacePlan(usage(runOut.u, fastOnly.u), { history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.882 } } }], now: NOW });
+check("B1 pacePlan says when a week would run out", pl, pl.a.runsOut === true && Math.abs(pl.a.runsOutAt - (NOW + 50 * HOUR)) < HOUR && pl.b.state === "fast" && pl.b.runsOut === false);
+r = BR({ kind: "review", size: "light" }, runOut, calm);
+check("B2 a review avoids the account that spends too fast", r, !r.hold && r.account === "b");
+r = BR({ kind: "review", size: "light" }, runOut, fastOnly);
+check("B3 every account too fast: the review waits (queued), builds go first", r, r.hold && r.paceHold && r.priority === 4 && /reviews wait, builds go first/.test(r.why) && Date.parse(r.waitUntil) <= NOW + 30 * 60_000);
+r = BR({ kind: "build", size: "screens" }, fastOnly, fastOnly);
+check("B4 too fast but not running out: a build starts one model down", r, !r.hold && r.model === "sonnet" && /one model down: opus -> sonnet/.test(r.why));
+r = BR({ kind: "build", size: "screens" }, runOut, runOut);
+check("B5 every account would run out: a new build waits", r, r.hold && r.paceHold && r.priority === 3 && /new builds wait/.test(r.why));
+r = route({ kind: "build", size: "screens", buildFirst: true }, { usage: usage(runOut.u, runOut.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.3 } } }] });
+check("B6 an issue put first still builds, one model down", r, !r.hold && r.model === "sonnet");
+r = BR({ kind: "fix", size: "screens" }, runOut, runOut);
+check("B7 a fix still starts when a week would run out, one model down", r, !r.hold && r.model === "sonnet");
+r = BR({ kind: "fix", size: "critical" }, runOut, runOut);
+check("B8 critical work keeps its model", r, !r.hold && r.model === "opus" && /critical work keeps its model/.test(r.why));
+r = BR({ kind: "fix", size: "screens" }, runOut, runOut, { pace: { ...DEFAULTS.pace, runsOutHoldsFixes: true } });
+check("B9 Also hold fixes on: the fix waits", r, r.hold && r.paceHold);
+r = BR({ kind: "build", size: "screens" }, runOut, runOut, { pace: { ...DEFAULTS.pace, brake: false } });
+check("B10 brake off: the build starts on its model", r, !r.hold && r.model === "opus");
+r = route({ kind: "build", size: "screens", check: true }, { usage: usage(runOut.u, runOut.u), config: cfg(), now: NOW, history: [{ at: new Date(NOW - 20 * HOUR).toISOString(), a: { a: { w: 0.3 }, b: { w: 0.3 } } }] });
+check("B11 a builder's independent check is never held", r, !r.hold && r.model === "opus");
+check("B12 priority: critical, then fixes and merges, then builds, then reviews", null, priorityOf("review", "critical") === 1 && priorityOf("fix", "light") === 2 && priorityOf("merge") === 2 && priorityOf("build", "light") === 3 && priorityOf("review", "light") === 4);
+check("B13 merges and quick work never brake", null, !brakeOf({ state: "fast", runsOut: true, resetsAt: NOW + HOUR }, "merge", { now: NOW }).hold && !brakeOf({ state: "fast", runsOut: true }, "quick", { now: NOW }).hold);
 
 // Deprecated otherBuilder becomes a peer, retaining configured kinds/sizes and local argv.
 const ob = (over = {}) => ({ enabled: true, tool: "codex", command: ["codex", "exec", "-"], kinds: ["build", "fix", "finish"], sizes: ["words", "light"], when: "claudeLow", ...over });
@@ -162,6 +194,15 @@ r = eRun({ kind: "build", size: "critical" }, onP, onP, fresh, { roles: { builde
 check("E14 a fixed pick keeps its model: engine filters apply to Auto only", r, r.provider === "codex" && r.model === "codex-strong" && !r.hold && r.checkBy);
 r = route({ kind: "build", size: "light" }, { usage: usage(acc(0.2, 0.3), acc(0.5, 0.5)), config: cfg({ engine: { minCapability: 0 } }), now: NOW, history: [] });
 check("E15 engine on an accounts-only config routes through the engine (candidates), not the legacy table", r, !r.hold && Array.isArray(r.candidates) && r.candidates.length === 2);
+
+const runsOutW = { w: 0.6, was: 0.3 };
+E("B14 Codex would run out, Claude on pace: Claude takes the light fix", eRun({ kind: "build", size: "light" }, onP, onP, runsOutW), "primary", null);
+r = eRun({ kind: "build", size: "light" }, runsOutW, runsOutW, runsOutW);
+check("B15 every provider would run out: the build waits, with the brake as the reason", r, r.hold && r.paceHold && /pace brake/.test(r.why));
+r = eRun({ kind: "fix", size: "light" }, runsOutW, runsOutW, fresh);
+check("B16 Claude running out still checks Codex's work: the check is never held", r, !r.hold && r.provider === "codex" && r.checkBy?.provider);
+r = eRun({ kind: "review", size: "light" }, runsOutW, runsOutW, fresh);
+check("B17 a review goes to the provider on pace", r, !r.hold && r.provider === "codex");
 
 let failed = 0;
 for (const c of checks) { if (!c.ok) failed++; console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : "\n     got " + JSON.stringify(c.got)}`); }

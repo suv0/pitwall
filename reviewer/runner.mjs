@@ -13,6 +13,7 @@ import { killCommandTree } from "../builder/common.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { parseRun } from "./plan.mjs";
+import { jobEnv } from "../core/usage-settings.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
 
 const runDir = process.argv[2];
@@ -94,7 +95,7 @@ async function primaryReview() {
       note(logFile, { type: "result", is_error: primary.reason !== "ok" || !answer, result: answer });
       return primary;
     }
-    const env = { ...process.env };
+    const env = { ...process.env, ...jobEnv(job.model, job.size) };
     if (provider?.configDir) env.CLAUDE_CONFIG_DIR = provider.configDir;
     if (provider?.tokenEnv && process.env[provider.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[provider.tokenEnv];
     const reviewTools = config?.providers ? provider.reviewAllowedTools ?? [] : [];

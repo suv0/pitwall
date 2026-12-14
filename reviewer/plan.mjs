@@ -31,7 +31,8 @@ export function reviewMode(st, head, deltaOk = true) {
 }
 
 // Optional Codex second look: a lane can request it but neither require it nor override its quota cap.
-export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude" }) {
+// pace: the Codex window of the pace plan, with brake = whether the pace brake is on (Settings > Usage and pacing).
+export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude", pace = null }) {
   const c = cfg.codex ?? {};
   if (!c.enabled) return { use: false, why: "Codex is off" };
   if (primaryBuilder !== "claude") return { use: false, why: "No independently identified second reviewer for this CLI primary; primary review continues" };
@@ -40,6 +41,9 @@ export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude
   const cap = c.weekCap ?? 60;
   if (!Number.isFinite(cap) || cap < 0 || cap > 100 || weekUsedPct >= cap)
     return { use: false, why: `Codex week at ${Math.round(weekUsedPct)}%, no room under the ${cap}% cap; primary review continues` };
+  // The pace brake: spending too fast, no second looks (critical keeps one); on course to run out, none at all.
+  if (pace?.brake && (pace.runsOut || (pace.state === "fast" && lane !== "critical")))
+    return { use: false, why: `pace brake: Codex ${pace.runsOut ? "would run out before its reset" : "is spending too fast"}; primary review continues` };
   return { use: true, why: `Codex week at ${Math.round(weekUsedPct)}%, under the ${cap}% cap` };
 }
 
