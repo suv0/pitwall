@@ -8,6 +8,10 @@ import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { USAGE_CATALOG } from "../core/usage-settings.mjs";
 import { runOutCards } from "../core/route.mjs";
+import { providersFor } from "../core/providers.mjs";
+import { seatList, seatCards } from "../core/seats.mjs";
+// The demo seat rests for 40 minutes after a made-up overload (the demo writes no files, so the rest state is given here).
+const demoSeats = (now) => seatList(providersFor(routeConfig()), { now, read: () => ({ until: new Date(T0 + 40 * 60e3).toISOString(), why: "the provider answered 529 (overloaded)" }) });
 import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
 
 export const UI = {
@@ -107,7 +111,7 @@ const weekStart = T0 - 4.3 * D;
 const usageHistory = [];
 for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
   const into = (t - (t < weekStart ? weekStart - 7 * D : weekStart)) / (7 * D);
-  usageHistory.push({ at: iso(t), primary: { week: Math.min(0.97, into * 0.95 + rnd() * 0.004), five: rnd() * 0.5 }, review: { week: Math.min(0.97, into * 0.62 + rnd() * 0.004), five: rnd() * 0.4 }, codex: Math.min(0.97, into * 0.5 + rnd() * 0.004), orLeft: 5 - into * 2.4 });
+  usageHistory.push({ at: iso(t), primary: { week: Math.min(0.97, into * 0.95 + rnd() * 0.004), five: rnd() * 0.5 }, review: { week: Math.min(0.97, into * 0.62 + rnd() * 0.004), five: rnd() * 0.4 }, codex: Math.min(0.97, into * 0.5 + rnd() * 0.004) });
 }
 
 // ---- live state ----------------------------------------------------------------------------------
@@ -116,7 +120,6 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
-  openrouter: { on: "on", chores: "on", drafts: "on", weekCapUsd: 5, cheapModel: "auto", midModel: "auto" },
   reviews: [
     { n: 1203, repo: "storefront", title: "Checkout: keep the cart when the session expires", lane: "standard", start: T0 - 14 * MIN, step: "reading the changed files against the spec" },
     { n: 1207, repo: "storefront", title: "Auth: refresh tokens before they expire", lane: "critical", start: T0 - 6 * MIN, step: "second opinion from another model" },
@@ -262,7 +265,7 @@ export function state() {
     stack: { missing: [], unhealthy: [] },
     watch: { alive: true, lastRunMin: 1 },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
-    usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex }, openrouter: { remainingUsd: last.orLeft, limitUsd: 5, weekSpentUsd: 5 - last.orLeft, checkedAt: iso(W.usageAt) } },
+    usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex } },
     providerRouting: (() => {
       const usage = { at: iso(W.usageAt), providers: {
         primary: { week: last.primary.week, fiveHour: 0.31, weekResets: ENDS.primary, fiveResets: now + 2 * H },
@@ -279,7 +282,7 @@ export function state() {
       acc("review", "reviews@example.com", "reviews", last.review.week, REVIEW_FIVE, W.reviews.map((r) => `review ${r.n}`)),
     ],
     routing: {
-      prefs: { ...W.prefs, openrouter: W.openrouter }, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
+      prefs: { ...W.prefs }, defaults: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
       picks: [
         { text: `build → primary account (primary week ${Math.round(last.primary.week * 100)}%, still under its cap)`, model: W.settings["builder.model"] },
         { text: "review → review account (reviews stay on the review account)", model: W.settings["review.model"] },
@@ -287,11 +290,9 @@ export function state() {
       ],
       isDefault: JSON.stringify(W.prefs) === JSON.stringify({ primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } }),
     },
-    openrouter: {
-      models: { cheap: ["fast-small", "tiny-chat"], mid: ["mid-coder", "mid-general"] },
-      week: { runs: 14, usd: Math.round((5 - last.orLeft) * 100) / 100, chores: { runs: 11 }, drafts: { runs: 3 } },
-      lastRun: { at: iso(now - 38 * MIN), model: W.openrouter.cheapModel === "auto" ? "fast-small" : W.openrouter.cheapModel, ok: true },
-    },
+    // A seat (q2): paid by time, no usage meter. Resting after a failure and inside its reminder window, so the
+    // Accounts card and the Needs-you reminder both show in the demo.
+    seats: demoSeats(now),
     settings: W.settings,
     rules: { reset: true, catalog: RULES, values: W.rules },
     authors: AUTHORS,
@@ -304,7 +305,7 @@ export function state() {
       { group: "Production build of main", name: "Web app", port: 8000, what: "what users will get", url: "http://localhost:8000", up: true, note: "commit 4f2a9c1" },
       { group: "Production build of main", name: "API", port: 8400, what: "health check", url: "http://localhost:8400/health", up: true },
     ],
-    needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) }))
+    needsYou: [...W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) })), ...seatCards(demoSeats(now)).map((c) => ({ ...c, since: iso(T0 - 2 * 3600e3) }))]
       // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts and limits.
       .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H, resetsAt: ENDS.codex }] })),
     extra: {
@@ -463,10 +464,8 @@ export function act(verb, args) {
       } catch (e) { return { ok: false, output: e.message }; }
     }
     if (/(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|stdin|input|engine|capability|checkedBy|jobCost)(\.|$)/i.test(a)) return { ok: false, output: "Provider configuration is local-only." };
-    const o = /^route\.openrouter\.(on|chores|drafts|weekCapUsd|cheapModel|midModel)$/.exec(a);
     const m = /^route\.(\w+)\.(mode|weekCap|fiveCap)$/.exec(a);
-    if (o) W.openrouter[o[1]] = o[1] === "weekCapUsd" ? Number(b) : b;
-    else if (m) (W.prefs[m[1]] ??= {})[m[2]] = m[2] === "mode" ? b : Number(b);
+    if (m) (W.prefs[m[1]] ??= {})[m[2]] = m[2] === "mode" ? b : Number(b);
     else W.settings[a] = /^\d+$/.test(b) ? Number(b) : b;
     note(`set ${a} ${b}`);
     return { ok: true, output: `${a} = ${b} (demo)` };
@@ -487,7 +486,8 @@ export function routeConfig() {
       { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }, { id: "haiku", tier: 1, capability: CAP.haiku }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
       { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
       { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4, capability: { words: 8, light: 9, critical: 9 } }, { id: "gpt-6.1-mini", tier: 2, capability: { words: 8, light: 7 } }], tools: ["browser"], meter: "unknown", checkedBy: ["primary", "review"], jobCost: { build: 0.03, fix: 0.01, finish: 0.015 }, command: ["codex", "exec", "-m", "{model}", "-"] },
-      { id: "openrouter", label: "OpenRouter", kind: "cli", models: [{ id: "fast-small", tier: 1 }, { id: "mid-coder", tier: 3 }], tools: [], meter: "unknown", command: ["example-llm", "--model", "{model}", "--prompt", "{promptFile}"] },
+      // A seat: a monthly token plan on an Anthropic-compatible endpoint. No meter; the rest file and end date are local config.
+      { id: "teamseat", label: "Team seat", kind: "claude", configDir: "/demo/.claude-seat", models: [{ id: "seat-large", tier: 4, capability: { words: 8, light: 8 } }], tools: [], meter: "unknown", seat: { endsAt: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), restFile: "/demo/seat-rest.json", remindDays: 7 } },
     ],
     roles: W.providerRoles,
   };
@@ -543,9 +543,6 @@ export function usage() {
     ] },
     { key: "codex", name: "Codex", note: "Codex logs no dollars: each rise of its meter goes to the jobs that were running at the time.", windows: [
       win("Week", 0.12, now + 90 * h, [it(1175, "review", "gpt-6", 0.04, 0, { runs: 2 }), it(1168, "review", "gpt-6", 0.03, 0), it(1171, "review", "gpt-6", 0.02, 0)]),
-    ] },
-    { key: "openrouter", name: "OpenRouter", note: "Dollars against your $5 weekly cap.", windows: [
-      win("Week", 0.28, now + 100 * h, [{ label: "Daily summaries", group: "other:summaries", kind: "chore", model: "deepseek-v4", share: 0.08, usd: 0.4, link: null, runs: 41, running: false }, it(1175, "map", "deepseek-v4", 0.012, 0.06, { runs: 2 }), it(1168, "map", "deepseek-v4", 0.008, 0.04)], { usedUsd: 1.4, capUsd: 5 }),
     ] },
   ] } };
 }

@@ -54,7 +54,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `triage` | `wordsPaths`, `screensPaths`, `criticalPaths`, `ignorePaths` (glob lists: `**` any folders, `*` inside one folder), `criticalMinLines`, `hugeLines`, `hugeFiles`. |
 | `caps` | `minutes` per lane, `silenceMinutes`, `quietDeadMinutes` (no heartbeat for this long: the run is ended, default 10), `startsPer24h`. |
 | `codex` | `enabled`, `weekCap` (percent), `lanes`, `alwaysLanes`, `command`, `model`, `effort`, `minutes`. |
-| `prmap` | `enabled`, `model`, `keyEnv` (the environment variable that holds the key), `weekCapUsd`, `maxDiffChars`. |
+| `prmap` | `enabled`, `endpoint` (any OpenAI-compatible chat completions URL, https only), `model`, `keyEnv` (the environment variable that holds the key), `weekCapUsd`, `maxDiffChars`. |
 
 Settings changed on the panel are saved in `<dataDir>/settings.json` and win over the file.
 
@@ -98,4 +98,4 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 | `codexmeter.mjs`, `prmap.mjs` | The Codex week reading and the PR map worker. |
 | `brain.mjs`, `common.mjs` | The Pitwall brain; config and helpers. |
 | `prompts/` | `review.md` (fixed) and `second-look.md`. Edit them to taste, and keep them fixed. |
-| `selftest.mjs` | `node reviewer/selftest.mjs`: checks lanes, re-reviews, the Codex cap, the PR map cap, prompt order and the dry-run default on fixtures. It calls no GitHub, Claude, Codex or OpenRouter. |
+| `selftest.mjs` | `node reviewer/selftest.mjs`: checks lanes, re-reviews, the Codex cap, the PR map cap, prompt order and the dry-run default on fixtures. It calls no GitHub, Claude, Codex or model API. |

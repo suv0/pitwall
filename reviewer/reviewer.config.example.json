@@ -36,8 +36,9 @@
   },
   "prmap": {
     "enabled": false,
-    "model": "your-provider/a-cheap-model",
-    "keyEnv": "OPENROUTER_API_KEY",
+    "endpoint": "https://your-provider.example/v1/chat/completions",
+    "model": "a-small-model",
+    "keyEnv": "PRMAP_API_KEY",
     "weekCapUsd": 1,
     "maxDiffChars": 60000
   }

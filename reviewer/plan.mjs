@@ -52,6 +52,7 @@ export function codexDecision({ lane, cfg, weekUsedPct, primaryBuilder = "claude
 export function mapDecision({ cfg, spentUsd, hasKey }) {
   const m = cfg.prmap ?? {};
   if (!m.enabled) return { use: false, why: "PR map is off" };
+  if (!m.endpoint) return { use: false, why: "prmap.endpoint is not set" };
   if (!m.model) return { use: false, why: "prmap.model is not set" };
   if (!hasKey) return { use: false, why: `no key in $${m.keyEnv}` };
   if (spentUsd >= m.weekCapUsd) return { use: false, why: `spent $${spentUsd.toFixed(2)} this week, at the $${m.weekCapUsd} cap` };

@@ -1,4 +1,4 @@
-// node reviewer/selftest.mjs: checks of the reviewer's decisions on fixtures. Calls no GitHub, Claude, Codex or OpenRouter.
+// node reviewer/selftest.mjs: checks of the reviewer's decisions on fixtures. Calls no GitHub, Claude, Codex or model API.
 // Exits 1 on any failure.
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -87,9 +87,9 @@ check("33 a week that already reset counts as empty", parseCodexWeek(rl(88, 1000
 check("34 no rate limit line gives null", parseCodexWeek('{"type":"x"}\n') === null);
 
 // ---- PR map ----
-const mp = (o, spent, key = true) => mapDecision({ cfg: cfg({ prmap: { enabled: true, model: "a/b", weekCapUsd: 1, keyEnv: "K", ...o } }), spentUsd: spent, hasKey: key });
+const mp = (o, spent, key = true) => mapDecision({ cfg: cfg({ prmap: { enabled: true, endpoint: "https://x.example/v1/chat/completions", model: "a/b", weekCapUsd: 1, keyEnv: "K", ...o } }), spentUsd: spent, hasKey: key });
 check("35 PR map is off by default", !mapDecision({ cfg: C, spentUsd: 0, hasKey: true }).use);
-check("36 PR map runs under the dollar cap, stops at it, needs a key and a model", mp({}, 0.5).use && !mp({}, 1).use && !mp({}, 0, false).use && !mp({ model: "" }, 0).use);
+check("36 PR map runs under the dollar cap, stops at it, needs an endpoint, a key and a model", mp({}, 0.5).use && !mp({}, 1).use && !mp({}, 0, false).use && !mp({ model: "" }, 0).use && !mp({ endpoint: "" }, 0).use);
 const dir = mkdtempSync(join(tmpdir(), "reviewer-test-"));
 const spend = join(dir, "spend.jsonl");
 writeFileSync(spend, [{ at: new Date().toISOString(), usd: 0.2 }, { at: new Date().toISOString(), usd: 0.3 }, { at: new Date(Date.now() - 9 * 864e5).toISOString(), usd: 5 }].map((x) => JSON.stringify(x)).join("\n"));

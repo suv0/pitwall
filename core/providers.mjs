@@ -1,5 +1,6 @@
 // Local provider catalog and executable contract. No panel data defines a command or path.
 import { otherConfig } from './other-builder.mjs';
+import { validSeat } from './seats.mjs';
 
 export const ROLES = ['builder', 'reviewer', 'quick', 'live'];
 const idOK = (s) => typeof s === 'string' && /^[a-zA-Z0-9_][\w.-]{0,63}$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
@@ -56,7 +57,7 @@ export function providersFor(config) {
     if (meter === 'claude' && p.kind !== 'claude') throw new Error(`provider config: Claude meter requires a Claude account`);
     const out = { ...p, models: normalized, tools: p.tools ?? [], meter, label: p.label || p.id, account: p.id, configDir: p.configDir ?? '', tokenEnv: p.tokenEnv ?? '' };
     if (p.legworkOnly !== undefined && typeof p.legworkOnly !== 'boolean') throw new Error('legworkOnly must be a boolean');
-    if (p.legworkOnly || /^openrouter$/i.test(p.id)) {
+    if (p.legworkOnly) {
       if (p.kind !== 'cli' || out.tools.length || p.checkedBy) throw new Error('legwork providers must be tool-free CLIs without a checker');
       out.legworkOnly = true;
     }
@@ -67,6 +68,8 @@ export function providersFor(config) {
         || (out.input === 'file' && !p.command.includes('{promptFile}')) || !Number.isFinite(out.timeoutSeconds) || out.timeoutSeconds < 1 || out.timeoutSeconds > 36000)
         throw new Error(`provider config: invalid local command, input or timeout for ${p.id}`);
     }
+    // Optional: a provider paid by time with no usage meter (core/seats.mjs).
+    if (!validSeat(p.seat)) throw new Error(`provider config: invalid seat on ${p.id}`);
     if (p.checkedBy !== undefined) out.checkedBy = [p.checkedBy].flat();
     return out;
   });

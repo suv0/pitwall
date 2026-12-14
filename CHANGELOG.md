@@ -4,6 +4,11 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Seats: providers paid by time, with no usage meter.** Mark a provider with `seat` in the local route config (`endsAt`, `restFile`, `remindDays`). Accounts and limits shows one card per seat with no bar (a bar would show a false 0%): ready or resting (until when, why, and whether its jobs fall back to Auto or wait), the roles that use it and the end date. A Needs-you card appears `remindDays` (default 7) before the seat ends, and a red one once it has ended.
+- **OpenRouter is no longer built in.** Its card, its `route.openrouter.*` settings and the name-based legwork rule are gone; `legworkOnly: true` still restricts any provider to bounded legwork. The starter reviewer's PR map takes any OpenAI-compatible endpoint (`prmap.endpoint`) and stays off until one is set.
+- Who does what: a fixed pick says "Your pick: Team seat · seat-large. Falls back to Auto when it is unavailable." instead of what Auto would choose, review rows name a non-Claude provider by its label ("Team seat · seat-large"), and a provider list that fails to load says why instead of leaving the pickers empty.
+- The builder selftest no longer resets role picks in your real panel folder.
+
 - **Pausing the builder says it stops merges too.** The switch help and the Builder page say so, list the PRs that were ready to merge, and offer **Keep merging while paused** (a new setting, off by default; the starter builder's `builder.merge.whilePaused`). With it on, a paused builder still merges and folds ready PRs with no model job; Stopped still stops everything.
 - The Builder page says why nothing builds in one line ("Paused since 19:09. If you resume: ..."), and "Working on" no longer shows saved local patches as running work. Saved patches show once, as "Codex wrote 2 patches offline. Its checks have not run yet".
 - Reviews: queued docs and infra PRs say they wait for their one-at-a-time lane, the headline counts running reviews by lane and free code slots, and a used-up reviewer is named with where reviews run now.
