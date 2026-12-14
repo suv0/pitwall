@@ -188,12 +188,17 @@ async function check(browser, width) {
     const build = jobMeter({kind:"build",elapsed:7});
     const steps = row({...progress,completed:7,total:10});
     const late = jobMeter({kind:"build",elapsed:15});
-    return {active,unknown,quiet,build,steps,late,offline:stale,queued:reviewRow({...pr,status:"waiting",progress}),generic:row({...progress,lastStep:"Tool activity"}),named:reviewRow({...pr,model:"opus",account:"review",progress})};
+    return {active,unknown,quiet,build,steps,late,offline:stale,queued:reviewRow({...pr,status:"waiting",progress}),generic:row({...progress,lastStep:"Tool activity"}),named:reviewRow({...pr,model:"opus",account:"review",progress}),
+      oldWhy:reviewRow({...pr,why:"Review in progress with gpt-6.1-sol.",progress}),peer:reviewRow({...pr,provider:"codex",model:"gpt-6.1-sol",progress})};
   });
   // One line per running review: what, who, model and time; the step only when it is a real step.
   assert.match(cases.active,/>Review · 2 of ~8 min</);
   assert.match(cases.named,/>Review · Claude review · opus · 2 of ~8 min</);
   assert.doesNotMatch(cases.generic,/Tool activity/);
+  assert.match(cases.oldWhy,/>Review · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
+  assert.doesNotMatch(cases.oldWhy,/Review in progress/);
+  assert.match(cases.active,/>Reviewing</, "a reason that says more than the line stays");
+  assert.match(cases.peer,/>Review · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
   assert.match(cases.active,/Tests &lt;private&gt;/);
   assert.match(cases.active,/median of 10/);
   assert.match(cases.active,/25% of usual time/);

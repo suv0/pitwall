@@ -123,15 +123,16 @@ if (verb && verb !== "--json") {
     if (held && String(target).endsWith(`@${held.head}`)) say(true, `${pk}: put first, but held right now by the daily allowance (${String(held.why).replace(/^(pace brake|allowance): /, "")}). It starts on its own when the pace allows${(held.roomFor ?? []).length ? ", or press Run anyway on its row" : ""}. Nothing failed.`);
     say(true, `${pk}: put first. It starts at the next check if a slot and a provider are free.`);
   }
-  // Undo a skip: the PR is queued again at its current commit. A skip not yet read by the tick is simply taken off the
-  // list; one the tick already recorded (skipHead) is cleared by the next tick through control.unskip.
+  // Undo a skip: the PR is queued again at its current commit. The skip comes off the list, and the commit goes on
+  // control.unskip too, so a tick that read the skip before the undo (and recorded skipHead) clears it on its next run.
   if (verb === "review-unskip") {
     const stops = control.stopPr ?? [], st = readJson(P.state, {});
     const single = cfg.repos.length === 1 && /^[1-9]\d{0,8}$/.test(String(arg)) ? `${cfg.repos[0]}#${arg}` : null;
     const hit = (x) => String(x) === String(arg) || (single && (String(x) === String(arg) || String(x).startsWith(single + "@")));
     const recorded = Object.entries(st.prs ?? {}).filter(([k, v]) => v?.skipHead && (`${k}@${v.skipHead}` === String(arg) || k === single)).map(([k, v]) => `${k}@${v.skipHead}`);
     if (!stops.some(hit) && !recorded.length) say(false, "That PR is not skipped.");
-    saveControl({ ...control, stopPr: stops.filter((x) => !hit(x)), ...(recorded.length ? { unskip: [...new Set([...(control.unskip ?? []), ...recorded])] } : {}) });
+    const pinned = stops.filter((x) => hit(x) && /@[0-9a-f]{40}$/.test(String(x))).map(String);
+    saveControl({ ...control, stopPr: stops.filter((x) => !hit(x)), unskip: [...new Set([...(control.unskip ?? []), ...recorded, ...pinned])] });
     appendLog(cfg, `panel: review-unskip ${arg}`);
     say(true, `${String(recorded[0] ?? single ?? arg).split("@")[0]}: skip undone. It is queued again.`);
   }

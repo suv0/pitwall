@@ -243,7 +243,7 @@ assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: String, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
+  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });

@@ -211,7 +211,7 @@ check("51 an over-long review is cut under GitHub's limit and keeps the marker",
     writeFileSync(join(data,"state.json"),JSON.stringify({lastReport:[{key:"o/r#3",ok:true,head}]}));
     check("a new skip of the same commit drops the pending unskip", command(pin).code === 0 && !ctl().unskip?.includes(pin) && ctl().stopPr?.includes(pin));
     writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused",stopPr:[pin]}));
-    check("unskip before the tick read the skip just takes it off the list", run(brain,["--config",cfgFile,"review-unskip",pin],env).code === 0 && !ctl().stopPr?.includes(pin));
+    check("unskip before the tick read the skip takes it off the list and queues the undo", run(brain,["--config",cfgFile,"review-unskip",pin],env).code === 0 && !ctl().stopPr?.includes(pin) && ctl().unskip?.includes(pin));
     writeFileSync(join(data,"state.json"),savedState); writeFileSync(join(data,"control.json"),JSON.stringify({state:"paused",unskip:[pin]}));
     const tk = run(TICK,["--config",cfgFile],env), after = JSON.parse(readFileSync(join(data,"state.json"),"utf8"));
     check("the tick forgets the skipped commit and clears the unskip", !after.prs?.["o/r#3"]?.skipHead && !(ctl().unskip ?? []).length, { tk, prs: after.prs, ctl: ctl() });

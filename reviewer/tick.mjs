@@ -53,9 +53,9 @@ state.prs ??= {}; state.jobs ??= []; state.history ??= []; state.alerts ??= {}; 
 const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const control = readJson(P.control, {});
-const stops = control.stopPr ?? [], first = control.reviewFirst ?? [];
 // Undo of a skip from the panel (brain.mjs review-unskip): forget the skipped commit, so the PR is queued again.
 const unskips = Array.isArray(control.unskip) ? control.unskip : [];
+const stops = (control.stopPr ?? []).filter((x) => !unskips.includes(x)), first = control.reviewFirst ?? [];
 for (const [key, st] of Object.entries(state.prs)) if (st?.skipHead && unskips.includes(`${key}@${st.skipHead}`)) delete st.skipHead;
 // Run anyway: reviews a person let skip the daily allowance, one commit each ({ kind, target: "repo#n@head", provider?, at }).
 // Used once: dropped when the review starts, when the PR moves to another commit or leaves the queue, or after 24 hours.

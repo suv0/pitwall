@@ -664,7 +664,7 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-follow-up">
-      <div class="card"><div class="sh"><h2>Open PRs</h2><a class="qh" href="#help/pr-follow-up" aria-label="How PR follow-up works">?</a></div>
+      <div class="card"><div class="sh"><h2>Pull requests</h2><a class="qh" href="#help/pr-follow-up" aria-label="How PR follow-up works">?</a></div>
         <p class="dim small">Track open PRs here. This page can’t approve or merge them.</p>
         <div class="dim small" id="followSummary"></div><div class="list" id="followRows"></div>
       </div>
@@ -974,6 +974,7 @@ function controlNotes(s) {
   for (const p of switchParts(s)) {
     const c = s.control[p];
     if (metered(c)) add(`${switchLabel(p, c.state)}: quota pause${c.why ? " · " + c.why : ""}`);
+    else if (c.state !== "on" && c.why) add(`${switchLabel(p, c.state)} ${c.state}: ${c.why}`, p === "builder" || p === "reviews" ? p : "overview");
     else if (c.state === "on" && c.quotaLimited) add(`${PART[p]}: ${c.why || "provider capacity is limited"}`);
   }
   if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) add("Builder queue: quota pause until " + s.builder.pausedUntil);
@@ -1254,14 +1255,17 @@ function runLine(kind, who, model, elapsedSec, typicalSec) {
 // Who runs a job, in words: the account's or provider's own label, and the model ("Codex", "maximum effort" for Codex's tiers).
 function runWho(model, account) {
   if (/^codex-(max|strong)$/.test(model ?? "")) return ["Codex", model === "codex-max" ? "maximum effort" : "high effort"];
-  return [account ? acctName(account) : "", model ?? ""];
+  const name = !account ? "" : (S.accounts ?? []).some((a) => a.key === account) ? acctName(account) : otherProvider(account)?.label ?? S.providerRouting?.providers?.find((x) => x.id === account)?.label ?? account;
+  return [name, model ?? ""];
 }
+// An older brain's whole running line is "Review in progress with opus.": the one line above says it, with the model.
+const GENERIC_WHY = /^Review in progress(?: with ([\w-]+(?:\.[\w-]+)*))?\.?$/i;
 function reviewTiming(p) {
   if (p.status !== "active") return "";
   if (notLive()) return '<div class="sub">Updates paused. Waiting for fresh data.</div>';
   const t = p.progress ?? {}, est = Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin) && t.typicalMin > 0 ? t.typicalMin * 60 : null;
   // The account or provider and the model come from the row; an older brain only says "Review in progress with opus."
-  const model = p.model ?? /\bwith ([\w.-]+)\.?$/.exec(String(p.why ?? ""))?.[1] ?? "";
+  const model = p.model ?? GENERIC_WHY.exec(String(p.why ?? ""))?.[1] ?? "";
   const [who, m] = runWho(model, p.account ?? p.provider);
   const step = realStep(t.lastStep), quiet = t.quietSec >= 300;
   return '<div class="reviewTiming"><div class="sub">' + esc(runLine("Review", who || p.providerLabel || "", m, t.elapsedSec, est)) + '</div>' +
@@ -1294,7 +1298,7 @@ function reviewRow(p) {
     const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
     if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
     const why=p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':tidy(p.why);
-    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+(active&&!p.verifying?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
+    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+(active&&!p.verifying&&GENERIC_WHY.test(String(p.why??"").trim())||!why?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused", hd = !act && !paused && holdFor(p);
@@ -1364,8 +1368,8 @@ function verdictRows(list) {
     const text = status ? [v.verdict?.toLowerCase().replaceAll("_", " "), status].filter(Boolean).join(" · ")
       : ev === "REQUEST_CHANGES" ? "changes requested" : ev === "APPROVE" ? "approved" : ev.toLowerCase();
     const round = Number.isInteger(v.round) && v.round > 0 ? v.round : i + 1, many = g.length > 1 || round > 1;
-    const who = typeof v.author === "string" && v.author.trim() ? ` <span class="by">by ${esc(v.author === S.authors?.me ? "you" : v.author)}</span>` : "";
-    return `<tr${i > 0 ? ' class="vround"' : ""}><td class="t">${esc(when(v.t))}</td><td>${refLink("pr", v.n, v.repo, safeUrl(v.url) || null)}${who}</td><td>${many ? `<span class="small dim">Round ${round}:</span> ` : ""}<span class="pill ${cls}">${esc(text)}</span></td></tr>`;
+    const pr = prL(v.n, v.repo, safeUrl(v.url) || null), who = !pr.includes('class="by"') && typeof v.author === "string" && v.author.trim() ? ` <span class="by">by ${esc(v.author === S.authors?.me ? "you" : v.author)}</span>` : "";
+    return `<tr${i > 0 ? ' class="vround"' : ""}><td class="t">${esc(when(v.t))}</td><td>${pr}${who}</td><td>${many ? `<span class="small dim">Round ${round}:</span> ` : ""}<span class="pill ${cls}">${esc(text)}</span></td></tr>`;
   }).reverse().join("")).join("");
 }
 // Reviews the daily allowance holds (reviews.paceHeld): queued with the reason, never shown as failures.
@@ -2148,7 +2152,7 @@ function act(verb, args) {
     try {
       const j = await callDo(verb, args);
       if (["review", "build"].includes(verb)) watchClick(verb, args[0], j.ok === false ? (j.output ?? j.error ?? "no reason given") : null);
-      if (j.ok === false) { sent.delete(key); skipping.delete(String(args[0])); toast("Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
+      if (j.ok === false) { sent.delete(key); skipping.delete(String(args[0])); toast(verb === "review-unskip" ? `The skip stays: ${tidy(j.output ?? j.error ?? "") || "the brain did not take it back"}. The PR is reviewed again after its next push.` : "Not done: " + (tidy(j.output ?? j.error ?? "") || "no reason given"), "bad"); }
       else if (switching) {
         const next = j.state;
         const parts = args[0] === "all" ? switchParts(S) : [args[0]];
@@ -2677,7 +2681,7 @@ document.addEventListener("click", async (ev) => {
     if (!row || notLive()) return toast("Refresh the review list before trying again.", "bad");
     if (!(await ask({ title: (live ? "Stop reviewing " : "Skip this version of ") + refText("pr", row.n, row.repo) + "?",
       danger: live, yes: live ? "Stop review" : "Skip this version", no: "Cancel",
-      body: live ? "This ends the review and discards work in progress. A new push reviews it again." : "Pitwall leaves this commit alone. It reviews the PR again after the next push. You can undo this from the message that follows." }))) return;
+      body: live ? "This ends the review and discards work in progress. A new push reviews it again." : "Pitwall leaves this commit alone. It reviews the PR again after the next push." }))) return;
     if (notLive() || !current() || version(current()) !== before) return toast("The review changed or disconnected. Check its status and try again.", "bad");
     if (!live) skipping.add(part);
   }
