@@ -2633,8 +2633,8 @@ function loadLadderView(d) {
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
     const byCause = new Map();
-    const paced = moved.filter((e) => e.paceHold);
-    if (paced.length) ov.push(line("stale", "warn", `Pace brake: ${paced.map(movePhrase).join("; ")}. Builds go before reviews until the pace allows.`, more));
+    const pHeld = moved.filter((e) => e.paceHold);
+    if (pHeld.length) ov.push(line("stale", "warn", `Pace brake: ${pHeld.map(movePhrase).join("; ")}. Builds go before reviews until the pace allows.`, more));
     for (const e of moved.filter((x) => !x.paceHold)) { const k = e.cause ? `${e.cause.account}|${e.cause.window}` : "?"; if (!byCause.has(k)) byCause.set(k, []); byCause.get(k).push(e); }
     const paced = new Set(); // a pace warning about the same window joins that line instead of repeating the reading
     for (const [k, es] of byCause) {
