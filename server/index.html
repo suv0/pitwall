@@ -540,6 +540,8 @@ details.hsec[open]{padding-bottom:12px}
 /* setup (first run) */
 #p-setup{max-width:880px}
 .suintro h2{font-size:17px;margin-bottom:4px}.suintro p{margin:0}
+.suproj{padding:12px 0;border-top:1px solid var(--line2)}.suopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
+.suopt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;min-height:44px}.suopt.sel{border-color:var(--accent)}.suopt.sel:disabled{cursor:default;opacity:1}
 .sustep{display:flex;flex-direction:column;gap:12px}
 .suhead{display:flex;align-items:center;gap:10px}.suhead h2{font-size:15px;flex:1;min-width:0}
 .sunum{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font:600 13px var(--sans);background:var(--raise);border:1px solid var(--line);flex:none}
@@ -681,8 +683,13 @@ a.qh{width:24px;height:24px}
     </section>
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
-      <div class="card" id="effCard">
-        <div class="sh"><h2>AI efficiency</h2><span id="effAge" class="note"></span></div>
+      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
+      <div class="card" id="wiwCard" hidden><div class="sh"><h2>Usage by task</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits work" title="How limits work">?</a><span class="note" id="wiwNote">which jobs used each limit</span></div><div id="wiw"></div></div>
+      <div class="card"><div class="sh"><h2>Weekly usage</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
+      <div class="card" id="routingCard"><div class="sh"><h2>Model selection examples</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits work" title="How limits work">?</a></div><div id="routing"></div>
+        <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
+      <details class="card fold" id="effCard">
+        <summary class="sh"><h2>AI efficiency</h2><span id="effAge" class="note"></span></summary>
         <p class="sub">Two separate helpers. <b>Pitwall hints</b> are Pitwall's own: short tips added to the prompts of the background jobs it starts, learned from their logs. <b>TokenEconomizer</b> is Microsoft's optional plugin: it runs inside the agent itself (Claude Code, Codex, opencode and others), on whichever provider a job goes to and in your own chats, wherever it is installed. Runs by agent below compare jobs with and without it.</p>
         <h3 style="margin:12px 0 4px">Pitwall hints</h3>
         <div class="row"><label for="effMode">New jobs</label>
@@ -692,17 +699,12 @@ a.qh{width:24px;height:24px}
         <div id="effBody"></div>
         <h3 style="margin:16px 0 4px">TokenEconomizer plugin</h3>
         <div id="teBox" class="small"><p class="sub">Checking…</p></div>
-      </div>
-      <div class="card" id="limitDecisions" hidden></div>
-      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
-      <div class="card" id="routingCard"><div class="sh"><h2>Model selection examples</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits work" title="How limits work">?</a></div><div id="routing"></div>
-        <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
-      <div class="card" id="wiwCard" hidden><div class="sh"><h2>Usage by task</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How limits work" title="How limits work">?</a><span class="note" id="wiwNote">which jobs used each limit</span></div><div id="wiw"></div></div>
-      <div class="card"><div class="sh"><h2>Weekly usage</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
+      </details>
     </section>
 
     <section class="page" id="p-activity">
       <div class="filters" id="filters"></div><p class="dim small">Past events, newest first. See Overview for live progress.</p>
+      <div class="card" id="actDecisions" hidden></div>
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
 
@@ -818,8 +820,8 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-setup"><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
 
     <section class="page" id="p-settings">
-      <div class="card" id="providerSettings" hidden></div>
       <div id="rules" style="display:flex;flex-direction:column;gap:20px"></div>
+      <div class="card" id="providerSettings" hidden></div>
       <div class="card" id="settings"></div>
       <div class="card" id="look"></div>
       <div class="card" id="updCard"><div class="sh"><h2>Updates</h2><span class="note" id="updNote"></span></div><div id="updBody" class="small"><p class="sub">Checking…</p></div></div>
@@ -945,6 +947,8 @@ const STATE_HELP = { on: "Can start jobs when limits allow.", paused: "Finishes 
 const PART_HELP = {
   base: { on: "Keeps the shared review copy fresh.", paused: "Finishes a refresh that is running, then leaves the shared copy as it is.", stopped: "Stops refreshing the shared copy. A refresh that was running was ended." },
   docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
+  // s16: a brain that doesn't say whether merges go on while paused: say that they may stop too.
+  builder: { paused: "Finishes the job it is on, then starts nothing new. Merges stop too, unless Keep merging while paused is on in Settings." },
 };
 const helpFor = (part, state) => part === "builder" && state === "on" && S?.control?.builder?.quotaLimited
   ? S.control.builder.why || "Some jobs are waiting for provider capacity. Check Accounts and limits."
@@ -1700,6 +1704,15 @@ function codexLine(c, cap) {
   const left = Math.max(0, Math.round((1 - w) * 100)), until = c.weekResets ? when(c.weekResets) : "its reset";
   return w >= 1 ? `Used up until ${until}.` : w * 100 >= cap ? `At its ${cap}% cap: no new jobs until ${until}.` : w >= .9 ? `${left}% left until ${until}.` : "Has room for eligible jobs.";
 }
+// a6: when Settings > Who does what picks providers per role, an account's mode and caps only shape Auto.
+const STEER_NOTE = 'Role picks in <a href="#settings">Settings &gt; Who does what</a> come first. This mode and these caps only shape Auto, for roles left on Auto.';
+// a5: the sign-in command is needed in the last 7 days before the login ends; earlier it is folded. A date the page
+// can't read keeps it folded too. A zone word at the end ("10 Jan 2027 20:29 BD") is dropped before reading.
+function signInDays(text) { const ms = Date.parse(String(text ?? "").replace(/\s+[A-Za-z]{2,5}$/, "")); return Number.isFinite(ms) ? (ms - Date.now()) / 864e5 : null; }
+function signInLine(a) {
+  const d = signInDays(a.loginExpires), cmd = `<code style="overflow-wrap:anywhere">${esc(a.signIn)}</code> <button type="button" class="lnk" data-copy="${esc(a.signIn)}">Copy</button>`;
+  return d != null && d <= 7 ? `<div class="small" style="color:var(--warn)">The sign-in ends in ${d < 1 ? "under a day" : plural(Math.floor(d), "day")}. Sign in again with: ${cmd}</div>` : `<details class="more"><summary>Sign-in command</summary><div class="small dim">${cmd}</div></details>`;
+}
 function accounts(x) {
   const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};
   const col = (v, cap) => v == null ? "var(--dim)" : v > .85 || (cap < 100 && v >= cap / 100) ? "var(--bad)" : v >= .6 ? "var(--warn)" : "var(--ok)";
@@ -1715,17 +1728,16 @@ function accounts(x) {
       <div class="small dim">${esc(a.email ?? "")}${a.role ? " · default: " + esc(a.role) : ""}${(a.doingNow ?? []).length ? " · doing: " + esc(a.doingNow.join(", ")) : ""}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
-      ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
-      <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`}
-      ${a.loginExpires ? `<div class="small dim">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? `<div class="small dim">Sign in again with: <code style="overflow-wrap:anywhere">${esc(a.signIn)}</code> <button type="button" class="lnk" data-copy="${esc(a.signIn)}">Copy</button></div>` : ""}${fix}</div>`;
+      ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : peerControl() ? `<details class="more"><summary>Steering for Auto</summary><div class="small dim" style="margin-top:6px">${STEER_NOTE}</div>${steerCtl(a, p)}</details>` : steerCtl(a, p)}
+      ${a.loginExpires ? `<div class="small dim">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? signInLine(a) : ""}${fix}</div>`;
   };
+  const steerCtl = (a, p) => `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
+      <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`;
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
     + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
     : "") + (S.seats ?? []).map(seatCard).join("")
     : `<div class="empty">No provider usage has been reported yet.</div>`;
-  V("limitDecisions").html = decisionsBlock(S.providerRouting?.decisions, true);
-  $("limitDecisions").hidden = !$("limitDecisions").childElementCount;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
@@ -1784,20 +1796,53 @@ function activityLinks(text, src, links = UI.links, repos = S.reviewCatalog?.rep
   }
   return out + esc(text.slice(at));
 }
+// x1: Activity reads as events, not a log. A line is plain words, or "technical" (file paths, process ids, exit codes,
+// timings, raw commit lines, spawn errors): technical lines hide behind "Show technical lines". A brain may mark a row
+// itself with `tech: true` (docs/state-schema.md, Activity). Common review lines are put in words.
+const TECH_RE = /[A-Za-z]:[\\/][^\s]*|\b(?:pid|PID)\s*\d+|\bwith code \d+\b|^timings for\b|^guard:|\bspawnSync\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|^[\w.-]+ \d+: [\w.-]+ [0-9a-f]{7,40}$/;
+function plainEvent(text) {
+  const t = String(text ?? "").trim();
+  let m = /^review started for (.+?) in [\w.-]+ -> .*$/i.exec(t); if (m) return { text: `Review of ${m[1]} started.`, tech: false };
+  m = /^review finished for (.+?) with code (\d+)$/i.exec(t); if (m) return { text: m[2] === "0" ? `Review of ${m[1]} finished.` : `Review of ${m[1]} stopped with an error.`, tech: false };
+  return { text: t, tech: TECH_RE.test(t) };
+}
+let actTech = false; // "Show technical lines"
+const actOpenDays = new Set(); // x2: older days you opened
+// x2: the same line from the same source on the same day becomes one row, even with other lines between (a check
+// that repeats every few minutes). It keeps the newest time, the count and the first time.
+function foldRepeats(rows) {
+  const out = [], seen = new Map();
+  for (const e of rows) {
+    const key = e.src + "\u0000" + dayKey(e.t) + "\u0000" + e.text, p = seen.get(key);
+    if (p) { p.count++; p.first = e.t; } else { const r = { ...e, count: 1, first: e.t }; seen.set(key, r); out.push(r); }
+  }
+  return out;
+}
 function activity(x) {
   const F = [["all", "Everything"], ["reviews", "Reviews"], ["builder", "Builder"], ["autopilot", "Autopilot"], ["actions", "Your actions"]];
-  V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Review log</button>`;
-  let t = "", last = "";
-  for (const e of collapseRepeats(((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter))) {
-    const k = dayKey(e.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}</td></tr>`; last = k; }
-    const full = String(e.text ?? "");
+  V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-acttech="1" aria-pressed="${actTech}">${actTech ? "Hide technical lines" : "Show technical lines"}</button><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Review log</button>`;
+  let t = "", last = "", hiddenTech = 0;
+  const today = dayKey(Date.now());
+  const rows = foldRepeats(((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter)
+    .map((e) => { const p = plainEvent(e.text); return { ...e, raw: String(e.text ?? ""), text: p.text, tech: e.tech === true || p.tech }; }))
+    .filter((e) => { if (e.tech && !actTech) { hiddenTech++; return false; } return true; });
+  const perDay = rows.reduce((m, e) => (m[dayKey(e.t)] = (m[dayKey(e.t)] ?? 0) + 1, m), {});
+  for (const e of rows) {
+    const k = dayKey(e.t), open = k === today || actOpenDays.has(k);
+    if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : `Show ${plural(perDay[k], "event")}`}</button>`}</td></tr>`; last = k; }
+    if (!open) continue;
+    const full = e.raw;
     const oldWait=/^review of (.+?) waits until .*?\(ladder rung \d+\): (.*)$/i.exec(full);
-    const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(full);
+    const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
-    t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
+    t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
   }
-  V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days.</td></tr>`;
-  V("actMore").html = `<span class="dim small">Showing the last ${actDays} days.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
+  V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
+  // s1: the routing decision log lives here, folded, not on Settings
+  const rec = S.providerRouting?.decisions?.recent ?? [];
+  $("actDecisions").hidden = !rec.length;
+  V("actDecisions").html = rec.length ? `<details class="more" style="margin:0"><summary><b>Who got each job</b> · ${plural(rec.length, "recent decision")}</summary>${rec.map((d) => decisionRow(d, true)).join("")}</details>` : "";
+  V("actMore").html = `<span class="dim small">Showing the last ${actDays} days${hiddenTech ? ` · ${plural(hiddenTech, "technical line")} hidden` : ""}.</span>` + (actDays < 30 ? ` <button class="small" data-days="${actDays < 7 ? 7 : 30}">Show ${actDays < 7 ? 7 : 30} days</button>` : "") + (actDays > 2 ? ` <button class="small" data-days="2">Back to 2 days</button>` : "");
 }
 // Settings from the brain's rules catalog. One card per group (r.group, else r.section), switches first and numbers
 // folded under "More settings" (r.advanced overrides that). A switch shows what On and Off do (r.on / r.off) with the
@@ -1862,7 +1907,7 @@ function rulesPage() {
   const shown = cat.filter((r) => ruleVis(r)), changed = shown.filter(ruleChanged), anyChanged = cat.some(ruleChanged), sw = shown.filter((r) => r.type === "bool"), on = sw.filter((r) => ruleVal(r));
   if (!changed.length && setView === "changed") setView = "all";
   const summary = `<div class="card"><div class="sh"><h2>Your settings</h2>${qh("settings", "Settings")}<span class="note">Changes apply at the next check</span></div>
-    <div class="ssum"><div class="stat"><b>${on.length}</b>of ${sw.length} switches on</div><div class="stat${changed.length ? " chg" : ""}"><b>${changed.length}</b>changed from default</div>
+    <div class="ssum">
       <div class="acts"><span class="seg" role="group" aria-label="Show"><button class="${setView === "all" ? "sel" : ""}" aria-pressed="${setView === "all"}" data-sview="all">All</button><button class="${setView === "changed" ? "sel" : ""}" aria-pressed="${setView === "changed"}" data-sview="changed" ${changed.length ? "" : "disabled"}>Changed only</button></span>
       ${R.reset ? `<button class="stop" data-sreset="1" ${anyChanged ? "" : "disabled"}>Reset all to defaults</button>` : ""}</div></div>
     <div class="skey"><span><button class="tsw" role="switch" aria-checked="true" tabindex="-1" aria-hidden="true" inert style="transform:scale(.75)"><span class="knob"></span></button>green means on</span><span><span class="badge">Changed</span>not the default</span><span>↺ Reset puts one back</span></div></div>`;
@@ -1979,7 +2024,8 @@ function providerRoutingView() {
       + (fixed ? `<div class="provider-fallback"><div><span>Fall back to Auto</span><div class="sub">${r.fallbackToAuto ? "On: Auto can choose another provider if this choice is unavailable." : "Off: wait if this provider or model is unavailable."}</div></div><button class="tsw" role="switch" aria-label="${label}: fall back to Auto" aria-checked="${!!r.fallbackToAuto}" data-set2="${key}.fallbackToAuto:${r.fallbackToAuto ? "off" : "on"}"><span class="knob"></span></button></div>` : "");
   }).join("");
   const inventory = providers.length ? `<table class="provider-table"><caption class="sr">Configured providers, model tiers and available room</caption><thead><tr><th scope="col">Provider</th><th scope="col">Models and tiers</th><th scope="col">Room</th></tr></thead><tbody>${providers.map((p) => `<tr><th scope="row">${esc(p.label ?? p.id)}<div class="sub">${(p.tools ?? []).length ? "Tools: " + esc(p.tools.join(", ")) : "No extra tools"}</div></th><td>${(p.models ?? []).map((m) => `<span class="provider-model">${esc(m.id)} <span class="pill mute">Tier ${esc(m.tier)}</span></span>`).join("")}</td><td>${esc(p.room ?? "Unknown")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No providers configured yet.</div>';
-  const why = data.decisions ? `<div class="sh" style="margin-top:20px"><h3>How Pitwall chooses models</h3><span class="note">Select a task to compare providers</span></div>${decisionsBlock(data.decisions, false)}` : "";
+  // s1: only the examples stay here; the log of recent decisions is on Activity.
+  const why = data.decisions?.now?.length ? `<div class="sh" style="margin-top:20px"><h3>How Pitwall chooses models</h3><span class="note">Select a task to compare providers</span></div>${decisionsBlock({ now: data.decisions.now }, false)}${data.decisions.recent?.length ? '<div class="small dim">Who got each recent job: <a href="#activity">Activity</a>.</div>' : ""}` : "";
   const intro = (ro ? "Pitwall chooses a model based on task requirements and remaining capacity." : "Auto considers every configured provider. Fixed choices wait unless you turn on fallback.")
     + (S.pacing?.allowance?.mode === "spread" || S.rules?.values?.["allowance.mode"] === "spread" ? " With the daily allowance on, each provider spends a share of its week per day; when one has used today's share, Auto gives the job to a provider with allowance left. Builds go before reviews." : "");
   V("providerSettings").html = `<div class="sh"><h2>Who does what</h2><span class="note">${ro ? "selected automatically" : "takes effect on the next job"}</span></div><div class="small dim">${intro}</div>${data.error ? `<div class="rerr" role="status">${esc(data.error)}</div>` : ""}${rows}${why}${providers.length ? `<div class="sh" style="margin-top:20px"><h3>Configured providers</h3><span class="note">read only</span></div><div class="small dim">Examples use local settings. Actual jobs may need different tools or models.</div>${inventory}` : ""}`;
@@ -2170,8 +2216,14 @@ async function submitInput(input, verb, args) {
 const RISKY = { "reviewer.post": { values: ["true"], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." },
   "builder.merge.whenHeld": { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." },
   "builder.ci.trigger.method": { values: ["command"], title: "Start CI with a command on this PC?", text: "Pitwall will run the CI command from your config file on this PC whenever a PR's checks don't start." } };
+// s13: a catalog's `confirm` may be the full object or just the sentence; a sentence on a switch means "ask when it is turned on".
+function confirmOf(r) {
+  const c = r?.confirm;
+  if (typeof c === "string" && c.trim()) return r.type === "bool" ? { values: ["true"], text: c.trim() } : null;
+  return c && typeof c === "object" ? c : null;
+}
 function riskyText(key, value) {
-  const k = String(key).replace(/^rule\./, ""), r = S?.rules?.catalog?.find?.((x) => x?.key === k), c = r?.confirm ?? RISKY[k];
+  const k = String(key).replace(/^rule\./, ""), r = S?.rules?.catalog?.find?.((x) => x?.key === k), c = confirmOf(r) ?? RISKY[k];
   return c && Array.isArray(c.values) && c.values.map(String).includes(String(value)) ? { text: String(c.text ?? "This switch acts for you once it is on."), title: String(c.title ?? `Turn on "${r?.label ?? k}"?`) } : null;
 }
 // Every setting the page sends goes through here: a risky value asks first (Cancel is the default), then sends the flag.
@@ -2676,6 +2728,8 @@ $("retryBtn").onclick = () => { $("upd").textContent = "Loading…"; poll(); };
 setInterval(() => { if (!S) return; const was = document.body.classList.contains("notlive"), now = notLive(); if (now) poll(); if (was !== now) render(); }, 10_000)
 
 document.addEventListener("click", async (ev) => {
+  const at = ev.target.closest("[data-acttech],[data-actday]");
+  if (at) { if (at.dataset.acttech) actTech = !actTech; else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
   const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra]");
   if (!t) return;
   if (t.dataset.ra) { // Run anyway / Cancel on a held job
@@ -2802,7 +2856,7 @@ function ruleChange(inp, rk) {
 // Shown instead of the panel when no brain is set (or the one set has never started). Works only on 127.0.0.1.
 let SU = null, suBusy = null, suDraft = null, suErr = {}, suMsg = null, suLoading = false;
 const isLocal = () => ["127.0.0.1", "localhost"].includes(location.hostname);
-const SU_PILL = { ok: ["ok", "Done"], need: ["warn", "Needs you"], warn: ["warn", "Check this"], fail: ["bad", "Failed"], wait: ["mute", "Waiting"], old: ["warn", "Preview again"] };
+const SU_PILL = { ok: ["ok", "Done"], need: ["warn", "Needs you"], warn: ["warn", "Needs a look"], fail: ["bad", "Failed"], wait: ["mute", "Waiting"], old: ["warn", "Preview again"] };
 const suPill = (s) => { const [k, t] = SU_PILL[s] ?? SU_PILL.wait; return `<span class="pill ${k}">${t}</span>`; };
 async function loadSetup(fresh) {
   if (S?.demo) { $("setup").innerHTML = '<div class="card"><h2>Setup is unavailable in the demo</h2><p>The demo uses sample data. Open Pitwall on your computer to connect a repository.</p><a href="#overview">Back to Overview</a></div>'; return; }
@@ -2887,20 +2941,23 @@ function setupPage() {
     <div class="row suact">${SU.on ? `<a class="btn primary" href="#builder">Open the builder</a><button class="stop ghost" data-su="disable" ${dis}>${busy("disable") ? "Turning off…" : "Turn it off"}</button>`
       : `<button class="primary" data-su="enable" ${dis || (dryState !== "ok" ? "disabled" : "")}>${busy("enable") ? "Turning on…" : "Enable builder"}</button>${dryState !== "ok" ? `<span class="small dim">Preview next build first.</span>` : ""}${SC.exists || SU.brainOn ? `<button class="small ghost" data-su="disable" ${dis}>Remove the old schedule</button>` : ""}`}</div>
     ${msg("enable")}${msg("disable")}`;
-  box.innerHTML = `<div class="suintro"><h2>Connect a repository</h2><p class="dim">${SU.managedPrimary?"Manage additional repositories here.":"Choose monitoring or automatic builds. Saving runs a preview. You decide when to enable builds."}</p></div>
+  // u1: the page manages repositories once one is set; each shows its modes as labelled options, the current one marked.
+  const MODES = [["build", "Build and open PRs", (p) => "Builds assigned issues on a separate checkout and opens PRs" + ((p.base || SU.buildTargets?.[p.repo]) ? " against " + (p.base || SU.buildTargets[p.repo]) : "") + "."],
+    ["draft", "Local drafts only", () => "Prepares changes on this PC. Nothing is pushed."], ["monitor", "Monitor only", () => "Reads GitHub activity. Changes nothing."]];
+  box.innerHTML = `<div class="suintro"><h2>${SU.managedPrimary || SU.primary || (SU.projects || []).length ? "Repositories" : "Connect a repository"}</h2><p class="dim">${SU.managedPrimary?"Manage additional repositories here.":"Choose monitoring or automatic builds. Saving runs a preview. You decide when to enable builds."}</p></div>
     ${fails}
     <section class="card"><h2>Repositories</h2>
     ${SU.primary?'<div>Primary · '+esc(SU.primary)+'</div>':""}
     <p class="sub">Additional repositories track your assigned issues and open PRs. ${SU.adapter?"Build opens PRs for verified assigned work. Local drafts stay on this PC.": "Local drafts require a controller that supports them."}</p>
     ${(SU.projects||[]).map(p=>{
       const target=SU.buildTargets?.[p.repo];
-      const btn=(step,label)=>'<button data-su="'+step+'Project" data-project="'+esc(p.repo)+'" '+dis+'>'+esc(label)+'</button>';
-      return '<div class="row suact"><strong>'+esc(p.repo)+'</strong><span>'+esc(p.mode==="build"?"Build → "+p.base:p.mode==="draft"?"Local drafts":"Monitoring")+'</span>'+
-        (target&&p.mode!=="build"&&SU.adapter?btn("build","Build and open PRs"):"")+(p.mode!=="draft"&&SU.adapter?btn("draft","Local drafts only"):"")+(p.mode!=="monitor"?btn("monitor","Monitor only"):"")+btn("remove","Disconnect")+'</div>';
+      const can=(m)=>m==="monitor"||(!!SU.adapter&&(m!=="build"||!!target));
+      const opt=([m,label,line])=>{const cur=p.mode===m;return '<button type="button" role="radio" aria-checked="'+cur+'" class="suopt'+(cur?' sel':'')+'" data-su="'+m+'Project" data-project="'+esc(p.repo)+'" '+(cur?'disabled':dis)+'><b>'+esc(label)+(cur?' · current':'')+'</b><span class="small dim">'+esc(line(p))+'</span></button>';};
+      return '<div class="suproj"><div class="row"><strong>'+esc(p.repo)+'</strong><span class="sp"></span><button type="button" class="lnk small" data-su="removeProject" data-project="'+esc(p.repo)+'" '+dis+'>Disconnect…</button></div><div class="suopts" role="radiogroup" aria-label="Mode for '+esc(p.repo)+'">'+MODES.filter(([m])=>can(m)||p.mode===m).map(opt).join("")+'</div></div>';
     }).join("")}
     <div class="row suact"><label for="newProject">Additional repository</label><input id="newProject" placeholder="owner/name" autocomplete="off"><button data-su="addProject" ${dis}>Add repository</button></div>
     ${["add","remove","draft","monitor","build"].map(k=>msg(k+"Project")).join("")}</section>
-    ${step(1, "Check the tools", T.ok ? "ok" : "need", toolsBody)}
+    ${step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody)}
     ${SU.managedPrimary ? '<p class="sub">Your controller manages the primary repository. Use Builder to pause or resume work.</p>' : step(2, "Your project", projState, projBody)}
     ${SU.managedPrimary?"":step(3, "Dry run", dryState, dryBody)}
     ${SU.managedPrimary?"":step(4, "Enable builder", onState, onBody)}`;

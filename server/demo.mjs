@@ -96,6 +96,9 @@ history.push(
   { t: iso(T0 - 23 * MIN), src: "builder", text: "build 418 started on the primary account (opus)" },
   { t: iso(T0 - 14 * MIN), src: "reviews", text: "PR 1203: review started (standard lane, opus)" },
   { t: iso(T0 - 6 * MIN), src: "reviews", text: "PR 1207: review started (critical lane, fable)" },
+  // Technical lines (a path, a process id, an exit code): Activity hides them behind "Show technical lines".
+  { t: iso(T0 - 13 * MIN), src: "reviews", text: "review started for PR 1203 in slot2 -> C:\\pitwall\\runs\\run-1203.log" },
+  { t: iso(T0 - 12 * MIN), src: "autopilot", text: "guard: core reloading, pid 46368" },
 );
 // The same line every 10 minutes: the Activity page folds these into one row ("×11 · from time to time").
 for (let k = 0; k < 11; k++) history.push({ t: iso(T0 - 80 * MIN - k * 10 * MIN), src: "autopilot", text: "blockers not read: Command failed: gh api graphql (network timeout)" });
@@ -167,12 +170,12 @@ const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D,
 // folds a row under More settings; without it numbers fold and switches show.
 const RULES = [
   ["builder.skipBlockedIssues", "Builder", "Picking issues", "Skip issues labelled Blocked", "Issues waiting on someone else are left alone.", "bool", true, { on: "Blocked issues wait until the label comes off.", off: "Blocked issues are built too, even if they wait on someone." }],
-  ["builder.lightStopsBuilds", "Builder", "Picking issues", "Light mode stops new builds", "Save the account when it runs low.", "bool", true, { on: "When usage is high, only fixes and merges start.", off: "New issue builds start even when usage is high." }],
+  ["builder.lightStopsBuilds", "Builder", "Picking issues", "Light mode stops new builds", "Light mode exists only in Make it last until reset, and only when every Claude account is over the light mark. Codex builds still start.", "bool", true, { on: "In light mode, new Claude builds wait; fixes, merges and Codex builds still start.", off: "New Claude builds start in light mode too." }],
   ["builder.mergeWhilePaused", "Builder", "Merging", "Keep merging while paused", "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges ready PRs (approved, green, clean); no model job runs. With it off, a pause stops merges too.", "bool", false, { on: "A paused builder still merges ready PRs.", off: "A paused builder merges nothing." }],
-  ["builder.mergeReady", "Builder", "Merging", "Merge ready PRs at once", "An approved, green PR with no open thread is merged right away.", "bool", false, { on: "Approved and green means merged within 5 minutes.", off: "Approved PRs wait for you to merge them." }],
+  ["builder.mergeReady", "Builder", "Merging", "Merge ready PRs at once", "An approved, green PR with no open thread is merged right away.", "bool", false, { confirm: "Turn on? The builder will merge approved, green PRs by itself.", on: "Approved and green means merged within 5 minutes.", off: "Approved PRs wait for you to merge them." }],
   ["builder.starts24h", "Builder", "Limits", "Job starts in 24 h", "Most jobs the builder may start in 24 hours.", "num", 0, { min: 0, max: 500, unit: "jobs", zeroMeans: "no limit" }],
   ["builder.fixRounds24h", "Builder", "Limits", "Fix rounds per PR in 24 h", "Fix rounds one PR may get in 24 hours before it waits for you.", "num", 3, { min: 0, max: 50, unit: "rounds", zeroMeans: "no limit" }],
-  ["builder.waitForReviewsMin", "Builder", "Limits", "Wait for running reviews", "A build or fix waits this long for running reviews to finish.", "num", 45, { min: 0, max: 240, unit: "min", zeroMeans: "start at once" }],
+  ["builder.waitForReviewsMin", "Builder", "Limits", "Wait for running reviews", "A build or fix waits this long for running reviews to finish. No effect while builds go first (the default).", "num", 45, { min: 0, max: 240, unit: "min", zeroMeans: "start at once" }],
   ["builder.idleDraftHours", "Builder", "Limits", "Finish untouched drafts after", "An untouched draft PR is finished and opened for review after this long.", "num", 2, { min: 0, max: 72, unit: "hours" }],
   ["builder.capMin.build", "Builder", "Time limits", "Time cap for a build", "A build job is stopped after this long.", "num", 100, { min: 5, max: 600, unit: "min" }],
   ["builder.capMin.fix", "Builder", "Time limits", "Time cap for a fix", "A fix job is stopped after this long.", "num", 50, { min: 5, max: 600, unit: "min" }],
@@ -180,8 +183,8 @@ const RULES = [
   ["review.finishPopup", "Reviews", "", "Pop-up when a review ends", "A small window with a sound when a review finishes.", "bool", true, { on: "You hear and see each finished review.", off: "Reviews finish quietly; check the Reviews page." }],
   ["review.checkEveryMin", "Reviews", "", "Look for new PRs every", "How often the reviewer checks GitHub while nothing is running.", "num", 5, { min: 1, max: 60, unit: "min" }],
   ["review.criticalMinLines", "Reviews", "", "Smallest change for a critical review", "Changes to money, login, migrations or infra get the long critical review from this many changed lines.", "num", 0, { min: 0, max: 5000, unit: "lines", zeroMeans: "any size" }],
-  ["usage.lightAt", "Usage and accounts", "", "Usage that turns light mode on", "Account usage that turns light mode on (fewer jobs).", "num", 80, { min: 50, max: 100, unit: "%", advanced: false }],
-  ["usage.pauseAt", "Usage and accounts", "", "Usage that pauses the part", "Account usage that pauses the builder or reviews.", "num", 95, { min: 50, max: 100, unit: "%", advanced: false }],
+  ["usage.lightAt", "Usage and accounts", "", "Usage that turns light mode on", "Light mode (fewer jobs) starts when every usable account is over this. Only in Make it last until reset.", "num", 80, { min: 50, max: 100, unit: "%", advanced: false }],
+  ["usage.pauseAt", "Usage and accounts", "", "Usage that pauses the part", "The builder or reviews pause when every usable account is over this. The builder keeps going while Codex can build.", "num", 95, { min: 50, max: 100, unit: "%", advanced: false }],
   ["usage.fallback", "Usage and accounts", "", "Step down when limits run low", "Before each job, check the 5-hour window and pick a cheaper step if needed.", "bool", true, { on: "Jobs keep going on a smaller model or fewer at once.", off: "Jobs wait until the account has room again." }],
   ["pc.guard", "PC and upkeep", "", "Watch for runaway programs", "Every 5 minutes, checks which programs keep the CPU busy.", "bool", true, { on: "A card tells you when a program hogs the CPU.", off: "Nothing watches the CPU." }],
   ["handoff.default", "Hand-offs", "", "Fix button uses", "Every Needs you card gets a Fix button for each agent the brain offers, plus Copy context. This one comes first and is the main button.", "choice", "claude", { choices: ["claude", "codex", "gemini"], choiceLabels: { claude: "Claude", codex: "Codex", gemini: "Gemini CLI" } }],

@@ -59,4 +59,27 @@ const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-follow
 assert.ok(bp.indexOf("Working on") < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
 // f3: follow-up rows grouped by repository; each row says only "PR n".
 assert.ok(page.includes('"PR " + (+p.n)') && page.includes("grouped by repository"), "follow-up grouped by repo");
+// x1: technical lines are recognised and common review lines are put in words; x2: repeats fold across other lines.
+const act = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ plainEvent, foldRepeats })", { dayKey: (t) => String(t).slice(0, 10) });
+assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("review started for docs 1271 in docs -> C:\\x\\run.log"))), { text: "Review of docs 1271 started.", tech: false });
+assert.equal(act.plainEvent("review finished for docs 1269 with code 0").text, "Review of docs 1269 finished.");
+assert.equal(act.plainEvent("review finished for docs 1269 with code 1").text, "Review of docs 1269 stopped with an error.");
+for (const t of ["guard: core reloading", "docs 1231: docs b4a24ab", "check failed: spawnSync C:\\node.exe ETIMEDOUT", "timings for docs 1269: 15.7 min", "worker pid 46368 exited"]) assert.equal(act.plainEvent(t).tech, true, t);
+for (const t of ["PR 2992: PR changed or held, recheck next scan", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
+const folded = act.foldRepeats([{ t: "2026-12-14T10", src: "b", text: "x" }, { t: "2026-12-14T09", src: "b", text: "y" }, { t: "2026-12-14T08", src: "b", text: "x" }]);
+assert.equal(folded.length, 2); assert.equal(folded[0].count, 2); assert.equal(folded[0].first, "2026-12-14T08");
+// s13: a plain-sentence confirm on a switch means "ask when it is turned on".
+const conf = vm.runInNewContext(between("// s13: a catalog's `confirm`", "function riskyText") + "\n({ confirmOf })");
+assert.deepEqual(JSON.parse(JSON.stringify(conf.confirmOf({ type: "bool", confirm: "Turn on? It posts." }))), { values: ["true"], text: "Turn on? It posts." });
+assert.equal(conf.confirmOf({ type: "num", confirm: "x" }), null);
+// a5: the sign-in date is read with or without a zone word; an unreadable one keeps the command folded.
+const sig = vm.runInNewContext(between("// a5: the sign-in command", "function signInLine") + "\n({ signInDays })");
+assert.ok(sig.signInDays("10 Jan 2099 20:29 BD") > 7 && sig.signInDays("not a date") === null);
+// s1/s2: Settings start with your settings, no switch-count tile; a4: no decisions on Accounts, AI efficiency folded.
+assert.ok(page.indexOf('id="rules"') < page.indexOf('id="providerSettings"') && !page.includes("switches on</div>"), "Settings first, no count tile");
+assert.ok(!page.includes('id="limitDecisions"') && page.includes('<details class="card fold" id="effCard">'), "Accounts: limits first, AI efficiency folded");
+// u1: Setup names repositories and shows modes as labelled options.
+assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.includes("Disconnect…") && page.includes('"Check coding agents"'), "Setup repository modes");
+// s16: the builder's paused help mentions merges even for a brain that doesn't send mergeWhilePaused.
+assert.ok(/builder: \{ paused: "[^"]*Merges stop too/.test(page), "paused help mentions merges");
 console.log("page selftest ok");

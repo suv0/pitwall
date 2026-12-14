@@ -232,6 +232,16 @@ async function check(browser, width) {
   await page.evaluate(() => setRule("rule.builder.caps.startsPer24h", "5"));
   await page.waitForTimeout(100);
   assert.equal(await dialog.isVisible(), false);
+  // s13: a catalog switch whose confirm is only a sentence asks when it is turned on, and not when it is turned off.
+  await page.evaluate(() => { S.rules = { ...(S.rules ?? {}), catalog: [...(S.rules?.catalog ?? []), { key: "demo.actsForYou", type: "bool", label: "Acts for you", confirm: "Turn on? It will post in your name." }] }; window.__r = setRule("rule.demo.actsForYou", "true"); });
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /post in your name/);
+  await choose(true);
+  await page.waitForTimeout(100);
+  assert.deepEqual(posts.at(-1), { verb: "set", args: ["rule.demo.actsForYou", "true", "confirmed"] });
+  await page.evaluate(() => setRule("rule.demo.actsForYou", "false"));
+  await page.waitForTimeout(100);
+  assert.equal(await dialog.isVisible(), false);
   // Team focus (2.27.0): Focus sends the person and the chosen timer; Add to focus keeps the timer; End focus sends none.
   await page.evaluate(() => { location.hash = "#reviews"; });
   await page.waitForSelector('#teamCard:not([hidden]) [data-focus="+dana"]');
