@@ -263,7 +263,10 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
 
   // ---- step 4: schedule and brain ---------------------------------------------------------------------------------
   const launcher = join(DATA, WIN ? "run-builder.cmd" : "run-builder.sh");
-  const cronLine = () => `*/5 * * * * "${node}" "${TICK}" --config "${BCFG}" >> "${OUT}" 2>&1 ${CRON_MARK}`;
+  // A custom data folder (PITWALL_DATA) goes to the scheduled job too, so the jobs read the same efficiency mode and
+  // write the same run summaries the panel shows. A value with a quote or % is left out rather than quoted unsafely.
+  const dataEnv = process.env.PITWALL_DATA && !/["%\r\n]/.test(process.env.PITWALL_DATA) ? process.env.PITWALL_DATA : null;
+  const cronLine = () => `*/5 * * * * ${dataEnv ? `PITWALL_DATA="${dataEnv}" ` : ""}"${node}" "${TICK}" --config "${BCFG}" >> "${OUT}" 2>&1 ${CRON_MARK}`;
   const ours = line => line.trimEnd().endsWith(CRON_MARK);
   async function readCron() {
     const r = await run("crontab", ["-l"], { timeout: 10_000 });
@@ -325,7 +328,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     mkdirSync(DATA, { recursive: true });
     if (WIN) {
       // conhost --headless keeps a console window from flashing up every 5 minutes.
-      writeFileSync(launcher, `@echo off\r\n"${node}" "${TICK}" --config "${BCFG}" >> "${OUT}" 2>&1\r\n`);
+      writeFileSync(launcher, `@echo off\r\n${dataEnv ? `set "PITWALL_DATA=${dataEnv}"\r\n` : ""}"${node}" "${TICK}" --config "${BCFG}" >> "${OUT}" 2>&1\r\n`);
       const r = await run("schtasks", ["/Create", "/TN", TASK, "/SC", "MINUTE", "/MO", "5", "/TR", `conhost.exe --headless "${launcher}"`, "/F"], { timeout: 20_000 });
       if (!r.ok) return { ok: false, output: "Windows did not create the task: " + (r.err || r.out).trim().slice(0, 300) };
     } else {

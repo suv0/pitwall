@@ -121,7 +121,9 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   sync: syncInit(),
   needs: [
     { key: "build-409", severity: "medium", owner: "you", text: "Issue 409 failed 3 builds and is waiting.", status: "The builder stopped retrying after 3 failures. Fix the cause (often an expired login), then build it again.", since: T0 - 50 * MIN,
-      actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }] },
+      actions: [{ label: "Build again now", verb: "build", args: ["409"] }, { label: "Open issue", url: "https://github.com/octo-org/storefront/issues/409" }],
+      // A hand-off that opened, but on the long-lived token because the account's interactive login had ended.
+      handoff: { to: "claude", state: "warn", text: "Sent to Claude (opus, primary account), on the long-lived token without the phone link: the primary account (you@example.com) needs signing in again (its login reached its time limit).", log: "handoff:demo.md", logLabel: "Open the pack", cmd: "claude auth login --email you@example.com", cmdLabel: "Sign in with" } },
     { key: "repeat-check", severity: "medium", owner: "you", text: "Repeating: reviews failed 4 times in 2 hours (check failed: GitHub request timed out).", status: "The same failure keeps coming back; retrying alone won't help.", since: T0 - 70 * MIN,
       handoffKey: "5e1f0c2a9b7d", actions: [{ label: "Show in Activity", go: "activity", filter: "reviews" }] }, // the Fix buttons are added when the state is sent
     { key: "base", severity: "high", owner: "auto", text: "The review base failed to refresh.", status: "Fixing itself: retrying with a clean copy (try 2 of 3). Reviews use the last good base meanwhile.", since: T0 - 31 * MIN,

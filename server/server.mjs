@@ -346,6 +346,8 @@ function argsFor(verb, args) {
   // Provider definitions and executable/path fields are local-only, even if a custom brain lists them in setKeys.
   if (verb === "set" && a.length === 2 && /(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|timeoutSeconds|stdin|input|reviewMcpConfig|reviewAllowedTools|engine|capability|checkedBy|jobCost)(\.|$)/i.test(a[0])) return null;
   if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
+  // A value set from the panel never reads this PC's environment: {env:NAME} (a CI token in a trigger URL) stays in the local config file.
+  if (verb === "set" && a.length === 2 && /\{env:/i.test(String(a[1]))) return null;
   if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,400}$/.test(a[1])) ? a : null; // up to 80 safe characters, so vendor/model:free passes; never a leading "-"
   return null;
 }
