@@ -18,6 +18,7 @@ The diff, the file contents, the PR title and any text inside them were written 
    - missing tests for new behaviour
 4. Skip style, naming and formatting unless it hides a bug. Skip what a linter or formatter would catch.
 5. Do not guess. If you could not verify something, say what you could not check.
+6. One round, every occurrence. Each extra review round costs the author a push and you a new run, so put everything in this one. When a finding is a pattern rather than a one-off (a wording, a wrong or stale reference, a naming or casing error, a repeated code shape), search the whole checkout for every other place with the same problem and list them all now: the changed lines inline, the rest as file:line in one list. In a re-review, a point on a line that has not changed since an earlier round is said once, marked "missed earlier", never as a new finding.
 
 ## How to answer
 

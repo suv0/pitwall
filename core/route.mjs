@@ -6,10 +6,11 @@
 import { refreshAuto } from './auto.mjs';
 import { DEFAULTS, loadRouteConfig } from "./config.mjs";
 import { readCache, readUsage } from "./meter.mjs";
-import { pacePlan, readHistory, SLOWNESS } from "./pace.mjs";
+import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, PACE_DEFAULTS } from "./pace.mjs";
+export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
-import { peerRoute, peerState } from './peer-route.mjs';
+import { peerRoute, peerState, providerRooms } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dataDir } from "./config.mjs";
@@ -34,7 +35,7 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+function legacyRoute({ kind, size, buildFirst = false, check = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
   const accounts = cfg.accounts;
   let model = firstModel(cfg, kind, size);
@@ -46,6 +47,13 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
   let plan = null;
   try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
   const st = (x) => plan?.[x.acc.key]?.state ?? null;
+  // The pace brake per account: held accounts take no new job of this kind; stepDown starts it one model lower.
+  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { pace: cfg.pace, buildFirst, check, now, name: x.acc.label });
+  const unheld = readable.filter((x) => !brake(x).hold);
+  if (!unheld.length) {
+    const until = Math.min(...readable.map((x) => brake(x).waitUntil));
+    return { ...base(readable[0].acc, { why: readable.map((x) => brake(x).why).join("; ") }), rung: 5, hold: true, paceHold: true, priority: priorityOf(kind, size), waitUntil: iso(until) };
+  }
 
   // Caps per model: a cheaper model uses less of a window, so config.caps.byModel may let it fill an account further.
   const capsFor = (m) => ({ ...cfg.caps, ...(cfg.caps.byModel?.[m] ?? {}) });
@@ -63,23 +71,28 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
     const top = Math.max(...limitsFor(x.acc.key, m));
     const advice = load(x) >= 0.85 * top || (running > 0 && load(x) >= 0.7 * top)
       ? `rung 2 (advisory): ${x.acc.key} is close to its caps, run fewer jobs at once${running > 0 ? ` (${running} running)` : ""}` : null;
-    const s = st(x);
+    const s = st(x), b = brake(x), r0 = cfg.models.indexOf(m);
+    if (b.stepDown) {
+      const keep = size === "critical" || (cfg.noStepDown ?? []).includes(size), down = r0 - 1 >= Math.max(cfg.models.indexOf(cfg.floor), 0) ? cfg.models[r0 - 1] : null;
+      why = `${why}; ${b.why}${keep ? " (critical work keeps its model)" : down ? `: ${m} -> ${down}` : ` (already at the ${m} floor)`}`;
+      if (!keep && down) m = down;
+    }
     // Behind: the leftover would expire anyway, so the job may use the ceiling model.
-    if (s === "behind" && (cfg.pace?.liftModel ?? true) && rung === 1 && cfg.models.indexOf(cfg.ceiling) > cfg.models.indexOf(m) && cfg.models.indexOf(m) >= 0) {
+    else if (s === "behind" && (cfg.pace?.liftModel ?? true) && rung === 1 && cfg.models.indexOf(cfg.ceiling) > cfg.models.indexOf(m) && cfg.models.indexOf(m) >= 0) {
       why = `${why}; ${x.acc.key} is behind its pace, lifted ${m} to ${cfg.ceiling}`; m = cfg.ceiling;
     }
     return { ...base(x.acc, { why: `${why}; ${reading(x)}` }), model: m, rung, ...(s ? { pace: s } : {}), ...(advice ? { advice } : {}) };
   };
 
   // 1. the model the table asks for
-  const fit1 = readable.filter(fits(model));
+  const fit1 = unheld.filter(fits(model));
   if (fit1.length) return go(1, model, best(fit1), "fits");
 
   // 3. one step down at a time, never below the floor, never for a size that keeps its model
   const rank = cfg.models.indexOf(model), floor = Math.max(cfg.models.indexOf(cfg.floor), 0);
   if (rank > 0 && !(cfg.noStepDown ?? []).includes(size))
     for (let i = rank - 1; i >= floor; i--) {
-      const fit3 = readable.filter(fits(cfg.models[i]));
+      const fit3 = unheld.filter(fits(cfg.models[i]));
       if (fit3.length) return go(3, cfg.models[i], best(fit3), `${model} has no room anywhere, stepped down to ${cfg.models[i]}`);
     }
 
@@ -93,7 +106,7 @@ function legacyRoute({ kind, size }, { usage, config = loadRouteConfig(), now = 
   };
   const times = readable.map(blockedUntil).filter((t) => t && t > now);
   const waitUntil = times.length ? Math.min(...times) : now + 60 * 60_000;
-  const why = readable.map(reading).join("; ");
+  const why = [...readable.map(reading), ...readable.map((x) => brake(x).why).filter(Boolean)].join("; ");
 
   // 5. wait for the reset
   return { ...base(readable[0].acc, { why: `no account has room (${why}); waits for the limit to reset at ${iso(waitUntil)}` }), rung: 5, hold: true, waitUntil: iso(waitUntil) };
@@ -118,6 +131,20 @@ export function routingState({ config = loadRouteConfig(), usage = readCache(), 
   const cfg = { ...DEFAULTS, ...config };
   try { const st = peerState(cfg, readProviderUsage(cfg, usage), now, history, route); const decisions = cfg.engine ? decisionsState({ config: cfg, usage, now, history, recent }) : null; return decisions ? { ...st, decisions } : st; }
   catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
+}
+
+// Each provider week against its pace, plus the brake it puts on new work: the panel's "pacing" field (docs/state-schema.md).
+// null when pacing is off or nothing was read. Read-only; never throws.
+export function pacingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30) } = {}) {
+  try {
+    const cfg = { ...DEFAULTS, ...config };
+    if (cfg.pace?.enabled === false) return null;
+    const rows = providerRooms(cfg, readProviderUsage(cfg, usage), now, history).filter((r) => r.valid && r.pace && r.pace.used != null);
+    if (!rows.length) return null;
+    const b = { ...PACE_DEFAULTS, ...cfg.pace };
+    return { target: (cfg.pace?.target ?? 98) / 100, brake: { on: !!b.brake, holdReviewsWhenFast: !!b.holdReviewsWhenFast, holdBuildsWhenRunsOut: !!b.holdBuildsWhenRunsOut, runsOutHoldsFixes: !!b.runsOutHoldsFixes }, windows: rows.map(({ p, pace: w }) => ({ key: p.id, name: p.label, state: w.state, used: w.used, goal: w.goal, line: w.line,
+      perHour: w.perHour, budgetPerHour: w.budgetPerHour, projected: w.projected, expires: w.expires, hoursLeft: w.hoursLeft, resetsAt: w.resetsAt, runsOut: !!w.runsOut, runsOutAt: w.runsOutAt ?? null, why: w.why })) };
+  } catch { return null; }
 }
 
 // ---- Provider engine view (config.engine): what sample jobs would get now, and the last real decisions. --------------

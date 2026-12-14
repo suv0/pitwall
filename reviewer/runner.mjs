@@ -13,6 +13,8 @@ import { killCommandTree } from "../builder/common.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { parseRun } from "./plan.mjs";
+import { jobEnv } from "../core/usage-settings.mjs";
+import { teRan } from "../server/tokeneconomizer.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
 
 const runDir = process.argv[2];
@@ -94,7 +96,7 @@ async function primaryReview() {
       note(logFile, { type: "result", is_error: primary.reason !== "ok" || !answer, result: answer });
       return primary;
     }
-    const env = { ...process.env };
+    const env = { ...process.env, ...jobEnv(job.model, job.size) };
     if (provider?.configDir) env.CLAUDE_CONFIG_DIR = provider.configDir;
     if (provider?.tokenEnv && process.env[provider.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[provider.tokenEnv];
     const reviewTools = config?.providers ? provider.reviewAllowedTools ?? [] : [];
@@ -111,7 +113,8 @@ async function primaryReview() {
   }
 }
 const primary = await primaryReview();
-recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted});
+const agent = cli ? job.provider ?? null : "claude";
+recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted,provider:agent,te:teRan(logFile, agent)});
 result.primary = primary;
 if (!cli) result.claude = primary;
 if (primary.reason === "ok" && job.codex) {

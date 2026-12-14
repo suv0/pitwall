@@ -15,7 +15,8 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
-import { routingState } from '../core/route.mjs';
+import { routingState, pacingState } from '../core/route.mjs';
+import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
@@ -63,6 +64,7 @@ const CATALOG = [
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
+  if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule./, "");
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
@@ -91,7 +93,7 @@ function setRule(key, raw) {
 // config file itself is kept: the page then still shows it as changed.
 function resetRules() {
   const saved = readJson(P.settings, {});
-  const gone = [];
+  const gone = cfg.router ? resetUsageSettings() : [];
   for (const r of CATALOG.filter((x) => !x.readOnly)) {
     const parts = r.key.replace(/^builder./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
@@ -267,7 +269,8 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
-  rules: { reset: true, catalog: CATALOG, values: Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])) },
+  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
+  ...(cfg.router ? { pacing: pacingState() } : {}),
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

@@ -51,7 +51,11 @@ export function mergeStates(b, r) {
   }
   if (acc.size) out.accounts = [...acc.values()]; else delete out.accounts;
   // rules: one catalog; values keep their full keys, so the two never clash.
-  out.rules = { reset: !!(b.rules?.reset && r.rules?.reset), catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])], values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
+  // Shared settings (core/usage-settings.mjs) come from both brains: each key shows once.
+  const keys = new Set();
+  out.rules = { reset: !!(b.rules?.reset && r.rules?.reset), catalog: [...(b.rules?.catalog ?? []), ...(r.rules?.catalog ?? [])].filter((x) => !keys.has(x?.key) && keys.add(x?.key)), values: { ...(b.rules?.values ?? {}), ...(r.rules?.values ?? {}) } };
+  // Both read the same meter and history, so one pace plan.
+  if (b.pacing || r.pacing) out.pacing = b.pacing ?? r.pacing;
   // history: the builder's builds, the reviewer's verdicts, and one activity list with both parts' lines.
   out.extra = { ...(b.extra ?? {}), ...(r.extra ?? {}), activity: [...(b.extra?.activity ?? []), ...(r.extra?.activity ?? [])].sort(byTimeDesc) };
   return out;

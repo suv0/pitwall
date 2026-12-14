@@ -101,7 +101,9 @@ function history(dir,prune=false) {
   });
 }
 
-export function recordRun({repo,kind,model,logFile,ok=true,assisted=false,dir=home()}) {
+// provider: the agent that ran it (claude, codex, opencode, ...); te: whether TokenEconomizer was active in the run
+// (true, false, or null when not known), so runs with and without it can be compared per agent.
+export function recordRun({repo,kind,model,logFile,ok=true,assisted=false,provider=null,te=null,dir=home()}) {
   try {
     if(!repoOK(repo)||!kinds.includes(kind)||mode(dir)==="off")return false;
     const stat=statSync(logFile);
@@ -111,7 +113,8 @@ export function recordRun({repo,kind,model,logFile,ok=true,assisted=false,dir=ho
     const at=Math.floor(stat.mtimeMs), root=join(dir,"efficiency-runs");
     mkdirSync(root,{recursive:true});
     atomic(join(root,at+"-"+hash(logFile)+".json"),{...r,repo:repo.toLowerCase(),kind,at,
-      model:r.model==="unknown"?clean(model):r.model,complete:ok && r.complete,assisted:!!assisted});
+      model:r.model==="unknown"?clean(model):r.model,complete:ok && r.complete,assisted:!!assisted,
+      provider:/^[a-z][\w.-]{0,30}$/i.test(String(provider??""))?String(provider).toLowerCase():null,te:typeof te==="boolean"?te:null});
     history(dir,true);
     return true;
   } catch { return false; } // Metrics must never block completion or cause retries.
@@ -158,6 +161,11 @@ export function summary(dir=home()) {
       const rs=rows.filter(r=>clean(r.model)===model);
       return {model,runs:rs.length,completed:rs.filter(r=>r.complete).length,
         tokens:sum(rs,"tokens"),metered:rs.filter(r=>Number.isFinite(r.tokens)).length};
+    }),
+    // Per agent, with and without TokenEconomizer: the comparison a week of runs makes possible.
+    byAgent:[...new Set(rows.map(r=>(r.provider??"unknown")+"|"+String(r.te??"unknown")))].map(k=>{
+      const [provider,te]=k.split("|"), rs=rows.filter(r=>(r.provider??"unknown")===provider && String(r.te??"unknown")===te), m=rs.filter(r=>Number.isFinite(r.tokens));
+      return {provider,te:te==="unknown"?null:te==="true",runs:rs.length,completed:rs.filter(r=>r.complete).length,metered:m.length,tokens:sum(rs,"tokens"),perRun:m.length?Math.round(sum(m,"tokens")/m.length):null};
     }),
     groups:[...groups.values()].map(rs=>({repo:rs[0].repo,kind:rs[0].kind,runs:rs.length,
       completed:rs.filter(r=>r.complete).length,calls:sum(rs,"total"),errors:sum(rs,"errors"),loops:sum(rs,"repeats"),

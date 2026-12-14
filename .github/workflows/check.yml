@@ -38,6 +38,12 @@ jobs:
         run: node core/providers.selftest.mjs
       - name: Provider settings and brain refusals
         run: node core/provider-settings.selftest.mjs
+      - name: Pace brake settings, job environment and builds first
+        run: node core/usage-settings.selftest.mjs
+      - name: One-click update (fast-forward only, local edits kept, refusals)
+        run: node server/update.selftest.mjs
+      - name: TokenEconomizer detection and setup with fake CLIs
+        run: node server/tokeneconomizer.selftest.mjs
       - name: Check review-base health, PR readiness, and follow-up
         run: node --test core/base-health.selftest.mjs core/build-work-selection.selftest.mjs core/pr-readiness.selftest.mjs server/follow-up.selftest.mjs
       - name: Provider dashboard and server refusals

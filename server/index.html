@@ -602,7 +602,7 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-reviews">
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
       <div class="card"><div class="sh"><h2><label for="revPr">Review a pull request</label></h2></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap" onsubmit="return false"><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Queue review</button><span class="dim small" id="revHint" aria-live="polite"></span></form></div>
-      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Priority doesn’t skip required checks</span></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
@@ -643,11 +643,15 @@ a.qh{width:24px;height:24px}
       <div class="grid2" id="accts"></div>
       <div class="card" id="effCard">
         <div class="sh"><h2>AI efficiency</h2><span id="effAge" class="note"></span></div>
+        <p class="sub">Two separate helpers. <b>Pitwall hints</b> are Pitwall's own: short tips added to the prompts of the background jobs it starts, learned from their logs. <b>TokenEconomizer</b> is Microsoft's optional plugin: it runs inside the agent itself (Claude Code, Codex, opencode and others), on whichever provider a job goes to and in your own chats, wherever it is installed. Runs by agent below compare jobs with and without it.</p>
+        <h3 style="margin:12px 0 4px">Pitwall hints</h3>
         <div class="row"><label for="effMode">New jobs</label>
           <select id="effMode" disabled><option value="assist">Assist</option><option value="observe">Observe only</option><option value="off">Off</option></select>
           <button id="effRefresh">Refresh</button></div>
         <p class="sub" id="effStatus" role="status">Reading local history…</p>
         <div id="effBody"></div>
+        <h3 style="margin:16px 0 4px">TokenEconomizer plugin</h3>
+        <div id="teBox" class="small"><p class="sub">Checking…</p></div>
       </div>
       <div class="card" id="limitDecisions" hidden></div>
       <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
@@ -767,6 +771,7 @@ a.qh{width:24px;height:24px}
       <div id="rules" style="display:flex;flex-direction:column;gap:20px"></div>
       <div class="card" id="settings"></div>
       <div class="card" id="look"></div>
+      <div class="card" id="updCard"><div class="sh"><h2>Updates</h2><span class="note" id="updNote"></span></div><div id="updBody" class="small"><p class="sub">Checking…</p></div></div>
       <div class="card"><div class="sh"><h2>Where this runs</h2></div><div id="where" class="small"></div></div>
     </section>
   </div>
@@ -1085,7 +1090,8 @@ function overview(x) {
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running. <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting: builds go first.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting: builds go first. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
 }
 // Which model on which account runs a job (2026-12-03).
@@ -1205,6 +1211,10 @@ function jobRow(j) {
 }
 function reviews(x) {
   reviewSelector();
+  const held = paceHeld(), pn = $("revPace");
+  pn.hidden = !held.length;
+  const ptxt = held.length ? `${plural(held.length, "review")} waiting: builds go first. ${(paceWhy(held[0].why) || "a provider spends too fast").replace(/^./, (c) => c.toUpperCase())}. They start on their own when the pace allows; nothing failed.` : "";
+  if (pn.textContent !== ptxt) pn.textContent = ptxt;
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
   $("revHead").textContent = (S.reviews?.headline ?? "").split(" | Codex preferences:")[0] + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "");
@@ -1227,6 +1237,9 @@ function reviews(x) {
   }
   V("verdicts").html = t || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
 }
+// Reviews the pace brake holds (reviews.paceHeld): queued with the reason, never shown as failures.
+function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
+function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /pace brake/.test(x)).map((x) => x.replace(/^pace brake: /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
 const isPrWork = j => ["merge", "fix", "finish", "held"].includes(j?.kind);
 function followStatus(p) {
   const checked = typeof p.checkedAt === "number" ? p.checkedAt : Date.parse(p.checkedAt ?? "");
@@ -1572,8 +1585,9 @@ function providerRoleExample(role, r, data) {
 }
 function providerAutoText(r) {
   if (!r) return "Auto cannot be checked yet.";
+  if (r.hold && /pace brake/.test(r.why ?? "")) return `Waiting: ${/reviews wait/.test(r.why) ? "builds go first" : "a week would run out before its reset"}.${r.waitUntil ? " Next check: " + when(r.waitUntil) + "." : ""}`;
   if (r.hold) return `This example needs an available model.${r.waitUntil ? " Next check: " + when(r.waitUntil) + "." : ""}`;
-  return `Auto would choose ${providerName(r.provider ?? r.account)} · ${r.model ?? "unknown model"}.`;
+  return `Auto would choose ${providerName(r.provider ?? r.account)} · ${r.model ?? "unknown model"}${/pace brake/.test(r.why ?? "") ? ", one model down to keep the pace" : ""}.`;
 }
 // The panel controls roles only when the brain offers them. A brain that routes by itself sends readOnly: its picks,
 // reasons and decisions show, and the older account and Codex controls stay (they still steer that brain).
@@ -1587,8 +1601,8 @@ function jobLabel(d) {
   const k = String(d.kind ?? "job"), l = LANE_WORD[d.lane];
   return l ? `${l} ${k}` : k[0].toUpperCase() + k.slice(1);
 }
-function decisionPick(d) { return d.hold || !d.provider ? "waiting for capacity" : `${d.providerLabel ?? providerName(d.provider)} · ${d.modelName ?? d.model ?? "unknown model"}`; }
-function autoShort(a) { return !a ? "not checked" : a.hold || !a.provider ? "waiting for capacity" : `${providerName(a.provider)} · ${a.model ?? "unknown model"}`; }
+function decisionPick(d) { return d.hold && /pace brake/.test(d.why ?? "") ? (/reviews wait/.test(d.why) ? "waiting: builds go first" : "waiting: the week would run out") : d.hold || !d.provider ? "waiting for capacity" : `${d.providerLabel ?? providerName(d.provider)} · ${d.modelName ?? d.model ?? "unknown model"}`; }
+function autoShort(a) { return !a ? "not checked" : a.hold && /pace brake/.test(a.why ?? "") ? "waiting: pace" : a.hold || !a.provider ? "waiting for capacity" : `${providerName(a.provider)} · ${a.model ?? "unknown model"}`; }
 // One job and where it goes; the reason under it; open it for every provider with its score or why not.
 function decisionRow(d, recent) {
   const c = d.candidates ?? [];
@@ -1606,7 +1620,7 @@ function providerRoutingView() {
   box.hidden = summary.hidden = !show;
   if (!show) return;
   const ro = !!data.readOnly, roles = data.roles ?? {};
-  if (!ro && data.roles && !data.keepLimits) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
+  if (!ro && data.roles && !data.keepLimits && !(typeof paceOnly !== "undefined" && paceOnly)) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
   const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
   V("providerSummary").html = `<div>${roleLine}${roleLine ? " · " : ""}<a href="#settings">Who does what</a></div>${decisionsBlock(data.decisions, true)}`;
   if (document.activeElement?.matches?.("select") && document.activeElement.closest("#providerSettings")) return;
@@ -1621,7 +1635,8 @@ function providerRoutingView() {
   }).join("");
   const inventory = providers.length ? `<table class="provider-table"><caption class="sr">Configured providers, model tiers and available room</caption><thead><tr><th scope="col">Provider</th><th scope="col">Models and tiers</th><th scope="col">Room</th></tr></thead><tbody>${providers.map((p) => `<tr><th scope="row">${esc(p.label ?? p.id)}<div class="sub">${(p.tools ?? []).length ? "Tools: " + esc(p.tools.join(", ")) : "No extra tools"}</div></th><td>${(p.models ?? []).map((m) => `<span class="provider-model">${esc(m.id)} <span class="pill mute">Tier ${esc(m.tier)}</span></span>`).join("")}</td><td>${esc(p.room ?? "Unknown")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No providers configured yet.</div>';
   const why = data.decisions ? `<div class="sh" style="margin-top:20px"><h3>How Pitwall chooses models</h3><span class="note">Select a task to compare providers</span></div>${decisionsBlock(data.decisions, false)}` : "";
-  const intro = ro ? "Pitwall chooses a model based on task requirements and remaining capacity." : "Auto considers every configured provider. Fixed choices wait unless you turn on fallback.";
+  const intro = (ro ? "Pitwall chooses a model based on task requirements and remaining capacity." : "Auto considers every configured provider. Fixed choices wait unless you turn on fallback.")
+    + (S.pacing?.brake?.on || S.rules?.values?.["pace.brake"] ? " With the pace brake on, a provider spending too fast takes no new reviews and starts builds one model down; one that would run out before its reset takes no new builds. Builds go before reviews." : "");
   V("providerSettings").html = `<div class="sh"><h2>Who does what</h2><span class="note">${ro ? "selected automatically" : "takes effect on the next job"}</span></div><div class="small dim">${intro}</div>${data.error ? `<div class="rerr" role="status">${esc(data.error)}</div>` : ""}${rows}${why}<div class="sh" style="margin-top:20px"><h3>Configured providers</h3><span class="note">read only</span></div><div class="small dim">Examples use local settings. Actual jobs may need different tools or models.</div>${inventory}`;
 }
 function settings() {
@@ -2584,24 +2599,36 @@ function loadLadderView(d) {
   const movePhrase = (e) => e.rung === 2 ? `${kindLow(e)} waits for running jobs` : e.rung === 3 ? `${kindLow(e)} uses ${cap1(e.model)}`
     : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
   // Pace: shown only when a window would run out before it resets.
+  // Pacing (2.13.0): each paid week against its goal. A brain without `pacing` gets no lines.
+  const pw = Array.isArray(d.pacing?.windows) ? d.pacing.windows : [];
   const short = (Array.isArray(d.forecasts) ? d.forecasts : []).filter((f) => f && f.runsOutAt && f.resetsAt && f.runsOutAt < f.resetsAt)
+    .filter((f) => !(f.window === "week" && pw.some((w) => w.key === f.account && w.runsOut))) // the pace line below says it, with the brake
     .sort((a, b) => a.runsOutAt - b.runsOutAt);
   const paceTail = (f) => `At the recent pace it ${f.limit < 1 ? `reaches its ${pc(f.limit)} cap` : "runs out"} ${f.runsOutAt <= Date.now() + 60e3 ? "now" : "about " + when(f.runsOutAt)}, before the reset.`;
   const paceLine = (f) => `${f.name ?? nm(f.account)} ${wnd(f.window)} is at ${pc(f.used)} and resets ${when(f.resetsAt)}. ${paceTail(f)}`;
   const line = (cls, icon, text, link) => `<div class="allgood ${cls}">${ICON[icon]}<span>${esc(text)}</span>${link ?? ""}</div>`;
   const more = '<a href="#accounts">details</a>';
-  // Pacing (2.13.0): each paid week against its goal. A brain without `pacing` gets no lines.
-  const pw = Array.isArray(d.pacing?.windows) ? d.pacing.windows : [];
   const perDay = (x) => x == null ? "?" : Math.round(x * 2400) + "%";
-  const pacingText = (w) => w.state === "fast" ? `${w.name} week is spending too fast: ${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}. Fewer jobs at once and cheaper models until it slows.`
+  // The pace brake (2.26.0): what a fast or running-out week does to new work, from the brain's pacing.brake switches.
+  const bk = d.pacing?.brake;
+  const brakeText = (w) => {
+    if (!bk?.on || w.state === "out" || !(w.state === "fast" || w.runsOut)) return null;
+    const rv = bk.holdReviewsWhenFast ? "reviews wait" : "", fx = w.runsOut && bk.holdBuildsWhenRunsOut && bk.runsOutHoldsFixes;
+    const bd = w.runsOut && bk.holdBuildsWhenRunsOut ? (fx ? "builds and fixes wait (issues put first still start)" : "new builds wait (issues put first still start), fixes start one model down") : "builds start one model down";
+    const what = [rv, bd].filter(Boolean).join(", ");
+    return w.runsOut ? `${w.name} would run out about ${when(w.runsOutAt)}, before its reset ${when(w.resetsAt)}: ${what}.`
+      : `${w.name} is spending fast (${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day): ${what}.`;
+  };
+  const pacingText = (w) => brakeText(w) ?? (w.state === "fast" ? `${w.name} week is spending too fast: ${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}. Fewer jobs at once and cheaper models until it slows.`
     : w.state === "behind" ? `${w.name} week is behind: at this rate about ${pc(w.expires)} expires unused at the reset ${when(w.resetsAt)}. ${(d.accounts ?? []).some((a) => a.key === w.key) ? "It gets jobs first, on the Settings model." : "It gets more of the work."}`
     : w.state === "out" ? `${d.names?.[w.key] || w.name} reached its weekly target (${pc(w.goal)}). Resets ${when(w.resetsAt)}. Other accounts can still work.`
-    : `${w.name} week is on pace (${pc(w.used)} now, goal ${pc(w.goal)} by ${when(w.resetsAt)}).`;
-  const pacingLine = (w) => line(w.state === "out" ? "bad" : w.state === "on" ? "" : "stale", w.state === "out" ? "bad" : w.state === "on" ? "ok" : "warn", pacingText(w));
+    : `${w.name} week is on pace (${pc(w.used)} now, goal ${pc(w.goal)} by ${when(w.resetsAt)}).`);
+  const pacingLine = (w) => { const hot = w.state !== "on" || (bk?.on && w.runsOut); return line(w.state === "out" ? "bad" : hot ? "stale" : "", w.state === "out" ? "bad" : hot ? "warn" : "ok", pacingText(w)); };
 
   // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
   const ov = [];
-  if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
+  if (d.pacingOnly) { for (const w of pw) if (w.state === "out" || brakeText(w)) ov.push(pacingLine(w)); }
+  else if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
     const byCause = new Map();
@@ -2614,7 +2641,7 @@ function loadLadderView(d) {
       ov.push(line(worst ? "bad" : "stale", worst ? "bad" : "warn", text, more));
     }
     for (const f of short) if (!paced.has(f)) ov.push(line("stale", "warn", paceLine(f), more));
-    for (const w of pw) if (w.state === "behind" || w.state === "out") ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
+    for (const w of pw) if (w.state === "behind" || w.state === "out" || brakeText(w)) ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
@@ -2626,6 +2653,8 @@ function loadLadderView(d) {
   V("ladderPace").html = pw.map(pacingLine).join("") + (Array.isArray(d.forecasts)
     ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : pw.length ? "" : line("", "ok", "At the recent pace, every limit lasts until it resets."))
     : "");
+  $("ladderSteps").hidden = !!d.pacingOnly;
+  if (d.pacingOnly) return;
   const steps = LSTEPS.map(([t, s], i) => [d.steps?.[i] ?? t, s]);
   const grp = (e) => {
     const lo = e.afters.length ? Math.min(...e.afters) : null, hi = e.afters.length ? Math.max(...e.afters) : null;
@@ -2638,10 +2667,19 @@ function loadLadderView(d) {
     return `<li class="lstep${here.length ? " on" : ""}"><span class="n">${i + 1}</span><div><h3>${esc(t)}</h3><p>${esc(s)}</p>${here.map(grp).join("")}</div></li>`;
   }).join("") + (bad.length ? `<li class="lstep"><span class="n">?</span><div><h3>Not checked</h3><p>${esc(bad.map((r) => `${r.kind}${r.lane ? " " + r.lane : ""}${r.error ? ": " + r.error : ""}`).join("; "))}</p></div></li>` : "");
 }
+// Role pickers replace the ladder steps, but each provider's pace and brake still show (2.26.0): pace lines only.
+let paceOnly = false;
 async function loadLadder() {
-  if (S && hidesLimits()) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
+  if (S && hidesLimits()) {
+    const p = d?.pacing ?? S.pacing;
+    paceOnly = !!p?.windows?.length;
+    if (!paceOnly) { $("ladderCard").hidden = true; $("limitLine").hidden = true; return; }
+    $("ladderCard").hidden = false; loadLadderView({ rows: [], pacing: p, pacingOnly: true, at: d?.at ?? S.servedAt }); return;
+  }
   const card = $("ladderCard");
+  // A brain without the ladder verb that still sends `pacing` (the starter brains): the pace lines only.
+  if ((!d || d.error || !Array.isArray(d.rows)) && S?.pacing?.windows?.length) d = { rows: [], pacing: S.pacing, pacingOnly: true, at: S.servedAt };
   if (!d || d.error || !Array.isArray(d.rows)) { card.hidden = true; $("limitLine").hidden = true; ladderOk = false; if (S) accounts(S.extra ?? {}); return; }
   card.hidden = false; ladderOk = true; if (S) accounts(S.extra ?? {});
   loadLadderView(d);
@@ -2688,6 +2726,45 @@ function renderWiw() {
   // A block too narrow for its share prints none (hover and the list still give it).
   requestAnimationFrame(() => document.querySelectorAll("#wiw .wbar i").forEach((i) => { if (i.scrollWidth > i.clientWidth + 1) i.textContent = ""; }));
 }
+// Runs per agent, with and without TokenEconomizer (recorded per run since 2.26.0), so the two can be compared.
+function agentTable(rows) {
+  if (!Array.isArray(rows) || !rows.some((r) => r.provider !== "unknown")) return "";
+  const te = (v) => v === true ? "with TokenEconomizer" : v === false ? "without TokenEconomizer" : "not recorded";
+  return `<details style="margin-top:8px"><summary>Runs by agent, with and without TokenEconomizer</summary>${rows.map((r) => `<div style="overflow-wrap:anywhere">${esc(r.provider === "unknown" ? "agent not recorded" : r.provider)} · ${esc(te(r.te))} · ${Number(r.runs).toLocaleString()} runs, ${Number(r.completed).toLocaleString()} finished${r.perRun != null ? " · about " + Number(r.perRun).toLocaleString() + " tokens a run" : ""}</div>`).join("")}</details>`;
+}
+// Reviews the pace brake holds never ran, so they are not counted here as runs or failures.
+function heldNote() { const n = typeof paceHeld === "function" ? paceHeld().length : 0; return n ? `<div class="sub">${plural(n, "review")} waiting for the pace (builds go first): not runs, not failures.</div>` : ""; }
+let teBusy = false, teAt = 0;
+async function loadTE() {
+  if (teBusy) return; teBusy = true;
+  try {
+    const d = await (await fetch("/api/tokeneconomizer")).json();
+    if (d?.pending) { V("teBox").html = '<p class="sub">Reading its state…</p>'; teAt = Date.now() - 50_000; return; }
+    teAt = Date.now();
+    const host = (k) => `${({ claude: "Claude Code", codex: "Codex", opencode: "opencode" })[k]}: ${d.hosts?.[k] ? "installed" : "not installed"}${d.versions?.[k] ? " (" + esc(d.versions[k]) + ")" : ""}`;
+    const num = (n) => Number(n ?? 0).toLocaleString();
+    const rows = (d.repos ?? []).map((r) => `<div style="margin-top:6px;overflow-wrap:anywhere"><b>${esc(r.repo)} · ${esc(r.host)}</b> · ${num(r.sessions)} sessions folded · ${num(r.effectiveTokens)} effective tokens · plugin overhead ${esc(r.overheadPct)}%
+      <div class="dim">Facts injected: ${r.facts == null ? "unknown" : num(r.facts)}${r.microskills ? " (micro-skills " + esc(r.microskills) + ")" : ""} · Tools it would prune: ${r.prune?.proposal?.length ? esc(r.prune.proposal.slice(0, 6).join(", ")) + (r.prune.proposal.length > 6 ? ` and ${r.prune.proposal.length - 6} more (te toolprune show)` : "") : "none yet"}${r.prune?.applied?.length ? " · applied: " + esc(r.prune.applied.join(", ")) : ""} · Loop-guard redirects: ${num(r.redirects)}</div></div>`).join("");
+    const setupBtn = `<button type="button" id="teSetup">${d.installed ? "Check the setup again" : "Set up TokenEconomizer"}</button>`;
+    V("teBox").html = (d.installed
+      ? `<div>${host("claude")} · ${host("codex")}${d.hosts?.opencode ? " · " + host("opencode") : ""}. Prune proposals stay proposals (toolprune=${esc(d.config?.toolprune ?? "default")}); nothing is removed without you.</div>`
+      : `<div>Not installed. It is a free, open-source plugin from Microsoft (MIT). Set up downloads it to ${esc(d.dir ?? "~/tools/TokenEconomizer")} and adds it to each agent CLI found here.</div>`)
+      + (d.notes ?? []).map((n) => `<div class="sub" style="color:var(--warn)">${esc(n)}</div>`).join("")
+      + (rows || (d.installed ? '<div class="sub">No sessions folded yet.</div>' : ""))
+      + `<div class="row" style="margin-top:8px">${setupBtn}<a class="small" href="https://github.com/microsoft/TokenEconomizer" target="_blank" rel="noopener">About it</a></div>`
+      + '<p class="sub">Stays on this PC: what it learns is kept in ~/.tokeneconomizer, its model calls use your own agent login, and it makes no other network calls. To pause it set TE_DISABLE=1; to remove it, claude plugin uninstall tokeneconomizer@tokeneconomizer.</p>';
+    $("teSetup").onclick = async () => {
+      if (!(await ask({ title: "Set up TokenEconomizer?", body: "Pitwall will download Microsoft's TokenEconomizer from GitHub (or update the copy you have), add it to Claude Code and Codex on this PC, and save safe defaults (prune proposals only, never applied). Codex then asks once to approve its hooks.", yes: "Set it up", no: "Cancel" }))) return;
+      toast("Setting up TokenEconomizer…");
+      try {
+        const r = await (await fetch("/api/tokeneconomizer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "setup", confirm: "confirmed" }) })).json();
+        toast((r.ok ? "Done. " : "Not finished. ") + (r.why ?? "") + (r.manual ? " One step is yours: " + r.manual : ""), r.ok ? undefined : "bad");
+      } catch { toast("Could not reach the panel.", "bad"); }
+      teAt = 0; loadTE();
+    };
+  } catch { V("teBox").html = '<p class="sub">Could not read its state.</p>'; }
+  finally { teBusy = false; }
+}
 let effBusy=false, effAt=0;
 async function loadEfficiency(mode) {
   if(effBusy) return;
@@ -2713,7 +2790,7 @@ async function loadEfficiency(mode) {
       <div>${d.metered?num(d.tokens)+" tokens including "+num(d.cache)+" cache reads across "+num(d.metered)+" runs":"Token counts unavailable"}</div>
       <div>${d.priced?"Estimated API cost $"+Number(d.cost).toFixed(2)+" across "+num(d.priced)+" runs. ":""}Quota savings haven't been measured.</div>
       ${d.byModel?.length?`<details><summary>Usage by model</summary>${d.byModel.map(m=>`<div style="overflow-wrap:anywhere">${esc(m.model)} · ${num(m.runs)} runs · ${m.metered?num(m.tokens)+" tokens from "+num(m.metered)+" runs":"usage unavailable"}</div>`).join("")}</details>`:""}
-      ${lines}<p class="sub">Up to 200 recent runs from 30 days. Three identical tool failures in a row count as one sequence. Tools stay available and all required checks still apply.</p>`:
+      ${agentTable(d.byAgent)}${heldNote()}${lines}<p class="sub">Up to 200 recent runs from 30 days. Three identical tool failures in a row count as one sequence. Tools stay available and all required checks still apply.</p>`:
       '<p class="sub">No supported run logs yet. Jobs that report usage will appear here.</p>';
     select.disabled=false;
     effAt=Date.now();
@@ -2727,6 +2804,7 @@ $("effMode").onchange=e=>loadEfficiency(e.target.value);
 $("effRefresh").onclick=()=>loadEfficiency();
 async function loadUsage(force) {
   if(route().p==="accounts" && !document.hidden && Date.now()-effAt>60000) loadEfficiency();
+  if(route().p==="accounts" && !document.hidden && Date.now()-teAt>60000) loadTE();
   if (route().p !== "accounts" || document.hidden || (!force && Date.now() - wiwAt < 60_000)) return;
   wiwAt = Date.now();
   let d; try { d = await (await fetch("/api/usage")).json(); } catch { wiwAt = Date.now() - 50_000; return; }
@@ -2734,6 +2812,37 @@ async function loadUsage(force) {
   renderWiw();
 }
 document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-wiw]"); if (!t) return; ev.preventDefault(); const id = t.dataset.wiw; if (wiwOpen.has(id)) wiwOpen.delete(id); else wiwOpen.add(id); renderWiw(); });
+// Updates (2.26.0): this checkout against the configured repository's main branch. Check asks GitHub; Update needs the
+// confirm step and is a fixed action on the server (fast-forward only, your local edits put aside and restored).
+let updAt = 0, updBusy = false;
+function updView(d) {
+  const ver = (v) => v ? "Pitwall " + esc(v) : "unknown";
+  V("updNote").html = d.repo ? `from ${esc(d.repo)} ${esc(d.branch)}` : "";
+  V("updBody").html = `<div>This copy: ${ver(d.current)}${d.latest ? ` · latest on ${esc(d.branch)}: ${ver(d.latest)}` : ""}</div><div class="sub">${esc(d.why ?? "")}</div>`
+    + (d.dirty?.length ? `<div class="sub">Local edits: ${esc(d.dirty.join(", "))}</div>` : "")
+    + `<div class="row" style="margin-top:8px"><button type="button" id="updCheck">Check for updates</button>${d.can ? '<button type="button" id="updGo">Update and restart</button>' : ""}</div>`;
+  $("updCheck").onclick = () => loadUpdate(true);
+  if (d.can) $("updGo").onclick = async () => {
+    if (!(await ask({ title: `Update to ${d.latest ? "Pitwall " + d.latest : "the latest version"}?`, body: `Pitwall will fast-forward this copy to ${d.repo} ${d.branch} (${d.behind} new commit${d.behind === 1 ? "" : "s"}), put your local edits aside and restore them, then restart the panel. It never merges or overwrites: if your edits clash, they stay in the git stash.`, yes: "Update and restart", no: "Cancel" }))) return;
+    toast("Updating…");
+    try {
+      const r = await (await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "apply", confirm: "confirmed" }) })).json();
+      toast(r.ok ? `${r.why} ${r.restarting ? "The panel restarts now; this page reconnects by itself." : ""}` : "Not updated: " + (r.why ?? "no reason given"), r.ok ? undefined : "bad");
+      updView(r);
+    } catch { toast("Could not reach the panel.", "bad"); }
+  };
+}
+async function loadUpdate(fetchNow) {
+  if (updBusy) return; updBusy = true; updAt = Date.now();
+  try {
+    const d = await (await fetch("/api/update", fetchNow ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) } : {})).json();
+    if (d?.error) { $("updCard").hidden = true; return; }
+    $("updCard").hidden = false; updView(d);
+  } catch { V("updBody").html = '<p class="sub">Could not read the update state.</p>'; }
+  finally { updBusy = false; }
+}
+addEventListener("hashchange", () => { if (route().p === "settings" && Date.now() - updAt > 60_000) loadUpdate(); });
+if (route().p === "settings") loadUpdate();
 addEventListener("hashchange", () => loadUsage()); setInterval(() => loadUsage(), 10_000); document.addEventListener("visibilitychange", () => loadUsage()); loadUsage();
 loadLadder(); setInterval(() => { if (!document.hidden) loadLadder(); }, 30_000); document.addEventListener("visibilitychange", () => { if (!document.hidden) loadLadder(); });
 const es = new EventSource("/api/events");

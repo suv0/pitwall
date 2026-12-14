@@ -71,6 +71,18 @@ A fixed role keeps its chosen provider/model and waits if it cannot run. The **F
 
 A provider configured with a meter waits when that reading is stale or unreadable. A provider explicitly configured without a meter may run with unknown room. Older Claude-only configurations keep their existing behavior, including their default choice when usage cannot be read. Brains may still send an **If limits run low** card with their own step names; the job's reason explains its actual route.
 
+### The pace brake: builds before reviews
+
+Each paid week has a pace: what is left, spread over the hours to its reset. When a provider spends faster than that, Pitwall brakes it, one provider at a time:
+
+- **Spending fast**: new reviews on it wait in the queue, and builds and fixes start one model down. Another provider with room can still take the review.
+- **Would run out before its reset**: new builds wait too, except issues you put in Build first. Fixes and finishes on open PRs still start, one model down (turn on **Also hold fixes** to make them wait).
+- Merges, quick tasks and the independent check of a build never brake, and critical work keeps its model.
+
+A held review is not a failure: Reviews says "1 review waiting: builds go first" with the reason, and it starts by itself when the pace allows. **Builds before reviews** also keeps the reviewer to one review at a time while the builder works. Each switch is under Settings > Usage and pacing.
+
+Background jobs also run without Claude's advisor tool, except on critical work (it re-reads the whole job on every call), and the agents a job starts use the job's own model.
+
 ## Health
 
 Small chips on the Overview, one per check: Docker, the build stack, the review base, the watch keeper, CI, the phone door and so on. The brain says which checks exist. A chip is green (fine), amber (look soon) or red (broken). Problems come first. When every check is fine they fold into one line, "All N checks OK", which you can open. A chip that has a link opens it in a new tab.
@@ -157,6 +169,18 @@ For each issue it finds one of these:
 - **Not finished** or **Checked, not trusted**: the check did not finish, or its proof did not hold up, so nothing is posted.
 
 Depending on a setting, it either posts when it is sure or only proposes. A proposal waits for **Okay**, which shows you the text first. It never closes an issue by itself and never builds anything. The switches for it are in Settings.
+
+## Updates
+
+Settings > Updates shows this copy's version and the latest on GitHub. **Check for updates** asks GitHub; **Update and restart** asks first, then fast-forwards this checkout, puts your local edits aside and restores them, and restarts the panel. It never merges: a checkout with its own commits, on another branch, or of another repository is left alone with the reason. If your edits clash with the update they stay in the git stash, named in the message. The installed desktop app updates with its installer instead.
+
+## TokenEconomizer
+
+AI efficiency on the Limits page has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
+
+**Set up TokenEconomizer** asks first, then downloads it (or updates your copy), adds it to each agent CLI found and saves safe defaults. Codex then asks once, on your next interactive start, to approve its hooks: pick "Hooks need review" and then "Trust all and continue". Pitwall warns when an agent's version is outside the range it was tested with.
+
+Privacy: it keeps what it learns on this PC in ~/.tokeneconomizer, its few model calls go through your own agent login, and it makes no other network calls. To pause it set TE_DISABLE=1; to remove it run `claude plugin uninstall tokeneconomizer@tokeneconomizer`.
 
 ## Settings
 

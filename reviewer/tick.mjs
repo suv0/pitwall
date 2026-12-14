@@ -20,8 +20,9 @@ import { filesFromDiff, filterDiff, matcher, riskyFiles, triage } from "./triage
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { readCodexWeek } from "./codexmeter.mjs";
 import { spentThisWeek, startMap } from "./prmap.mjs";
-import { routeNow } from "../core/route.mjs"; // used only when the config has "router": true
+import { routeNow, pacingState } from "../core/route.mjs"; // used only when the config has "router": true
 import { loadRouteConfig } from "../core/config.mjs";
+import { builderBusy } from "../core/usage-settings.mjs";
 import { missingToolsPrompt } from "../core/providers.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 
@@ -220,7 +221,8 @@ async function prepare({ repo, pr, st }) {
   const route = cfg.router ? await routeNow({ kind: "review", size: t.lane }, { running: state.jobs.length, providerPauses: state.providerPauses }).catch((e) => ({ hold: true, why: `provider routing failed: ${oneLine(e.message)}`, waitUntil: null })) : null;
   const model = route?.model || modelFor(cfg, t.lane);
   const week = cfg.codex.enabled ? readCodexWeek() : null;
-  const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null, primaryBuilder: route?.builder ?? "claude" });
+  const pl = cfg.codex.enabled ? pacingState() : null, cxw = pl?.windows.find((w) => w.key === "codex");
+  const cx = codexDecision({ lane: t.lane, cfg, weekUsedPct: week?.weekUsedPct ?? null, primaryBuilder: route?.builder ?? "claude", pace: cxw ? { ...cxw, brake: pl.brake.on } : null });
   // An explicitly configured second look keeps its own spend policy.
   if (route?.advisor?.provider === "codex" && cfg.codex.enabled) delete route.advisor;
   if (cx.use && Date.parse(state.providerPauses?.codex) > Date.now()) {
@@ -274,18 +276,32 @@ state.starts = state.starts.filter((t) => Date.now() - Date.parse(t) < DAY_MS);
 const paused = (control.state ?? "on") !== "on";
 state.waiting = null;
 let slots = cfg.maxParallel - state.jobs.length;
+// Builds before reviews (Settings > Usage and pacing): while the builder runs a job, one review at a time.
+let buildsFirst = true; try { buildsFirst = loadRouteConfig().buildsFirst !== false; } catch {}
+const busy = buildsFirst ? builderBusy() : null;
+if (busy && slots > 1 - state.jobs.length) slots = Math.max(0, 1 - state.jobs.length);
+const paceHeld = {}; let heldAll = null; // reviews the pace brake holds this tick: shown in the panel with the reason, never as failures
 const plans = [];
 if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
 else for (const c of candidates) {
-  if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "waits for a free slot"; continue; }
+  if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = busy ? `waits: builds go first (the builder runs ${busy.kind} ${busy.target})` : "waits for a free slot"; continue; }
   if (state.starts.length >= cfg.caps.startsPer24h) { state.waiting = `${cfg.caps.startsPer24h} reviews started in 24 hours: waits`; break; }
   if (cfg.checkouts[c.repo] && state.jobs.some((j) => j.repo === c.repo && j.checkout)) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = "the checkout is busy with another review"; continue; }
+  if (heldAll) { const key = prKey(c.repo, c.pr.number); report.find((r) => r.key === key).wait = `waiting: builds go first (${heldAll.why})`; paceHeld[key] = { ...heldAll, head: c.pr.headRefOid }; continue; }
   let p;
   try { p = await prepare(c); } catch (e) { limitStop(e); log(`${prKey(c.repo, c.pr.number)}: could not prepare (${oneLine(e.message)})`); continue; }
   const row = report.find((r) => r.key === prKey(c.repo, c.pr.number));
   if (p.skip) {
     row.why = p.skip;
     if (p.markReviewed && !PLAN) (state.prs[prKey(c.repo, c.pr.number)] ??= {}).lastHead = c.pr.headRefOid;
+    continue;
+  }
+  if (p.route?.paceHold) {
+    const key = prKey(c.repo, c.pr.number);
+    row.wait = `waiting: builds go first (${p.route.why})`;
+    paceHeld[key] = { head: c.pr.headRefOid, why: p.route.why, until: p.route.waitUntil };
+    heldAll = { why: p.route.why, until: p.route.waitUntil }; // every review waits on the same pace: no diff fetch for the rest
+    if (state.paceHeld?.[key]?.why !== p.route.why) log(`${key} held by the pace brake, builds go first: ${p.route.why}`);
     continue;
   }
   if (p.route?.hold) {
@@ -299,6 +315,7 @@ else for (const c of candidates) {
   catch (e) { log(`${prKey(c.repo, c.pr.number)}: could not start (${oneLine(e.message)})`); }
 }
 
+if (!PLAN) { for (const k of Object.keys(state.paceHeld ?? {})) if (!paceHeld[k] && state.jobs.some((j) => prKey(j.repo, j.number) === k)) log(`${k}: pace brake lifted, review started`); state.paceHeld = paceHeld; }
 state.checkedAt = now();
 state.lastReport = report;
 save();
