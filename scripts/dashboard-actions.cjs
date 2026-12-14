@@ -183,6 +183,22 @@ async function check(browser, width) {
   assert.match(cases.quiet,/Taking longer than usual/);
   assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
   assert.match(cases.offline,/Updates paused/);
+  // Hand-off states: a sign-in fallback is amber with a copy-only command, nothing started is red, the default stays blue.
+  const ho = await page.evaluate(() => {
+    const ext = (u, l) => `<a href="${u}">${l}</a>`;
+    return { warn: handoffLine({ state: "warn", text: "Sent on the long-lived token", cmd: "claude auth login --email <a@b>", cmdLabel: "Sign in with" }, ext),
+      bad: handoffLine({ state: "bad", text: "Not opened: signed out" }, ext), plain: handoffLine({ text: "Sent to Claude", url: "https://claude.ai/code" }, ext),
+      odd: handoffLine({ state: "other", text: "x", cmd: 42 }, ext) };
+  });
+  assert.match(ho.warn, /pill warn">Handed off</);
+  assert.match(ho.warn, /Sign in with:/);
+  assert.match(ho.warn, /data-copy="claude auth login --email &lt;a@b&gt;"/);
+  assert.doesNotMatch(ho.warn, /<a@b>/);
+  assert.match(ho.bad, /pill bad">Not opened</);
+  assert.doesNotMatch(ho.bad, /data-copy/);
+  assert.match(ho.plain, /pill info">Handed off</);
+  assert.match(ho.odd, /pill info">Handed off</);
+  assert.doesNotMatch(ho.odd, /data-copy/);
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Dashboard action checks passed at", width);

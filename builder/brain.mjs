@@ -68,6 +68,7 @@ function setRule(key, raw) {
   if (!r) say(false, `${key} is not a setting of this brain`);
   if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
   const text = String(raw ?? "");
+  if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
   const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
   let v;
   if (r.type === "bool") { if (!/^(true|false)$/.test(text)) say(false, `${k} is On or Off`); v = text === "true"; }
