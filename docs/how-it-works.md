@@ -59,7 +59,7 @@ The **caps** keep an account from being filled up. A mark on the bar shows the c
 
 **Read limits now** reads all accounts again. It takes one to three minutes and works at most once every five minutes. Without a press the limits are read about every 30 minutes. A chart shows each account's weekly use over the last 7 days.
 
-**Who does what** on Settings lists Builder, Reviewer, Quick and Live. Each role can use Auto or a fixed provider/model, and the Overview summarizes those choices. A brain that weighs how good each model is at each kind of work also shows **Right now a new job would go to**, a few sample jobs (a light fix, a critical build, a screen fix and so on) with the provider and model each would get and why, and **Recent decisions**, its last real choices with the time and the issue or PR. Open any line to see every provider it compared, with its score or why it could not take the job. A brain that picks providers by itself shows its picks read only and keeps the account buttons and caps above. The provider list shows configured models, their tiers and available room; Auto previews show representative choices and the reasons for them. Live is a routing choice for brains that run live work, not a button that starts a session.
+**Who does what** on Settings lists Builder, Reviewer, Quick and Live. Each role can use Auto or a fixed provider/model, and the Overview summarizes those choices. A brain that weighs how good each model is at each kind of work also shows **Right now a new job would go to**, a few sample jobs (a light fix, a critical build, a screen fix and so on) with the provider and model each would get and why. Its last real choices (**Who got each job**, with the time and the issue or PR) are folded at the top of Activity. Open any line to see every provider it compared, with its score or why it could not take the job. A brain that picks providers by itself shows its picks read only and keeps the account buttons and caps above. The provider list shows configured models, their tiers and available room; Auto previews show representative choices and the reasons for them. Live is a routing choice for brains that run live work, not a button that starts a session.
 
 **Where it went** answers "this account is at 70%: what took it?". For each account and each of its windows (5 hours, week) a bar splits the reading by kind of job (review, build, fix, merge and so on, one colour each) and grey for Other: your own sessions and anything not logged. Under the bar the PRs and issues are ranked by how much they used, with their percent and dollars. The parts always add up to the reading. When the logged jobs come to more than the reading, they are scaled down and the window says "estimated". The brain works this out from its run logs at most every 5 minutes, and only while the page is open. A brain that doesn't offer it shows no card.
 
@@ -119,7 +119,7 @@ The **Team** card at the top of Reviews lists everyone whose PRs ask for your re
 
 ## Issue builder
 
-The Builder page is for the builder. About every five minutes it looks at GitHub and starts at most one job at a time. A job is one of:
+The Builder page is for the builder. About every five minutes it looks at GitHub and starts work. The starter builder runs at most one model job at a time; a brain of your own may run more at once (a merge beside a build, or a build beside reviews), and the page shows whatever it reports. A job is one of:
 
 - **build**: an issue assigned to you (with your label, if you set one), with no open PR on it. The agent writes the change and opens a PR.
 - **fix**: one of your PRs has review comments, a merge conflict or failing checks. The agent answers them and pushes.
@@ -136,7 +136,7 @@ The page has these parts:
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
 
-A job that fails for a code reason gets a couple of tries, then waits until the issue or PR changes. A job that ends because of a limit or a network problem waits 15, 30, then 60 minutes and tries again. A daily cap on job starts keeps a loop from running all day, and the page says when the next job can start.
+A job that fails for a code reason gets a couple of tries, then waits until the issue or PR changes. A job that ends because of a limit or a network problem waits 15, 30, then 60 minutes and tries again. The starter builder also stops starting jobs after 20 starts in 24 hours (Settings > Builder caps), so a loop can't run all day; the page then says when the next job can start. A brain may have no such cap (0 means no limit), and then the page shows none.
 
 ## Build queue
 
@@ -184,7 +184,7 @@ Settings > Updates shows this copy's version and the latest on GitHub. **Check f
 
 ## TokenEconomizer
 
-AI efficiency on the Limits page has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
+AI efficiency, folded at the bottom of Accounts and limits, has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
 
 **Set up TokenEconomizer** asks first, then downloads it (or updates your copy), adds it to each agent CLI found and saves safe defaults. Codex then asks once, on your next interactive start, to approve its hooks: pick "Hooks need review" and then "Trust all and continue". Pitwall warns when an agent's version is outside the range it was tested with.
 

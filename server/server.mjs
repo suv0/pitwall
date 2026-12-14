@@ -294,12 +294,14 @@ const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel"
   ...(Array.isArray(CFG.setKeys) ? CFG.setKeys.map(String).filter((k) => /^[\w.-]{1,48}$/.test(k)) : [])]); // a custom brain can allow more keys
 // Switches that act in your name or run something on this PC (2.25.0): turning one on needs the page's confirm step,
 // sent as a third argument "confirmed". A direct API call without it is refused; turning it off needs nothing.
-// A brain can mark more with `confirm: { values: [...], text }` on a catalog entry.
+// A brain can mark more with `confirm: { values: [...], text }` on a catalog entry, or `confirm: "sentence"` on a switch
+// (then turning it on is the risky value).
 const RISKY = { "reviewer.post": ["true"], "builder.merge.whenHeld": ["ai"], "builder.ci.trigger.method": ["command"] };
 function riskyOn(key, value) {
   const k = String(key).replace(/^rule\./, ""), v = String(value);
   if (RISKY[k]?.includes(v)) return true;
-  const c = /^rule\./.test(key) ? cache.data?.rules?.catalog?.find?.((r) => r?.key === k)?.confirm : null;
+  const r = /^rule\./.test(key) ? cache.data?.rules?.catalog?.find?.((x) => x?.key === k) : null, c = r?.confirm;
+  if (typeof c === "string") return c.trim() !== "" && r.type === "bool" && v === "true";
   return Array.isArray(c?.values) && c.values.map(String).includes(v);
 }
 // Is this provider one the brain offered for Run anyway on this held review (reviews.paceHeld[].roomFor)?

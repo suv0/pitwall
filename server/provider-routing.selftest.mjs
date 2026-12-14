@@ -85,7 +85,9 @@ assert.doesNotMatch(element("providerSummary").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Light fix/);
 assert.match(element("providerSettings").html, /How Pitwall chooses models/);
-assert.match(element("providerSettings").html, /Recent decisions \(4\)/);
+// s1 (14 Dec): the decision log moved to Activity; Settings links there.
+assert.doesNotMatch(element("providerSettings").html, /Recent decisions/);
+assert.match(element("providerSettings").html, /Who got each recent job/);
 assert.match(element("providerSettings").html, /checks it before it is pushed/);
 assert.match(element("providerSettings").html, /<ul class="pcands"/);
 state.providerRouting.decisions.recent[0].candidates = ['<img src=x onerror=alert(1)>'];
@@ -182,7 +184,7 @@ await controlsUI.act("pause", ["all"]);
 assert.equal(messages.at(-1)[1], "bad");
 assert.equal(ui.S.control.builder.state, "on", "stale acknowledgements do not overwrite live state");
 assert.equal(controlsUI.pending(), 0);
-assert.match(page, /V\("limitDecisions"\).html = decisionsBlock/, "Limits shows decisions from the latest state");
+assert.match(page, /V\("actDecisions"\).html = rec.length/, "Activity shows the decision log from the latest state (a4, s1)");
 assert.match(page, /localWork\(S\).*jobRow|jobRow\(j\).*localWork\(S\)/, "Running now does not mislabel local work as idle");
 assert.match(page, /hidesLimits\(\) \? "" : .*step\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
 // A quota pause controls new starts; local work may still be running on the same target.
