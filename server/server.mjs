@@ -323,7 +323,7 @@ function argsCheck(verb, a) {
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (["review", "review-stop"].includes(verb) && a.length === 1 && /^[\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0])) return a;
   if (["review", "review-stop", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
-  // Run anyway: one held job skips the pace brake once. A review is named by repo#n@commit (or a number), a build
+  // Run anyway: one held job skips the daily allowance once. A review is named by repo#n@commit (or a number), a build
   // by its issue number. An optional provider must be one the brain itself offered for that review (reviews.paceHeld
   // roomFor); the brain checks again. It only sets a flag the brain's next check reads: nothing runs on this PC.
   if (verb === "run-anyway" || verb === "run-anyway-cancel") {

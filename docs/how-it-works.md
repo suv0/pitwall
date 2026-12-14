@@ -71,15 +71,11 @@ A fixed role keeps its chosen provider/model and waits if it cannot run. The **F
 
 A provider configured with a meter waits when that reading is stale or unreadable. A provider explicitly configured without a meter may run with unknown room. Older Claude-only configurations keep their existing behavior, including their default choice when usage cannot be read. Brains may still send an **If limits run low** card with their own step names; the job's reason explains its actual route.
 
-### The pace brake: builds before reviews
+### Usage mode: Run free or Make it last until reset
 
-Each paid week has a pace: what is left, spread over the hours to its reset. When a provider spends faster than that, Pitwall brakes it, one provider at a time:
-
-- **Spending fast**: new reviews on it wait in the queue, and builds and fixes start one model down. Another provider with room can still take the review.
-- **Would run out before its reset**: new builds wait too, except issues you put in Build first. Fixes and finishes on open PRs still start, one model down (turn on **Also hold fixes** to make them wait).
-- Merges, quick tasks and the independent check of a build never brake, and critical work keeps its model.
-
-A held review is not a failure: Reviews says "1 review waiting: builds go first" with the reason, and it starts by itself when the pace allows. **Builds before reviews** also keeps the reviewer to one review at a time while the builder works. Each switch is under Settings > Usage and pacing.
+- **Run free** (the default): nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. When a week would run out more than a day before its reset, the Overview and Needs you say so ("At this rate Primary runs out Wed 16 Dec 14:00, 4 days before its reset") with **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset**.
+- **Make it last until reset**: each provider gets a daily share of its week (the room left divided by the days to its reset, unspent room rolls forward, a busy day may spend ahead, and on the last day everything left may be spent). A job starts while it fits in today's share, else another provider takes it or it waits for the next share at midnight.
+- In both modes, when jobs compete for a slot: fixes and merges first, then builds, then reviews. Each switch is under Settings > Usage and pacing.
 
 Background jobs also run without Claude's advisor tool, except on critical work (it re-reads the whole job on every call), and the agents a job starts use the job's own model.
 
@@ -116,7 +112,7 @@ The **Team** card at the top of Reviews lists everyone whose PRs ask for your re
 - **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
 - **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
 - **Do next** on any PR still works during a focus: a PR you pick runs even if its author is not in focus.
-- A focus changes which PRs start, not how many or on which model. The pace brake and the limits still apply; the card says when focused PRs wait for the pace.
+- A focus changes which PRs start, not how many or on which model. The usage mode and the limits still apply; the card says when focused PRs wait for today's share.
 - The focus is saved on the PC, so it survives a restart. The top of every page shows "Focus: ..." while it is on.
 
 ## Issue builder

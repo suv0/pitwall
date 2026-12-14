@@ -6,7 +6,7 @@
 import { refreshAuto } from './auto.mjs';
 import { DEFAULTS, loadRouteConfig } from "./config.mjs";
 import { readCache, readUsage } from "./meter.mjs";
-import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, PACE_DEFAULTS } from "./pace.mjs";
+import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, allowanceSettings, unusedAtReset, clockOf, spreading } from "./pace.mjs";
 export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
@@ -35,7 +35,7 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-// runAnyway: true = skip the pace brake for this one job; a provider key = skip it and use only that account.
+// runAnyway: true = skip the daily allowance for this one job; a provider key = skip it and use only that account.
 function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
   const cfg = config;
   const accounts = cfg.accounts;
@@ -48,7 +48,8 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
   if (pin && !reads.length) return { ...base(accounts[0], { why: `Run anyway asked for ${pin}, which is not a configured account` }), rung: 5, hold: true, waitUntil: iso(now + 5 * 60_000) };
   if (!readable.length) return base(reads[0]?.acc ?? accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
   let plan = null;
-  try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
+  const al = allowanceSettings(cfg, Object.fromEntries(readable.map((x) => [x.acc.key, x.r.week])), { now, firstKey: accounts[0]?.key, persist: history === undefined });
+  try { plan = pacePlan(usage, { history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)), now, pace: cfg.pace, allowance: al, caps: Object.fromEntries(accounts.map((a) => [a.key, a.key === cfg.reserve?.account ? cfg.reserve.week / 100 : 1])) }); } catch {}
   const st = (x) => plan?.[x.acc.key]?.state ?? null;
   // Caps per model: a cheaper model uses less of a window, so config.caps.byModel may let it fill an account further.
   const capsFor = (m) => ({ ...cfg.caps, ...(cfg.caps.byModel?.[m] ?? {}) });
@@ -57,12 +58,12 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
   const limitsFor = (key, m) => (key === reserveKey ? [cfg.reserve.fiveHour / 100, cfg.reserve.week / 100] : [capsFor(m).fiveHour / 100, capsFor(m).week / 100]);
   // With pacing the week has room until it reaches its goal; the reserve account keeps its own week level.
   const fits = (m) => (x) => { const [lf, lw] = limitsFor(x.acc.key, m); const s = st(x); return x.r.five < lf && (s && x.acc.key !== reserveKey ? s !== "out" : x.r.week < lw); };
-  // The pace brake per account: held accounts take no new job of this kind; stepDown starts it one model lower.
-  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { pace: cfg.pace, buildFirst, check, runAnyway: !!runAnyway, now, name: x.acc.label });
+  // The daily allowance per account: an account whose allowance for today is used takes no new job of this kind.
+  const brake = (x) => brakeOf(plan?.[x.acc.key], kind, { allowance: al, size, buildsFirst: cfg.buildsFirst !== false, buildFirst, check, runAnyway: !!runAnyway, now, name: x.acc.label });
   const unheld = readable.filter((x) => !brake(x).hold);
   if (!unheld.length) {
     const until = Math.min(...readable.map((x) => brake(x).waitUntil));
-    // brakes: what holds each account; roomFor: the accounts only the brake holds (they have room), which Run anyway may use.
+    // brakes: what holds each account; roomFor: the accounts only the allowance holds (they have room), which Run anyway may use.
     return { ...base(readable[0].acc, { why: readable.map((x) => brake(x).why).join("; ") }), rung: 5, hold: true, paceHold: true, priority: priorityOf(kind, size), waitUntil: iso(until),
       brakes: readable.map((x) => brake(x).brake).filter(Boolean), roomFor: readable.filter(fits(model)).map((x) => ({ id: x.acc.key, label: x.acc.label })) };
   }
@@ -124,7 +125,7 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
   try {
     const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
-    return peerRoute(job, { usage, config: cfg, now, running, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
+    return peerRoute(job, { usage, config: cfg, now, running, persist: history === undefined, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {
     return { kind: job.kind, size: job.size ?? null, role: roleFor(job), provider: null, model: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, why: `Route config needs attention: ${e.message}` };
   }
@@ -137,18 +138,52 @@ export function routingState({ config = loadRouteConfig(), usage = readCache(), 
   catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
 }
 
-// Each provider week against its pace, plus the brake it puts on new work: the panel's "pacing" field (docs/state-schema.md).
-// null when pacing is off or nothing was read. Read-only; never throws.
-export function pacingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30) } = {}) {
+// Each provider week against its pace, and its daily allowance: the panel's "pacing" field (docs/state-schema.md).
+// null when pacing is off or nothing was read. Read-only (the baseline file aside); never throws.
+//   allowance per window: { share, limit, ahead, spent, left, lastDay, nextAt, resetsAt, daysLeft, reserve, since,
+//   next: { build: { fits, at }, review: { fits, at } } } and unusedAtLastReset: { at, unused } | null.
+export function pacingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history } = {}) {
   try {
     const cfg = { ...DEFAULTS, ...config };
     if (cfg.pace?.enabled === false) return null;
-    const rows = providerRooms(cfg, readProviderUsage(cfg, usage), now, history).filter((r) => r.valid && r.pace && r.pace.used != null);
+    const persist = history === undefined;
+    const rows = providerRooms(cfg, readProviderUsage(cfg, usage), now, history ?? readHistory(30), { persist }).filter((r) => r.valid && r.pace && r.pace.used != null);
     if (!rows.length) return null;
-    const b = { ...PACE_DEFAULTS, ...cfg.pace };
-    return { target: (cfg.pace?.target ?? 98) / 100, brake: { on: !!b.brake, holdReviewsWhenFast: !!b.holdReviewsWhenFast, holdBuildsWhenRunsOut: !!b.holdBuildsWhenRunsOut, runsOutHoldsFixes: !!b.runsOutHoldsFixes }, windows: rows.map(({ p, pace: w }) => ({ key: p.id, name: p.label, state: w.state, used: w.used, goal: w.goal, line: w.line,
-      perHour: w.perHour, budgetPerHour: w.budgetPerHour, projected: w.projected, expires: w.expires, hoursLeft: w.hoursLeft, resetsAt: w.resetsAt, runsOut: !!w.runsOut, runsOutAt: w.runsOutAt ?? null, why: w.why })) };
+    const al = rows[0].al ?? {}, unused = persist ? unusedAtReset() : {};
+    const next = (row, kind) => { const g = brakeOf(row.pace, kind, { allowance: row.al, buildsFirst: cfg.buildsFirst !== false, now, name: row.p.label }); return { fits: !g.hold, at: g.hold ? g.brake?.nextAt ?? null : null }; };
+    return { target: (cfg.pace?.target ?? 98) / 100,
+      allowance: { mode: spreading(al) ? "spread" : "free", on: spreading(al), aheadDays: al.aheadDays, keepForChatsPct: al.keepForChatsPct, fixesWait: !!al.fixesWait, buildsFirst: cfg.buildsFirst !== false, chat: al.chat ?? [], since: al.baseline?.on ? al.baseline.at : null },
+      windows: rows.map((row) => { const { p, pace: w } = row; return { key: p.id, name: p.label, state: w.state, used: w.used, goal: w.goal, line: w.line,
+        perHour: w.perHour, budgetPerHour: w.budgetPerHour, projected: w.projected, expires: w.expires, hoursLeft: w.hoursLeft, resetsAt: w.resetsAt, runsOut: !!w.runsOut, runsOutAt: w.runsOutAt ?? null, earlyH: w.earlyH ?? 0, early: !!w.early, why: w.why,
+        allowance: w.allowance ? { ...w.allowance, nextClock: clockOf(w.allowance.nextAt, al.timeZone), next: { build: next(row, "build"), review: next(row, "review") } } : null,
+        unusedAtLastReset: unused?.[p.id] ?? null }; }) };
   } catch { return null; }
+}
+
+// The run-out warning as ONE card for every provider whose week, at the recent rate, runs out more than a day before
+// its reset. A heads-up (owner "info": shown, not counted as needing you) unless one runs out within a day (then
+// owner "you"). Nothing in it is broken, so it carries no hand-off (noHandoff). The words change at most once a day.
+// Buttons, each saying what it does: Pause all, Pause reviews only, Focus, and in Run free "Make it last until reset"
+// (switches the usage mode; never styled as the main action).
+export function runOutCards(pacing, { now = Date.now() } = {}) {
+  const ws = (pacing?.windows ?? []).filter((w) => w.early && w.runsOutAt && w.state !== "out");
+  if (!ws.length) return [];
+  const spread = pacing.allowance?.mode === "spread";
+  const day = (t) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(t);
+  const each = ws.map((w, i) => `${w.name}${i ? "" : " runs out"} on ${day(w.runsOutAt)} (its week resets ${day(w.resetsAt)})`);
+  const lasts = ws.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
+  const soon = ws.some((w) => w.runsOutAt - now < 24 * 3600_000);
+  const make = `Make it last until reset: new builds and reviews wait for each provider's daily share, so ${lasts}; fixes, merges and Build first issues still run. Switch back in Settings > Usage and pacing.`;
+  return [{ severity: "medium", owner: soon ? "you" : "info", key: "usage-runout", noHandoff: true,
+    text: `Usage: at this rate ${each.join(", and ")}.`,
+    status: spread ? "Make it last until reset is on, so new jobs already wait for each day's share." : "Nothing is slowed down now (Run free). If you want it to last:",
+    notes: ["Pause all: stops new builds and reviews on every provider until you switch them on again; running jobs finish.",
+      "Pause reviews only: stops new reviews on every provider; builds and fixes keep going.",
+      "Focus: on the Reviews page, review only the people you pick; the others wait.", ...(spread ? [] : [make])],
+    actions: [{ label: "Pause all", verb: "pause", args: ["all"], help: "Stops new builds and reviews on every provider; running jobs finish." },
+      { label: "Pause reviews only", verb: "pause", args: ["reviews"], help: "Stops new reviews on every provider; builds and fixes keep going." },
+      { label: "Focus", go: "reviews", help: "Opens Reviews, where you pick whose PRs to review." },
+      ...(spread ? [] : [{ label: "Make it last until reset", verb: "set", args: ["rule.allowance.mode", "spread"], help: `Slows new jobs so ${lasts}; fixes and Build first still run.` }])] }];
 }
 
 // ---- Provider engine view (config.engine): what sample jobs would get now, and the last real decisions. --------------

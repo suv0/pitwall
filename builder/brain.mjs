@@ -15,7 +15,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { readCache } from "../core/meter.mjs";
 import { loadRouteConfig } from '../core/config.mjs';
-import { routingState, pacingState } from '../core/route.mjs';
+import { routingState, pacingState, runOutCards } from '../core/route.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
@@ -127,7 +127,7 @@ if (verb && verb !== "--json") {
     appendLog(cfg, `panel: ${verb} builder`);
     say(true, verb === "stop" ? "Builder stopped; the running job was ended." : verb === "pause" ? "Builder paused: the running job finishes, nothing new starts." : "Builder is back on.");
   }
-  // build <n>, and run-anyway build <n>: an issue put first never waits for the pace brake, so Run anyway on a
+  // build <n>, and run-anyway build <n>: an issue put first never waits for the daily allowance, so Run anyway on a
   // build is the same as putting it first. The answer says at once what happens to it.
   if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
     const n = Number(verb === "build" ? arg : arg2);
@@ -135,7 +135,7 @@ if (verb && verb !== "--json") {
     if (state.job && Number(state.job.target) === n && state.job.pid && pidUp(state.job.pid)) say(true, `Issue ${n} is being built now.`);
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
     appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
-    say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the pace brake; usage limits still apply.`);
+    say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the daily allowance; usage limits still apply.`);
   }
   if (verb === "run-anyway-cancel" && arg === "build") say(false, "Remove the issue from Up next instead.");
   if (verb === "note") {
@@ -236,6 +236,8 @@ const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
 { const card = limitCard(); if (card) needsYou.push(card); }
+const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and run-out warning (one read per state)
+needsYou.push(...runOutCards(pacingNow));
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
@@ -274,7 +276,7 @@ const out = {
   ],
   needsYou,
   rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
-  ...(cfg.router ? { pacing: pacingState() } : {}),
+  ...(cfg.router ? { pacing: pacingNow } : {}),
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
 };

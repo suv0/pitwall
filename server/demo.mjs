@@ -7,6 +7,7 @@ import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { USAGE_CATALOG } from "../core/usage-settings.mjs";
+import { runOutCards } from "../core/route.mjs";
 import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
 
 export const UI = {
@@ -18,7 +19,11 @@ export const UI = {
 
 const T0 = Date.now();
 const MIN = 60_000, H = 60 * MIN, D = 24 * H;
-const HELD = 1219; // the review the pace brake holds in the demo
+const HELD = 1219; // the review the daily allowance holds in the demo
+// The next share of the daily allowance: the demo's next local midnight.
+const nextMidnight = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+// The usage mode the demo runs in: Run free (the default) until Make it last until reset is pressed or set in Settings.
+const demoMode = () => W.rules["allowance.mode"] ?? "free";
 const iso = (ms) => new Date(ms).toISOString();
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 // Small seeded random numbers, so the history is the same on every refresh.
@@ -226,11 +231,11 @@ export function state() {
       return rows;
     })(),
     reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0,
-      // A review you picked that the pace brake holds (2.26.0): Claude primary would run out before its
-      // weekly reset, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
-      paceHeld: W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
-        why: "pace brake: Claude primary would run out tomorrow, before its reset; reviews wait, builds go first", until: new Date(Date.now() + 30 * 60_000).toISOString(),
-        brakes: [{ provider: "primary", label: "Claude primary", state: "runsOut", runsOutAt: T0 + 20 * 3600_000 + 47 * MIN, resetsAt: T0 + 3 * 864e5 }],
+      // A review you picked that the daily allowance holds (2.28.0): Claude primary keeps the rest of today's allowance
+      // for builds, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
+      paceHeld: demoMode() === "spread" && W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
+        why: "allowance: Claude primary keeps its last 0.4% of today's allowance for builds (builds before reviews); next share at 00:00", until: new Date(Date.now() + 30 * 60_000).toISOString(),
+        brakes: [{ provider: "primary", label: "Claude primary", state: "allowance", left: 0.004, limit: 0.12, spent: 0.116, nextAt: nextMidnight(), forBuilds: true, resetsAt: ENDS.primary }],
         roomFor: [{ id: "primary", label: "Claude primary" }, { id: "review", label: "Claude review" }], picked: W.reviewFirst.includes(HELD), actions: ["run-anyway"],
         ...(W.anyway[HELD] ? { runAnyway: W.anyway[HELD] } : {}) }] : [] },
     watcher: { state: W.control.reviews, prs },
@@ -297,7 +302,9 @@ export function state() {
       { group: "Production build of main", name: "Web app", port: 8000, what: "what users will get", url: "http://localhost:8000", up: true, note: "commit 4f2a9c1" },
       { group: "Production build of main", name: "API", port: 8400, what: "health check", url: "http://localhost:8400/health", up: true },
     ],
-    needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) })),
+    needsYou: W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) }))
+      // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts and limits.
+      .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H, resetsAt: ENDS.codex }] })),
     extra: {
       verdicts, builds,
       usageHistory: usageHistory.filter((r) => Date.parse(r.at) > now - 8 * D),
@@ -326,7 +333,7 @@ const DEMO_PACK = (n) => ["# Pitwall hand-off (demo)", "", "## The card", "", `-
 const note = (text) => W.mine.push({ t: iso(Date.now()), src: "actions", text });
 // The Team view (docs/state-schema.md team): every author with what waits on your review, built by core/focus.mjs.
 const TEAM = ["alice", "bob", "carol", "dana", "erin"];
-const heldN = () => (W.waiting.some((r) => r.n === HELD) ? HELD : null); // the one review the pace brake holds in the demo
+const heldN = () => (W.waiting.some((r) => r.n === HELD) ? HELD : null); // the one review the daily allowance holds in the demo
 function demoTeam() {
   const url = (repo, n) => `https://github.com/octo-org/${repo}/pull/${n}`;
   const rows = [
@@ -391,18 +398,18 @@ export function act(verb, args) {
     W.reviewFirstAt[Number(a)] = Date.now();
     note(`review ${a}`);
     if (W.reviews.some((r) => r.n === Number(a))) return { ok: true, output: `PR ${a}: its review is already running. (demo)` };
-    if (Number(a) === HELD) return { ok: true, output: `PR ${a}: put first, but held right now by the pace brake (Claude primary would run out tomorrow, before its reset). It starts on its own when the pace allows, or press Run anyway on its row. Nothing failed. (demo)` };
+    if (Number(a) === HELD) return { ok: true, output: `PR ${a}: put first, but held right now by the daily allowance (Claude primary keeps the rest of today's allowance for builds). It starts on its own at the next share, or press Run anyway on its row. Nothing failed. (demo)` };
     return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };
   }
   // Run anyway: only the held review, only on a provider it offered.
   if (verb === "run-anyway" || verb === "run-anyway-cancel") {
     const n = Number(String(b ?? "").split("@")[0].split("#").pop()), prov = args[2];
-    if (a !== "review") return { ok: true, output: `Issue ${b} goes first at the next check. Issues put first skip the pace brake. (demo)` };
+    if (a !== "review") return { ok: true, output: `Issue ${b} goes first at the next check. Issues put first skip the daily allowance. (demo)` };
     if (verb === "run-anyway-cancel") { if (!W.anyway[n]) return { ok: false, output: `PR ${n}: Run anyway is not set. (demo)` }; delete W.anyway[n]; note(`run anyway cancelled for PR ${n}`); return { ok: true, output: `PR ${n}: Run anyway cancelled. It waits for the pace again. (demo)` }; }
-    if (n !== HELD || W.reviews.some((r) => r.n === n)) return { ok: false, output: `PR ${n} is not held by the pace brake. Refresh and check its row. (demo)` };
+    if (n !== HELD || W.reviews.some((r) => r.n === n)) return { ok: false, output: `PR ${n} is not held by the daily allowance. Refresh and check its row. (demo)` };
     if (prov && !["primary", "review"].includes(prov)) return { ok: false, output: `PR ${n}: ${prov} has no room for it now. (demo)` };
-    W.anyway[n] = { at: new Date().toISOString(), ...(prov ? { provider: prov } : {}) }; note(`run anyway PR ${n}${prov ? ` on ${prov}` : ""}: skips the pace brake once`);
-    return { ok: true, output: `PR ${n}: Run anyway set${prov ? ` on ${prov === "primary" ? "Claude primary" : "Claude review"}` : ""}. It skips the pace brake once and starts at the reviewer's next check. Usage limits still apply. (demo)` };
+    W.anyway[n] = { at: new Date().toISOString(), ...(prov ? { provider: prov } : {}) }; note(`run anyway PR ${n}${prov ? ` on ${prov}` : ""}: skips the daily allowance once`);
+    return { ok: true, output: `PR ${n}: Run anyway set${prov ? ` on ${prov === "primary" ? "Claude primary" : "Claude review"}` : ""}. It skips the daily allowance once and starts at the reviewer's next check. Usage limits still apply. (demo)` };
   }
   if (verb === "order") {
     const key = a === "build" ? "queue" : "reviewFirst", want = b === "none" ? [] : [...new Set(b.split(",").map(Number))];
@@ -568,9 +575,21 @@ export function ladder(normal = LIMITS_NORMAL) {
     const one = (key, name, used, resetsAt, perHour) => {
       const hoursLeft = Math.max(0.5, (resetsAt - now) / h), goal = 0.98, budget = Math.max(0, goal - used) / hoursLeft, projected = Math.min(1, used + perHour * hoursLeft);
       const state = used >= goal ? "out" : perHour > budget * 1.25 && used > (1 - hoursLeft / 168) * goal ? "fast" : projected < goal - 0.05 ? "behind" : "on";
-      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, runsOutAt: perHour > 0 ? Math.round(now + ((1 - used) / perHour) * h) : null, runsOut: perHour > 0 && now + ((1 - used) / perHour) * h < resetsAt, why: state };
+      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, runsOutAt: perHour > 0 ? Math.round(now + ((1 - used) / perHour) * h) : null, runsOut: perHour > 0 && now + ((1 - used) / perHour) * h < resetsAt,
+        earlyH: perHour > 0 ? Math.max(0, Math.round((resetsAt - (now + ((1 - used) / perHour) * h)) / h)) : 0, early: perHour > 0 && resetsAt - (now + ((1 - used) / perHour) * h) > D, why: state };
     };
-    return { target: 0.98, brake: { on: true, holdReviewsWhenFast: true, holdBuildsWhenRunsOut: true, runsOutHoldsFixes: false }, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 1.6 / 168)] }; // Codex on course to run out, so the pace brake shows
+    // The daily allowance (2.28.0): primary spent ahead today and keeps the rest for builds, review has plenty, Codex
+    // used today's share, so its next job waits for midnight. Primary keeps 10% for your own chats.
+    const allow = (w, spentOf, reserve = 0) => {
+      const room = Math.max(0, 1 - reserve - w.used), daysLeft = Math.max(0.1, (w.resetsAt - now) / D), lastDay = daysLeft < 1;
+      const share = lastDay ? room : room / daysLeft, limit = lastDay ? room : Math.min(room, share * 3), spent = Math.min(limit, spentOf(share, limit)), left = Math.max(0, limit - spent);
+      const nextAt = nextMidnight(), fit = (c) => ({ fits: left >= c, at: left >= c ? null : nextAt });
+      return { ...w, allowance: { share, limit, ahead: limit - share, spent, left, room, reserve, lastDay, since: "day", from: now, nextAt, nextClock: "00:00", resetsAt: w.resetsAt, daysLeft: +daysLeft.toFixed(2), next: { build: fit(0.005), review: fit(0.0062) } },
+        unusedAtLastReset: { at: new Date(w.resetsAt - 7 * D).toISOString(), unused: w.key === "codex" ? 0.27 : w.key === "review" ? 0.04 : 0 } };
+    };
+    return { target: 0.98, allowance: { mode: demoMode(), on: demoMode() === "spread", aheadDays: 2, keepForChatsPct: 10, fixesWait: false, buildsFirst: true, chat: ["primary"], since: null },
+      windows: [allow(one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), (s, l) => l - 0.004, 0.1), allow(one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), (s) => s * 0.4),
+        allow(one("codex", "Codex", last.codex, ENDS.codex, 1.6 / 168), (s, l) => l)] }; // Codex would run out: a warning line
   }
   // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
   const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });

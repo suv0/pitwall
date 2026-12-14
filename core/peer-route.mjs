@@ -1,7 +1,7 @@
 // Provider-neutral routing. Tier is a property of a model; capacity is a property of a provider.
 import { preferPeer } from "./build-work-selection.mjs";
 import { providersFor, roleFor, rolePick, ROLES, quickPrompt } from './providers.mjs';
-import { pacePlan, SLOWNESS, brakeOf, priorityOf } from './pace.mjs';
+import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings } from './pace.mjs';
 
 const build = { words: { tier: 3, floor: 3 }, light: { tier: 3, floor: 3 }, screens: { tier: 4, floor: 3, needs: ['pen'] }, critical: { tier: 4, floor: 4 }, '*': { tier: 4, floor: 4 } };
 export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
@@ -18,13 +18,15 @@ export function requirementFor(job, config) {
   return { tier, floor, needs: [...new Set([...needs, ...(job.needs ?? [])])] };
 }
 
-export function providerRooms(config, usage, now, history = []) {
+// persist: write the allowance baseline file (real routing only, never tests or previews).
+export function providerRooms(config, usage, now, history = [], { persist = false } = {}) {
   const providers = providersFor(config), readings = {};
   for (const p of providers) {
     const a = usage?.providers?.[p.id] ?? usage?.accounts?.[p.id] ?? usage?.tools?.[p.id];
     if (a) readings[p.id] = a;
   }
-  const plan = pacePlan({ at: usage?.at, accounts: readings }, { history, now, pace: config.pace,
+  const al = allowanceSettings(config, Object.fromEntries(Object.entries(readings).map(([k, v]) => [k, v?.week])), { now, firstKey: providers.find((p) => p.kind === 'claude')?.id ?? providers[0]?.id, persist });
+  const plan = pacePlan({ at: usage?.at, accounts: readings }, { history, now, pace: config.pace, allowance: al,
     caps: Object.fromEntries(providers.map((p) => [p.id, config.reserve?.account === p.id ? config.reserve.week / 100 : (p.caps?.week ?? 100) / 100])) });
   return providers.map((p) => {
     const a = readings[p.id];
@@ -38,7 +40,7 @@ export function providerRooms(config, usage, now, history = []) {
     const week = valid && a.week != null ? a.weekResets > 0 && a.weekResets <= now ? 0 : a.week : null;
     const pace = valid ? plan?.[p.id] : null;
     const summary = unknown ? 'room unknown (no meter)' : !valid ? 'meter unavailable or stale' : [five != null ? `${pc(five)} of 5 h used` : '', week != null ? `${pc(week)} of week used` : '', pace ? pace.state === 'out' ? 'at its goal' : `${pace.state} pace` : ''].filter(Boolean).join(', ');
-    return { p, a, unknown, valid, five, week, pace, summary };
+    return { p, a, unknown, valid, five, week, pace, summary, al };
   });
 }
 
@@ -88,20 +90,21 @@ export function classifyJob(job, engine = ENGINE_DEFAULTS) {
   return { category, scale, heavy: typeof job.heavy === 'boolean' ? job.heavy : category === 'critical' || scale === 'large' };
 }
 
-export function peerRoute(job, { config, usage, now, history = [], running = 0 }) {
+export function peerRoute(job, { config, usage, now, history = [], running = 0, persist = false }) {
   const role = roleFor(job), needed = requirementFor(job, config), pin = typeof job.runAnyway === 'string' ? job.runAnyway : null;
   // Run anyway on one provider: only that provider is considered.
-  const rows = providerRooms(config, usage, now, history).filter((r) => !pin || r.p.id === pin);
+  const rows = providerRooms(config, usage, now, history, { persist }).filter((r) => !pin || r.p.id === pin);
   const pick = rolePick(config, role);
   if (pick !== 'auto' && (!pick || typeof pick !== 'object' || typeof pick.provider !== 'string' || typeof pick.model !== 'string' || (pick.fallbackToAuto !== undefined && typeof pick.fallbackToAuto !== 'boolean') || Object.keys(pick).some((k) => !['provider', 'model', 'fallbackToAuto'].includes(k)))) throw new Error('invalid fixed role config');
   const eng = engineFor(config), cls = eng ? classifyJob(job, eng) : null;
   const capOf = (m) => !eng ? null : m.capability ? m.capability[cls.category] ?? 0 : eng.qualityFirst ? m.tier * 2 : Math.max(eng.minCapability, 1); // no map: neutral
   const topOf = (p) => [...p.models].sort((a, b) => b.tier - a.tier || (capOf(b) ?? 0) - (capOf(a) ?? 0))[0];
   const base = { kind: job.kind, size: job.size ?? job.lane ?? null, role, model: null, provider: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, ...(cls ?? {}) };
-  // The pace brake per provider (core/pace.mjs brakeOf). A held provider takes no new job of this kind; its room still
+  // The daily allowance per provider (core/pace.mjs brakeOf). A provider whose allowance for today is used takes no new
+  // job of this kind (another provider with allowance left gets it); its room still
   // counts for checking another provider's work (roomFits), because a check is never held.
   const critical = (job.size ?? job.lane) === 'critical' || cls?.category === 'critical';
-  for (const row of rows) row.brake = brakeOf(row.valid ? row.pace : null, job.kind, { pace: config.pace, buildFirst: !!job.buildFirst, check: !!job.check, runAnyway: !!job.runAnyway, now, name: row.p.label });
+  for (const row of rows) row.brake = brakeOf(row.valid ? row.pace : null, job.kind, { allowance: row.al, size: job.size ?? job.lane, buildsFirst: config.buildsFirst !== false, buildFirst: !!job.buildFirst, check: !!job.check, runAnyway: !!job.runAnyway, now, name: row.p.label });
   const pairs = rows.flatMap((row) => row.p.models.map((m) => {
     const x = { row, m, ...availability(row, m, config, now) };
     x.roomFits = x.fits;
@@ -219,7 +222,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0 }
     return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}${brakeNote(x)}`, tier < needed.tier ? 3 : 1, { ...extra, ...(x.row.brake.stepDown && !critical ? { brake: 'stepDown' } : {}) });
   }
   const waiting = eligible.filter((x) => x.m.tier >= needed.floor);
-  // Every provider that could take it is held by the pace brake: it waits in its queue, with the reason first.
+  // Every provider that could take it has used today's allowance: it waits in its queue, with the reason first.
   const paceHeld = waiting.length > 0 && waiting.some((x) => x.braked) && waiting.every((x) => x.braked || !x.roomFits);
   if (paceHeld) {
     const whys = [...new Set(waiting.filter((x) => x.braked).map((x) => x.row.brake.why))];

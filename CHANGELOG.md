@@ -2,10 +2,16 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 2.28.0 (2026-12-14)
 
-- A review or build you asked for never looks ignored: its row says it is held, why in plain words ("Primary would run out tomorrow around 12:47, before its weekly reset, so builds go first"), when it is checked again and that nothing failed. The Overview names held reviews you picked.
-- Run anyway: one held review can skip the pace brake once, after a confirm, on the provider with room (or a chosen one when several have room). It is logged, shown on the row until it starts, and can be cancelled. Usage limits still apply.
+- **Run free is the default: the pace brake is gone.** Nothing is slowed down or held by pace any more. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. Fixes and merges, then builds, then reviews still go first when jobs compete for a slot.
+- **A clear warning instead.** When a week, at the recent rate, would run out more than a day before its reset, the Overview, Accounts and limits and one Heads-up card (it shows on the phone too, is not counted as needing you unless a provider runs out within a day, and changes at most once a day) list every provider that would run out early ("Usage: at this rate Primary runs out on Wed 16 Dec (its week resets Sun 20 Dec)"), with plain **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset** buttons and a line saying what each one does. It has no Fix with ... buttons: nothing is broken.
+- **Make it last until reset**, the other usage mode (Settings > Usage and pacing): each provider gets a daily share of its week, the room left divided by the days to its reset, with the day at your midnight. Unspent room rolls into the next days, **Spend ahead** (2 days) lets a busy day use more, and on the last day before a reset everything left may be spent, so nothing expires unused. When one provider's share is used, Auto gives the job to another with share left. Accounts and limits shows each provider as "Today: used X of Y · resets in N days · next job fits", plus "Today you can use up to X (Y ahead of the even pace allowed)". Optional: **Keep for my own chats** (0% by default) and **Fixes wait for the allowance too** (off). The share counts from when you switch it on, so a busy morning before that does not hold the rest of the day.
+- Each provider shows what its week left unused at its last reset, so waste is visible.
+- On a week's last day its goal is the whole week, so the last 2% are no longer left unused.
+- Settings saved for the pace brake: "Also hold fixes" carries over to "Fixes wait for the allowance too"; the other brake switches are removed.
+- A review or build you asked for never looks ignored: its row says it is held, why in plain words ("Today's allowance on Primary is used; it starts tomorrow at 00:00, when the next share opens"), when it is checked again and that nothing failed. The Overview names held reviews you picked.
+- Run anyway: one held review can skip today's allowance once, after a confirm, on the provider with room (or a chosen one when several have room). It is logged, shown on the row until it starts, and can be cancelled. Usage limits still apply.
 - Review, Do next and Build next answer at once (running, held and why, or put first), and a line under the input follows the click for 15 minutes.
 
 ## 2.27.0 (2026-12-14)

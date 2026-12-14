@@ -132,6 +132,11 @@ h2{font:600 15px var(--sans);color:var(--fg);margin:0}
 .need{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;border-radius:var(--r);padding:13px 16px;align-items:start;border:1px solid}
 .need.warn{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
 .need.bad{background:var(--bad-bg);border-color:oklch(0.7 0.17 25 / .4)}
+/* a heads-up (owner "info"): worth knowing, nothing broken; it is not counted as needing you */
+.need.info{background:var(--info-bg);border-color:var(--line)}
+.need.info .ic svg{stroke:var(--info)}
+.need ul.notes{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--dim)}
+.need ul.notes li{margin:2px 0}
 .need .ic svg{width:20px;height:20px;display:block;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
 .need.warn .ic svg{stroke:var(--warn)}.need.bad .ic svg{stroke:var(--bad)}
 .need b{font-weight:600}.need p{margin:4px 0 0;color:var(--dim);font-size:13px}
@@ -140,6 +145,8 @@ h2{font:600 15px var(--sans);color:var(--fg);margin:0}
 .need p.ho{color:var(--fg)}.need p.ho .lnk{margin-left:4px}
 .allgood{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:var(--r);background:var(--ok-bg);border:1px solid oklch(0.76 0.14 155 / .25)}
 .allgood.stale{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
+/* the run-out warning's one-click answers (2.28.0) */
+.wbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .allgood svg{width:18px;height:18px;stroke:var(--ok);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .allgood .dim{margin-left:auto;font-size:13px}
 
@@ -1006,6 +1013,8 @@ const tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : 
 const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
+// A heads-up (owner "info", 2.28.0: the usage warning) shows with the real cards but is never counted as needing you.
+const counts = (n) => !quiet(n) && n.owner !== "info";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
 // state "warn" (sent, but something needs you, e.g. a sign-in) or "bad" (nothing was started); cmd is a command for you
 // to copy and run yourself: the page only copies it, never runs it.
@@ -1034,18 +1043,19 @@ function overview(x) {
   try { prLine(); } catch {}
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
-  const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"] };
+  const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"], info: ["info", "Heads-up"] };
   // A card button pressed in the last 3 minutes stays visibly "sent" until the controller's state catches up.
   const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
   const btn = (a) => a.verb ? (!a.copy && Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
-      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}>${esc(a.label)}</button>`)
-    : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}">${esc(a.label)}</button>`
+      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`)
+    : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}"${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? ext(a.url, a.label) : "";
-  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
-      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
-  $("needsNote").textContent = nl.length ? `${nl.length} open` : "";
+  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"); return `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
+      <p><span class="pill ${cls}">${lbl}</span> ${esc(tidy(n.status ?? n.fix ?? ""))}</p>${Array.isArray(n.notes) && n.notes.length ? `<ul class="notes">${n.notes.map((x) => `<li>${esc(tidy(String(x)))}</li>`).join("")}</ul>` : ""}${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
+  const nc = nl.filter(counts).length;
+  $("needsNote").textContent = nc ? `${nc} open` : nl.length ? "heads-up only" : "";
   V("needs").html = nl.length ? nl.map(card).join("")
     : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
     : `<div class="allgood">${ICON.ok}<span>No action needed right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`;
@@ -1116,10 +1126,10 @@ function overview(x) {
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
   r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting: builds go first.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
-  // Reviews you asked for that the pace brake holds: each named, with why, when it is checked again and Run anyway.
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>No review running.${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting for today's allowance.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)}${h.repo ? repoTag(h.repo) : ""} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
-  if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting: builds go first. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
+  if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   if (teamFocus()) r = `<div class="item"><span class="pill info">focus</span><div>${esc(focusSummary())}. <a href="#reviews">Team</a></div><div class="meta stamp">${teamFocus().until ? "until " + esc(when(teamFocus().until)) : ""}</div></div>` + r;
   V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
 }
@@ -1219,8 +1229,8 @@ function reviewRow(p) {
   if(S.reviewCatalog && p.target) {
     const active=p.status==="active";
     const tr=active||typeof teamRowOf!=="function"?null:teamRowOf(p.repo,p.n), held=!active&&paceHeld().some(h=>+h.n===+p.n&&repoOf(h.repo)===repoOf(p.repo));
-    const label=tr?.state==="paused"?"Paused by focus":held&&!p.blocked?"Waits for the pace":p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
-    if(tr?.state==="paused") p={...p,why:tr.why}; else if(held&&!p.blocked&&/^Waiting for a reviewer/.test(p.why??"")) p={...p,why:"Waiting for the pace: builds go first. It starts on its own; nothing failed."};
+    const label=tr?.state==="paused"?"Paused by focus":held&&!p.blocked?"Waits for allowance":p.label || (p.verifying?"Checking":p.preparing?"Preparing":p.provider?"Drafting":p.status);
+    if(tr?.state==="paused") p={...p,why:tr.why}; else if(held&&!p.blocked&&/^Waiting for a reviewer/.test(p.why??"")) p={...p,why:"Waiting for today's allowance. It starts on its own at the next share; nothing failed."};
     const info=[...(Array.isArray(p.detail)?p.detail:[]),...(p.verifying?[p.why]:[]),"Commit "+p.head.slice(0,8)];
     const t = p.progress;
     if (active && t && !notLive()) {
@@ -1247,7 +1257,7 @@ function reviews(x) {
   V("revClick").html = clickLine("review");
   const held = paceHeld(), pn = $("revPace");
   pn.hidden = !held.length;
-  const ptxt = held.length ? `${plural(held.length, "review")} waiting: builds go first. ${(paceWhy(held[0].why) || "a provider spends too fast").replace(/^./, (c) => c.toUpperCase())}. They start on their own when the pace allows; nothing failed.` : "";
+  const ptxt = held.length ? `${plural(held.length, "review")} waiting for today's allowance. ${holdReason(holdFor(held[0]) ?? { reason: "pace", ...held[0] })}. They start on their own then, or as soon as a provider has allowance; nothing failed.` : "";
   if (pn.textContent !== tidy(ptxt)) pn.textContent = tidy(ptxt);
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
@@ -1273,13 +1283,15 @@ function reviews(x) {
   }
   V("verdicts").html = t || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
 }
-// Reviews the pace brake holds (reviews.paceHeld): queued with the reason, never shown as failures.
+// Reviews the daily allowance holds (reviews.paceHeld): queued with the reason, never shown as failures.
 function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
-function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /pace brake/.test(x)).map((x) => x.replace(/^pace brake: /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
+// A hold by the daily allowance (2.28.0; brains older than 2.28.0 said "pace brake").
+const isAllowHold = (why) => /(^|; )(allowance|pace brake): /.test(String(why ?? ""));
+function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /^(allowance|pace brake): /.test(x)).map((x) => x.replace(/^(allowance|pace brake): /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
 const isPrWork = j => ["merge", "fix", "finish", "held"].includes(j?.kind);
 // ---- Held work: why a queued job waits, what happens next, and Run anyway -----------------------------------
 // A row's hold comes from the brain (row.hold, docs/state-schema.md) or, for brains that send only reviews.paceHeld,
-// from that list. The reason is worded here from fields (provider, state, runsOutAt), in the panel's time zone.
+// from that list. The reason is worded here from fields (provider, state, nextAt), in the panel's time zone.
 const anywayLocal = new Map(); // target -> { at, provider }: a Run anyway the brain accepted, until its state shows it
 const heldTarget = (h) => h?.target ?? (h?.repo && h?.head ? `${h.repo}#${h.n}@${h.head}` : String(h?.n ?? ""));
 function holdFor(p) {
@@ -1300,20 +1312,25 @@ function holdReason(h, kind = "review") {
   if (!h) return "";
   if (h.reason !== "pace") return String(h.text ?? h.why ?? "waiting for capacity");
   const brakes = Array.isArray(h.brakes) ? h.brakes.filter((b) => b && (b.label || b.provider)) : [];
-  const what = brakes.length ? brakes.map((b) => `${b.label ?? providerName(b.provider)} ${b.state === "runsOut" && b.runsOutAt ? `would run out ${aroundWhen(b.runsOutAt)}, before its weekly reset` : "is spending faster than its weekly budget"}`).join(", and ")
-    : (paceWhy(h.why) || "a provider is spending too fast");
-  return `${what.replace(/^./, (c) => c.toUpperCase())}, so ${kind === "build" ? "new builds wait" : "builds go first"}`;
+  const one = (b) => { const n = b.label ?? providerName(b.provider);
+    if (b.state === "reserve") return `${n} is down to the part of its week kept for your own chats`;
+    if (b.state === "allowance") return b.forBuilds ? `${n} keeps the rest of today's allowance for builds` : `today's allowance on ${n} is used`;
+    return b.state === "runsOut" && b.runsOutAt ? `${n} would run out ${aroundWhen(b.runsOutAt)}, before its weekly reset` : `${n} is spending faster than its weekly budget`; };
+  const what = brakes.length ? brakes.map(one).join(", and ") : (paceWhy(h.why) || "today's allowance is used");
+  const nexts = brakes.map((b) => b.nextAt).filter((x) => Number.isFinite(x) && x > Date.now());
+  const at = nexts.length ? `; it starts ${aroundWhen(Math.min(...nexts)).replace(" around ", " at ")}, when the next share opens` : "";
+  return `${what.replace(/^./, (c) => c.toUpperCase())}${at}`;
 }
 // The held line for one job: reason, next check, nothing failed, and what you can do about it.
 function holdBlock(h, { kind = "review", target = "", n = null } = {}) {
   if (!h) return "";
   const next = h.until ? ` Next check ${hm(h.until)}${tzL()}.` : "";
-  let line = `<b>Held:</b> ${esc(holdReason(h, kind))}.${esc(next)} Nothing failed${h.picked ? "; you asked for it, so it goes first once the pace allows" : ""}.`;
+  let line = `<b>Held:</b> ${esc(holdReason(h, kind))}.${esc(next)} Nothing failed${h.picked ? "; you asked for it, so it goes first once the allowance has room" : ""}.`;
   const room = Array.isArray(h.roomFor) ? h.roomFor.filter((r) => r && r.id) : [];
   let acts = "";
   if (h.runAnyway) {
     const on = h.runAnyway.provider ? ` on ${providerName(h.runAnyway.provider)}` : "";
-    line = `<b>Run anyway is set${esc(on)}:</b> it skips the pace brake once and starts at the next check (last check ${esc(ago(kind === "build" ? S.builder?.checkedMin : S.reviews?.checkedMin))}). Usage limits still apply. It was held because ${esc(holdReason(h, kind).replace(/^./, (c) => c.toLowerCase()))}.`;
+    line = `<b>Run anyway is set${esc(on)}:</b> it skips today's allowance once and starts at the next check (last check ${esc(ago(kind === "build" ? S.builder?.checkedMin : S.reviews?.checkedMin))}). Usage limits still apply. It was held because ${esc(holdReason(h, kind).replace(/^./, (c) => c.toLowerCase()))}.`;
     if (kind === "review" && target) acts = `<button class="small ghost" data-ra="cancel|review|${esc(target)}">Cancel Run anyway</button>`;
   } else if (h.reason === "pace" && kind === "review" && target && (h.actions ?? []).includes("run-anyway") && room.length && !notLive()) {
     acts = `<button class="small go" data-ra="run|review|${esc(target)}|">Run anyway</button>`
@@ -1346,17 +1363,17 @@ function clickLine(kind) {
   if (h) return `${esc(name)}: ${holdBlock(h, { kind: "review", target: row?.target ?? heldTarget(h), n })}`;
   if (row) return `${esc(name)}: queued. It starts when a reviewer is free. ${esc(tidy(row.why ?? ""))}`;
   const a = S.providerRouting?.roles?.reviewer?.auto;
-  const pace = a?.hold && /pace brake/.test(a.why ?? "") ? ` Right now new reviews wait for the pace (${paceWhy(a.why) || "a provider spends too fast"}), so it will likely show as held then, with Run anyway.` : "";
+  const pace = a?.hold && isAllowHold(a.why) ? ` Right now new reviews wait for today's allowance (${paceWhy(a.why) || "it is used"}), so it will likely show as held then, with Run anyway.` : "";
   return `${esc(name)}: sent. The reviewer lists it at its next check (last check ${esc(ago(S.reviews?.checkedMin))}).${esc(pace)}`;
 }
-// Run anyway: asks first, because it spends room the pace brake was saving for builds.
+// Run anyway: asks first, because it spends allowance kept for builds or for later days.
 async function runAnyway(kind, target, provider) {
   const row = [...(S.watcher?.prs ?? []), ...unList("review"), ...paceHeld()].find((p) => heldTarget(p) === target || p.target === target);
   const h = holdFor(row);
   if (!h || notLive()) return toast("Refresh the review list before trying again.", "bad");
   const on = provider ? ` on ${providerName(provider)}` : "";
   if (!(await ask({ title: `Run this review anyway${on}?`, yes: "Run anyway", no: "Keep it waiting",
-    body: `It skips the pace brake once, for this commit only. ${holdReason(h, kind)}. Running it now spends that room, so a build may have to wait later this week. Usage limits and the reserve still apply, and it starts at the reviewer's next check.` }))) return;
+    body: `It skips today's allowance once, for this commit only. ${holdReason(h, kind)}. Running it now spends room saved for builds or later days, so a later job may wait for its share. Usage limits and the part kept for your own chats still apply, and it starts at the reviewer's next check.` }))) return;
   const args = [kind, target, ...(provider ? [provider] : [])];
   if (await act("run-anyway", args)) { anywayLocal.set(target, { at: new Date().toISOString(), ...(provider ? { provider } : {}) }); watchClick(kind, target); render(); }
 }
@@ -1367,8 +1384,8 @@ function followStatus(p) {
 }
 // ---- Team and review focus (2.27.0, docs/state-schema.md "team") ----------------------------------------------------
 // Each person with the PRs that wait on your review. Focus on one or more people: only their PRs start; the others wait,
-// visibly, until you end it. A PR you pick with Do next during the focus still runs. The pace brake and limits still apply.
-const TEAM_STATE = { reviewing: ["ok", "Reviewing"], next: ["info", "Up next"], needs: ["mute", "To review"], held: ["warn", "Waits for the pace"], paused: ["mute", "Paused by focus"], author: ["mute", "Waits on the author"], approved: ["ok", "You approved"] };
+// visibly, until you end it. A PR you pick with Do next during the focus still runs. The daily allowance and limits still apply.
+const TEAM_STATE = { reviewing: ["ok", "Reviewing"], next: ["info", "Up next"], needs: ["mute", "To review"], held: ["warn", "Waits for allowance"], paused: ["mute", "Paused by focus"], author: ["mute", "Waits on the author"], approved: ["ok", "You approved"] };
 const TIMER_TEXT = { 0: "Until I end it", 1: "1 hour", 2: "2 hours", 4: "4 hours", 8: "8 hours", 24: "24 hours", 72: "3 days" };
 function teamRowOf(repo, n) { for (const p of S?.team?.people ?? []) for (const r of p.prs ?? []) if (+r.n === +n && (!repo || !r.repo || repoOf(r.repo) === repoOf(repo))) return r; return null; }
 let focusHours = 0; const teamOpen = new Set();
@@ -1384,7 +1401,7 @@ function teamView() {
   if (f) {
     const mine = people.filter((p) => p.focused), held = mine.reduce((n, p) => n + (p.counts?.held ?? 0), 0), state = S.control?.reviews?.state;
     const notes = [state && state !== "on" ? `Reviews are ${esc(state)}: the focus applies once they are on.` : "",
-      held ? `${held} of these ${held === 1 ? "waits" : "wait"} for the pace brake: builds go first. Focus changes the order, not the limits.` : ""].filter(Boolean);
+      held ? `${held} of these ${held === 1 ? "waits" : "wait"} for today's allowance. Focus changes the order, not the limits.` : ""].filter(Boolean);
     V("teamFocus").html = `<div class="focusbar" role="status"><div><b>${esc(focusSummary())}</b><div class="sub">${f.until ? "Until " + esc(when(f.until)) : "Until you end it"}. Running reviews finish. A PR you pick with Do next still runs.</div>${notes.map((n) => `<div class="sub">${n}</div>`).join("")}</div><div class="row">${sel}${ro ? "" : '<button class="ghost" data-focus="none">End focus</button>'}</div></div>`;
   } else V("teamFocus").html = `<div class="focushint"><span class="sub">Reviewing everyone's PRs. Focus on one or more people to review only theirs; the others wait until you end it.</span>${sel}</div>`;
   const prLink = (r) => (r.url ? lk(r.url, esc(`${r.repo && repoOf(r.repo) !== repoOf(null) ? repoOf(r.repo) + " " : ""}PR ${+r.n}`)) : prL(r.n, r.repo));
@@ -1395,7 +1412,7 @@ function teamView() {
   };
   const person = (p) => {
     const c = p.counts ?? {}, k = String(p.login).toLowerCase();
-    const bits = [c.reviewing && `${c.reviewing} reviewing`, c.next && `${c.next} up next`, c.needs && `${c.needs} to review`, c.held && `${c.held} waiting for the pace`, c.paused && `${c.paused} paused`, c.author && `${c.author} waiting on ${esc(p.login)}`, c.approved && `${c.approved} approved`].filter(Boolean);
+    const bits = [c.reviewing && `${c.reviewing} reviewing`, c.next && `${c.next} up next`, c.needs && `${c.needs} to review`, c.held && `${c.held} waiting for allowance`, c.paused && `${c.paused} paused`, c.author && `${c.author} waiting on ${esc(p.login)}`, c.approved && `${c.approved} approved`].filter(Boolean);
     const btn = ro ? "" : p.focused ? `<button class="small ghost" data-focus="${f.people.length === 1 ? "none" : "-" + esc(p.login)}">${f.people.length === 1 ? "End focus" : "Remove"}</button>`
       : `<button class="small${f ? "" : " go"}" data-focus="+${esc(p.login)}" title="${f ? "Review their PRs too during this focus" : "Review only " + esc(p.login) + "'s PRs until you end it"}">${f ? "Add to focus" : "Focus"}</button>`;
     const prs = p.prs ?? [], open = teamOpen.has(k) || (p.focused && !teamOpen.has("-" + k));
@@ -1759,9 +1776,9 @@ function providerRoleExample(role, r, data) {
 }
 function providerAutoText(r) {
   if (!r) return "Auto cannot be checked yet.";
-  if (r.hold && /pace brake/.test(r.why ?? "")) return `Waiting: ${/reviews wait/.test(r.why) ? "builds go first" : "a week would run out before its reset"}.${r.waitUntil ? " Next check: " + when(r.waitUntil) + "." : ""}`;
+  if (r.hold && isAllowHold(r.why)) return `Waiting for today's allowance (${paceWhy(r.why) || "used on every provider"}).${r.waitUntil ? " Next check: " + when(r.waitUntil) + "." : ""}`;
   if (r.hold) return `This example needs an available model.${r.waitUntil ? " Next check: " + when(r.waitUntil) + "." : ""}`;
-  return `Auto would choose ${providerName(r.provider ?? r.account)} · ${r.model ?? "unknown model"}${/pace brake/.test(r.why ?? "") ? ", one model down to keep the pace" : ""}.`;
+  return `Auto would choose ${providerName(r.provider ?? r.account)} · ${r.model ?? "unknown model"}.`;
 }
 // The panel controls roles only when the brain offers them. A brain that routes by itself sends readOnly: its picks,
 // reasons and decisions show, and the older account and Codex controls stay (they still steer that brain).
@@ -1775,8 +1792,8 @@ function jobLabel(d) {
   const k = String(d.kind ?? "job"), l = LANE_WORD[d.lane];
   return l ? `${l} ${k}` : k[0].toUpperCase() + k.slice(1);
 }
-function decisionPick(d) { return d.hold && /pace brake/.test(d.why ?? "") ? (/reviews wait/.test(d.why) ? "waiting: builds go first" : "waiting: the week would run out") : d.hold || !d.provider ? "waiting for capacity" : `${d.providerLabel ?? providerName(d.provider)} · ${d.modelName ?? d.model ?? "unknown model"}`; }
-function autoShort(a) { return !a ? "not checked" : a.hold && /pace brake/.test(a.why ?? "") ? "waiting: pace" : a.hold || !a.provider ? "waiting for capacity" : `${providerName(a.provider)} · ${a.model ?? "unknown model"}`; }
+function decisionPick(d) { return d.hold && isAllowHold(d.why) ? "waiting: today's allowance" : d.hold || !d.provider ? "waiting for capacity" : `${d.providerLabel ?? providerName(d.provider)} · ${d.modelName ?? d.model ?? "unknown model"}`; }
+function autoShort(a) { return !a ? "not checked" : a.hold && isAllowHold(a.why) ? "waiting: allowance" : a.hold || !a.provider ? "waiting for capacity" : `${providerName(a.provider)} · ${a.model ?? "unknown model"}`; }
 // One job and where it goes; the reason under it; open it for every provider with its score or why not.
 function decisionRow(d, recent) {
   const c = d.candidates ?? [];
@@ -1810,7 +1827,7 @@ function providerRoutingView() {
   const inventory = providers.length ? `<table class="provider-table"><caption class="sr">Configured providers, model tiers and available room</caption><thead><tr><th scope="col">Provider</th><th scope="col">Models and tiers</th><th scope="col">Room</th></tr></thead><tbody>${providers.map((p) => `<tr><th scope="row">${esc(p.label ?? p.id)}<div class="sub">${(p.tools ?? []).length ? "Tools: " + esc(p.tools.join(", ")) : "No extra tools"}</div></th><td>${(p.models ?? []).map((m) => `<span class="provider-model">${esc(m.id)} <span class="pill mute">Tier ${esc(m.tier)}</span></span>`).join("")}</td><td>${esc(p.room ?? "Unknown")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No providers configured yet.</div>';
   const why = data.decisions ? `<div class="sh" style="margin-top:20px"><h3>How Pitwall chooses models</h3><span class="note">Select a task to compare providers</span></div>${decisionsBlock(data.decisions, false)}` : "";
   const intro = (ro ? "Pitwall chooses a model based on task requirements and remaining capacity." : "Auto considers every configured provider. Fixed choices wait unless you turn on fallback.")
-    + (S.pacing?.brake?.on || S.rules?.values?.["pace.brake"] ? " With the pace brake on, a provider spending too fast takes no new reviews and starts builds one model down; one that would run out before its reset takes no new builds. Builds go before reviews." : "");
+    + (S.pacing?.allowance?.mode === "spread" || S.rules?.values?.["allowance.mode"] === "spread" ? " With the daily allowance on, each provider spends a share of its week per day; when one has used today's share, Auto gives the job to a provider with allowance left. Builds go before reviews." : "");
   V("providerSettings").html = `<div class="sh"><h2>Who does what</h2><span class="note">${ro ? "selected automatically" : "takes effect on the next job"}</span></div><div class="small dim">${intro}</div>${data.error ? `<div class="rerr" role="status">${esc(data.error)}</div>` : ""}${rows}${why}${providers.length ? `<div class="sh" style="margin-top:20px"><h3>Configured providers</h3><span class="note">read only</span></div><div class="small dim">Examples use local settings. Actual jobs may need different tools or models.</div>${inventory}` : ""}`;
 }
 function settings() {
@@ -1865,7 +1882,7 @@ function render() {
   document.body.classList.toggle("notlive", nolive);
   $("banner").hidden = !nolive;
   if (nolive) $("banner").textContent = `Not live: last update ${hm(lastOk)} ${UI.tzLabel}.${offline ? " The panel server is not answering." : S.stale ? " The agents' controller is not answering." : ""} Trying again…`;
-  const nl = (S.needsYou ?? []).filter((n) => !quiet(n)), high = nl.some((n) => n.severity === "high");
+  const nl = (S.needsYou ?? []).filter(counts), high = nl.some((n) => n.severity === "high");
   const nb = $("navNeeds"); nb.hidden = !nl.length; nb.textContent = nl.length; nb.className = "cnt " + (high ? "bad" : "warn"); nb.setAttribute("aria-label", `${nl.length} need${nl.length === 1 ? "s" : ""} you`);
   $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";
   setTitle();
@@ -1879,7 +1896,7 @@ function render() {
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
-  const p = route().p, n = (S?.needsYou ?? []).filter((q) => !quiet(q)).length;
+  const p = route().p, n = (S?.needsYou ?? []).filter(counts).length;
   document.title = `${n ? `(${n}) ` : ""}${PAGES[p]} · ${UI.title}`;
 }
 
@@ -2003,7 +2020,8 @@ function riskyText(key, value) {
 // Every setting the page sends goes through here: a risky value asks first (Cancel is the default), then sends the flag.
 async function setRule(key, value, revert) {
   const r = riskyText(key, value);
-  if (!r) return act("set", [key, value]);
+  // The usage mode and its settings change the limit lines at once (Make it last until reset from the run-out warning).
+  if (!r) { const ok = await act("set", [key, value]); if (ok && /^(rule\.)?allowance\./.test(key) && typeof loadLadder === "function") loadLadder(); return ok; }
   if (!(await ask({ title: r.title, body: r.text, yes: "Turn it on", no: "Cancel" }))) { revert?.(); return false; }
   return act("set", [key, value, "confirmed"]);
 }
@@ -2774,48 +2792,75 @@ function loadLadderView(d) {
     if (e.rung === 2) return `${who(e)} start only once running jobs finish: ${c}.`;
     if (e.rung === 3) return `${who(e)} use ${cap1(e.model)} now: ${c}.`;
     if (e.rung === 4) return `${who(e)} use ${cap1(e.draftOnly ?? "the configured fallback")}${e.draftOnly ? " for a draft" : ""}: ${c}.`;
-    if (e.paceHold) return `${who(e)} wait for the pace brake (${e.kind === "review" ? "builds go first" : "the week would run out before its reset"}); they are checked again every 30 minutes.`;
+    if (e.paceHold) return `${who(e)} wait for today's allowance; they start at the next share, or as soon as a provider has allowance left.`;
     return `${who(e)} wait for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}: ${c}.`;
   };
   const kindLow = (e) => `${e.kind}${e.lanes.length ? ` (${e.lanes.join(", ")})` : ""}`;
   const movePhrase = (e) => e.rung === 2 ? `${kindLow(e)} waits for running jobs` : e.rung === 3 ? `${kindLow(e)} uses ${cap1(e.model)}`
-    : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : e.paceHold ? `${kindLow(e)} waits for the pace` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
+    : e.rung === 4 ? `${kindLow(e)} gets a ${cap1(e.draftOnly ?? "draft")} draft` : e.paceHold ? `${kindLow(e)} waits for today's allowance` : `${kindLow(e)} waits for the reset${e.waitUntil ? ` at ${hm(e.waitUntil)}` : ""}`;
   // Pace: shown only when a window would run out before it resets.
   // Pacing (2.13.0): each paid week against its goal. A brain without `pacing` gets no lines.
   const pw = Array.isArray(d.pacing?.windows) ? d.pacing.windows : [];
   const short = (Array.isArray(d.forecasts) ? d.forecasts : []).filter((f) => f && f.runsOutAt && f.resetsAt && f.runsOutAt < f.resetsAt)
-    .filter((f) => !(f.window === "week" && pw.some((w) => w.key === f.account && w.runsOut))) // the pace line below says it, with the brake
+    .filter((f) => !(f.window === "week" && pw.some((w) => w.key === f.account && w.runsOut))) // the pace line below says it
     .sort((a, b) => a.runsOutAt - b.runsOutAt);
   const paceTail = (f) => `At the recent pace it ${f.limit < 1 ? `reaches its ${pc(f.limit)} cap` : "runs out"} ${f.runsOutAt <= Date.now() + 60e3 ? "now" : "about " + when(f.runsOutAt)}, before the reset.`;
   const paceLine = (f) => `${f.name ?? nm(f.account)} ${wnd(f.window)} is at ${pc(f.used)} and resets ${when(f.resetsAt)}. ${paceTail(f)}`;
   const line = (cls, icon, text, link) => `<div class="allgood ${cls}">${ICON[icon]}<span>${esc(text)}</span>${link ?? ""}</div>`;
   const more = '<a href="#accounts">details</a>';
   const perDay = (x) => x == null ? "?" : Math.round(x * 2400) + "%";
-  // The pace brake (2.26.0): what a fast or running-out week does to new work, from the brain's pacing.brake switches.
-  const bk = d.pacing?.brake;
-  const brakeText = (w) => {
-    if (!bk?.on || w.state === "out" || !(w.state === "fast" || w.runsOut)) return null;
-    const rv = bk.holdReviewsWhenFast ? "reviews wait" : "", fx = w.runsOut && bk.holdBuildsWhenRunsOut && bk.runsOutHoldsFixes;
-    const bd = w.runsOut && bk.holdBuildsWhenRunsOut ? (fx ? "builds and fixes wait (issues put first still start)" : "new builds wait (issues put first still start), fixes start one model down") : "builds start one model down";
-    const what = [rv, bd].filter(Boolean).join(", ");
-    return w.runsOut ? `${w.name} would run out about ${when(w.runsOutAt)}, before its reset ${when(w.resetsAt)}: ${what}.`
-      : `${w.name} is spending fast (${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day): ${what}.`;
+  // The daily allowance (2.28.0): per provider, what today may use, what is used, and whether the next job fits.
+  // "would run out" stays a warning: the allowance decides what starts.
+  // Usage mode: "free" (Run free, the default: nothing is held by pace) or "spread" (the daily allowance holds work).
+  const mode = d.pacing?.allowance?.mode ?? (d.pacing?.allowance?.on ? "spread" : "free"), alOn = mode === "spread" && pw.some((w) => w.allowance);
+  // The run-out warning: a week that, at the recent rate, runs out more than a day before its reset, with its answers.
+  const dt = (x) => { const b = bdD(x); return b ? `${WD[b.getUTCDay()]} ${b.getUTCDate()} ${MON[b.getUTCMonth()]} ${hm(x)}${tzL()}` : "?"; };
+  const earlyTxt = (h) => h >= 36 ? `${Math.round(h / 24)} days` : `${h} hours`;
+  const warnText = (w) => `${w.name} runs out ${dt(w.runsOutAt)}, ${earlyTxt(w.earlyH)} before its reset`;
+  const early = pw.filter((w) => w.early && w.runsOutAt && w.state !== "out");
+  const day = (x) => { const b = bdD(x); return b ? `${WD[b.getUTCDay()]} ${b.getUTCDate()} ${MON[b.getUTCMonth()]}` : "?"; };
+  const lasts = () => early.map((w) => `${w.name} lasts until ${day(w.resetsAt)}`).join(" and ");
+  // One usage line for every provider running out early, one row of plain buttons (none is the main one), and what
+  // each button does in words (the phone has no tooltips).
+  const warnBtns = () => notLive() ? "" : `<span class="wbtns"><button class="small" data-do="pause:all" title="Stops new builds and reviews on every provider; running jobs finish.">Pause all</button><button class="small" data-do="pause:reviews" title="Stops new reviews on every provider; builds and fixes keep going.">Pause reviews only</button><button class="small" data-go="reviews" title="Opens Reviews, where you pick whose PRs to review.">Focus</button>${mode === "spread" ? "" : `<button class="small" data-set2="rule.allowance.mode:spread" title="${esc(`Slows new jobs so ${lasts()}; fixes and Build first still run.`)}">Make it last until reset</button>`}</span>`;
+  const warnHelp = () => `<span class="sub" style="display:block;margin-top:6px">Pause all stops new builds and reviews on every provider. Pause reviews only stops new reviews everywhere; builds and fixes go on. Focus reviews only the people you pick.${mode === "spread" ? "" : ` Make it last until reset slows new jobs so ${lasts()}; fixes and Build first still run.`}</span>`;
+  const warnLines = () => early.length ? `<div class="allgood stale" role="status">${ICON.warn}<span>${esc(`Usage: at this rate ${early.map(warnText).join("; ")}.${mode === "spread" ? "" : " Nothing is slowed down now (Run free)."}`)}${warnBtns()}${notLive() ? "" : warnHelp()}</span></div>` : "";
+  const modeLine = () => line("mute", "ok", mode === "spread" ? "Usage mode: Make it last until reset. Each provider gets a daily share of its week; held jobs start at the next share. Change it in Settings > Usage and pacing."
+    : "Usage mode: Run free. Nothing is slowed down; a job moves to another provider when one is out. Make it last until reset (Settings > Usage and pacing) gives each provider a daily share instead.");
+  const pcs = (x) => x == null ? "?" : `${x > 0 && x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100)}%`;
+  const daysTxt = (a) => a.daysLeft < 1 ? `resets ${when(a.resetsAt)}` : `resets in ${Math.floor(a.daysLeft) === 1 ? "1 day" : Math.floor(a.daysLeft) + " days"}`;
+  const at = (t) => `${hm(t)}${tzL()}`;
+  const nextTxt = (a) => {
+    const b = a.next?.build, r = a.next?.review;
+    if (!b && !r) return a.left > 0 ? "next job fits" : `next share at ${at(a.nextAt)}`;
+    if (b?.fits && r?.fits) return "next job fits";
+    if (b?.fits) return `next build fits, reviews wait until ${at(r.at ?? a.nextAt)}`;
+    return `next job waits until ${at(b?.at ?? r?.at ?? a.nextAt)}`;
   };
-  const pacingText = (w) => brakeText(w) ?? (w.state === "fast" ? `${w.name} week is spending too fast: ${perDay(w.perHour)} a day, the budget is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}. Fewer jobs at once and cheaper models until it slows.`
+  const allowHead = (w) => { const a = w.allowance; return `${w.name} · Today: used ${pcs(a.spent)} of ${pcs(a.limit)} · ${daysTxt(a)} · ${nextTxt(a)}`; };
+  const allowSub = (w) => { const a = w.allowance;
+    return [a.lastDay ? `Last day before its reset: everything left (${pcs(a.room)}) may be spent today.` : `Today you can use up to ${pcs(a.limit)} (${pcs(a.ahead)} ahead of the even pace allowed).`,
+      a.reserve > 0 ? `${pcs(a.reserve)} of its week stays free for your own chats.` : "",
+      w.unusedAtLastReset ? `Unused at its last reset: ${pcs(w.unusedAtLastReset.unused)}.` : ""].filter(Boolean).join(" "); };
+  const allowLine = (w, sub = true) => { const held = w.allowance.next ? !w.allowance.next.build?.fits : w.allowance.left <= 0;
+    return `<div class="allgood ${held ? "stale" : ""}">${ICON[held ? "warn" : "ok"]}<span>${esc(allowHead(w))}${sub ? `<span class="sub" style="display:block">${esc(allowSub(w))}</span>` : ""}</span></div>`; };
+  const allowLines = (sub) => alOn ? pw.filter((w) => w.allowance).map((w) => allowLine(w, sub)).join("") : "";
+  const brakeText = (w) => w.runsOut && !w.early && w.state !== "out" && w.runsOutAt ? `${w.name} would run out about ${when(w.runsOutAt)} at the recent rate, a little before its reset ${when(w.resetsAt)}.` : null;
+  const pacingText = (w) => brakeText(w) ?? (w.state === "fast" ? `${w.name} week is spending faster than an even pace: ${perDay(w.perHour)} a day, even is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}.`
     : w.state === "behind" ? `${w.name} week is behind: at this rate about ${pc(w.expires)} expires unused at the reset ${when(w.resetsAt)}. ${(d.accounts ?? []).some((a) => a.key === w.key) ? "It gets jobs first, on the Settings model." : "It gets more of the work."}`
     : w.state === "out" ? `${d.names?.[w.key] || w.name} reached its weekly target (${pc(w.goal)}). Resets ${when(w.resetsAt)}. Other accounts can still work.`
     : `${w.name} week is on pace (${pc(w.used)} now, goal ${pc(w.goal)} by ${when(w.resetsAt)}).`);
-  const pacingLine = (w) => { const hot = w.state !== "on" || (bk?.on && w.runsOut); return line(w.state === "out" ? "bad" : hot ? "stale" : "", w.state === "out" ? "bad" : hot ? "warn" : "ok", pacingText(w)); };
+  const pacingLine = (w) => { const hot = w.state !== "on" || w.runsOut; return line(w.state === "out" ? "bad" : hot ? "stale" : "", w.state === "out" ? "bad" : hot ? "warn" : "ok", pacingText(w)); };
 
   // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
   const ov = [];
-  if (d.pacingOnly) { for (const w of pw) if (w.state === "out" || brakeText(w)) ov.push(pacingLine(w)); }
+  if (d.pacingOnly) { for (const w of pw) if (w.state === "out" || (!alOn && brakeText(w))) ov.push(pacingLine(w)); }
   else if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
     const byCause = new Map();
     const pHeld = moved.filter((e) => e.paceHold);
-    if (pHeld.length) ov.push(line("stale", "warn", `Pace brake: ${pHeld.map(movePhrase).join("; ")}. Builds go before reviews until the pace allows.`, more));
+    if (pHeld.length) ov.push(line("stale", "warn", `Daily allowance: ${pHeld.map(movePhrase).join("; ")}. Builds go before reviews; held jobs start at the next share.`, more));
     for (const e of moved.filter((x) => !x.paceHold)) { const k = e.cause ? `${e.cause.account}|${e.cause.window}` : "?"; if (!byCause.has(k)) byCause.set(k, []); byCause.get(k).push(e); }
     const paced = new Set(); // a pace warning about the same window joins that line instead of repeating the reading
     for (const [k, es] of byCause) {
@@ -2825,16 +2870,18 @@ function loadLadderView(d) {
       ov.push(line(worst ? "bad" : "stale", worst ? "bad" : "warn", text, more));
     }
     for (const f of short) if (!paced.has(f)) ov.push(line("stale", "warn", paceLine(f), more));
-    for (const w of pw) if (w.state === "behind" || w.state === "out" || brakeText(w)) ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
+    for (const w of pw) if (w.state === "behind" || w.state === "out" || (!alOn && brakeText(w))) ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
-  V("limitLine").html = ov.length ? ov.slice(0, 3).join("") + extra : line("", "ok", "Limits fine: every job runs normally.", "");
+  // The Overview shows the run-out warning once: as the Needs you heads-up card when the brain sends it, else here.
+  const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
+  V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : alOn || (early.length && !usageCard) ? "" : early.length ? "" : line("", "ok", "Limits fine: every job runs normally.", ""));
   $("limitLine").hidden = false;
 
   // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
   $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
-  V("ladderPace").html = pw.map(pacingLine).join("") + (Array.isArray(d.forecasts)
+  V("ladderPace").html = (pw.length ? modeLine() : "") + warnLines() + allowLines(true) + pw.filter((w) => !w.early || w.state === "out").map(pacingLine).join("") + (Array.isArray(d.forecasts)
     ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : pw.length ? "" : line("", "ok", "At the recent pace, every limit lasts until it resets."))
     : "");
   $("ladderSteps").hidden = !!d.pacingOnly;
@@ -2851,7 +2898,7 @@ function loadLadderView(d) {
     return `<li class="lstep${here.length ? " on" : ""}"><span class="n">${i + 1}</span><div><h3>${esc(t)}</h3><p>${esc(s)}</p>${here.map(grp).join("")}</div></li>`;
   }).join("") + (bad.length ? `<li class="lstep"><span class="n">?</span><div><h3>Not checked</h3><p>${esc(bad.map((r) => `${r.kind}${r.lane ? " " + r.lane : ""}${r.error ? ": " + r.error : ""}`).join("; "))}</p></div></li>` : "");
 }
-// Role pickers replace the ladder steps, but each provider's pace and brake still show (2.26.0): pace lines only.
+// Role pickers replace the ladder steps, but each provider's allowance and pace still show: those lines only.
 let paceOnly = false;
 async function loadLadder() {
   let d; try { d = await (await fetch("/api/ladder")).json(); } catch { return; }
@@ -2916,8 +2963,8 @@ function agentTable(rows) {
   const te = (v) => v === true ? "with TokenEconomizer" : v === false ? "without TokenEconomizer" : "not recorded";
   return `<details style="margin-top:8px"><summary>Runs by agent, with and without TokenEconomizer</summary>${rows.map((r) => `<div style="overflow-wrap:anywhere">${esc(r.provider === "unknown" ? "agent not recorded" : r.provider)} · ${esc(te(r.te))} · ${Number(r.runs).toLocaleString()} runs, ${Number(r.completed).toLocaleString()} finished${r.perRun != null ? " · about " + Number(r.perRun).toLocaleString() + " tokens a run" : ""}</div>`).join("")}</details>`;
 }
-// Reviews the pace brake holds never ran, so they are not counted here as runs or failures.
-function heldNote() { const n = typeof paceHeld === "function" ? paceHeld().length : 0; return n ? `<div class="sub">${plural(n, "review")} waiting for the pace (builds go first): not runs, not failures.</div>` : ""; }
+// Reviews the daily allowance holds never ran, so they are not counted here as runs or failures.
+function heldNote() { const n = typeof paceHeld === "function" ? paceHeld().length : 0; return n ? `<div class="sub">${plural(n, "review")} waiting for today's allowance: not runs, not failures.</div>` : ""; }
 let teBusy = false, teAt = 0;
 async function loadTE() {
   if (teBusy) return; teBusy = true;
