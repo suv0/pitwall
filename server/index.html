@@ -976,7 +976,11 @@ const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
-const handoffLine = (h, ext) => !h ? "" : `<p class="ho"><span class="pill info">Handed off</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>`;
+// state "warn" (sent, but something needs you, e.g. a sign-in) or "bad" (nothing was started); cmd is a command for you
+// to copy and run yourself: the page only copies it, never runs it.
+const HO_STATE = { warn: ["warn", "Handed off"], bad: ["bad", "Not opened"] };
+const handoffLine = (h, ext) => { if (!h) return ""; const [cls, lbl] = HO_STATE[h.state] ?? ["info", "Handed off"];
+  return `<p class="ho"><span class="pill ${cls}">${esc(h.stateLabel ?? lbl)}</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>${typeof h.cmd === "string" && h.cmd ? `<p class="ho small"><span class="dim">${esc(h.cmdLabel ?? "Run this yourself")}:</span> <code style="overflow-wrap:anywhere">${esc(h.cmd)}</code> <button type="button" class="lnk" data-copy="${esc(h.cmd)}">Copy</button></p>` : ""}`; };
 // CI and approval are evidence, not a merge decision: unresolved threads and branch rules can still block the PR.
 function prLine() {
   const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
