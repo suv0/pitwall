@@ -1853,9 +1853,9 @@ function settings() {
   const revSub = (c) => `When using Claude: ${Cap(floor(cap("opus", c)))} for code, ${Cap(cap("sonnet", c))} for text.`;
   const critSub = (c) => `When using Claude: ${Cap(floor(cap("fable", c)))} for critical and design reviews.`;
   V("settings").html = hidesLimits()
-    ? `<div class="sh"><h2>Jobs at once</h2></div>` + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
+    ? `<div class="sh"><h2>Jobs at once</h2></div>` + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many code PRs are reviewed at once. Docs and infra PRs each get one extra lane on top, so you can see one or two more running.")
     : `<div class="sh"><h2>Models and simultaneous jobs</h2>${qh("settings", "Settings")}<span class="note">Choose limits for each type of work.</span></div>`
-    + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once")
+    + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many code PRs are reviewed at once. Docs and infra PRs each get one extra lane on top, so you can see one or two more running.")
     + sel("review.model", M, "Claude limit for reviews", revSub(rs["review.model"]))
     + sel("review.criticalModel", M, "Claude limit for critical reviews", critSub(rs["review.criticalModel"]))
     + sel("builder.model", M, "Claude for builds and fixes", "Used for building issues and fixing review threads")
