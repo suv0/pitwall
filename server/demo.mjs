@@ -6,6 +6,7 @@ import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
 import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
+import { USAGE_CATALOG } from "../core/usage-settings.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -165,7 +166,8 @@ const RULES = [
   ["handoff.default", "Hand-offs", "", "Fix button uses", "Every Needs you card gets a Fix button for each agent the brain offers, plus Copy context. This one comes first and is the main button.", "choice", "claude", { choices: ["claude", "codex", "gemini"], choiceLabels: { claude: "Claude", codex: "Codex", gemini: "Gemini CLI" } }],
   ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
   ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
-].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }));
+].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }))
+  .concat(USAGE_CATALOG.map((r) => ({ ...r, id: r.key.replace(/\./g, "-"), group: "Usage and accounts" })));
 // When CI didn't run: the same rows a real brain sends (core/citrigger.mjs), after the Limits rows.
 RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciRows({ group: "Builder", section: "CI that didn't run", setIn: "the builder's config.json, ciCommand",
   keys: { method: "builder.ciTrigger", comment: "builder.ciTriggerText", workflow: "builder.ciTriggerWorkflow", url: "builder.ciTriggerUrl", command: "builder.ciCommand", wait: "builder.ciTriggerWaitMin" } }));
@@ -213,7 +215,9 @@ export function state() {
       }
       return rows;
     })(),
-    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0 },
+    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting`, checkedMin: 1, held: 0,
+      // One review the pace brake holds (2.26.0): Codex would run out before its reset, the others are busy.
+      paceHeld: [{ repo: "example/docs", n: W.waiting[0].n, head: null, why: "pace brake: Codex would run out about Friday 09:00, before its reset; reviews wait, builds go first", until: new Date(Date.now() + 30 * 60_000).toISOString() }] },
     watcher: { state: W.control.reviews, prs },
     builder: { state: W.control.builder, enabled: W.control.builder === "on", job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
     builderDetail: {
@@ -512,9 +516,9 @@ export function ladder(normal = LIMITS_NORMAL) {
     const one = (key, name, used, resetsAt, perHour) => {
       const hoursLeft = Math.max(0.5, (resetsAt - now) / h), goal = 0.98, budget = Math.max(0, goal - used) / hoursLeft, projected = Math.min(1, used + perHour * hoursLeft);
       const state = used >= goal ? "out" : perHour > budget * 1.25 && used > (1 - hoursLeft / 168) * goal ? "fast" : projected < goal - 0.05 ? "behind" : "on";
-      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, why: state };
+      return { key, name, state, used, goal, line: +((1 - hoursLeft / 168) * goal).toFixed(3), perHour, budgetPerHour: budget, projected, expires: Math.max(0, goal - projected), hoursLeft: Math.round(hoursLeft), resetsAt, runsOutAt: perHour > 0 ? Math.round(now + ((1 - used) / perHour) * h) : null, runsOut: perHour > 0 && now + ((1 - used) / perHour) * h < resetsAt, why: state };
     };
-    return { target: 0.98, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 0.5 / 168)] };
+    return { target: 0.98, brake: { on: true, holdReviewsWhenFast: true, holdBuildsWhenRunsOut: true, runsOutHoldsFixes: false }, windows: [one("primary", "Primary", acc.primary.week, acc.primary.weekResets, 0.95 / 168), one("review", "Review", acc.review.week, acc.review.weekResets, 0.62 / 168), one("codex", "Codex", last.codex, ENDS.codex, 0.5 / 168)] };
   }
   // Pace: the week slope from the demo's own history (0.95 and 0.62 of a week per week); the review 5 h climbs 2% an hour.
   const fc = (account, name, window, used, resetsAt, perHour) => ({ account, name, window, used, limit: 1, resetsAt, perHour, runsOutAt: perHour ? Math.round(now + ((1 - used) / perHour) * h) : null, basisHours: window === "week" ? 24 : 2 });
@@ -523,4 +527,16 @@ export function ladder(normal = LIMITS_NORMAL) {
     fc("codex", "Codex", "week", last.codex, ENDS.codex, 0.5 / 168)];
   return { at: new Date(W.usageAt).toISOString(), accounts: Object.entries(acc).map(([key, a]) => ({ key, ...a })),
     codex: { week: last.codex, weekResets: ENDS.codex }, rows, forecasts, pacing: demoPacing(acc, last, now), names: { primary: "Primary", review: "Review", codex: "Codex" } };
+}
+
+// Settings > Updates in the demo: a made-up checkout one release behind; it never updates itself.
+export function update() {
+  return { repo: "suv0/pitwall", branch: "main", current: "2.26.0", latest: "2.27.0", behind: 3, ahead: 0, dirty: [], can: true, restartsWith: "self", why: "3 new commits on main." };
+}
+// The TokenEconomizer block of AI efficiency in the demo: installed for both agents, one repository.
+export function tokenEconomizer() {
+  return { installed: true, cloned: true, dir: "~/tools/TokenEconomizer", stateDir: "~/.tokeneconomizer", hosts: { claude: true, codex: true, codexHooksTrusted: true }, config: { toolprune: "propose", history_import: true },
+    versions: { claude: "2.1.320", codex: "0.167.0" }, notes: [], at: new Date().toISOString(),
+    repos: [{ repo: "example/shop", host: "claude", sessions: 14, effectiveTokens: 1840000, overheadPct: 0.4, redirects: 2, facts: 3, microskills: "on", prune: { mode: "propose", proposal: ["NotebookEdit"], applied: [] }, loopguard: "nudge", source: "status" },
+      { repo: "example/shop", host: "codex", sessions: 9, effectiveTokens: 920000, overheadPct: 0, redirects: 0, facts: 0, microskills: "off", prune: { mode: "propose", proposal: [], applied: [] }, loopguard: "nudge", source: "status" }] };
 }

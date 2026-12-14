@@ -4,6 +4,15 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+## 2.26.0 (2026-12-14)
+
+- **The pace brake: builds before reviews.** Each provider brakes on its own weekly pace. Spending too fast: new reviews on it wait and builds start one model down. On course to run out before its reset: new builds wait too, except issues you put first. Fixes, merges and the independent check of a build keep going. Six switches under Settings > Usage and pacing, all on except Also hold fixes.
+- Held reviews show as waiting, with the reason ("builds go first"), on Reviews, the Overview and AI efficiency, never as failures. The Limits page reads each provider as on pace, spending fast or would run out at a time, and says what that does to reviews and builds.
+- While the builder runs a job, the reviewer starts one review at a time. Priority is critical work, then fixes and merges, then builds, then reviews.
+- Codex second looks follow Codex's own pace. Background jobs run without Claude's advisor tool except on critical work, and agents a job starts use the job's model. Reviews post every occurrence of a pattern in one round.
+- **One-click update**: Settings > Updates checks GitHub and, after a confirm, fast-forwards this checkout, keeps your local edits and restarts the panel. It never merges or discards anything.
+- **TokenEconomizer** (Microsoft's optional plugin) shows inside AI efficiency: installed per agent, sessions, tokens, overhead, facts, proposed prunes and loop-guard redirects, with a Set up action. AI efficiency records which agent ran each job and whether TokenEconomizer was active.
+
 ## 2.25.0 (2026-12-14)
 
 - **Risky switches ask first.** Turning on Post reviews to GitHub, AI decides held merges, or CI started by a command shows one sentence on what will happen, with Cancel as the default. Turning them off and every other setting stay one click. The server refuses those values without the confirm step, so a direct API call can't skip it. Brains can mark their own switches with `confirm` in the catalog.

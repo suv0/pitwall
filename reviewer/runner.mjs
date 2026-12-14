@@ -14,6 +14,7 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { parseRun } from "./plan.mjs";
 import { jobEnv } from "../core/usage-settings.mjs";
+import { teActive } from "../server/tokeneconomizer.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
 
 const runDir = process.argv[2];
@@ -112,7 +113,8 @@ async function primaryReview() {
   }
 }
 const primary = await primaryReview();
-recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted});
+const agent = cli ? job.provider ?? null : "claude";
+recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted,provider:agent,te:teActive(agent)});
 result.primary = primary;
 if (!cli) result.claude = primary;
 if (primary.reason === "ok" && job.codex) {

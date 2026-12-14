@@ -28,6 +28,9 @@ if (!DEMO) try { mkdirSync(DATA, { recursive: true }); } catch {} // first run: 
 const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
 const CFG = readConfig();
 import { summary as efficiency, setMode } from "../core/efficiency.mjs";
+import { updateStatus, applyUpdate, updateConfig } from "./update.mjs";
+import * as te from "./tokeneconomizer.mjs";
+import { spawn as spawnChild } from "node:child_process";
 let demoMode="assist", efficiencyCache;
 function efficiencyState() {
   if (DEMO) return {mode:demoMode,runs:12,assisted:6,metered:12,priced:12,tokens:120500,cache:80300,cost:1.24,at:Date.now(),
@@ -548,6 +551,47 @@ const server = http.createServer(async (req, res) => {
       const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
       return send(res, 200, { name: basename(f), lines });
+    }
+    // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
+    const fixedBody = async () => {
+      if (!originOk(req)) return [403, { error: "bad origin" }];
+      if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? "")) return [415, { error: "json only" }];
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 200) return [413, { error: "too big" }]; }
+      let b; try { b = JSON.parse(raw); } catch { return [400, { error: "bad json" }]; }
+      if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some((k) => !["action", "confirm"].includes(k))) return [400, { error: "only action and confirm" }];
+      return [0, b];
+    };
+    // Update this checkout from GitHub (Settings > Updates). Check = fetch and compare; apply needs the confirm step.
+    if (url.pathname === "/api/update") {
+      const root = join(CODE, "..");
+      if (req.method === "GET") return send(res, 200, DEMO ? demo.update() : { ...(await updateStatus({ root, cfg: CFG })), restartsWith: updateConfig(CFG).restartTask ? "task" : "self" });
+      if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
+      const [code, b] = await fixedBody();
+      if (code) return send(res, code, b);
+      if (b.action === "check") return send(res, 200, DEMO ? demo.update() : await updateStatus({ root, cfg: CFG, fetch: true }));
+      if (b.action !== "apply") return send(res, 400, { error: "check or apply" });
+      if (b.confirm !== "confirmed") return send(res, 400, { ok: false, why: "Updating needs the confirm step in the panel." });
+      if (DEMO) return send(res, 200, { ok: false, why: "The demo does not update itself." });
+      const r = await applyUpdate({ root, cfg: CFG });
+      if (r.updated) {
+        r.restarting = true;
+        const task = updateConfig(CFG).restartTask;
+        try { spawnChild(process.execPath, [join(CODE, "restart.mjs"), String(process.pid), ...(task ? ["--task", task] : []), "--", ...process.argv.slice(2)], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch { r.restarting = false; }
+        if (r.restarting) setTimeout(() => process.exit(0), 800);
+      }
+      return send(res, 200, r);
+    }
+    // TokenEconomizer (optional plugin): what it learned, read-only; and the fixed Set up action with the confirm step.
+    if (url.pathname === "/api/tokeneconomizer") {
+      if (req.method === "GET") return send(res, 200, DEMO ? demo.tokenEconomizer() : te.cachedStatus({ cfg: CFG }) ?? { pending: true });
+      if (req.method !== "POST") return send(res, 405, { error: "GET or POST" });
+      const [code, b] = await fixedBody();
+      if (code) return send(res, code, b);
+      if (b.action !== "setup") return send(res, 400, { error: "setup only" });
+      if (b.confirm !== "confirmed") return send(res, 400, { ok: false, why: "Setting up needs the confirm step in the panel." });
+      if (DEMO) return send(res, 200, { ok: false, why: "The demo installs nothing." });
+      if (viaTailnet(req) || viaServe(req)) return send(res, 403, { ok: false, why: "Set it up from the panel on this PC." });
+      return send(res, 200, await te.setup({ cfg: CFG }));
     }
     // Setup: only on this PC (never through the phone door), never in the demo.
     if (url.pathname === "/api/setup") {
