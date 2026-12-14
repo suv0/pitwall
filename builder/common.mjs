@@ -32,7 +32,7 @@ const DEFAULTS = {
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
-  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true },
+  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -67,6 +67,7 @@ export function loadConfig() {
   // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
+  if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

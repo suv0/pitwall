@@ -703,6 +703,17 @@ a.qh{width:24px;height:24px}
         </ol>
         <div class="loopback"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Change requested? The builder fixes the PR and the review runs again, until it is approved.</div>
       </div>
+      <div class="card" id="whyIdle"><h2>Why is nothing running?</h2>
+        <p class="sub">Work stops for one of these reasons. Each page says which one applies, in these words.</p>
+        <ul class="sub" style="line-height:1.7">
+          <li><b>Paused or Stopped.</b> A part's switch is not On. A paused builder finishes its job, then starts nothing new; merges stop too unless Keep merging while paused is on.</li>
+          <li><b>A shared lane is busy.</b> Some repositories share one review copy, so their PRs are reviewed one at a time ("Waits for the docs lane"). Other slots can be free meanwhile.</li>
+          <li><b>An account or provider is used up.</b> Its limit resets at the time shown on Accounts and limits. Work moves to another provider when one is allowed and has room.</li>
+          <li><b>The pace brake.</b> In Make it last until reset, new work waits for the day's share so the week lasts until its reset.</li>
+          <li><b>A hold on the issue or PR.</b> A label (for example Blocked or Needs review), a skip, or a claim by someone else keeps it waiting until that changes.</li>
+          <li><b>Local patches waiting for checks.</b> A local worker can write patches offline; nothing is pushed until a check passes.</li>
+        </ul>
+      </div>
 
       <div class="card">
         <div class="sh"><h2>How the dashboard connects</h2></div>
@@ -908,7 +919,17 @@ const PART_HELP = {
 };
 const helpFor = (part, state) => part === "builder" && state === "on" && S?.control?.builder?.quotaLimited
   ? S.control.builder.why || "Some jobs are waiting for provider capacity. Check Accounts and limits."
+  : part === "builder" && state === "paused" && typeof S?.builder?.mergeWhilePaused === "boolean"
+  ? STATE_HELP.paused + (S.builder.mergeWhilePaused ? " Ready PRs still merge (no model job)." : " Merges stop too.")
   : PART_HELP[part]?.[state] ?? STATE_HELP[state];
+// Pitwall b9: a paused builder may stop merges as well. Say so with the PRs that wait, and offer the switch.
+function pausedMerges() {
+  const c = S.control?.builder ?? {}, b = S.builder ?? {};
+  if (c.state !== "paused" || typeof b.mergeWhilePaused !== "boolean") return "";
+  const ready = b.readyToMerge ?? [];
+  if (b.mergeWhilePaused) return `<div class="sub" role="status" style="margin-top:8px">Merges keep running while paused: approved, green, clean PRs merge with no model job.</div>`;
+  return `<div class="sub" role="status" style="margin-top:8px;color:var(--warn)">Also stops merges${ready.length ? `: ${plural(ready.length, "PR")} ${ready.length === 1 ? "was" : "were"} ready to merge at the last check${b.readyCheckedAt ? " (" + when(b.readyCheckedAt) + ")" : ""}: ${ready.map((n) => prL(n)).join(", ")}` : ""}. <button class="small" data-set2="rule.builder.mergeWhilePaused:true">Keep merging while paused</button></div>`;
+}
 // A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
@@ -921,11 +942,9 @@ const metered = c => c?.by === "meter" && c.state === "paused";
 function localWork(s) {
   const w = s.builderDetail?.localWork;
   if (!w || !["running", "review-patch-ready"].includes(w.state)) return "";
-  const count = Number.isSafeInteger(w.readyCount) && w.readyCount > 0 ? w.readyCount : 0;
-  const ready = count > 1 ? `${count} patches ready for review` : "patch ready for review";
-  const status = w.state === "running" ? "running" + (count ? "; " + ready : "") : ready;
-  const many = count > 1 && w.state === "review-patch-ready";
-  return `Local ${w.providerLabel || "worker"}${w.target && !many ? " #" + w.target : ""}: ${status}${w.unsubmitted ? ", not submitted" : ""}${w.target && many ? " (including #" + w.target + ")" : ""}`;
+  const count = Number.isSafeInteger(w.readyCount) && w.readyCount > 0 ? w.readyCount : 0, who = w.providerLabel || "The local worker";
+  if (w.state === "running") return `${who} is writing a patch${w.target ? " for issue " + w.target : ""} offline${count ? `; ${plural(count, "earlier patch", "earlier patches")} saved` : ""}. Nothing is pushed until it is checked.`;
+  return `${who} wrote ${count > 1 ? plural(count, "patch", "patches") : "a patch"}${w.target && count <= 1 ? " for issue " + w.target : ""} offline. Its checks have not run yet; nothing is pushed until they pass.`;
 }
 function controlNotes(s) {
   const notes = [];
@@ -939,8 +958,6 @@ function controlNotes(s) {
   if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) notes.push("Builder queue: quota pause until " + s.builder.pausedUntil);
   if (s.builder?.capped) notes.push("Builder: daily cap reached");
   for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") notes.push(`Claude ${a.key}: off in Limits`);
-  const work = localWork(s);
-  if (work) notes.push(work);
   return notes;
 }
 // Review focus (2.27.0): shown on every page; the Team card on Reviews changes it.
@@ -1234,7 +1251,7 @@ function reviewRow(p) {
     const info=[...(Array.isArray(p.detail)?p.detail:[]),...(p.verifying?[p.why]:[]),"Commit "+p.head.slice(0,8)];
     const t = p.progress;
     if (active && t && !notLive()) {
-      if (Number.isFinite(Date.parse(t.startedAt))) info.unshift("Started " + new Date(t.startedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) + " (your time)");
+      if (Number.isFinite(Date.parse(t.startedAt))) info.unshift("Started " + when(t.startedAt));
       if (Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin)) info.unshift("Estimate based on the median of " + t.samples + " completed reviews in this repository (" + Math.round(t.typicalMin) + " min).");
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
@@ -1256,6 +1273,17 @@ function reviewCapacity() {
   const q = S.reviews?.capacity;
   return S.control?.reviews?.state === "on" && Date.parse(q?.until) > Date.now() ? q : null;
 }
+const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? (k ? "Claude " + k : "A reviewer");
+// Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
+function reviewsRunOn() { const a = S.providerRouting?.roles?.reviewer?.auto; if (!a?.provider || a.hold) return ""; const p = (S.providerRouting.providers ?? []).find((x) => x.id === a.provider); const name = p?.label ?? ((S.accounts ?? []).some((x) => x.key === a.provider) ? acctName(a.provider) : a.provider); return name + (a.model ? " · " + a.model : ""); }
+// Pitwall r1: running reviews by lane, and how many general slots are free. A brain marks a PR's one-at-a-time lane
+// with watcher.prs[].sharedLane ("docs", "infra"); without it every review counts as code.
+function laneHeadline() {
+  const prs = S.watcher?.prs ?? [], run = prs.filter((p) => p.status === "active"); if (!prs.some((p) => "sharedLane" in p)) return "";
+  const by = {}; for (const p of run) { const l = p.sharedLane || "code"; by[l] = (by[l] ?? 0) + 1; }
+  const set = S.reviews?.slots?.now ?? S.reviews?.slots?.set, free = Number.isFinite(set) ? Math.max(0, set - (by.code ?? 0)) : null, queued = prs.filter((p) => p.status !== "active").length;
+  return `${run.length} running${run.length ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null ? ` · ${plural(free, "code slot")} free` : ""} · ${queued} queued`;
+}
 function reviews(x) {
   reviewSelector();
   V("revClick").html = clickLine("review");
@@ -1265,13 +1293,14 @@ function reviews(x) {
   if (pn.textContent !== tidy(ptxt)) pn.textContent = tidy(ptxt);
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
-  $("revHead").textContent = (S.reviews?.headline ?? "").split(" | Codex preferences:")[0] + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "") + slotsCutText(S.reviews?.slots, " · ", "", false);
+  $("revHead").textContent = (laneHeadline() || (S.reviews?.headline ?? "").split(" | Codex preferences:")[0]) + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "") + slotsCutText(S.reviews?.slots, " · ", "", false);
   const quota = reviewCapacity(), notice = $("revCapacity");
   notice.hidden = !quota;
-  const at = quota ? new Date(quota.until).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "";
+  const at = quota ? when(quota.until) : "";
+  const outNames = (quota?.limited ?? []).map((l) => acctName(l.account) + " is used up until " + when(l.until)), runsOn = reviewsRunOn();
   const copy = !quota ? "" : quota.blocked
-    ? "Usage limit reached. Queued reviews will resume automatically when capacity returns. Next check after "+at+". Do next keeps your place in the queue."
-    : "A reviewer is limited until "+at+". Pitwall will use another eligible reviewer if available.";
+    ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Queued reviews start again on their own then. Do next keeps your place in the queue."
+    : (outNames.length ? outNames.join(". ") : "A reviewer is used up until " + at) + "." + (runsOn ? " Reviews run on " + runsOn + "." : " Reviews use the other reviewers meanwhile.");
   if (notice.textContent !== copy) notice.textContent = copy;
   if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
   const prefs=(S.reviews?.headline??"").split(" | Codex preferences: ")[1];
@@ -1503,6 +1532,13 @@ function projectInfo(p){
   const work=w?'<div class="sub">'+lk("https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n),esc((w.kind==="pr"?"PR":"Issue")+" #"+w.n))+' · '+esc(w.stage)+' · '+esc(when(w.at))+(w.detail?' · '+esc(w.detail):'')+'</div>':"";
   return '<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc(p.repo)+'</b> · '+esc(p.mode==="build"?p.base:p.branch)+'<div class="sub">'+(p.mode==="build"?"Build assigned issues and open PRs":p.mode==="draft"?"Local drafts only":"Monitoring")+' · '+p.assigned.length+' assigned · '+p.prs.length+' of your PRs'+(p.partial?' · partial list':'')+' · '+esc(when(p.checkedAt))+'</div>'+work+p.assigned.map(i=>'<div class="sub">'+lk("https://github.com/"+p.repo+"/issues/"+i.n,"#"+Number(i.n))+' '+esc(i.title)+' · '+esc(i.author||"Unknown author")+(i.hold?' · '+esc(i.hold):p.mode==='draft'&&i.author!==p.me?' · Monitoring only':'')+'</div>').join("")+'</div></div>';
 }
+// Pitwall b1: what would happen on Resume, in one sentence, from the brain's own queue and hold lists.
+function resumePreview() {
+  const b = S.builder ?? {}, d = S.builderDetail ?? {}, stuck = (S.buildQueue ?? []).filter((r) => r.status === "stuck" && r.kind === "build"), held = (d.skipped ?? []).length;
+  const bits = stuck.slice(0, 2).map((r) => `issue ${+r.n || r.target} won't start (${String(r.what ?? r.why ?? "blocked").replace(/^Won't start:\s*/i, "").replace(/\.$/, "")})`);
+  bits.push(b.eligible ? `${plural(b.eligible, "issue")} can be built` : "nothing else is eligible");
+  return `If you resume: ${bits.join("; ")}${held ? ` (${held} on hold)` : ""}.`;
+}
 function builder(x) {
   V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
@@ -1511,13 +1547,13 @@ function builder(x) {
   // The start switch and the active job are independent: pausing never means the current job ended.
   const job = d.job ?? b.job, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = local && sameJob ? local : job ? "Working" : c.state === "paused" ? "No active job" : "Idle";
+  const work = job ? "Working" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">New starts paused</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Limited capacity" : "Some tasks limited") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "eligible issue")}`;
-  V("bldCtl").html = ctl("builder") + (S.builderChecks?.length ? '<h3>Local changes awaiting publication</h3><div class="list" aria-label="Prepared changes">'+S.builderChecks.map(x=>'<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><strong>Issue #'+esc(x.n)+'</strong><div class="sub">'+esc(x.phase)+'</div>'+(x.by?'<details class="more"><summary>Models</summary>'+esc([x.by,x.checker].filter(Boolean).join(" → "))+'</details>':"")+'</div></div>').join("")+'</div>' : "");
+  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + (S.builderChecks?.length ? '<h3>Local changes awaiting publication</h3><div class="list" aria-label="Prepared changes">'+S.builderChecks.map(x=>'<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><strong>Issue #'+esc(x.n)+'</strong><div class="sub">'+esc(x.phase)+'</div>'+(x.by?'<details class="more"><summary>Models</summary>'+esc([x.by,x.checker].filter(Boolean).join(" → "))+'</details>':"")+'</div></div>').join("")+'</div>' : "");
   $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = isPrWork(job) ? '<div class="empty">Working on an open pull request. <a href="#follow-up">See PR follow-up</a>.</div>' : job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">No active job. New starts are paused.</div>` : `<div class="empty">No active issue build. Check PR follow-up for work on existing changes.</div>`;
+  V("bldJob").html = isPrWork(job) ? '<div class="empty">Working on an open pull request. <a href="#follow-up">See PR follow-up</a>.</div>' : job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">No active issue build. Check PR follow-up for work on existing changes.</div>`;
   V("bldProgress").html = progressSummary();
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
@@ -1548,13 +1584,13 @@ function builder(x) {
 // OpenRouter (2026-12-03).
 // The brain sends routing.prefs.openrouter (the settings) and openrouter (models to pick, this week's runs). A brain
 // without them gets the old read-only card.
-const OR_LABELS = { tag: "provider", intro: "Available for eligible tasks.", short: "Roles and models come from local settings.",
+const OR_LABELS = { tag: "provider", intro: "Runs on prepaid credit; the cap below limits a week.", short: "Roles and models come from local settings.",
   on: ["Use OpenRouter", "Allow jobs on this provider."], chores: ["Short tasks", "Summaries, lists and sorting."], drafts: ["Longer tasks", "Tasks that need a larger model."],
   cheapModel: ["Chores model", "Tried first; the others follow if it fails."], midModel: ["Drafts model", "Tried first; the others follow if it fails."] };
 function orCard(u, p, v) {
   const L = { ...OR_LABELS, ...(v?.labels ?? {}) }, lab = (k) => [esc(L[k]?.[0] ?? OR_LABELS[k][0]), esc(L[k]?.[1] ?? OR_LABELS[k][1])];
   const head = `<div class="row"><h2>OpenRouter</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${p?.on === "off" ? "warn" : "mute"}">${p?.on === "off" ? "off" : esc(L.tag)}</span></div>`;
-  const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">$${u.openrouter?.remainingUsd?.toFixed(2) ?? "?"} <span class="small dim" style="font-weight:400">credit left</span></div>`;
+  const left = `<div style="font:600 26px 'Segoe UI Variable Display','Segoe UI';margin-top:6px;font-variant-numeric:tabular-nums">${u.openrouter?.remainingUsd != null ? `$${u.openrouter.remainingUsd.toFixed(2)} <span class="small dim" style="font-weight:400">credit left</span>` : `<span style="font-size:18px">Credit unknown</span> <span class="small dim" style="font-weight:400">the provider did not report it</span>`}</div>`;
   if (hidesLimits()) return `<div class="card acct">${head}${left}<div class="small dim">Choose its roles in <a href="#settings">Who does what</a>.</div></div>`;
   if (!p || !v) return `<div class="card acct">${head}<div class="small dim">${esc(L.short)}</div>${left}</div>`;
   const tog = (k, label, sub) => `<div class="set"><div><span>${label}</span><div class="sub">${sub}</div></div><div class="seg sw" role="radiogroup" aria-label="${label}">${["on", "off"].map((o) => `<button class="${p[k] === o ? "sel " + (o === "on" ? "on" : "stopped") : ""}" role="radio" aria-checked="${p[k] === o}" data-set2="route.openrouter.${k}:${o}">${o === "on" ? "On" : "Off"}</button>`).join("")}</div></div>`;
@@ -1562,13 +1598,26 @@ function orCard(u, p, v) {
   const cap = p.weekCapUsd ?? 5, w = v.week ?? {};
   const capStep = `<div class="step"><span class="small dim" style="width:86px">Weekly cap</span><button data-set2="route.openrouter.weekCapUsd:${Math.max(0, cap - 1)}" ${cap <= 0 ? "disabled" : ""} aria-label="Lower the weekly cap by 1 dollar">−</button><b>$${cap}</b><button data-set2="route.openrouter.weekCapUsd:${Math.min(50, cap + 1)}" ${cap >= 50 ? "disabled" : ""} aria-label="Raise the weekly cap by 1 dollar">+</button></div>`;
   return `<div class="card acct">${head}<div class="small dim">${esc(L.intro)}</div>${left}
-    <div class="small dim">Last 7 days: ${plural(w.runs ?? 0, "run")}, $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}` : " · no runs this week"}</div>
+    <div class="small dim">Last 7 days: ${plural(w.runs ?? 0, "run")}, $${(w.usd ?? 0).toFixed(2)} (${lab("chores")[0].toLowerCase()} ${w.chores?.runs ?? 0}, ${lab("drafts")[0].toLowerCase()} ${w.drafts?.runs ?? 0})${v.lastRun ? ` · last ${when(v.lastRun.at)} on ${esc(v.lastRun.model)}${v.lastRun.ok === false ? ' · <span style="color:var(--warn)">last run failed</span>' : ""}` : " · no runs this week"}</div>
     <div style="margin-top:8px">${capStep}</div>
     ${tog("on", ...lab("on"))}
     ${tog("chores", ...lab("chores"))}
     ${tog("drafts", ...lab("drafts"))}
     ${sel("cheapModel", v.models?.cheap ?? [], ...lab("cheapModel"))}
     ${sel("midModel", v.models?.mid ?? [], ...lab("midModel"))}</div>`;
+}
+// Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
+function doingPill(list) {
+  const kinds = {}; for (const t of list ?? []) { const k = /^review/i.test(t) ? "review" : /^build/i.test(t) ? "build" : /^fix/i.test(t) ? "fix" : /^merge/i.test(t) ? "merge" : "job"; kinds[k] = (kinds[k] ?? 0) + 1; }
+  const parts = Object.entries(kinds).map(([k, n]) => plural(n, k)); return parts.length ? parts.join(", ") : "idle";
+}
+// Pitwall e6: how old a usage reading is, amber after 15 minutes.
+function readAge(at) { const m = Math.round((Date.now() - Date.parse(at)) / 60000); return Number.isFinite(m) ? ` <span class="small" style="color:${m > 15 ? "var(--warn)" : "var(--dim)"}">read ${ago(m)}</span>` : ""; }
+// Pitwall a3: Codex status from its own meter, never a fixed "available".
+function codexLine(c, cap) {
+  const w = c?.week; if (w == null) return "Usage not read yet.";
+  const left = Math.max(0, Math.round((1 - w) * 100)), until = c.weekResets ? when(c.weekResets) : "its reset";
+  return w >= 1 ? `Used up until ${until}.` : w * 100 >= cap ? `At its ${cap}% cap: no new jobs until ${until}.` : w >= .9 ? `${left}% left until ${until}.` : "Has room for eligible jobs.";
 }
 function accounts(x) {
   const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};
@@ -1581,8 +1630,8 @@ function accounts(x) {
     // The fix command comes from config.json ui.tokenHint ({dir} {email} {key} are filled in); without one, a plain sentence.
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
     const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint || a.signIn ? " Fix it with:" : " Sign in again for this account."}</div>${a.signIn ? `<pre class="cmd">${esc(a.signIn)}</pre>` : ""}${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
-    return `<div class="card acct"><div class="row"><h2>Claude ${esc(a.key)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">${a.role === "builder" ? "builder" : "reviews"}</span><span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
-      <div class="small dim">${esc(a.email ?? "")} · ${(a.doingNow ?? []).length ? "doing: " + esc(a.doingNow.join(", ")) : "idle"}</div>
+    return `<div class="card acct"><div class="row"><h2>${esc(acctName(a.key))}</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${(a.doingNow ?? []).length ? "info" : "mute"}" title="${a.role ? "Default role: " + esc(a.role) : ""}">${esc(doingPill(a.doingNow))}</span>${readAge(a.readAt ?? u?.at)}<span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
+      <div class="small dim">${esc(a.email ?? "")}${a.role ? " · default: " + esc(a.role) : ""}${(a.doingNow ?? []).length ? " · doing: " + esc(a.doingNow.join(", ")) : ""}</div>
       ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
       ${lbar("5 h", a.usageError ? null : a.fiveHour, p.fiveCap, a.fiveResets)}${lbar("Week", a.usageError ? null : a.week, p.weekCap, a.weekResets)}
       ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
@@ -1591,7 +1640,7 @@ function accounts(x) {
   };
   const cxCap = pf.codex?.weekCap ?? 60;
   if (document.activeElement?.matches?.("select") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
-    + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${hidesLimits() ? 'Choose its roles in <a href="#settings">Who does what</a>.' : "Available for eligible tasks."}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
+    + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${lbar("Week", u.codex?.week, cxCap, u.codex?.weekResets)}${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
     + orCard(u, pf.openrouter, S.openrouter) : "")
     : `<div class="empty">No provider usage has been reported yet.</div>`;
   V("limitDecisions").html = decisionsBlock(S.providerRouting?.decisions, true);
@@ -2867,7 +2916,7 @@ function loadLadderView(d) {
   const brakeText = (w) => w.runsOut && !w.early && w.state !== "out" && w.runsOutAt ? `${w.name} would run out about ${when(w.runsOutAt)} at the recent rate, a little before its reset ${when(w.resetsAt)}.` : null;
   const pacingText = (w) => brakeText(w) ?? (w.state === "fast" ? `${w.name} week is spending faster than an even pace: ${perDay(w.perHour)} a day, even is ${perDay(w.budgetPerHour)} a day to end at ${pc(w.goal)} by the reset ${when(w.resetsAt)}.`
     : w.state === "behind" ? `${w.name} week is behind: at this rate about ${pc(w.expires)} expires unused at the reset ${when(w.resetsAt)}. ${(d.accounts ?? []).some((a) => a.key === w.key) ? "It gets jobs first, on the Settings model." : "It gets more of the work."}`
-    : w.state === "out" ? `${d.names?.[w.key] || w.name} reached its weekly target (${pc(w.goal)}). Resets ${when(w.resetsAt)}. Other accounts can still work.`
+    : w.state === "out" ? (w.used >= 1 ? `${d.names?.[w.key] || w.name} is used up until ${when(w.resetsAt)}. Others carry on.` : `${d.names?.[w.key] || w.name} reached its weekly goal (${pc(w.goal)}): it gets no new jobs until ${when(w.resetsAt)}. Others carry on.`)
     : `${w.name} week is on pace (${pc(w.used)} now, goal ${pc(w.goal)} by ${when(w.resetsAt)}).`);
   const pacingLine = (w) => { const hot = w.state !== "on" || w.runsOut; return line(w.state === "out" ? "bad" : hot ? "stale" : "", w.state === "out" ? "bad" : hot ? "warn" : "ok", pacingText(w)); };
 

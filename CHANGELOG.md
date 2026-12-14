@@ -4,6 +4,13 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Pausing the builder says it stops merges too.** The switch help and the Builder page say so, list the PRs that were ready to merge, and offer **Keep merging while paused** (a new setting, off by default; the starter builder's `builder.merge.whilePaused`). With it on, a paused builder still merges and folds ready PRs with no model job; Stopped still stops everything.
+- The Builder page says why nothing builds in one line ("Paused since 19:09. If you resume: ..."), and "Working on" no longer shows saved local patches as running work. Saved patches show once, as "Codex wrote 2 patches offline. Its checks have not run yet".
+- Reviews: queued docs and infra PRs say they wait for their one-at-a-time lane, the headline counts running reviews by lane and free code slots, and a used-up reviewer is named with where reviews run now.
+- Accounts and limits: the pill says what an account does now ("3 reviews") instead of its fixed role, each meter shows how old its reading is (amber after 15 minutes), Codex's line comes from its meter, and OpenRouter says "Credit unknown" and "last run failed" instead of "$?".
+- A provider at 100% reads "is used up until ...", not "reached its weekly target". Every time on the page uses the panel's time zone, 24-hour.
+- How it works: a new "Why is nothing running?" card lists every reason work stops, in the words the pages use.
+
 - Reviews remember provider usage limits, preserve queue priority and show the next capacity check. Other eligible providers can continue reviewing.
 - PR follow-up shows current builder work alongside GitHub checks. Approved suggestions stay queued for review, ahead of ordinary fixes and new builds.
 - **PR setup.** Your PRs get their assignee, labels and reviewers even when nobody opened them through the builder: draft delivery adds the assignee and labels as it opens a draft, and the builder's check adds whatever is missing on any open PR of yours, once as a draft and again when it turns ready (reviewers then). Additive only, never re-asks someone who already reviewed, and only labels your repository has. Settings: `prSetup` in the starter builder's config; Settings > Builder > PR setup on the AllChrono brain. A Settings text box can now hold a longer list (the label rules).
