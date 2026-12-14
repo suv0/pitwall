@@ -27,6 +27,21 @@ What you should do:
 - Trim `allowedTools` if you can. Leave merging off until you trust the results.
 - Read `builder.log` and the run folders now and then.
 
+## PR setup: assignee, labels and reviewers
+
+With `prSetup.on`, every open PR of yours gets what your team expects on it, whoever opened it (you, the builder or draft delivery). The tick looks at each PR once while it is a draft (assignee and labels; reviewers only with `reviewersOnDrafts`) and once when it turns ready (reviewers too). Draft delivery adds the assignee and labels the moment it opens a draft.
+
+It only adds. It never removes an assignee, label or reviewer, never re-asks someone who already reviewed, and never creates a label: a label your repository doesn't have is named in `builder.log` instead. A failure waits an hour; after three tries the panel shows one alert. `node builder/tick.mjs --dry` prints what it would add to each PR and writes nothing.
+
+| Key | What it does |
+| --- | --- |
+| `assignee` | login to assign (defaults to `assignee`) |
+| `reviewers` | logins, separated by `/` |
+| `skipHeads` | head branches never touched, e.g. release PRs from `staging` |
+| `areaLabels` | `path=Label`: a changed file under `path/` adds the label |
+| `moduleLabels` | `word=Label`: a `modules/<word>/` folder or a word of the title's area (`[BE] Payments: ...`) |
+| `kindLabels` | `prefix=Label`: the branch prefix, e.g. `fix=bug` |
+
 ## Setup
 
 The easy way: start Pitwall (`node server/server.mjs`) and follow its **Setup** page. It does the steps below with buttons and keeps the files in Pitwall's data folder. The manual steps are here if you'd rather run them yourself.

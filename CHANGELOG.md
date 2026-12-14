@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **PR setup.** Your PRs get their assignee, labels and reviewers even when nobody opened them through the builder: draft delivery adds the assignee and labels as it opens a draft, and the builder's check adds whatever is missing on any open PR of yours, once as a draft and again when it turns ready (reviewers then). Additive only, never re-asks someone who already reviewed, and only labels your repository has. Settings: `prSetup` in the starter builder's config; Settings > Builder > PR setup on the AllChrono brain. A Settings text box can now hold a longer list (the label rules).
 - The usage card keeps the same words for the rest of the day, even when the recent rate moves its dates, and only goes up from Heads-up to Needs you within a day. Its "since" time follows the card, not its words.
 - "Would run out" is judged on the last 6 hours (with the reading before them when they are too few), not 24, so a quiet spell is not judged by yesterday's burst.
 - Accounts and limits shows what each week left unused at its last reset in Run free too.
