@@ -14,6 +14,8 @@ import { startDoor } from "./door.mjs";
 import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
+import { providersFor } from "../core/providers.mjs";
+import { saveReading } from "../core/seat-credits.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
@@ -636,6 +638,18 @@ const server = http.createServer(async (req, res) => {
       if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
       let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
+      // Seat credits: the number typed from the provider's console (core/seat-credits.mjs). The panel saves it itself,
+      // into the seat's own stateFile, so it works the same with any brain; the demo writes no files.
+      if (body.verb === "seat-credits") {
+        const [id, v] = Array.isArray(body.args) ? body.args.map(String) : [];
+        if (!/^[A-Za-z][\w-]{0,39}$/.test(id ?? "") || !/^\d{1,9}(\.\d{1,4})?$/.test(v ?? "")) return send(res, 400, { ok: false, output: "Type the remaining credits as a number." });
+        if (DEMO) return send(res, 200, { ok: true, output: `Saved: ${Number(v).toLocaleString("en-US")} credits left. (demo)` });
+        let seat = null; try { seat = providersFor(loadRouteConfig()).find((p) => p.id === id)?.seat?.credits ?? null; } catch {}
+        if (!seat) return send(res, 400, { ok: false, output: `${id} has no credit allowance in the provider config.` });
+        const r = saveReading(seat, v);
+        if (r.ok) refresh(true).catch(() => {});
+        return send(res, r.ok ? 200 : 400, r);
+      }
       const args = argsFor(String(body.verb), body.args);
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
