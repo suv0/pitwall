@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Judged scores: a cross-check's "split" points (the two reviewers' models disagree) count neither as caught nor as false alarms, and show in their own row.
+
 - Reviewer trial: **judged blind**. Per reviewer, from a neutral judge's check of both reviewers' points (ledger lines of type `judge`): real problems caught, false alarms, real problems missed, minutes and cost per review, side by side, and one line on who is ahead (or too close, or too early under 10 pairs). Counts what proved true, never how many points were raised.
 
 - Reviewer trial: a one-line count of the approval gate (main reviewer approvals that waited for the shadow: posted as approvals, held back as comments, points added, waiting), from ledger lines of type `gate`.

@@ -16,7 +16,9 @@
 //            "added"?: [findings] } the approval gate: a primary APPROVE waits for the shadow; passed = posted as the approval,
 //            held = posted as a comment with the shadow's must and should points added. The last line per key counts.
 //   judge:   { "type": "judge", "key", "at", "judge": model, "blind": { "A", "B" }, "for"?: "gate",
-//            "items": [{ "by": [reviewer ids], "path", "line", "claim", "verdict": "real" | "not real" | "unsure", "why" }] }
+//            "items": [{ "by": [reviewer ids], "path", "line", "claim", "verdict": "real" | "not real" | "unsure" | "split", "why" }] }
+//            With no neutral judge, a brain may cross-check (each reviewer's points judged by the other's model): only points
+//            both accept are "real"; the rest are "split" and count neither as caught nor as false alarms.
 //            a neutral model's blind check of both reviewers' points on one commit. The latest full judge line per key counts.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
@@ -131,11 +133,12 @@ export function trialVerdict(rows, { now = Date.now(), primary, label = primary,
   // settled PR outcomes before that.
   const judged = judgedScores(rows, { primary, other: shadowOf, label, otherLabel: shadowOf === 'claude' ? 'Claude' : shadowOf, usdPerCredit });
   const jm = judged?.[primary], useJudge = (judged?.pairs ?? 0) >= (trial.minSettled ?? 5);
-  const catchV = useJudge ? jm.catchShare : st.catchRate, falseV = useJudge ? (jm.caught + jm.falseAlarms ? Math.round((jm.falseAlarms / (jm.caught + jm.falseAlarms)) * 100) : null) : st.falseAlarms;
+  const neutral = useJudge && !judged.judges.some((x) => /cross-check/.test(x)); // a cross-check settles no false alarm
+  const catchV = useJudge ? jm.catchShare : st.catchRate, falseV = neutral ? (jm.caught + jm.falseAlarms ? Math.round((jm.falseAlarms / (jm.caught + jm.falseAlarms)) * 100) : null) : st.falseAlarms;
   const enough = useJudge || st.withOutcome >= (trial.minSettled ?? 5), basis = useJudge ? 'judged' : 'outcomes', settled = useJudge ? judged.pairs : st.withOutcome;
   const checks = [
     { id: 'catch', label: 'Catch rate', value: enough ? catchV : null, mark: marks.catch, unit: '%', better: 'higher', pass: enough && catchV != null ? catchV >= marks.catch : null, settled, basis },
-    { id: 'falseAlarm', label: 'False alarms', value: enough ? falseV : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: enough && falseV != null ? falseV <= marks.falseAlarm : null, settled, basis },
+    { id: 'falseAlarm', label: 'False alarms', value: (neutral || st.withOutcome >= (trial.minSettled ?? 5)) ? falseV : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: (neutral || st.withOutcome >= (trial.minSettled ?? 5)) && falseV != null ? falseV <= marks.falseAlarm : null, settled: neutral ? settled : st.withOutcome, basis: neutral ? 'judged' : 'outcomes' },
     { id: 'cost', label: 'Cost per review', lanes: cost, pass: !usdPerCredit || !cost.some((c) => c.pass != null) ? null : cost.every((c) => c.pass !== false) },
   ];
   const failed = checks.filter((c) => c.pass === false), pending = checks.filter((c) => c.pass == null);
@@ -159,9 +162,11 @@ export function judgedScores(rows, { primary, other, label = primary, otherLabel
   const latest = new Map(rows.filter((r) => r.type === 'judge' && !r.for).map((r) => [r.key, r]));
   const js = [...latest.values()]; if (!js.length) return null;
   const sum = (who) => {
-    const s = { caught: 0, falseAlarms: 0, missed: 0, unsure: 0 };
+    const s = { caught: 0, falseAlarms: 0, missed: 0, unsure: 0, split: 0 };
     for (const j of js) for (const i of j.items ?? []) {
       if (i.verdict === 'unsure') { if (i.by.includes(who)) s.unsure++; continue; }
+      if (i.verdict === 'split') { if (i.by.includes(who)) s.split++; continue; }
+      if (i.verdict !== 'real' && i.verdict !== 'not real') continue;
       if (i.by.includes(who)) i.verdict === 'real' ? s.caught++ : s.falseAlarms++;
       else if (i.verdict === 'real') s.missed++;
     }
