@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { isLimitError } from "../core/ghlimit.mjs";
+import { settingsFrom } from "../core/issue-priority.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
 const argv = process.argv;
@@ -31,6 +32,8 @@ const DEFAULTS = {
   // trigger: how to start CI that never ran on a PR commit (off | comment | actions | url | empty | reopen | command);
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
+  // priority: which issue goes first and when a deadline warns (core/issue-priority.mjs). timeZone: IANA name, default this PC's.
+  priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, timeZone: "" },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false },
 };
@@ -44,7 +47,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -64,6 +67,9 @@ export function loadConfig() {
   // the config file only (2026-12-10, "Run a command").
   const { command: _c, commandTimeoutSec: _t, ...panelTrigger } = saved.ci?.trigger ?? {};
   c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
+  // The panel may change only these two; where priorities are kept stays in the config file.
+  for (const k of ["dueSoonDays", "urgentBeforeFixes"]) if (saved.priority?.[k] !== undefined) c.priority[k] = saved.priority[k];
+  c.priority = { ...settingsFrom(c.priority), timeZone: c.priority.timeZone || undefined };
   // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;

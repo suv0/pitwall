@@ -10,6 +10,7 @@ import { USAGE_CATALOG } from "../core/usage-settings.mjs";
 import { runOutCards } from "../core/route.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { seatList, seatCards } from "../core/seats.mjs";
+import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, workKey } from "../core/issue-priority.mjs";
 import { scorecard } from "../core/review-scorecard.mjs";
 // A made-up reviewer scorecard: the team seat reviews, Claude reviews when it rests and shadows 1 in 5 privately.
 function demoScorecard(now) {
@@ -68,7 +69,7 @@ const TITLES = [
   "Auth: refresh tokens before they expire", "Dashboard: weekly revenue chart", "Emails: plain-text fallback for receipts",
   "Settings: let admins rename a store", "Images: serve AVIF where supported", "API: rate limit the public search route",
 ];
-const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text fallback for receipts", 421: "Images: serve AVIF where supported", 433: "Search: debounce the filter box" };
+const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text fallback for receipts", 421: "Images: serve AVIF where supported", 433: "Search: debounce the filter box", 436: "Orders: show the delivery window" };
 
 // Next in line: the assigned issues the builder won't build now, already grouped by what you do (the brain's shape,
 // docs/state-schema.md builderDetail.skipped). Made-up storefront issues covering every group and button.
@@ -147,6 +148,16 @@ for (let t = T0 - 7 * D; t <= T0; t += 30 * MIN) {
 }
 
 // ---- live state ----------------------------------------------------------------------------------
+const demoDay = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); // days are UTC in the demo
+const PRI_OTHER = { "octo-org/specs#92": { title: "Specs: who pays the return label", who: ["Maya"], mine: false } };
+function demoPriority(rows) {
+  const today = dayIn(Date.now(), "UTC"), ctx = { pins: W.queue, today, soon: 3 }, main = "octo-org/storefront";
+  const items = Object.entries(W.priorities).map(([key, v]) => { const [repo, num] = key.split("#"), n = +num, sk = repo === main ? W.skipped.find((r) => r.issue === n) : null, q = repo === main ? rows.find((r) => r.n === n) : null, o = PRI_OTHER[key] ?? {};
+    const i = { repo, n, title: o.title ?? ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? `Issue ${n}`, url: `https://github.com/${repo}/issues/${n}`, ...v, mine: o.mine !== false, who: o.who ?? ["you"],
+      held: sk ? sk.line.replace(/\.$/, "") : null, working: q?.status === "running" ? "The builder is working on it now" : q?.pr ? `PR ${q.pr} is open` : null, queued: q?.status === "queued" ? `Number ${q.pos} in the build queue` : null, canQueue: repo === main && !!q && !W.queue.includes(n) };
+    return { ...i, stage: stageOf(i.due, today, 3), tier: tierOf(i, ctx), why: whyNext(i, ctx) }; }).filter((i) => i.priority !== "normal" || i.due).sort(compareIssues({ ...ctx, pins: [] }));
+  return { state: { at: iso(Date.now()), today, dueSoonDays: 3, repo: main, repos: [main, "octo-org/specs"], items }, cards: warningCards(items, { today, soon: 3, builder: W.control.builder, name: (i) => (i.repo === main ? `Issue ${i.n}` : `Specs ${i.n}`) }) };
+}
 const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "builder.ciTrigger": "comment", "builder.ciCommand": "node C:/ci/start-ci.mjs {pr}" },
   providerRoles: {},
   control: { reviews: "on", builder: "on", base: "on", docker: "on" },
@@ -168,6 +179,8 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   anyway: {},
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
   queue: [433],
+  // Priorities and deadlines (2.31): what the demo's issues say on GitHub. Changing one in the page changes it here.
+  priorities: { "octo-org/storefront#421": { priority: "urgent", due: demoDay(1) }, "octo-org/storefront#395": { priority: "urgent", due: null }, "octo-org/storefront#436": { priority: "normal", due: demoDay(3) }, "octo-org/specs#92": { priority: "high", due: demoDay(-2) } },
   skipped: SKIPPED.map((r) => ({ ...r })),
   sync: syncInit(),
   needs: [
@@ -210,6 +223,8 @@ const RULES = [
   ["review.finishPopup", "Reviews", "", "Pop-up when a review ends", "A small window with a sound when a review finishes.", "bool", true, { on: "You hear and see each finished review.", off: "Reviews finish quietly; check the Reviews page." }],
   ["review.checkEveryMin", "Reviews", "", "Look for new PRs every", "How often the reviewer checks GitHub while nothing is running.", "num", 5, { min: 1, max: 60, unit: "min" }],
   ["review.criticalMinLines", "Reviews", "", "Smallest change for a critical review", "Changes to money, login, migrations or infra get the long critical review from this many changed lines.", "num", 0, { min: 0, max: 5000, unit: "lines", zeroMeans: "any size" }],
+  ["priority.urgentBeforeFixes", "Builder", "", "Urgent and Do next builds go before routine PR fixes", "Approved merges always go first. Off puts every PR fix before any new build.", "bool", true, { on: "A Do next or urgent issue starts before fixes on other open PRs.", off: "Every PR fix goes before any new build." }],
+  ["priority.dueSoonDays", "Builder", "", "Days before a deadline to warn and move it up", "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", "num", 3, { min: 1, max: 30, unit: "days" }],
   ["usage.lightAt", "Usage and accounts", "", "Usage that turns light mode on", "Light mode (fewer jobs) starts when every usable account is over this. Only in Make it last until reset.", "num", 80, { min: 50, max: 100, unit: "%", advanced: false }],
   ["usage.pauseAt", "Usage and accounts", "", "Usage that pauses the part", "The builder or reviews pause when every usable account is over this. The builder keeps going while Codex can build.", "num", 95, { min: 50, max: 100, unit: "%", advanced: false }],
   ["usage.fallback", "Usage and accounts", "", "Step down when limits run low", "Before each job, check the 5-hour window and pick a cheaper step if needed.", "bool", true, { on: "Jobs keep going on a smaller model or fewer at once.", off: "Jobs wait until the account has room again." }],
@@ -225,6 +240,11 @@ RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciR
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {
+  const s = baseState(), p = demoPriority(s.buildQueue), cards = p.cards.map((c) => ({ ...c, since: iso(T0 - 40 * MIN) }));
+  const top = s.needsYou.filter((n) => n.severity === "high"), rest = s.needsYou.filter((n) => n.severity !== "high");
+  return { ...s, issuePriority: p.state, needsYou: [...top, ...cards, ...rest] };
+}
+function baseState() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
     ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
@@ -257,7 +277,13 @@ export function state() {
       rows.push({ n: 411, pr: 1196, title: "Dashboard: weekly revenue chart", kind: "merge", source: "auto", status: "queued", what: "Merge PR 1196: approved and every check green." });
       rows.push({ n: 402, pr: 1188, title: "Invoices: show the tax line per country", kind: "fix", source: "auto", status: "queued", what: "A fix on PR 1188: Maya asked for changes." });
       for (const n of W.queue.filter((n) => +job?.target !== n)) rows.push({ n, pr: null, title: t(n), kind: "build", source: "you", status: "queued", what: `Builds issue ${n}.` });
-      for (const n of [421, 433].filter((n) => !W.queue.includes(n))) rows.push({ n, pr: null, title: t(n), kind: "build", source: "auto", status: "queued", what: `Builds issue ${n}: assigned to you, no PR yet.` });
+      for (const n of [421, 433, 436].filter((n) => !W.queue.includes(n))) rows.push({ n, pr: null, title: t(n), kind: "build", source: "auto", status: "queued", what: `Builds issue ${n}: assigned to you, no PR yet.` });
+      { // the same order as the real builder: Do next, urgent, near deadlines, then the rest (core/issue-priority.mjs)
+        const ctx = { pins: W.queue, today: dayIn(now, "UTC"), soon: 3 }, it = (r) => ({ priority: "normal", due: null, ...W.priorities[`octo-org/storefront#${r.n}`], n: r.n });
+        for (const r of rows) Object.assign(r, { priority: it(r).priority, due: it(r).due, whyNext: whyNext(it(r), ctx) });
+        const key = (r) => (r.status === "running" ? -1 : workKey(r.kind, tierOf(it(r), ctx)));
+        rows.sort((x, y) => key(x) - key(y) || compareIssues(ctx)(it(x), it(y)));
+      }
       let pos = 0, first = true;
       for (const r of rows) {
         r.pos = ++pos;
@@ -394,6 +420,12 @@ function demoTeam() {
 }
 export function act(verb, args) {
   const [a, b] = args;
+  if (verb === "priority" || verb === "due") {
+    const q = parseSet(verb, a, b), key = `${q.repo}#${q.n}`, sk = W.skipped.find((r) => r.issue === q.n);
+    if (!(q.repo === "octo-org/storefront" && (ISSUES[q.n] || sk)) && !PRI_OTHER[key]) return { ok: false, output: `Not changed: issue ${q.n} is neither assigned to you nor opened by you. (demo)` };
+    W.priorities[key] = { priority: "normal", due: null, ...W.priorities[key], [verb]: q.value }; note(`${verb} ${a} ${b}`);
+    return { ok: true, output: `Issue ${q.n} ${verb === "priority" ? `is ${q.value === "normal" ? "normal priority" : q.value} now` : q.value ? `has the deadline ${q.value} now` : "has no deadline now"}. (demo)` };
+  }
   if (verb === "sync" || verb === "sync-apply") return syncAct(W.sync, verb, args);
   if (["pause", "resume", "stop"].includes(verb)) {
     const parts = a === "all" ? ["reviews", "builder", "base", "docker"] : [a];

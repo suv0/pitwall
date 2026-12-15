@@ -20,6 +20,9 @@ import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
+import { execFileSync } from "node:child_process";
+import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
+import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
@@ -47,6 +50,8 @@ const CI_KEY = "builder.ci.trigger.method";
 const CI_ROWS = ciRows({ section: "CI that didn't run", keys: { method: CI_KEY, comment: "builder.ci.trigger.comment", workflow: "builder.ci.trigger.workflow", url: "builder.ci.trigger.url", command: "builder.ci.trigger.command", wait: "builder.ci.trigger.waitMinutes" },
   setIn: "the builder's config file, ci.trigger.command, for example [\"node\", \"start-ci.mjs\", \"{pr}\"]" });
 const CATALOG = [
+  { key: "builder.priority.urgentBeforeFixes", section: "Priorities and deadlines", label: "Urgent and Do next builds go before routine PR fixes", help: "Approved merges always go first. Off puts every PR fix before any new build.", type: "bool", default: true },
+  { key: "builder.priority.dueSoonDays", section: "Priorities and deadlines", label: "Days before a deadline to warn and move it up", help: "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", type: "num", default: 3, min: 1, max: 30, unit: "days" },
   { key: "builder.caps.jobMinutes.build", section: "Builder time limits", label: "Time cap for a build", help: "A build job is stopped after this long.", type: "num", default: 90, min: 5, max: 600, unit: "min" },
   { key: "builder.caps.jobMinutes.fix", section: "Builder time limits", label: "Time cap for a fix", help: "A fix job is stopped after this long.", type: "num", default: 45, min: 5, max: 600, unit: "min" },
   { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
@@ -167,6 +172,20 @@ ${text}
     appendLog(cfg, `panel: PR ${arg} ${verb === "hold-merge" ? "merge and track" : "keep holding"} (${head.slice(0, 7)})`);
     say(true, verb === "hold-merge" ? `PR ${arg}: the builder tracks the held point in an issue and merges on its next tick.` : `PR ${arg} keeps waiting for its reviewer. The card comes back only on a new commit.`);
   }
+  // Priority and deadline: one click writes the issue on GitHub (core/issue-priority-gh.mjs). Only this config's
+  // repository, and only an open issue assigned to you or opened by you. No job ever calls these.
+  if (verb === "priority" || verb === "due") {
+    try {
+      const q = parseSet(verb, arg, arg2);
+      if (q.repo.toLowerCase() !== String(cfg.repo).toLowerCase()) throw Error(`${q.repo} is not the repository this builder watches.`);
+      const me = String(cfg.assignee).toLowerCase(), ghIn = (args, input) => execFileSync("gh", args, { encoding: "utf8", input, timeout: 60_000, maxBuffer: 64 << 20, windowsHide: true });
+      const r = writePriority(ghIn, { verb, ...q, settings: cfg.priority, allowed: (i) => [i.author, ...i.assignees].some((l) => String(l).toLowerCase() === me) });
+      // Read back by the next state until the next tick has read the issue again.
+      saveControl({ ...control, prioritySet: { ...Object.fromEntries(Object.entries(control.prioritySet ?? {}).filter(([, v]) => Date.now() - Date.parse(v.at) < 864e5)), [q.n]: { at: now(), item: r.item } } });
+      appendLog(cfg, `panel: ${verb} ${q.repo}#${q.n} ${q.value ?? "none"}`);
+      say(true, `Issue ${q.n} ${verb === "priority" ? `is ${q.value === "normal" ? "normal priority" : q.value}` : q.value ? `has the deadline ${q.value}` : "has no deadline"}${r.changed ? ` now (saved in ${r.where} on GitHub)` : " already; nothing changed"}.`);
+    } catch (e) { say(false, `Not changed: ${String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 300)}`); }
+  }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
   if (verb === "meter") say(true, "This brain has no usage meters.");
@@ -235,6 +254,22 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
     status: `Approved, every check green, no open thread. ${hc.level === "major" ? "The selected model judged the held point major, so it did not merge." : hc.level === "ask" ? "When a merge is held is set to Always ask." : "The builder log says what stopped it."} Merge and track opens a tracking issue, tells the reviewer, dismisses the change request and merges. Hold leaves it for the reviewer.`,
     actions: [{ label: "Merge and track", verb: "hold-merge", args: [String(n)] }, { label: "Hold", verb: "hold-keep", args: [String(n)] }, { label: "Open PR", url: prUrl(n) }] });
 }
+// Priorities and deadlines, from the last tick plus what you set since (no GitHub call here).
+let issuePriority;
+if (cfg.priority.source !== "off" && state.issuePriority) {
+  const today = dayIn(new Date(), cfg.priority.timeZone), soon = cfg.priority.dueSoonDays, pins = (control.buildFirst ?? []).map(Number), ctx = { pins, today, soon }, me = String(cfg.assignee).toLowerCase();
+  const by = new Map(state.issuePriority.items.map((i) => [i.n, i]));
+  for (const [n, v] of Object.entries(control.prioritySet ?? {})) if (Date.parse(v.at) > Date.parse(state.issuePriority.at)) by.set(Number(n), { ...(by.get(Number(n)) ?? {}), ...v.item });
+  const order = [...by.values()].sort(compareIssues(ctx)), line = order.filter((i) => report.some((r) => Number(r.issue) === i.n && r.pick)).map((i) => i.n);
+  const items = order.filter(worthSending).map((i) => {
+    const mine = (i.assignees ?? []).some((a) => a.toLowerCase() === me), pr = i.pr ?? i.prs?.[0] ?? null, at = line.indexOf(i.n);
+    return { repo: cfg.repo, n: i.n, title: i.title, url: i.url ?? issueUrl(i.n), priority: i.priority, due: i.due ?? null, ...(i.badDue ? { badDue: i.badDue } : {}), stage: stageOf(i.due, today, soon), from: i.from, mine, who: (i.assignees ?? []).map((a) => (a.toLowerCase() === me ? "you" : a)),
+      held: pr ? null : i.held ?? null, working: running && Number(running.target) === i.n && running.kind === "build" ? "The builder is working on it now" : pr ? `PR ${pr} is open` : null,
+      queued: at >= 0 ? `Number ${at + 1} of the issues to build` : null, canQueue: mine && !pins.includes(i.n), tier: tierOf(i, ctx), why: whyNext(i, ctx) };
+  });
+  issuePriority = { at: state.issuePriority.at, today, dueSoonDays: soon, repo: cfg.repo, repos: [cfg.repo], items };
+  needsYou.push(...warningCards(items, { today, soon, builder: ctl }));
+}
 const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
@@ -287,6 +322,7 @@ const out = {
     { name: "Job starts (24 h)", color: "g", text: `${(state.starts ?? []).filter((t) => Date.now() - Date.parse(t) < 864e5).length} of ${cfg.caps.startsPer24h}` },
   ],
   needsYou,
+  ...(issuePriority ? { issuePriority } : {}),
   rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
   ...(cfg.router ? { pacing: pacingNow } : {}),
   ...(accounts ? { accounts } : {}),
