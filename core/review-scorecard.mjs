@@ -12,6 +12,9 @@
 //   skip:    { "type": "skip", "key", "at", "why" } a sampled shadow that could not run.
 //   fail:    { "type": "fail", "key", "reviewer", "lane", "at", "minutes", "code", "cost" } a run that ended with an error
 //            and posted nothing: it counts in the failure rate, and its cost is spread over the reviews that did post.
+//   gate:    { "type": "gate", "key", "at", "result": "waiting" | "passed" | "held" | "held-no-shadow" | "refused" | "stale" | "closed",
+//            "added"?: [findings] } the approval gate: a primary APPROVE waits for the shadow; passed = posted as the approval,
+//            held = posted as a comment with the shadow's must and should points added. The last line per key counts.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
 export const SCORE_DEFAULTS = { minReviews: 10, minPairs: 5, agreeLight: 75, agreeCritical: 90, falseAlarmMax: 25, missLight: 0.5, missCritical: 0.2 };
@@ -133,7 +136,11 @@ export function trialVerdict(rows, { now = Date.now(), primary, label = primary,
   const text = result === 'pass' ? `${label} passes the trial: it catches enough, raises few false alarms and costs less than ${shadowOf ?? 'the other reviewer'}.`
     : result === 'fail' ? `${label} ${over ? 'failed' : 'is failing'} the trial on ${failed.map((c) => name[c.id]).join(' and ')}${pending.length ? ` (${pending.map((c) => name[c.id]).join(' and ')} still open)` : ''}.`
     : `Trial ${over ? 'ended without enough data' : 'running'}: ${pending.map((c) => name[c.id]).join(', ')} ${pending.length === 1 ? 'is' : 'are'} not measured yet${!usdPerCredit ? '; the cost check needs the seat price' : ''}.`;
-  return { from: new Date(from).toISOString(), until: new Date(until).toISOString(), over, result, text, needsPrice: !usdPerCredit, usdPerCredit,
+  // The approval gate over the same stretch: the last line per commit.
+  const lastGate = new Map(rows.filter((r) => r.type === 'gate' && inT(r)).map((r) => [r.key, r]));
+  const gs = [...lastGate.values()], gc = (...k) => gs.filter((r) => k.includes(r.result)).length;
+  const gate = gs.length ? { passed: gc('passed'), held: gc('held', 'held-no-shadow'), waiting: gc('waiting'), refused: gc('refused'), added: gs.reduce((n, r) => n + (r.added?.length ?? 0), 0) } : null;
+  return { from: new Date(from).toISOString(), until: new Date(until).toISOString(), over, result, text, needsPrice: !usdPerCredit, usdPerCredit, gate,
     reviews: st.reviews, failed: st.failed, failRate: st.failRate, shadows: pairs.length, agree: pairs.length ? pct(pairs.filter((x) => x.agree).length, pairs.length) : null, checks };
 }
 

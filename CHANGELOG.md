@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Reviewer trial: a one-line count of the approval gate (main reviewer approvals that waited for the shadow: posted as approvals, held back as comments, points added, waiting), from ledger lines of type `gate`.
+
 - **Reviews: a reviewer trial with pass marks.** A brain can send a time-boxed trial (`scorecard.trial`): until its end every main review gets a private shadow, and the scorecard shows each pass mark with where it stands (catch rate at least, false alarms at most, cost per review below the other reviewer's on every lane) and one result line: passing, failing on what, or not measured yet. Failed runs now count: a "Failed runs" row, and their cost is added to the cost per posted review. **Seat price:** a seat with a credit allowance asks what it costs a cycle; once typed, the card shows credits as dollars and the trial compares costs in dollars.
 
 - Reviewer scorecard: catch rate, false alarms and found later count only PRs that are merged or closed (an outcome line with `"final": false` waits), so a reviewer whose PRs are all still open shows a dash, not 0%.

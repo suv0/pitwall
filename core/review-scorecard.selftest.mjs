@@ -83,4 +83,13 @@ assert.equal(dear.result, 'fail'); assert.match(dear.text, /^Qwen is failing the
 const early = trialVerdict(tr.filter((r) => r.type !== 'outcome'), { now: NOW, primary: 'qwen', trial: T, usdPerCredit: 0.001 });
 assert.equal(early.result, 'pending', 'open PRs never read as a pass or a fail');
 assert.equal(scorecard(tr, { now: NOW, primary: 'qwen' }).trial, null, 'no trial unless one is set');
-console.log('review-scorecard selftest: 5 groups passed');
+// 6 the approval gate line: the last line per commit counts, with the points the shadow added
+{
+  const g = [...tr,
+    { type: 'gate', key: 'g#1@h', at: at(2), result: 'waiting' }, { type: 'gate', key: 'g#1@h', at: at(1.9), result: 'passed', posted: 'APPROVE', added: [] },
+    { type: 'gate', key: 'g#2@h', at: at(1.5), result: 'waiting' }, { type: 'gate', key: 'g#2@h', at: at(1.4), result: 'held', posted: 'COMMENT', added: [f('a.ts', 3), f('b.ts', 9, 'should')] },
+    { type: 'gate', key: 'g#3@h', at: at(0.2), result: 'waiting' }];
+  assert.deepEqual(trialVerdict(g, { now: NOW, primary: 'qwen', trial: T }).gate, { passed: 1, held: 1, waiting: 1, refused: 0, added: 2 });
+  assert.equal(trialVerdict(tr, { now: NOW, primary: 'qwen', trial: T }).gate, null, 'no gate lines: no gate line on the card');
+}
+console.log('review-scorecard selftest: 6 groups passed');

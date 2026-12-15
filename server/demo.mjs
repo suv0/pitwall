@@ -23,6 +23,8 @@ function demoScorecard(now) {
     if (i % 9 === 4) rows.push({ type: "review", key: `acme/shop#${400 + i}@${"b".repeat(40)}`, reviewer: "claude", model: "opus", lane, shadow: false, at: t, minutes: 19, verdict: "APPROVE", findings: [f("src/a.ts", 3, "should")], cost: { usd: 1.9 }, reviewId: "c" + i });
   }
   rows.push({ type: "skip", key: "acme/shop#399@" + "c".repeat(40), at: new Date(now - 2 * 864e5).toISOString(), why: "no Claude room" });
+  rows.push({ type: "gate", key: "acme/shop#397@" + "e".repeat(40), at: new Date(now - 1.2 * 864e5).toISOString(), result: "passed", posted: "APPROVE", added: [] });
+  rows.push({ type: "gate", key: "acme/shop#396@" + "f".repeat(40), at: new Date(now - 0.6 * 864e5).toISOString(), result: "held", posted: "COMMENT", added: [f("src/pay.ts", 12, "must"), f("src/pay.ts", 40, "should")] });
   rows.push({ type: "fail", key: "acme/shop#398@" + "d".repeat(40), reviewer: "teamseat", lane: "light", at: new Date(now - 1.5 * 864e5).toISOString(), minutes: 44, code: 1, cost: { credits: 900 } });
   const trial = { from: new Date(now - 6 * 864e5).toISOString(), until: new Date(now + 1 * 864e5).toISOString(), passCatch: 64, passFalseAlarm: 5, claudeUsd: { light: 1.58, critical: 5.52 } };
   return { ...scorecard(rows, { now, primary: "teamseat", label: "Team seat", shadowOf: "claude", settings: { minPairs: 4 }, trial, usdPerCredit: 0.0008 }), shadowEvery: 1 };

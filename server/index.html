@@ -1369,6 +1369,7 @@ function trialView(sc) {
   return `<div class="trial" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:4px 0 12px">
     <div class="small"><b>Trial</b> ${t.over ? "ended" : "until"} ${when(t.until)} · every ${esc(sc.label)} review gets a private shadow · ${plural(t.reviews, "review")}, ${plural(t.shadows, "shadow")}${t.agree != null ? ` (${t.agree}% same verdict)` : ""}, ${plural(t.failed, "failed run")}</div>
     ${t.checks.map(line).join("")}
+    ${t.gate ? `<div class="small">🛡️ <b>${esc(sc.label)} approvals</b> wait for ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the shadow")}'s check: ${plural(t.gate.passed, "approval")} posted, ${t.gate.held} held back as ${t.gate.held === 1 ? "a comment" : "comments"}${t.gate.added ? ` (${plural(t.gate.added, "point")} added)` : ""}${t.gate.waiting ? `, ${t.gate.waiting} waiting` : ""}${t.gate.refused ? `, <span style="color:var(--warn)">${t.gate.refused} the poster refused</span>` : ""}</div>` : ""}
     <div class="small" style="color:${col};margin-top:4px"><b>${esc(t.text)}</b></div></div>`;
 }
 const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
