@@ -4,6 +4,10 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Builder: My PRs.** A strip at the top of the Builder page with one row per open PR of yours: its state in a few words (Fixing now, Fix queued, Ready to merge, CI red, Held, Needs approval, and so on), what happens next and when GitHub was last checked. PR follow-up uses the same words, says when it last checked, and its job list names queued jobs plainly.
+- Builder: saved patches say when they were saved, what their check found and when, and what happens next ("The issue is on hold: ... When it is built again, the builder starts from this patch"), and say so when the agent's provider is out of limit. Patches older than a day fold away. New optional `builderChecks[].at`, `checkedAt` and `state`. The word "offline" is gone, and a saved patch no longer shows under Running now.
+- Builder: Working on shows a PR job itself instead of a link, job pills say Building, Fixing or Merging, and the prompt size moved to the pill's tooltip.
+
 - Builder: an approval whose text lists points under a plain heading ("Non-blocking nits:", "Nits:", "Suggestions:") now counts as approved with suggestions, like the bracket tags did, so the PR gets one fix job before it merges. The fix job fixes the small points in the PR and opens an issue, assigned to the builder's assignee, for each point that belongs in another PR.
 
 - Builder: a PR that is already approved now gets the normal base update after a base fix lands, when the base branch keeps approvals on a new commit (no "dismiss stale approvals" and no "approval of the last push", read from GitHub's branch rules). Before, approved PRs stayed red until someone updated them by hand. If the rules cannot be read, approved PRs are still left alone.

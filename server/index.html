@@ -653,13 +653,13 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-builder">
+      <div class="card" id="myPrsCard" hidden><div class="sh"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span class="note" id="myPrsNote"></span><span class="sp"></span><a class="small" href="#follow-up">Every check and blocker</a></div><div class="list" id="myPrs"></div></div>
       <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div><div class="list" id="bldProgress"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div></div>
       <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div><div id="bldUp"></div></div>
       <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
-      <div class="card"><a href="#follow-up">See pending PRs in PR follow-up</a></div>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
       <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
       <details class="card fold" id="syncCard" hidden>
@@ -677,10 +677,10 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-follow-up">
       <div class="card"><div class="sh"><h2>Pull requests</h2><a class="qh" href="#help/pr-follow-up" aria-label="How PR follow-up works">?</a></div>
-        <p class="dim small">Track open PRs here. This page can’t approve or merge them.</p>
+        <p class="dim small">Open PRs, what each one waits for, and what happens next. Nothing on this page approves or merges.</p>
         <div class="dim small" id="followSummary"></div><div class="list" id="followRows"></div>
       </div>
-      <div class="card" id="followWorkCard" hidden><div class="sh"><h2>Queued follow-ups</h2></div><div class="list" id="followWork"></div></div>
+      <div class="card" id="followWorkCard" hidden><div class="sh"><h2>Builder jobs on these PRs</h2><span class="note">running first, then in line</span></div><div class="list" id="followWork"></div></div>
     </section>
     <section class="page" id="p-accounts">
       <div class="grid2" id="accts"></div>
@@ -977,8 +977,8 @@ function localWork(s) {
   const w = s.builderDetail?.localWork;
   if (!w || !["running", "review-patch-ready"].includes(w.state)) return "";
   const count = Number.isSafeInteger(w.readyCount) && w.readyCount > 0 ? w.readyCount : 0, who = w.providerLabel || "The local worker";
-  if (w.state === "running") return `${who} is writing a patch${w.target ? " for issue " + w.target : ""} offline${count ? `; ${plural(count, "earlier patch", "earlier patches")} saved` : ""}. Nothing is pushed until it is checked.`;
-  return `${who} wrote ${count > 1 ? plural(count, "patch", "patches") : "a patch"}${w.target && count <= 1 ? " for issue " + w.target : ""} offline. Its checks have not run yet; nothing is pushed until they pass.`;
+  if (w.state === "running") return `${who} is writing a patch${w.target ? " for issue " + w.target : ""} on this PC${count ? `; ${plural(count, "earlier patch", "earlier patches")} saved` : ""}. Nothing is pushed until it is checked.`;
+  return `${who} saved ${count > 1 ? plural(count, "patch", "patches") : "a patch"}${w.target && count <= 1 ? " for issue " + w.target : ""} on this PC earlier. Nothing is pushed until it is checked.`;
 }
 // The band under the header: only what you may act on that the header's pills don't already say. A manual pause is a
 // pill with its own Resume button, and light mode and the daily cap show on their pages, so none of them repeat here.
@@ -1183,7 +1183,7 @@ function overview(x) {
   let r = "";
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
-  r += j ? jobRow(j) : localWork(S) ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
+  r += j ? jobRow(j) : S.builderDetail?.localWork?.state === "running" ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>${reviewCapacity()?.blocked ? "Waiting for review capacity." : "No review running."}${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting for today's allowance.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
   // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
@@ -1323,7 +1323,9 @@ function reviewRow(p) {
 function jobRow(j) {
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(isPrWork(j)?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(isPrWork(j)?"/pull/":"/issues/")+Number(j.target))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
-  return `<div class="item"><span class="pill info">${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.receipt ? ` · Given: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k chars" : "?"}, ${j.receipt.lessons} lesson${j.receipt.lessons === 1 ? "" : "s"}` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
+  const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held" };
+  const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
+  return `<div class="item"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
 function reviewCapacity() {
   const q = S.reviews?.capacity;
@@ -1616,42 +1618,35 @@ function progressSummary() {
     rows.slice(0,3).map(p => progressNote(p,true)).join("") +
     '<div class="sub"><a href="#follow-up">All PRs and blockers</a></div></div>';
 }
-// f2: "Latest update" is one sentence; a longer note opens with "more".
-function latestUpdate(t) {
-  const first = firstSentence(t), full = String(t).trim();
-  return first === full ? clipBlock(full, 160, "sub", "Latest update:&nbsp;") : `<details class="clip sub"><summary>Latest update:&nbsp;<span class="cut">${esc(first)} <span class="mo">more</span></span><span class="full">${esc(full)}</span></summary></details>`;
-}
 function followUp() {
   const f = S.prFollowUp ?? {}, stale = notLive();
   const rows = f.rows ?? [];
-  const statusOf = followStatus;
-  const texts = { ready: "Ready at last check", wait: "Waiting", unknown: "Needs verification" };
-  const tags = { ready: "ok", wait: "warn", unknown: "mute" };
-  const tally = rows.reduce((acc, p) => (acc[statusOf(p)]++, acc), { ready:0, wait:0, unknown:0 });
-  $("followSummary").textContent = !f.available ? "This setup has not reported open PRs yet." : f.localOnly ? "Local records only. Open status is not verified." :
-    tally.ready + " ready at last check, " + tally.wait + " waiting, " + tally.unknown + " not verified." + (stale ? " These results may be out of date." : "");
+  const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank === 0).length, needs = sts.filter((x) => x.rank === 1).length;
+  const newest = Math.max(...rows.map((r) => (typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? "")) || 0), 0);
+  $("followSummary").textContent = !f.available ? "This setup has not reported open PRs yet." : f.localOnly ? "From the builder's own records only: GitHub was not checked." :
+    `${plural(rows.length, "open PR")}: ${moving} moving, ${needs} need someone, ${rows.length - moving - needs} waiting.${newest ? " GitHub " + checkedAgo({ checkedAt: newest }) + "." : ""}${stale ? " These results may be out of date." : ""}`;
   const repoOfRow = (p) => p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"";
   // f3: grouped by repository (the main one first); a heading names the repository once, so each row says only "PR 3010".
   const repos = [...new Set(rows.map(p => repoShort(repoOfRow(p)) || ""))].sort((a, b) => (otherRepo(a) - otherRepo(b)) || a.localeCompare(b));
   const grouped = repos.flatMap(r => rows.filter(p => (repoShort(repoOfRow(p)) || "") === r));
   let lastRepo = null;
   V("followRows").html = grouped.map(p => {
-    const state = statusOf(p), repo = repoOfRow(p), title = " "+(p.title??"")+(p.author?" · by "+p.author:"");
+    const st = prStatus(p), repo = repoOfRow(p), title = " "+(p.title??"")+(p.author && p.author !== S.authors?.me ? " · by "+p.author : "");
     const rk = repoShort(repo) || "", head = (repos.length > 1 || otherRepo(rk)) && rk !== lastRepo ? '<div class="skwho">' + esc(rk || "Other") + '</div>' : ""; lastRepo = rk;
-    const reasons = state === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
+    const reasons = followStatus(p) === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
     const unique = [...new Set(reasons)];
-    return head + '<div class="item"><span class="pill ' + tags[state] + '">' + texts[state] +
-      '</span><div><div class="title2">' + lk(p.url ?? linkTo(UI.links?.pr, repo, p.n), "PR " + (+p.n)) + esc(title) + '</div><div class="sub">' +
-      (p.base ? 'Target: ' + esc(p.base) + ' · ' : '') + esc(unique[0] ?? p.reason ?? "") + '</div>' +
-      (unique.length > 1 ? '<details><summary class="small dim">View checks and blockers</summary><div class="sub">' + unique.slice(1).map(esc).join(" · ") + '</div></details>' : '') +
-      (p.nextAction && !stale ? '<div class="sub"><strong>Builder</strong> · ' + esc(p.nextAction) + '</div>' : "") +
-      progressNote(p) + (!p.nextAction && p.localNote && !p.progress ? latestUpdate(p.localNote) : '') + '</div></div>';
-  }).join("") || (f.available ? '<div class="empty">No PRs in the last snapshot.</div>' : "");
-  const d = S.builderDetail ?? {}, tracked = (S.buildQueue ?? []).filter(isPrWork);
+    return head + '<div class="item"><span class="pill ' + st.tone + '">' + esc(st.label) +
+      '</span><div><div class="title2">' + lk(p.url ?? linkTo(UI.links?.pr, repo, p.n), "PR " + (+p.n)) + esc(title) + '</div>' +
+      '<div class="sub">' + esc(p.nextAction && !stale ? p.nextAction : st.next) + '</div>' + (st.label === "Held" && !p.progress ? noteFold(st) : '') +
+      (unique.length && !st.next.includes(unique[0]) ? '<div class="sub dim">Blocking: ' + esc(unique[0]) + '</div>' : '') +
+      (unique.length > 1 || p.base ? '<details><summary class="small dim">All checks and blockers</summary><div class="sub">' + esc([...(p.base ? ['Merges into ' + p.base] : []), ...unique.slice(1)].join(" · ")) + '</div></details>' : '') +
+      progressNote(p) + (!p.progress && st.label !== "Held" ? noteFold(st) : '') + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
+  }).join("") || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
+  const d = S.builderDetail ?? {}, tracked = (S.buildQueue ?? []).filter(isPrWork).filter((j) => j.status !== "running");
   const running = isPrWork(d.job) ? jobRow(d.job) : "";
-  const planned = (tracked.length ? tracked : (d.queue ?? []).filter(isPrWork)).map(j =>
-    '<div class="item"><span class="pill info">' + esc(j.kind) + '</span><div class="skmain">' + prL(j.pr ?? j.target) + ' ' + esc(j.title ?? "") +
-    '<div class="sub">' + esc(j.what ?? j.why ?? "Already planned by the existing worker.") + '</div></div><span></span></div>').join("");
+  const planned = (S.buildQueue ? tracked : (d.queue ?? []).filter(isPrWork)).map(j =>
+    '<div class="item"><span class="pill mute">' + esc(j.kind === "merge" ? "Merge queued" : "Fix queued") + '</span><div class="skmain">' + prL(j.pr ?? j.target) + ' ' + esc(j.title ?? "") +
+    '<div class="sub">' + esc(j.when ?? "In line after the running job.") + '</div></div><span></span></div>').join("");
   $("followWorkCard").hidden = !(running || planned);
   V("followWork").html = running + planned;
 }
@@ -1668,15 +1663,94 @@ function resumePreview() {
   bits.push(b.eligible ? `${plural(b.eligible, "issue")} can be built` : "nothing else is eligible");
   return `If you resume: ${bits.join("; ")}${held ? ` (${held} on hold)` : ""}.`;
 }
-// Pitwall b2/b3: a patch prepared on this PC and not pushed yet. One full-width row: whose patch it is, what is still
-// missing and who checks it before anything is pushed (from the brain: writtenOffline, missing[], pushedBy). The models
-// and the brain's raw phase sit in the row's details. An old brain that sends only { n, phase } still shows its phase.
+// Saved patches (2.31): a patch a coding agent wrote on this PC and has not pushed. The row says when it was written,
+// what its check found and when, and what happens to it next, from the brain's builderChecks (n, by, checker, phase,
+// missing, pushedBy, status, and the optional at, checkedAt, state). It is past work, never shown as running: when the
+// writer's provider is out of limit the row says so, and a patch older than a day folds under "Older saved patches".
+const PATCH_OLD_MS = 24 * 3600e3;
+// Is a provider out of limit right now? Codex from its meter, a seat from its rest or end. Null when it has room or is unknown.
+function providerOut(id) {
+  const k = String(id ?? "").toLowerCase(); if (!k) return null;
+  const c = S?.usage?.codex;
+  if (k === "codex" && c?.week >= 1) return { until: c.weekResets ?? null };
+  const seat = (S?.seats ?? []).find((x) => String(x.id).toLowerCase() === k);
+  if (seat?.ended) return { until: null, ended: true };
+  if (seat?.resting) return { until: seat.resting.until ?? null };
+  return null;
+}
+const sinceText = (at) => { const ms = typeof at === "number" ? at : Date.parse(at ?? ""); return Number.isFinite(ms) ? `${when(ms)} (${ago(Math.max(0, Math.round((Date.now() - ms) / 60000)))})` : ""; };
+const patchOld = (x) => ["dropped", "superseded"].includes(x.state) || (Date.now() - Date.parse(x.at ?? "")) > PATCH_OLD_MS;
 function checkRow(x) {
-  const who = String(x.by ?? "").trim().split(/\s+/)[0], prov = who ? who[0].toUpperCase() + who.slice(1) : "A coding agent";
+  const id = String(x.by ?? "").trim().split(/\s+/)[0], prov = id ? id[0].toUpperCase() + id.slice(1) : "A coding agent";
   const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [];
-  const text = x.writtenOffline ? `${esc(prov)} wrote this patch offline. ${missing.length ? "Not run yet: " + esc(missing.join(", ")) + "." : "Its checks are done."} ${x.pushedBy ? esc(x.pushedBy) + " checks it" : "A check that is allowed to push looks at it"} before anything is pushed.` : esc(x.phase ?? "");
-  const det = [x.by ? `Written by ${esc(x.by)}${x.checker ? ", checked by " + esc(x.checker) : ""}.` : "", x.writtenOffline && x.status ? "Last check: " + esc(x.status) + "." : ""].filter(Boolean).join(" ");
-  return `<div class="item wide"><div style="min-width:0;overflow-wrap:anywhere"><strong>${isL(x.n)}</strong><div class="sub">${text}</div>${det ? `<details class="more"><summary>Details</summary><div class="sub">${det}</div></details>` : ""}</div><span></span></div>`;
+  const n = +x.n, hold = (S?.builderDetail?.skipped ?? []).find((r) => +r.issue === n), queued = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build" && r.status !== "stuck");
+  const written = x.at ? `saved ${sinceText(x.at)}` : "saved";
+  const head = `<strong>${isL(x.n)}</strong> <span class="dim small">· patch by ${esc(prov)}, ${written}, not pushed</span>`;
+  const status = String(x.status ?? x.phase ?? "").trim().replace(/\.$/, "");
+  const found = x.state === "dropped" ? "Dropped: it will not be used." : x.state === "superseded" ? "Replaced by newer work: it will not be used." :
+    x.checkedAt || x.state === "checked" || (!x.writtenOffline && status) ? `Checked${x.checkedAt ? " " + sinceText(x.checkedAt) : ""}${status ? ": " + status.toLowerCase() : ""}.${missing.length ? " Not run in that check: " + missing.join(", ") + "." : ""}` :
+    x.state === "waiting" || x.writtenOffline ? `Waiting for its check${missing.length ? " (" + missing.join(", ") + " not run yet)" : ""}.` : "";
+  const pusher = x.pushedBy ? `${x.pushedBy} checks it again` : "It is checked again";
+  const next = ["dropped", "superseded"].includes(x.state) ? "" : hold ? `The issue is on hold: ${String(hold.line || hold.reason || "").replace(/\.$/, "")}. When it is built again, the builder starts from this patch. ${pusher} before anything is pushed.` :
+    queued ? `The issue is in the build queue: the builder starts from this patch. ${pusher} before anything is pushed.` : `${pusher} before anything is pushed.`;
+  const out = providerOut(id);
+  const rest = out ? `${esc(prov)} is out of limit${out.until ? " until " + esc(when(out.until)) : ""}, so nothing is running on it now.` : "";
+  const det = [x.by ? `Written by ${esc(x.by)}${x.checker ? ", checked by " + esc(x.checker) : ""}.` : "", x.phase && x.phase !== x.status ? "Check said: " + esc(x.phase) : ""].filter(Boolean).join(" ");
+  return `<div class="item wide"><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${head}</div>${found ? `<div class="sub">${esc(found)}</div>` : ""}${next ? `<div class="sub">${refsL(next)}</div>` : ""}${rest ? `<div class="sub" style="color:var(--dim)">${rest}</div>` : ""}${det ? `<details class="more"><summary>Details</summary><div class="sub">${det}</div></details>` : ""}</div><span></span></div>`;
+}
+function savedPatches() {
+  const list = S?.builderChecks ?? []; if (!list.length) return "";
+  const fresh = list.filter((x) => !patchOld(x)), old = list.filter(patchOld);
+  const oldBlock = old.length ? `<details class="more"><summary>${fresh.length ? `Older saved patches (${old.length})` : `${plural(old.length, "older patch", "older patches")} saved on this PC, not pushed`}: more than a day old or no longer used</summary><div class="list">${old.map(checkRow).join("")}</div></details>` : "";
+  return fresh.length ? `<h3>Patches saved on this PC, not pushed</h3><div class="list" aria-label="Saved patches">${fresh.map(checkRow).join("")}${oldBlock}</div>` : `<div style="margin-top:8px">${oldBlock}</div>`;
+}
+// ---- My PRs (2.31): one plain status per open PR, the same words on the Builder strip and on PR follow-up ----------
+// From the GitHub snapshot (prs, prFollowUp.rows) joined by PR with what the builder knows (builderDetail.openPrs wait and
+// held, the running job, the build queue). The short state comes from fields, never from a brain's sentence; the brain's
+// own note sits behind "Builder's note".
+const samePr = (a, b) => +a.n === +b.n && (!a.url || !b.url || a.url === b.url);
+const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held" };
+// rank: -1 = a job is on it now, 0 = moving, 1 = needs someone, 2 = waits for review, 3 = draft or parked.
+function prStatus(r) {
+  const snap = (S?.prs ?? []).find((x) => samePr(x, r)) ?? {}, p = { ...snap, ...r };
+  const local = (S?.builderDetail?.openPrs ?? []).find((x) => samePr(x, r)) ?? {};
+  const job = [S?.builderDetail?.job, S?.builder?.job].find((j) => j && typeof j === "object" && isPrWork(j) && +j.target === +r.n);
+  const q = (S?.buildQueue ?? []).find((x) => isPrWork(x) && +(x.pr ?? x.target) === +r.n && x.status !== "running")
+    ?? (S?.buildQueue ? null : (S?.builderDetail?.queue ?? []).find((x) => isPrWork(x) && +x.target === +r.n));
+  const approved = p.decision === "APPROVED" || (p.approvedAtHead ?? []).length > 0;
+  const note = typeof local.held === "string" && local.held ? local.held : typeof local.wait === "string" ? local.wait : (p.localNote ?? "");
+  const s = (tone, label, next, rank) => ({ tone, label, next, rank, note, pos: +q?.pos || 99 });
+  if (job) return s("info", `${PR_KIND[job.kind] ?? "Working"} now`, `The builder is on it now${job.step ? ": " + job.step : ""}${job.elapsed != null ? `, ${job.elapsed} min in` : ""}.${job.kind === "fix" && approved ? " It merges after this if CI stays green." : ""}`, -1);
+  if (local.held) return s("warn", "Held", "The builder leaves it alone until a person acts:", 1);
+  if (q) return s("info", q.kind === "merge" ? "Merge queued" : "Fix queued", `${approved && q.kind !== "merge" ? "Approved. " : ""}A ${q.kind === "merge" ? "merge" : "fix"} job is queued for it${q.pos ? ` (number ${+q.pos} in the build queue)` : ""}${q.kind !== "merge" && approved ? ", then it merges" : ""}.`, 0);
+  if (p.draft) return s("mute", "Draft", "Nothing merges while it is a draft.", 3);
+  if (p.mergeable === "CONFLICTING") return s("bad", "Merge conflict", "Needs the base branch merged in or a fix before anything else.", 1);
+  if (p.ci === "red") return s("bad", "CI red", "A check failed. It needs a fix before it can merge.", 1);
+  if (p.ci === "waiting") return s("info", "Waiting for CI", "Checks are still running on the latest push.", 0);
+  if (p.decision === "CHANGES_REQUESTED") return s("warn", "Changes asked", `A reviewer asked for changes${(p.changesBy ?? []).length ? " (" + p.changesBy.join(", ") + ")" : ""}.`, 1);
+  if (p.unresolvedThreads > 0) return s("warn", plural(p.unresolvedThreads, "open thread"), "Review threads must be answered and resolved before it can merge.", 1);
+  if (r.state === "ready") return followStatus(r) === "ready" ? s("ok", "Ready to merge", "Approved, green and clean. The builder merges it at its next check.", 0)
+    : s("ok", "Approved and green", "Ready at the last check. It is checked again before any merge.", 0);
+  if (!approved && (p.decision === "REVIEW_REQUIRED" || p.requiredApprovals > 0 || p.decision === "")) return s("mute", "Needs approval", "Waits for a reviewer to approve the latest commit.", 2);
+  if (r.state === "unknown") return s("mute", "Not verified", `${String(r.reason || "GitHub did not give every fact").replace(/\.$/, "")}. Pitwall could not confirm where it stands.`, 2);
+  return s("mute", "Waiting", r.reason || "Not checked yet.", 2);
+}
+const checkedAgo = (r) => { const ms = typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? ""); return Number.isFinite(ms) ? "checked " + ago(Math.max(0, Math.round((Date.now() - ms) / 60000))) : "not checked yet"; };
+// The brain's own sentence: shown for a held PR (it is the reason), folded for one that needs someone or is a draft, and left
+// out where the state line already says it (running, queued, waiting for review).
+const noteFold = (st) => !st.note ? "" : st.label === "Held" ? clipBlock(tidy(st.note), 160, "sub") : st.rank >= 1 && st.rank !== 2 ? `<details class="more"><summary>Builder's note</summary><div class="sub">${refsL(tidy(st.note))}</div></details>` : "";
+function myPrRow(r) {
+  const st = prStatus(r), url = r.url ?? linkTo(UI.links?.pr, r.repo, r.n);
+  return `<div class="item"><span class="pill ${st.tone}">${esc(st.label)}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${lk(url, esc(refText("pr", r.n, r.repo)))} ${esc(r.title ?? "")}</div><div class="sub">${esc(st.next)}</div>${noteFold(st)}</div><div class="meta stamp">${esc(checkedAgo(r))}</div></div>`;
+}
+function myPrsView() {
+  const card = $("myPrsCard"); if (!card) return;
+  const me = S?.authors?.me, rows = (S?.prFollowUp?.rows ?? []).filter((r) => !me || !r.author || r.author === me);
+  card.hidden = !rows.length; if (!rows.length) return;
+  const ranked = rows.map((r) => ({ r, st: prStatus(r) })).sort((a, b) => a.st.rank - b.st.rank || a.st.pos - b.st.pos);
+  const live = ranked.filter((x) => x.st.rank < 3), parked = ranked.filter((x) => x.st.rank === 3);
+  $("myPrsNote").textContent = `${plural(rows.length, "open PR")}${notLive() ? " · may be out of date" : ""}`;
+  V("myPrs").html = live.map((x) => myPrRow(x.r)).join("") + (parked.length ? `<details class="more"><summary>${plural(parked.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${parked.map((x) => myPrRow(x.r)).join("")}</div></details>` : "");
 }
 // Pitwall b4/f2: a long brain sentence is cut at a word with "…"; the whole text opens in place.
 function clipText(t, max = 140) {
@@ -1701,10 +1775,10 @@ function builder(x) {
   const work = job ? "Working" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">New starts paused</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Limited capacity" : "Some tasks limited") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "eligible issue")}`;
-  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + (S.builderChecks?.length ? '<h3>Local changes awaiting publication</h3><div class="list" aria-label="Prepared changes">'+S.builderChecks.map(checkRow).join("")+'</div>' : "");
+  $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
+  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + savedPatches();
   $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = isPrWork(job) ? '<div class="empty">Working on an open pull request. <a href="#follow-up">See PR follow-up</a>.</div>' : job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">No active issue build. Check PR follow-up for work on existing changes.</div>`;
+  V("bldJob").html = job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
   V("bldProgress").html = progressSummary();
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
@@ -1731,6 +1805,7 @@ function builder(x) {
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
+  myPrsView();
 }
 // Seats (q2, 14 Dec): providers paid by time with no usage meter (core/seats.mjs). No bar is drawn, because a meter would
 // show a false 0%. The card says what is known: ready or resting (until when and why, and what happens meanwhile), the

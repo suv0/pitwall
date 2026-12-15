@@ -56,7 +56,44 @@ const cut = clip.clipText("the reviewer asked for each seen row to keep its orde
 assert.ok(cut.more && cut.cut.endsWith("…") && cut.cut.length <= 61 && !cut.cut.includes("Jenk"), "cut at a word: " + cut.cut);
 assert.equal(clip.firstSentence("Waits for a teammate's review. Sam asked for more."), "Waits for a teammate's review.");
 // b2/b3: prepared patches are full-width rows that say who checks before a push; b5: one main action, the rest in More.
-assert.ok(page.includes('class="item wide"') && page.includes("wrote this patch offline") && page.includes("before anything is pushed"), "prepared patch rows");
+// Saved patches (2.31): when it was saved, what its check found and when, what happens next; never "offline" or live work.
+assert.ok(page.includes('class="item wide"') && !page.includes("wrote this patch offline") && page.includes("before anything is pushed"), "saved patch rows");
+const H = 3600e3, isoAgo = (h) => new Date(Date.now() - h * H).toISOString();
+const pctx = (S) => ({ S, UI: { links: {} }, esc: String, isL: (n) => "Issue " + n, refsL: String, tidy: String, plural: (n, w) => n + " " + w + (n === 1 ? "" : "s"),
+  when: (x) => "WHEN(" + (typeof x === "number" ? new Date(x).toISOString() : x) + ")", ago: (m) => m + " min ago", isPrWork: (j) => ["merge", "fix", "finish", "held"].includes(j?.kind),
+  followStatus: (r) => (Date.now() - Date.parse(r.checkedAt) > 180000 ? "unknown" : r.state), refText: (k, n) => "PR " + n, lk: (u, t) => t, linkTo: () => null, notLive: () => false });
+const patchFns = (S) => vm.runInNewContext(between("// Saved patches (2.31)", "// Pitwall b4/f2") + "\n({ checkRow, savedPatches, patchOld, prStatus, providerOut })", pctx(S));
+const patch = { n: "421", by: "codex gpt-x", checker: "codex gpt-y", status: "Changes suggested · 2 findings", phase: "Changes suggested · 2 findings. Still needed: tests.", missing: ["tests", "typecheck"], writtenOffline: true, pushedBy: "Claude" };
+const outS = { usage: { codex: { week: 1, weekResets: "2099-01-01T00:00:00Z" } }, builderDetail: { skipped: [{ issue: 421, line: "Waits on PR 9 to merge, then build." }] } };
+const pf = patchFns(outS), oldRow = pf.checkRow({ ...patch, at: isoAgo(72), checkedAt: isoAgo(50) });
+assert.ok(/saved WHEN\(.+\)/.test(oldRow) && /Checked WHEN/.test(oldRow) && oldRow.includes("Not run in that check: tests, typecheck"), "a saved patch says when it was saved and checked: " + oldRow);
+assert.ok(oldRow.includes("The issue is on hold: Waits on PR 9 to merge, then build") && oldRow.includes("Codex is out of limit until WHEN(2099"), "a saved patch says what happens next and that its provider is out of limit");
+assert.ok(!/offline|is writing|working on/i.test(oldRow), "a saved patch never reads as live work");
+assert.equal(pf.patchOld({ ...patch, at: isoAgo(72) }), true); assert.equal(pf.patchOld({ ...patch, at: isoAgo(2) }), false);
+assert.equal(pf.patchOld({ ...patch, at: isoAgo(2), state: "superseded" }), true, "replaced patches fold away");
+const roomy = patchFns({ usage: { codex: { week: 0.4 } }, builderChecks: [{ ...patch, at: isoAgo(72) }, { n: "433", by: "codex gpt-x", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: isoAgo(1) }] });
+const noAge = roomy.checkRow({ n: "433", by: "codex gpt-x", writtenOffline: true, missing: ["tests"], pushedBy: "Claude" });
+assert.ok(noAge.includes("Waiting for its check (tests not run yet).") && !noAge.includes("out of limit") && !/ago/.test(noAge), "no age and no limit line without the facts: " + noAge);
+const both = roomy.savedPatches();
+assert.ok(both.indexOf("Issue 433") < both.indexOf("Older saved patches (1)"), "older patches fold under the fresh ones");
+// My PRs (2.31): the short state comes from fields; a job or the queue says what happens next.
+const now = new Date().toISOString(), base = { repo: "o/r", author: "me", checkedAt: now };
+const prS = { authors: { me: "me" }, prs: [{ n: 1, decision: "APPROVED", ci: "green", mergeable: "MERGEABLE" }, { n: 2, decision: "APPROVED", ci: "green" }, { n: 3, draft: true }, { n: 4, ci: "red", decision: "REVIEW_REQUIRED" },
+  { n: 5, decision: "APPROVED", ci: "green", mergeable: "MERGEABLE" }, { n: 6, decision: "REVIEW_REQUIRED", ci: "green", requiredApprovals: 1 }, { n: 7, decision: "APPROVED", ci: "green" }, { n: 8, decision: "", ci: "green", unresolvedThreads: 2 }],
+  builderDetail: { job: { kind: "fix", target: "1", step: "running tests", elapsed: 3 }, openPrs: [{ n: 7, held: "Held: waits for a second look.", wait: "x" }, { n: 3, wait: "draft, labelled Blocked" }] },
+  buildQueue: [{ kind: "fix", pr: 2, n: 20, status: "queued", when: "Starts after the fix on PR 1 finishes." }] };
+const ps = patchFns(prS).prStatus;
+const st = (n, extra = {}) => ps({ ...base, n, ...extra });
+assert.equal(st(1).label, "Fixing now"); assert.ok(st(1).next.includes("running tests, 3 min in") && st(1).next.includes("merges after this"), st(1).next); assert.equal(st(1).rank, -1);
+assert.equal(st(2).label, "Fix queued"); assert.ok(st(2).next.includes("A fix job is queued for it, then it merges."), st(2).next);
+assert.equal(st(3).label, "Draft"); assert.equal(st(3).rank, 3); assert.equal(st(3).note, "draft, labelled Blocked");
+assert.equal(st(4).label, "CI red");
+assert.equal(st(5, { state: "ready" }).label, "Ready to merge");
+assert.equal(st(5, { state: "ready", checkedAt: isoAgo(1) }).label, "Approved and green", "an old ready check is not shown as ready");
+assert.equal(st(6).label, "Needs approval");
+assert.equal(st(7).label, "Held"); assert.equal(st(7).note, "Held: waits for a second look.");
+assert.equal(st(8).label, "2 open threads");
+assert.ok(!/step \d|R\d\b/.test(page.slice(page.indexOf("function prStatus"), page.indexOf("const checkedAgo"))), "no internal codes in PR states");
 assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && page.includes("SK_TOP = 5"), "hold rows: one action and a More menu, top 5");
 // b4: Skipped is grey; b6: next run says today or tomorrow; b8: the queue comes before the folded repositories and sync.
 assert.ok(page.includes('["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute"'), "Skipped is neutral");

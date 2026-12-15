@@ -236,10 +236,11 @@ export function state() {
   return {
     control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
     prs: [
-      { n: 1188, title: "Invoices: show the tax line per country", url: "https://github.com/example/storefront/pull/1188", base: "development", draft: false, decision: "CHANGES_REQUESTED", ci: "green", changesBy: ["sam"] },
-      { n: 1196, title: "Dashboard: weekly revenue chart", url: "https://github.com/example/storefront/pull/1196", base: "development", draft: false, decision: "APPROVED", ci: "waiting", changesBy: [] },
-      { n: 1200, title: "Shipping: adjust the packing label", url: "https://github.com/example/storefront/pull/1200", base: "development", draft: false, decision: "APPROVED", ci: "green", changesBy: [] },
-      { n: 214, repo: "octo-org/specs", title: "Specs: the refund webhook retry rules", url: "https://github.com/octo-org/specs/pull/214", base: "main", draft: false, decision: "REVIEW_REQUIRED", ci: "green", changesBy: [] },
+      { n: 1188, title: "Invoices: show the tax line per country", url: "https://github.com/example/storefront/pull/1188", base: "development", draft: false, decision: "CHANGES_REQUESTED", ci: "green", changesBy: ["sam"], checkedAt: iso(now - 4 * MIN) },
+      { n: 1196, title: "Dashboard: weekly revenue chart", url: "https://github.com/example/storefront/pull/1196", base: "development", draft: false, decision: "APPROVED", ci: "waiting", changesBy: [], checkedAt: iso(now - 4 * MIN) },
+      { n: 1200, title: "Shipping: adjust the packing label", url: "https://github.com/example/storefront/pull/1200", base: "development", draft: false, decision: "APPROVED", ci: "green", changesBy: [], checkedAt: iso(now - 4 * MIN) },
+      { n: 1205, title: "Search: remember the last filter", url: "https://github.com/example/storefront/pull/1205", base: "development", draft: true, decision: "REVIEW_REQUIRED", ci: "none", changesBy: [], checkedAt: iso(now - 4 * MIN) },
+      { n: 214, repo: "octo-org/specs", title: "Specs: the refund webhook retry rules", url: "https://github.com/octo-org/specs/pull/214", base: "main", draft: false, decision: "REVIEW_REQUIRED", ci: "green", changesBy: [], checkedAt: iso(now - 4 * MIN) },
     ],
     issueSync: syncView(W.sync, hhmm),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
@@ -295,8 +296,9 @@ export function state() {
     },
     // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
     builderChecks: [
-      { n: "421", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude" },
-      { n: "433", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude" },
+      // at: when it was saved; checkedAt: when its own check finished (both optional). A patch older than a day folds away.
+      { n: "421", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude", at: iso(now - 50 * MIN) },
+      { n: "433", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: iso(now - 2 * D - 3 * H), checkedAt: iso(now - 2 * D - 2 * H) },
     ],
     base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
     docker: "up",
