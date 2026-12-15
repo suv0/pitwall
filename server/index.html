@@ -1377,7 +1377,7 @@ function judgedView(sc, j) {
   if (!j) return "";
   const o = sc.shadowOf, nm = (k) => (k === sc.primary ? sc.label : k === "claude" ? "Claude" : k), d = (v, f = (x) => x) => (v == null ? '<span class="dim">–</span>' : f(v));
   const cost = (c) => (c?.usd != null && c?.credits != null ? `${n0(c.credits)} credits ($${c.usd.toFixed(2)})` : c?.credits != null ? `${n0(c.credits)} credits` : c?.usd != null ? `$${c.usd.toFixed(2)}` : null);
-  const R = [["Real problems caught", (s) => d(s.caught, (v) => `${v}${s.catchShare != null ? ` (${s.catchShare}% of all real)` : ""}`)], ["False alarms", (s) => d(s.falseAlarms)], ["Real problems missed", (s) => d(s.missed)], ["Minutes per review", (s) => d(s.minutes, (v) => Math.round(v))], ["Cost per review", (s) => d(cost(s.cost))]];
+  const R = [["Real problems caught", (s) => d(s.caught, (v) => `${v}${s.catchShare != null ? ` (${s.catchShare}% of all real)` : ""}`)], ["False alarms", (s) => d(s.falseAlarms)], ["Real problems missed", (s) => d(s.missed)], ...(j[sc.primary].split + j[o].split ? [["Split (the two disagree)", (s) => d(s.split)]] : []), ["Minutes per review", (s) => d(s.minutes, (v) => Math.round(v))], ["Cost per review", (s) => d(cost(s.cost))]];
   return `<div class="small" style="margin-top:10px"><b>Judged blind</b> <span class="dim">(${plural(j.pairs, "pair")}, judge: ${esc(j.judges.join(", "))}; only what proved true counts, not how many points were raised)</span></div>
     <div class="tablewrap"><table><thead><tr><th></th><th>${esc(nm(sc.primary))}</th><th>${esc(nm(o))}</th></tr></thead><tbody>${R.map(([l, f]) => `<tr><td>${l}</td><td>${f(j[sc.primary])}</td><td>${f(j[o])}</td></tr>`).join("")}</tbody></table></div>
     <div class="small"><b>${esc(j.text)}</b></div>`;

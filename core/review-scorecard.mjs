@@ -16,7 +16,9 @@
 //            "added"?: [findings] } the approval gate: a primary APPROVE waits for the shadow; passed = posted as the approval,
 //            held = posted as a comment with the shadow's must and should points added. The last line per key counts.
 //   judge:   { "type": "judge", "key", "at", "judge": model, "blind": { "A", "B" }, "for"?: "gate",
-//            "items": [{ "by": [reviewer ids], "path", "line", "claim", "verdict": "real" | "not real" | "unsure", "why" }] }
+//            "items": [{ "by": [reviewer ids], "path", "line", "claim", "verdict": "real" | "not real" | "unsure" | "split", "why" }] }
+//            With no neutral judge, a brain may cross-check (each reviewer's points judged by the other's model): only points
+//            both accept are "real"; the rest are "split" and count neither as caught nor as false alarms.
 //            a neutral model's blind check of both reviewers' points on one commit. The latest full judge line per key counts.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
@@ -159,9 +161,11 @@ export function judgedScores(rows, { primary, other, label = primary, otherLabel
   const latest = new Map(rows.filter((r) => r.type === 'judge' && !r.for).map((r) => [r.key, r]));
   const js = [...latest.values()]; if (!js.length) return null;
   const sum = (who) => {
-    const s = { caught: 0, falseAlarms: 0, missed: 0, unsure: 0 };
+    const s = { caught: 0, falseAlarms: 0, missed: 0, unsure: 0, split: 0 };
     for (const j of js) for (const i of j.items ?? []) {
       if (i.verdict === 'unsure') { if (i.by.includes(who)) s.unsure++; continue; }
+      if (i.verdict === 'split') { if (i.by.includes(who)) s.split++; continue; }
+      if (i.verdict !== 'real' && i.verdict !== 'not real') continue;
       if (i.by.includes(who)) i.verdict === 'real' ? s.caught++ : s.falseAlarms++;
       else if (i.verdict === 'real') s.missed++;
     }

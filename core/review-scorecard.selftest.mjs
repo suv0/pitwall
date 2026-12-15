@@ -110,4 +110,11 @@ assert.equal(scorecard(tr, { now: NOW, primary: 'qwen' }).trial, null, 'no trial
   assert.match(s.text, /^Too early: 1 judged pair; a fair call needs 10/);
   assert.equal(judgedScores(rows.slice(0, 2), { primary: 'qwen', other: 'claude' }), null);
 }
-console.log('review-scorecard selftest: 7 groups passed');
+// 8 a cross-check's split points count neither as caught nor as false alarms
+{
+  const rows = [rev('s#1@h', 'qwen'), rev('s#1@h', 'claude', { shadow: true }),
+    { type: 'judge', key: 's#1@h', at: at(0.5), judge: 'cross-check (not neutral)', items: [{ by: ['qwen', 'claude'], verdict: 'real' }, { by: ['claude'], verdict: 'split' }, { by: ['qwen'], verdict: 'split' }] }];
+  const s = judgedScores(rows, { primary: 'qwen', other: 'claude' });
+  assert.deepEqual([s.qwen.caught, s.qwen.falseAlarms, s.qwen.split, s.claude.caught, s.claude.falseAlarms, s.claude.split, s.claude.missed], [1, 0, 1, 1, 0, 1, 0]);
+}
+console.log('review-scorecard selftest: 8 groups passed');
