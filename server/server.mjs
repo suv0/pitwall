@@ -15,7 +15,7 @@ import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
-import { saveReading } from "../core/seat-credits.mjs";
+import { saveReading, savePrice } from "../core/seat-credits.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
@@ -647,6 +647,18 @@ const server = http.createServer(async (req, res) => {
         let seat = null; try { seat = providersFor(loadRouteConfig()).find((p) => p.id === id)?.seat?.credits ?? null; } catch {}
         if (!seat) return send(res, 400, { ok: false, output: `${id} has no credit allowance in the provider config.` });
         const r = saveReading(seat, v);
+        if (r.ok) refresh(true).catch(() => {});
+        return send(res, r.ok ? 200 : 400, r);
+      }
+      // Seat price: what the seat costs a cycle in dollars, saved the same way, so the credits card and the reviewer
+      // trial can turn credits into money.
+      if (body.verb === "seat-price") {
+        const [id, v] = Array.isArray(body.args) ? body.args.map(String) : [];
+        if (!/^[A-Za-z][\w-]{0,39}$/.test(id ?? "") || !/^\d{1,6}(\.\d{1,2})?$/.test(v ?? "")) return send(res, 400, { ok: false, output: "Type the seat price in US dollars, e.g. 200." });
+        if (DEMO) return send(res, 200, { ok: true, output: `Saved: the seat costs $${Number(v).toLocaleString("en-US")} a cycle. (demo)` });
+        let seat = null; try { seat = providersFor(loadRouteConfig()).find((p) => p.id === id)?.seat?.credits ?? null; } catch {}
+        if (!seat) return send(res, 400, { ok: false, output: `${id} has no credit allowance in the provider config.` });
+        const r = savePrice(seat, v);
         if (r.ok) refresh(true).catch(() => {});
         return send(res, r.ok ? 200 : 400, r);
       }

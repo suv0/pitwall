@@ -116,7 +116,7 @@ const readState = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } c
 const writeState = (f, s) => { try { const tmp = `${f}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(s)); renameSync(tmp, f); } catch {} };
 // The scan cache and the typed reading share the file: a scan keeps whatever reading is on disk when it writes, so a scan
 // that began before a Save never writes the old reading back.
-const writeCache = (f, s) => { const now = readState(f); writeState(f, { ...s, reading: now.reading ?? s.reading }); };
+const writeCache = (f, s) => { const now = readState(f); writeState(f, { ...s, reading: now.reading ?? s.reading, price: now.price ?? s.price }); };
 
 // Collects every source's hour buckets since `since`, reusing the cache for files that did not change.
 export function collect(c, { since, sources, models, state }) {
@@ -182,7 +182,10 @@ export function seatCredits(c, { now = Date.now(), configDir = null, kind = null
   const burnPerDay = enough ? (est(now - span, now).credits * calib) / (span / DAY) : null;
   const runOutAt = burnPerDay > 0 ? now + (remaining / burnPerDay) * DAY : null;
   const all = est(start, now);
+  // The seat price (typed once, state.price) turns credits into money: what one credit costs on this plan.
+  const price = Number.isFinite(state.price?.usd) && state.price.usd > 0 ? state.price : null, usdPerCredit = price ? price.usd / c.total : null;
   return {
+    price: price ? { usd: price.usd, at: price.at } : null, usdPerCredit, usedUsd: usdPerCredit == null ? null : Math.round(used * usdPerCredit * 100) / 100,
     total: c.total, remaining: Math.round(remaining * 100) / 100, used: Math.round(used * 100) / 100,
     usedPct: Math.round((used / c.total) * 1000) / 10, source, calib: Math.round(calib * 100) / 100,
     reading: r ? { at: r.at, remaining: r.remaining } : null,
@@ -203,4 +206,14 @@ export function saveReading(c, remaining, now = Date.now()) {
   s.reading = { at: new Date(now).toISOString(), remaining: v };
   writeState(c.stateFile, s);
   return { ok: true, output: `Saved: ${v.toLocaleString('en-US')} credits left at ${s.reading.at}. The estimate now starts from this number.` };
+}
+
+// Saves what the seat costs for one cycle, in US dollars (the panel's "Seat price"), so credits read as money.
+export function savePrice(c, usd, now = Date.now()) {
+  const v = Number(String(usd).replace(/[$, ]/g, ''));
+  if (!Number.isFinite(v) || v <= 0 || v > 100000) return { ok: false, output: 'Type the seat price for one cycle in US dollars, e.g. 200.' };
+  const s = readState(c.stateFile);
+  s.price = { at: new Date(now).toISOString(), usd: v };
+  writeState(c.stateFile, s);
+  return { ok: true, output: `Saved: the seat costs $${v.toLocaleString('en-US')} a cycle, so one credit is $${(v / c.total).toPrecision(2)}.` };
 }

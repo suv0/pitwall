@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validCredits, cycleOf, seatCredits, saveReading, creditsIn } from './seat-credits.mjs';
+import { validCredits, cycleOf, seatCredits, saveReading, savePrice, creditsIn } from './seat-credits.mjs';
 
 const H = 36e5, D = 864e5, T0 = Date.parse('2026-12-14T13:00:00Z');
 const dir = mkdtempSync(join(tmpdir(), 'pw-credits-'));
@@ -68,4 +68,17 @@ assert.equal(r.lastsToReset, false); assert.ok(Date.parse(r.runOutAt) < Date.par
 
 // 6 creditsIn counts part of an hour by its share
 assert.equal(creditsIn({ [iso(T0)]: { big: [0, 0, 0, 100] } }, base.factors, T0 + H / 2, T0 + H).credits, 0.5);
-console.log('seat-credits selftest: 7 groups passed');
+// 7 the seat price turns credits into dollars, survives the scans, and refuses nonsense
+{
+  const c3 = { ...c, stateFile: join(dir, 'price.json') };
+  assert.equal(seatCredits(c3, { now: T0 + 10 * H }).usdPerCredit, null, 'no price typed: no dollars');
+  assert.equal(savePrice(c3, 'abc').ok, false); assert.equal(savePrice(c3, '0').ok, false);
+  assert.equal(savePrice(c3, '$200', T0 + 9 * H).ok, true);
+  seatCredits(c3, { now: T0 + 10 * H });
+  const v = seatCredits(c3, { now: T0 + 10 * H });
+  assert.equal(v.price.usd, 200); assert.equal(v.usdPerCredit, 200 / c3.total);
+  assert.equal(v.usedUsd, Math.round(v.used * (200 / c3.total) * 100) / 100);
+  saveReading(c3, '9000', T0 + 9 * H);
+  assert.equal(seatCredits(c3, { now: T0 + 10 * H }).price.usd, 200, 'a reading keeps the price');
+}
+console.log('seat-credits selftest: 8 groups passed');

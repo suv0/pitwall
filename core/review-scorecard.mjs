@@ -10,6 +10,8 @@
 //            with no change), and how many must-fix points people found after the review. final: false while the PR is still open; only settled
 //            outcomes (final missing or true) count, so a day-old open PR never reads as a 0% catch rate.
 //   skip:    { "type": "skip", "key", "at", "why" } a sampled shadow that could not run.
+//   fail:    { "type": "fail", "key", "reviewer", "lane", "at", "minutes", "code", "cost" } a run that ended with an error
+//            and posted nothing: it counts in the failure rate, and its cost is spread over the reviews that did post.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
 export const SCORE_DEFAULTS = { minReviews: 10, minPairs: 5, agreeLight: 75, agreeCritical: 90, falseAlarmMax: 25, missLight: 0.5, missCritical: 0.2 };
@@ -36,20 +38,23 @@ export function comparePair(p, s) {
   return { agree: pass(p.verdict) === pass(s.verdict), overlap: union ? matched / union : 1, matched, union, shadowMustOnly, primaryMustOnly };
 }
 
-function stats(reviews, outcomes) {
+function stats(reviews, outcomes, fails = []) {
   const out = reviews.map((r) => (r.reviewId ? outcomes.get(r.reviewId) : null)).filter((o) => o && o.final !== false);
   const fixed = out.reduce((n, o) => n + (o.fixed ?? 0), 0), dismissed = out.reduce((n, o) => n + (o.dismissed ?? 0), 0);
   const later = out.reduce((n, o) => n + (o.laterOthers ?? 0), 0);
   const credits = reviews.map((r) => r.cost?.credits).filter(Number.isFinite), usd = reviews.map((r) => r.cost?.usd).filter(Number.isFinite);
+  const failCredits = fails.map((r) => r.cost?.credits).filter(Number.isFinite).reduce((a, b) => a + b, 0);
+  const failUsd = fails.map((r) => r.cost?.usd).filter(Number.isFinite).reduce((a, b) => a + b, 0);
   return {
-    reviews: reviews.length, medianMinutes: r1(median(reviews.map((r) => r.minutes))),
+    reviews: reviews.length, failed: fails.length, failRate: pct(fails.length, reviews.length + fails.length), medianMinutes: r1(median(reviews.map((r) => r.minutes))),
     blocked: pct(reviews.filter((r) => pass(r.verdict) === 'block').length, reviews.length),
     findingsPerReview: reviews.length ? r1(reviews.reduce((n, r) => n + (r.findings?.length ?? 0), 0) / reviews.length) : null,
     mustPerReview: reviews.length ? r1(reviews.reduce((n, r) => n + (r.findings ?? []).filter((f) => f.severity === 'must').length, 0) / reviews.length) : null,
     withOutcome: out.length, fixed, dismissed, laterOthers: later,
     // Catch rate: of the points that turned out real (fixed, or found later by someone else), the share this reviewer raised.
     catchRate: pct(fixed, fixed + later), falseAlarms: pct(dismissed, fixed + dismissed),
-    costPerReview: credits.length ? { credits: Math.round(credits.reduce((a, b) => a + b, 0) / credits.length) } : usd.length ? { usd: Math.round((usd.reduce((a, b) => a + b, 0) / usd.length) * 100) / 100 } : null,
+    // Cost per posted review, failed runs included: what one usable review really cost.
+    costPerReview: credits.length ? { credits: Math.round((credits.reduce((a, b) => a + b, 0) + failCredits) / credits.length) } : usd.length ? { usd: Math.round(((usd.reduce((a, b) => a + b, 0) + failUsd) / usd.length) * 100) / 100 } : null,
   };
 }
 
@@ -59,8 +64,9 @@ export function scoreWindow(rows, { now = Date.now(), days = 7, primary, shadowO
   const outcomes = new Map(rows.filter((r) => r.type === 'outcome' && r.reviewId).map((r) => [r.reviewId, r]));
   const reviews = rows.filter((r) => r.type === 'review' && inWin(r));
   const posted = reviews.filter((r) => !r.shadow), shadows = reviews.filter((r) => r.shadow);
-  const who = [...new Set(posted.map((r) => r.reviewer))].sort((a, b) => (a === primary ? -1 : b === primary ? 1 : a.localeCompare(b)));
-  const byReviewer = Object.fromEntries(who.map((w) => [w, stats(posted.filter((r) => r.reviewer === w), outcomes)]));
+  const fails = rows.filter((r) => r.type === 'fail' && inWin(r));
+  const who = [...new Set([...posted, ...fails].map((r) => r.reviewer))].sort((a, b) => (a === primary ? -1 : b === primary ? 1 : a.localeCompare(b)));
+  const byReviewer = Object.fromEntries(who.map((w) => [w, stats(posted.filter((r) => r.reviewer === w), outcomes, fails.filter((r) => r.reviewer === w))]));
   const pairs = [];
   for (const s of shadows) {
     const p = posted.find((r) => r.key === s.key && r.reviewer === primary);
@@ -91,7 +97,48 @@ export function verdictLine(win, { primary, label = primary, settings = {} } = {
   return { light, critical, text: `${label} is ${word[light]} for light reviews and ${word[critical]} for critical ones${why.length ? `: ${why.join(', ')}` : ''}.` };
 }
 
-export function scorecard(rows, { now = Date.now(), primary, label, shadowOf, settings } = {}) {
+// A time-boxed trial with fixed pass marks (2026-12-15): from `from` to `until`, every primary review gets a shadow, and
+// the primary passes when, over the trial's reviews, its catch rate is at least passCatch, its false alarms at most
+// passFalseAlarm, and on every lane its cost per review (credits turned into dollars at usdPerCredit, failed runs
+// included) is below the other reviewer's cost on that lane (claudeUsd). A check with too little data stays pending.
+export function trialVerdict(rows, { now = Date.now(), primary, label = primary, shadowOf, trial = {}, usdPerCredit = null } = {}) {
+  const from = Date.parse(trial.from), until = Date.parse(trial.until);
+  if (!Number.isFinite(from) || !Number.isFinite(until)) return null;
+  const end = Math.min(now, until), inT = (r) => Date.parse(r.at) >= from && Date.parse(r.at) <= end;
+  const outcomes = new Map(rows.filter((r) => r.type === 'outcome' && r.reviewId).map((r) => [r.reviewId, r]));
+  const mine = rows.filter((r) => r.type === 'review' && !r.shadow && r.reviewer === primary && inT(r));
+  const fails = rows.filter((r) => r.type === 'fail' && r.reviewer === primary && inT(r));
+  const st = stats(mine, outcomes, fails);
+  const shadows = rows.filter((r) => r.type === 'review' && r.shadow && inT(r));
+  const pairs = shadows.map((sh) => { const p = mine.find((r) => r.key === sh.key); return p ? comparePair(p, sh) : null; }).filter(Boolean);
+  const marks = { catch: trial.passCatch ?? 64, falseAlarm: trial.passFalseAlarm ?? 5, usd: trial.claudeUsd ?? {} };
+  // Cost per lane: credits of the lane's posted reviews plus its failed runs, over the posted reviews.
+  const lanes = [...new Set([...mine, ...fails].map((r) => r.lane ?? 'default'))].sort();
+  const cost = lanes.map((lane) => {
+    const rs = mine.filter((r) => (r.lane ?? 'default') === lane), fs = fails.filter((r) => (r.lane ?? 'default') === lane);
+    const cr = [...rs, ...fs].map((r) => r.cost?.credits).filter(Number.isFinite).reduce((a, b) => a + b, 0);
+    const per = rs.length ? cr / rs.length : null, usd = per != null && usdPerCredit ? Math.round(per * usdPerCredit * 100) / 100 : null;
+    const mark = Number.isFinite(marks.usd[lane]) ? marks.usd[lane] : null;
+    return { lane, reviews: rs.length, failed: fs.length, creditsPerReview: per == null ? null : Math.round(per), usd, mark, pass: usd == null || mark == null ? null : usd < mark };
+  });
+  const enough = st.withOutcome >= (trial.minSettled ?? 5);
+  const checks = [
+    { id: 'catch', label: 'Catch rate', value: enough ? st.catchRate : null, mark: marks.catch, unit: '%', better: 'higher', pass: enough && st.catchRate != null ? st.catchRate >= marks.catch : null, settled: st.withOutcome },
+    { id: 'falseAlarm', label: 'False alarms', value: enough ? st.falseAlarms : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: enough && st.falseAlarms != null ? st.falseAlarms <= marks.falseAlarm : null, settled: st.withOutcome },
+    { id: 'cost', label: 'Cost per review', lanes: cost, pass: !usdPerCredit || !cost.some((c) => c.pass != null) ? null : cost.every((c) => c.pass !== false) },
+  ];
+  const failed = checks.filter((c) => c.pass === false), pending = checks.filter((c) => c.pass == null);
+  const over = now >= until, result = failed.length ? 'fail' : pending.length ? 'pending' : 'pass';
+  const name = { catch: 'catch rate', falseAlarm: 'false alarms', cost: 'cost per review' };
+  const text = result === 'pass' ? `${label} passes the trial: it catches enough, raises few false alarms and costs less than ${shadowOf ?? 'the other reviewer'}.`
+    : result === 'fail' ? `${label} ${over ? 'failed' : 'is failing'} the trial on ${failed.map((c) => name[c.id]).join(' and ')}${pending.length ? ` (${pending.map((c) => name[c.id]).join(' and ')} still open)` : ''}.`
+    : `Trial ${over ? 'ended without enough data' : 'running'}: ${pending.map((c) => name[c.id]).join(', ')} ${pending.length === 1 ? 'is' : 'are'} not measured yet${!usdPerCredit ? '; the cost check needs the seat price' : ''}.`;
+  return { from: new Date(from).toISOString(), until: new Date(until).toISOString(), over, result, text, needsPrice: !usdPerCredit, usdPerCredit,
+    reviews: st.reviews, failed: st.failed, failRate: st.failRate, shadows: pairs.length, agree: pairs.length ? pct(pairs.filter((x) => x.agree).length, pairs.length) : null, checks };
+}
+
+export function scorecard(rows, { now = Date.now(), primary, label, shadowOf, settings, trial = null, usdPerCredit = null } = {}) {
   const w7 = scoreWindow(rows, { now, days: 7, primary, shadowOf }), w30 = scoreWindow(rows, { now, days: 30, primary, shadowOf });
-  return { primary, label: label ?? primary, shadowOf: shadowOf ?? null, at: new Date(now).toISOString(), windows: [w7, w30], verdict: verdictLine(w30, { primary, label: label ?? primary, settings }) };
+  const t = trial ? trialVerdict(rows, { now, primary, label: label ?? primary, shadowOf, trial, usdPerCredit }) : null;
+  return { primary, label: label ?? primary, shadowOf: shadowOf ?? null, at: new Date(now).toISOString(), windows: [w7, w30], verdict: verdictLine(w30, { primary, label: label ?? primary, settings }), trial: t };
 }

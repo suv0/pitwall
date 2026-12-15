@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Reviews: a reviewer trial with pass marks.** A brain can send a time-boxed trial (`scorecard.trial`): until its end every main review gets a private shadow, and the scorecard shows each pass mark with where it stands (catch rate at least, false alarms at most, cost per review below the other reviewer's on every lane) and one result line: passing, failing on what, or not measured yet. Failed runs now count: a "Failed runs" row, and their cost is added to the cost per posted review. **Seat price:** a seat with a credit allowance asks what it costs a cycle; once typed, the card shows credits as dollars and the trial compares costs in dollars.
+
 - Reviewer scorecard: catch rate, false alarms and found later count only PRs that are merged or closed (an outcome line with `"final": false` waits), so a reviewer whose PRs are all still open shows a dash, not 0%.
 
 - Seat credits: a number typed from the console is never overwritten by a refresh that was already reading the logs. Reviewer scorecard help: a finding resolved after a new commit counts as fixed, and "found later" counts only points whose code then changed or a Request changes.

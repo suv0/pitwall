@@ -23,11 +23,14 @@ function demoScorecard(now) {
     if (i % 9 === 4) rows.push({ type: "review", key: `acme/shop#${400 + i}@${"b".repeat(40)}`, reviewer: "claude", model: "opus", lane, shadow: false, at: t, minutes: 19, verdict: "APPROVE", findings: [f("src/a.ts", 3, "should")], cost: { usd: 1.9 }, reviewId: "c" + i });
   }
   rows.push({ type: "skip", key: "acme/shop#399@" + "c".repeat(40), at: new Date(now - 2 * 864e5).toISOString(), why: "no Claude room" });
-  return { ...scorecard(rows, { now, primary: "teamseat", label: "Team seat", shadowOf: "claude", settings: { minPairs: 4 } }), shadowEvery: 5 };
+  rows.push({ type: "fail", key: "acme/shop#398@" + "d".repeat(40), reviewer: "teamseat", lane: "light", at: new Date(now - 1.5 * 864e5).toISOString(), minutes: 44, code: 1, cost: { credits: 900 } });
+  const trial = { from: new Date(now - 6 * 864e5).toISOString(), until: new Date(now + 1 * 864e5).toISOString(), passCatch: 64, passFalseAlarm: 5, claudeUsd: { light: 1.58, critical: 5.52 } };
+  return { ...scorecard(rows, { now, primary: "teamseat", label: "Team seat", shadowOf: "claude", settings: { minPairs: 4 }, trial, usdPerCredit: 0.0008 }), shadowEvery: 1 };
 }
 // The demo seat rests for 40 minutes after a made-up overload (the demo writes no files, so the rest state is given here).
 // Its credits are a made-up estimate (the real one reads the seat's logged tokens, core/seat-credits.mjs).
 const demoCredits = (c, { now }) => ({ total: c.total, remaining: 60736.2, used: 39263.8, usedPct: 39.3, source: "corrected", calib: 1.04,
+  price: { usd: 80, at: new Date(now - 12 * 864e5).toISOString() }, usdPerCredit: 80 / c.total, usedUsd: Math.round(39263.8 * (80 / c.total) * 100) / 100,
   reading: { at: new Date(now - 26 * 3600e3).toISOString(), remaining: 64924 }, cycleStart: new Date(now - 12 * 864e5).toISOString(),
   resetAt: new Date(now + 18 * 864e5).toISOString(), rolled: false, daysToReset: 18, burnPerDay: 3768, basisHours: 168,
   runOutAt: new Date(now + 16.1 * 864e5).toISOString(), lastsToReset: false, unpricedTokens: 0, sourcesFound: 1, sources: 1 });
