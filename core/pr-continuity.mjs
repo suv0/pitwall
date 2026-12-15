@@ -34,9 +34,22 @@ export function dependencyAction(pr, rule, upstream, attemptedHead) {
   if (upstream.state !== 'MERGED' || !sha(upstream.mergeCommit?.oid)) return null;
   if (attemptedHead === pr.headRefOid || pr.mergeable !== 'MERGEABLE' ||
       !['UNSTABLE','BLOCKED','BEHIND'].includes(pr.mergeStateStatus) ||
-      pr.pending !== false || pr.hasApproval !== false || pr.unresolved !== false ||
+      pr.pending !== false || (pr.hasApproval !== false && pr.approvalSurvivesUpdate !== true) || pr.unresolved !== false ||
       pr.containsFix !== false || pr.held !== false) return 'inspect';
   return 'update';
+}
+
+// Whether the base branch keeps a PR's approval when a base update adds a commit.
+// rules: GitHub's effective rules for the base branch (GET repos/{repo}/rules/branches/{base}).
+// protection: its classic branch protection, null when the branch has none, undefined when unknown.
+// Anything unknown counts as "the approval may be dismissed", so an approved PR is left alone.
+export function approvalSurvivesUpdate(rules, protection) {
+  if (!Array.isArray(rules) || protection === undefined) return false;
+  const keeps = p => p?.dismiss_stale_reviews_on_push === false && p?.require_last_push_approval === false;
+  if (!rules.filter(r => r?.type === 'pull_request').every(r => keeps(r.parameters))) return false;
+  const classic = protection?.required_pull_request_reviews;
+  if (classic && (classic.dismiss_stale_reviews !== false || classic.require_last_push_approval !== false)) return false;
+  return true;
 }
 
 // Reuse advice only for an unchanged revision and review context. An abandoned

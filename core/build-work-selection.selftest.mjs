@@ -56,8 +56,25 @@ test("only a matching broken base and an eligible current PR may request a base 
     {labels:[{name:'Blocked'}]},{author:{login:'other'}},{mergeable:'CONFLICTING'},{reviewDecision:'CHANGES_REQUESTED'},
     {hasApproval:true},{headRefOid:'b'.repeat(40)},{failures:[]},{failures:[...pr.failures,{name:'other'}]},
     {failures:[{head,name:'Unit',text:rule.signatures[0]}]}]) assert.notEqual(decide(change),'update');
+  assert.equal(decide({hasApproval:true,approvalSurvivesUpdate:true}),'update');
+  assert.equal(decide({hasApproval:true,approvalSurvivesUpdate:false}),'inspect');
   for(const change of [{baseRefName:'other'},{number:71},{state:'CLOSED'},{mergeCommit:null}])
     assert.equal(decide({},change),null);
+});
+
+import { approvalSurvivesUpdate } from './pr-continuity.mjs';
+test("an approved PR is updated only when the base branch keeps approvals", () => {
+  const reviews = (p={}) => [{type:'pull_request',parameters:{dismiss_stale_reviews_on_push:false,require_last_push_approval:false,...p}}];
+  assert.equal(approvalSurvivesUpdate(reviews(), null), true);
+  assert.equal(approvalSurvivesUpdate([], null), true);
+  assert.equal(approvalSurvivesUpdate(reviews({dismiss_stale_reviews_on_push:true}), null), false);
+  assert.equal(approvalSurvivesUpdate(reviews({require_last_push_approval:true}), null), false);
+  assert.equal(approvalSurvivesUpdate([{type:'pull_request',parameters:{}}], null), false);
+  assert.equal(approvalSurvivesUpdate(reviews(), undefined), false);
+  assert.equal(approvalSurvivesUpdate(undefined, null), false);
+  assert.equal(approvalSurvivesUpdate(reviews(), {required_pull_request_reviews:{dismiss_stale_reviews:true,require_last_push_approval:false}}), false);
+  assert.equal(approvalSurvivesUpdate(reviews(), {required_pull_request_reviews:{dismiss_stale_reviews:false,require_last_push_approval:false}}), true);
+  assert.equal(approvalSurvivesUpdate(reviews(), {required_status_checks:{}}), true);
 });
 
 import { followUpState } from './pr-continuity.mjs';
