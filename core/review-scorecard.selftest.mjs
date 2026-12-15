@@ -1,6 +1,6 @@
 // node core/review-scorecard.selftest.mjs: the reviewer scorecard (own numbers, outcomes, shadow pairs, verdict line).
 import assert from 'node:assert/strict';
-import { sameFinding, comparePair, scoreWindow, verdictLine, scorecard, trialVerdict } from './review-scorecard.mjs';
+import { sameFinding, comparePair, scoreWindow, verdictLine, scorecard, trialVerdict, judgedScores } from './review-scorecard.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z'), D = 864e5, at = (d) => new Date(NOW - d * D).toISOString();
 const f = (path, line, severity = 'must') => ({ path, line, severity });
@@ -92,4 +92,22 @@ assert.equal(scorecard(tr, { now: NOW, primary: 'qwen' }).trial, null, 'no trial
   assert.deepEqual(trialVerdict(g, { now: NOW, primary: 'qwen', trial: T }).gate, { passed: 1, held: 1, waiting: 1, refused: 0, added: 2 });
   assert.equal(trialVerdict(tr, { now: NOW, primary: 'qwen', trial: T }).gate, null, 'no gate lines: no gate line on the card');
 }
-console.log('review-scorecard selftest: 6 groups passed');
+// 7 judged scores: only what the judge found real counts; missed = real points only the other raised; the latest full
+// judge line per commit counts and gate-only lines do not
+{
+  const J = (key, items, extra = {}) => ({ type: 'judge', key, at: at(0.5), judge: 'codex x', items, ...extra });
+  const rows = [
+    rev('j#1@h', 'qwen', { minutes: 20, cost: { credits: 500 } }), rev('j#1@h', 'claude', { shadow: true, minutes: 2, cost: { usd: 1 } }),
+    J('j#1@h', [{ by: ['qwen'], verdict: 'not real' }]),
+    J('j#1@h', [{ by: ['qwen', 'claude'], verdict: 'real' }, { by: ['claude'], verdict: 'real' }, { by: ['qwen'], verdict: 'not real' }, { by: ['claude'], verdict: 'unsure' }]),
+    J('j#1@h', [{ by: ['claude'], verdict: 'not real' }], { for: 'gate' }),
+  ];
+  const s = judgedScores(rows, { primary: 'qwen', other: 'claude', label: 'Qwen', otherLabel: 'Claude', usdPerCredit: 0.001 });
+  assert.equal(s.pairs, 1);
+  assert.deepEqual([s.qwen.caught, s.qwen.falseAlarms, s.qwen.missed, s.qwen.catchShare], [1, 1, 1, 50]);
+  assert.deepEqual([s.claude.caught, s.claude.falseAlarms, s.claude.missed, s.claude.unsure, s.claude.catchShare], [2, 0, 0, 1, 100]);
+  assert.deepEqual(s.qwen.cost, { credits: 500, usd: 0.5 }); assert.equal(s.claude.minutes, 2);
+  assert.match(s.text, /^Too early: 1 judged pair; a fair call needs 10/);
+  assert.equal(judgedScores(rows.slice(0, 2), { primary: 'qwen', other: 'claude' }), null);
+}
+console.log('review-scorecard selftest: 7 groups passed');

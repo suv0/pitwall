@@ -15,6 +15,9 @@
 //   gate:    { "type": "gate", "key", "at", "result": "waiting" | "passed" | "held" | "held-no-shadow" | "refused" | "stale" | "closed",
 //            "added"?: [findings] } the approval gate: a primary APPROVE waits for the shadow; passed = posted as the approval,
 //            held = posted as a comment with the shadow's must and should points added. The last line per key counts.
+//   judge:   { "type": "judge", "key", "at", "judge": model, "blind": { "A", "B" }, "for"?: "gate",
+//            "items": [{ "by": [reviewer ids], "path", "line", "claim", "verdict": "real" | "not real" | "unsure", "why" }] }
+//            a neutral model's blind check of both reviewers' points on one commit. The latest full judge line per key counts.
 // Settings (all optional): minReviews, minPairs, agreeLight, agreeCritical, falseAlarmMax, missLight, missCritical.
 const DAY = 864e5;
 export const SCORE_DEFAULTS = { minReviews: 10, minPairs: 5, agreeLight: 75, agreeCritical: 90, falseAlarmMax: 25, missLight: 0.5, missCritical: 0.2 };
@@ -124,10 +127,15 @@ export function trialVerdict(rows, { now = Date.now(), primary, label = primary,
     const mark = Number.isFinite(marks.usd[lane]) ? marks.usd[lane] : null;
     return { lane, reviews: rs.length, failed: fs.length, creditsPerReview: per == null ? null : Math.round(per), usd, mark, pass: usd == null || mark == null ? null : usd < mark };
   });
-  const enough = st.withOutcome >= (trial.minSettled ?? 5);
+  // Catch rate and false alarms come from the blind judge once it has judged enough pairs (what proved true), and from
+  // settled PR outcomes before that.
+  const judged = judgedScores(rows, { primary, other: shadowOf, label, otherLabel: shadowOf === 'claude' ? 'Claude' : shadowOf, usdPerCredit });
+  const jm = judged?.[primary], useJudge = (judged?.pairs ?? 0) >= (trial.minSettled ?? 5);
+  const catchV = useJudge ? jm.catchShare : st.catchRate, falseV = useJudge ? (jm.caught + jm.falseAlarms ? Math.round((jm.falseAlarms / (jm.caught + jm.falseAlarms)) * 100) : null) : st.falseAlarms;
+  const enough = useJudge || st.withOutcome >= (trial.minSettled ?? 5), basis = useJudge ? 'judged' : 'outcomes', settled = useJudge ? judged.pairs : st.withOutcome;
   const checks = [
-    { id: 'catch', label: 'Catch rate', value: enough ? st.catchRate : null, mark: marks.catch, unit: '%', better: 'higher', pass: enough && st.catchRate != null ? st.catchRate >= marks.catch : null, settled: st.withOutcome },
-    { id: 'falseAlarm', label: 'False alarms', value: enough ? st.falseAlarms : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: enough && st.falseAlarms != null ? st.falseAlarms <= marks.falseAlarm : null, settled: st.withOutcome },
+    { id: 'catch', label: 'Catch rate', value: enough ? catchV : null, mark: marks.catch, unit: '%', better: 'higher', pass: enough && catchV != null ? catchV >= marks.catch : null, settled, basis },
+    { id: 'falseAlarm', label: 'False alarms', value: enough ? falseV : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: enough && falseV != null ? falseV <= marks.falseAlarm : null, settled, basis },
     { id: 'cost', label: 'Cost per review', lanes: cost, pass: !usdPerCredit || !cost.some((c) => c.pass != null) ? null : cost.every((c) => c.pass !== false) },
   ];
   const failed = checks.filter((c) => c.pass === false), pending = checks.filter((c) => c.pass == null);
@@ -140,8 +148,41 @@ export function trialVerdict(rows, { now = Date.now(), primary, label = primary,
   const lastGate = new Map(rows.filter((r) => r.type === 'gate' && inT(r)).map((r) => [r.key, r]));
   const gs = [...lastGate.values()], gc = (...k) => gs.filter((r) => k.includes(r.result)).length;
   const gate = gs.length ? { passed: gc('passed'), held: gc('held', 'held-no-shadow'), waiting: gc('waiting'), refused: gc('refused'), added: gs.reduce((n, r) => n + (r.added?.length ?? 0), 0) } : null;
-  return { from: new Date(from).toISOString(), until: new Date(until).toISOString(), over, result, text, needsPrice: !usdPerCredit, usdPerCredit, gate,
+  return { from: new Date(from).toISOString(), until: new Date(until).toISOString(), over, result, text, needsPrice: !usdPerCredit, usdPerCredit, gate, judged,
     reviews: st.reviews, failed: st.failed, failRate: st.failRate, shadows: pairs.length, agree: pairs.length ? pct(pairs.filter((x) => x.agree).length, pairs.length) : null, checks };
+}
+
+// Judged scores (2026-12-15): what proved true, never how many findings a reviewer raised. Per reviewer, over every
+// judged pair: points judged real (caught), points judged not real (false alarms), real points only the other raised
+// (missed), plus time and cost per review. One plain line says which is ahead, or that it is too close or too early.
+export function judgedScores(rows, { primary, other, label = primary, otherLabel = other, usdPerCredit = null, minPairs = 10 } = {}) {
+  const latest = new Map(rows.filter((r) => r.type === 'judge' && !r.for).map((r) => [r.key, r]));
+  const js = [...latest.values()]; if (!js.length) return null;
+  const sum = (who) => {
+    const s = { caught: 0, falseAlarms: 0, missed: 0, unsure: 0 };
+    for (const j of js) for (const i of j.items ?? []) {
+      if (i.verdict === 'unsure') { if (i.by.includes(who)) s.unsure++; continue; }
+      if (i.by.includes(who)) i.verdict === 'real' ? s.caught++ : s.falseAlarms++;
+      else if (i.verdict === 'real') s.missed++;
+    }
+    const keys = new Set(js.map((j) => j.key));
+    const revs = rows.filter((r) => r.type === 'review' && keys.has(r.key) && r.reviewer === who && (who === primary ? !r.shadow : r.shadow));
+    const mins = revs.map((r) => r.minutes).filter(Number.isFinite), cr = revs.map((r) => r.cost?.credits).filter(Number.isFinite), usd = revs.map((r) => r.cost?.usd).filter(Number.isFinite);
+    const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+    s.catchShare = s.caught + s.missed ? Math.round((s.caught / (s.caught + s.missed)) * 100) : null; // of all real problems found by anyone
+    s.precision = s.caught + s.falseAlarms ? Math.round((s.caught / (s.caught + s.falseAlarms)) * 100) : null;
+    s.minutes = mins.length ? r1(median(mins)) : null;
+    s.cost = cr.length ? { credits: Math.round(avg(cr)), ...(usdPerCredit ? { usd: Math.round(avg(cr) * usdPerCredit * 100) / 100 } : {}) } : usd.length ? { usd: Math.round(avg(usd) * 100) / 100 } : null;
+    return s;
+  };
+  const a = sum(primary), b = sum(other), n = js.length;
+  // Ahead = catches more of the real problems without more false alarms (a 10-point gap on each, so noise doesn't decide).
+  const better = (x, y) => x.catchShare != null && y.catchShare != null && x.catchShare - y.catchShare >= 10 && (x.precision ?? 0) >= (y.precision ?? 0) - 10;
+  const text = n < minPairs ? `Too early: ${n} judged pair${n === 1 ? '' : 's'}; a fair call needs ${minPairs}. So far ${label} found ${a.catchShare ?? '–'}% of the real problems and ${otherLabel} ${b.catchShare ?? '–'}%.`
+    : better(a, b) ? `${label} is ahead so far: it found ${a.catchShare}% of the real problems against ${b.catchShare}%, with ${a.falseAlarms} false alarms against ${b.falseAlarms}.`
+    : better(b, a) ? `${otherLabel} is ahead so far: it found ${b.catchShare}% of the real problems against ${a.catchShare}% for ${label}, with ${b.falseAlarms} false alarms against ${a.falseAlarms}.`
+    : `Too close to call on ${n} pairs: ${label} found ${a.catchShare ?? '–'}% of the real problems, ${otherLabel} ${b.catchShare ?? '–'}%.`;
+  return { pairs: n, judges: [...new Set(js.map((j) => j.judge))], [primary]: a, [other]: b, text };
 }
 
 export function scorecard(rows, { now = Date.now(), primary, label, shadowOf, settings, trial = null, usdPerCredit = null } = {}) {
