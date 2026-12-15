@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Builder: a PR that is already approved now gets the normal base update after a base fix lands, when the base branch keeps approvals on a new commit (no "dismiss stale approvals" and no "approval of the last push", read from GitHub's branch rules). Before, approved PRs stayed red until someone updated them by hand. If the rules cannot be read, approved PRs are still left alone.
+
 - Judged scores: a cross-check's "split" points (the two reviewers' models disagree) count neither as caught nor as false alarms, and show in their own row.
 
 - Reviewer trial: **judged blind**. Per reviewer, from a neutral judge's check of both reviewers' points (ledger lines of type `judge`): real problems caught, false alarms, real problems missed, minutes and cost per review, side by side, and one line on who is ahead (or too close, or too early under 10 pairs). Counts what proved true, never how many points were raised.
