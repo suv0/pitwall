@@ -1363,14 +1363,24 @@ function trialView(sc) {
   const icon = (p) => (p === true ? "✅" : p === false ? "❌" : "⏳"), col = { pass: "var(--ok)", fail: "var(--bad)", pending: "var(--dim)" }[t.result];
   const line = (c) => {
     if (c.id === "cost") return `<div class="small">${icon(c.pass)} <b>Cost per review</b> below ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the other reviewer")}'s on every lane: ${c.lanes.length ? c.lanes.map((l) => `${esc(l.lane)} ${l.usd != null ? `$${l.usd.toFixed(2)}` : l.creditsPerReview != null ? `${n0(l.creditsPerReview)} credits` : "–"}${l.mark != null ? ` vs $${l.mark.toFixed(2)}` : ""}`).join(" · ") : "no reviews yet"}${t.needsPrice ? ' <span class="dim">(type the seat price on the Qwen credits card to turn credits into dollars)</span>' : ""}</div>`;
-    const val = c.value == null ? `not measured yet (${plural(c.settled, "settled review")}, needs 5)` : `${c.value}%`;
+    const val = c.value == null ? `not measured yet (${plural(c.settled, "settled review")}, needs 5)` : `${c.value}%${c.basis === "judged" ? ` <span class="dim">(judged, ${plural(c.settled, "pair")})</span>` : ""}`;
     return `<div class="small">${icon(c.pass)} <b>${esc(c.label)}</b> ${c.better === "higher" ? "at least" : "at most"} ${c.mark}${c.unit}: ${val}</div>`;
   };
   return `<div class="trial" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:4px 0 12px">
     <div class="small"><b>Trial</b> ${t.over ? "ended" : "until"} ${when(t.until)} · every ${esc(sc.label)} review gets a private shadow · ${plural(t.reviews, "review")}, ${plural(t.shadows, "shadow")}${t.agree != null ? ` (${t.agree}% same verdict)` : ""}, ${plural(t.failed, "failed run")}</div>
     ${t.checks.map(line).join("")}
     ${t.gate ? `<div class="small">🛡️ <b>${esc(sc.label)} approvals</b> wait for ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the shadow")}'s check: ${plural(t.gate.passed, "approval")} posted, ${t.gate.held} held back as ${t.gate.held === 1 ? "a comment" : "comments"}${t.gate.added ? ` (${plural(t.gate.added, "point")} added)` : ""}${t.gate.waiting ? `, ${t.gate.waiting} waiting` : ""}${t.gate.refused ? `, <span style="color:var(--warn)">${t.gate.refused} the poster refused</span>` : ""}</div>` : ""}
-    <div class="small" style="color:${col};margin-top:4px"><b>${esc(t.text)}</b></div></div>`;
+    <div class="small" style="color:${col};margin-top:4px"><b>${esc(t.text)}</b></div>${judgedView(sc, t.judged)}</div>`;
+}
+// Judged scores: a neutral model's blind check of both reviewers' points, side by side, with one plain line.
+function judgedView(sc, j) {
+  if (!j) return "";
+  const o = sc.shadowOf, nm = (k) => (k === sc.primary ? sc.label : k === "claude" ? "Claude" : k), d = (v, f = (x) => x) => (v == null ? '<span class="dim">–</span>' : f(v));
+  const cost = (c) => (c?.usd != null && c?.credits != null ? `${n0(c.credits)} credits ($${c.usd.toFixed(2)})` : c?.credits != null ? `${n0(c.credits)} credits` : c?.usd != null ? `$${c.usd.toFixed(2)}` : null);
+  const R = [["Real problems caught", (s) => d(s.caught, (v) => `${v}${s.catchShare != null ? ` (${s.catchShare}% of all real)` : ""}`)], ["False alarms", (s) => d(s.falseAlarms)], ["Real problems missed", (s) => d(s.missed)], ["Minutes per review", (s) => d(s.minutes, (v) => Math.round(v))], ["Cost per review", (s) => d(cost(s.cost))]];
+  return `<div class="small" style="margin-top:10px"><b>Judged blind</b> <span class="dim">(${plural(j.pairs, "pair")}, judge: ${esc(j.judges.join(", "))}; only what proved true counts, not how many points were raised)</span></div>
+    <div class="tablewrap"><table><thead><tr><th></th><th>${esc(nm(sc.primary))}</th><th>${esc(nm(o))}</th></tr></thead><tbody>${R.map(([l, f]) => `<tr><td>${l}</td><td>${f(j[sc.primary])}</td><td>${f(j[o])}</td></tr>`).join("")}</tbody></table></div>
+    <div class="small"><b>${esc(j.text)}</b></div>`;
 }
 const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
 // Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
