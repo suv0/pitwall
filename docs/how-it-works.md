@@ -149,7 +149,8 @@ The page has these parts:
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
 - **Working on**: the running job, with its log. **Send note** gives the running job an instruction, which it reads between steps. It works only while a job runs.
 - **Build next**: type an issue number to put that issue first.
-- **Builder PRs waiting**: each PR the builder opened and what happens to it next.
+- **My PRs** (at the top): one row per open PR of yours, with its state in a few words (Fixing now, Fix queued, Ready to merge, Waiting for CI, CI red, Merge conflict, Changes asked, open threads, Held, Needs approval), what happens next and when GitHub was last checked. A PR the builder is working on comes first; drafts fold into one line.
+- **Patches saved on this PC, not pushed**: a patch a coding agent wrote earlier and nothing has pushed. Each row says when it was saved, what its own check found and when, and what happens next: usually the issue is on hold, and when it is built again the builder starts from the patch and checks it before anything is pushed. If the agent's provider is out of limit, the row says so: nothing is running on it. Patches older than a day fold away.
 - **Recent jobs**: finished jobs with their result and how long they took. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
@@ -259,7 +260,13 @@ With no brain set, the panel opens on **Setup**: check the tools, save your proj
 `node server/server.mjs --demo` serves made-up data. Its buttons change only the demo, and nothing is written to disk.
 
 
+## My PRs
+
+The strip at the top of the Builder page. Each open PR of yours gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge, held by the builder (with its reason), draft, merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. "Every check and blocker" opens PR follow-up.
+
 ## PR follow-up
+
+Every open PR the brain reports, with the same state words as My PRs, the first thing that blocks it, the rest under "All checks and blockers", and when GitHub was last checked. Below it, "Builder jobs on these PRs" lists the running job and the queued fix and merge jobs in their order.
 
 **Latest PR work** shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
 
