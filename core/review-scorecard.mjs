@@ -133,11 +133,12 @@ export function trialVerdict(rows, { now = Date.now(), primary, label = primary,
   // settled PR outcomes before that.
   const judged = judgedScores(rows, { primary, other: shadowOf, label, otherLabel: shadowOf === 'claude' ? 'Claude' : shadowOf, usdPerCredit });
   const jm = judged?.[primary], useJudge = (judged?.pairs ?? 0) >= (trial.minSettled ?? 5);
-  const catchV = useJudge ? jm.catchShare : st.catchRate, falseV = useJudge ? (jm.caught + jm.falseAlarms ? Math.round((jm.falseAlarms / (jm.caught + jm.falseAlarms)) * 100) : null) : st.falseAlarms;
+  const neutral = useJudge && !judged.judges.some((x) => /cross-check/.test(x)); // a cross-check settles no false alarm
+  const catchV = useJudge ? jm.catchShare : st.catchRate, falseV = neutral ? (jm.caught + jm.falseAlarms ? Math.round((jm.falseAlarms / (jm.caught + jm.falseAlarms)) * 100) : null) : st.falseAlarms;
   const enough = useJudge || st.withOutcome >= (trial.minSettled ?? 5), basis = useJudge ? 'judged' : 'outcomes', settled = useJudge ? judged.pairs : st.withOutcome;
   const checks = [
     { id: 'catch', label: 'Catch rate', value: enough ? catchV : null, mark: marks.catch, unit: '%', better: 'higher', pass: enough && catchV != null ? catchV >= marks.catch : null, settled, basis },
-    { id: 'falseAlarm', label: 'False alarms', value: enough ? falseV : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: enough && falseV != null ? falseV <= marks.falseAlarm : null, settled, basis },
+    { id: 'falseAlarm', label: 'False alarms', value: (neutral || st.withOutcome >= (trial.minSettled ?? 5)) ? falseV : null, mark: marks.falseAlarm, unit: '%', better: 'lower', pass: (neutral || st.withOutcome >= (trial.minSettled ?? 5)) && falseV != null ? falseV <= marks.falseAlarm : null, settled: neutral ? settled : st.withOutcome, basis: neutral ? 'judged' : 'outcomes' },
     { id: 'cost', label: 'Cost per review', lanes: cost, pass: !usdPerCredit || !cost.some((c) => c.pass != null) ? null : cost.every((c) => c.pass !== false) },
   ];
   const failed = checks.filter((c) => c.pass === false), pending = checks.filter((c) => c.pass == null);
