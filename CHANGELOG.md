@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Reviews: the Reviews side by side setting is described as one total for all repositories (the AllChrono watcher no longer gives docs and infra PRs an extra lane), and the Reviews headline says "1 slot free" instead of "1 code slot free" when no one-at-a-time lane is running.
+
 - **Builder: My PRs.** A strip at the top of the Builder page with one row per open PR of yours: its state in a few words (Fixing now, Fix queued, Ready to merge, CI red, Held, Needs approval, and so on), what happens next and when GitHub was last checked. PR follow-up uses the same words, says when it last checked, and its job list names queued jobs plainly.
 - Builder: saved patches say when they were saved, what their check found and when, and what happens next ("The issue is on hold: ... When it is built again, the builder starts from this patch"), and say so when the agent's provider is out of limit. Patches older than a day fold away. New optional `builderChecks[].at`, `checkedAt` and `state`. The word "offline" is gone, and a saved patch no longer shows under Running now.
 - Builder: Working on shows a PR job itself instead of a link, job pills say Building, Fixing or Merging, and the prompt size moved to the pill's tooltip.
