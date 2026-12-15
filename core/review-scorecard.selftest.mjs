@@ -1,6 +1,6 @@
 // node core/review-scorecard.selftest.mjs: the reviewer scorecard (own numbers, outcomes, shadow pairs, verdict line).
 import assert from 'node:assert/strict';
-import { sameFinding, comparePair, scoreWindow, verdictLine, scorecard } from './review-scorecard.mjs';
+import { sameFinding, comparePair, scoreWindow, verdictLine, scorecard, trialVerdict } from './review-scorecard.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z'), D = 864e5, at = (d) => new Date(NOW - d * D).toISOString();
 const f = (path, line, severity = 'must') => ({ path, line, severity });
@@ -59,4 +59,28 @@ assert.equal(v.light, 'yes'); assert.equal(v.critical, 'no');
 assert.match(v.text, /^Qwen is reliable for light reviews and not yet reliable for critical ones: /);
 const strict = scorecard(many, { now: NOW, primary: 'qwen', label: 'Qwen', shadowOf: 'claude', settings: { agreeLight: 101 } }).verdict;
 assert.equal(strict.light, 'no', 'the thresholds come from Settings');
-console.log('review-scorecard selftest: 4 groups passed');
+
+// 5 failed runs and the trial: a failed run counts in the failure rate and its credits land on the posted reviews' cost;
+// the trial passes only on enough settled outcomes, few false alarms and a cheaper cost on every lane.
+const T = { from: at(6), until: new Date(NOW + 2 * D).toISOString(), passCatch: 64, passFalseAlarm: 5, claudeUsd: { light: 1.58, critical: 5.52 } };
+const tr = [];
+for (let i = 0; i < 6; i++) {
+  tr.push(rev(`t#${i}@h`, 'qwen', { lane: i < 4 ? 'light' : 'critical', reviewId: 't' + i, cost: { credits: i < 4 ? 400 : 1000 } }));
+  tr.push({ type: 'outcome', reviewId: 't' + i, at: at(0.5), fixed: 2, dismissed: 0, laterOthers: 1, final: true });
+}
+tr.push({ type: 'fail', key: 'u#1@h', reviewer: 'qwen', lane: 'light', at: at(1), minutes: 40, code: 1, cost: { credits: 400 } });
+const w5 = scoreWindow(tr, { now: NOW, days: 7, primary: 'qwen' });
+assert.equal(w5.byReviewer.qwen.failed, 1); assert.equal(w5.byReviewer.qwen.failRate, 14);
+assert.equal(w5.byReviewer.qwen.costPerReview.credits, Math.round((4 * 400 + 2 * 1000 + 400) / 6), 'failed runs are paid for by the posted reviews');
+const noPrice = trialVerdict(tr, { now: NOW, primary: 'qwen', label: 'Qwen', shadowOf: 'Claude', trial: T });
+assert.equal(noPrice.result, 'pending'); assert.equal(noPrice.needsPrice, true); assert.match(noPrice.text, /needs the seat price/);
+const ok = trialVerdict(tr, { now: NOW, primary: 'qwen', label: 'Qwen', shadowOf: 'Claude', trial: T, usdPerCredit: 0.001 });
+assert.equal(ok.checks[0].value, 67); assert.equal(ok.checks[1].value, 0);
+assert.deepEqual(ok.checks[2].lanes.map((l) => [l.lane, l.usd, l.pass]), [['critical', 1, true], ['light', 0.5, true]]);
+assert.equal(ok.result, 'pass'); assert.equal(ok.failed, 1);
+const dear = trialVerdict(tr, { now: NOW, primary: 'qwen', label: 'Qwen', shadowOf: 'Claude', trial: T, usdPerCredit: 0.004 });
+assert.equal(dear.result, 'fail'); assert.match(dear.text, /^Qwen is failing the trial on cost per review\.$/);
+const early = trialVerdict(tr.filter((r) => r.type !== 'outcome'), { now: NOW, primary: 'qwen', trial: T, usdPerCredit: 0.001 });
+assert.equal(early.result, 'pending', 'open PRs never read as a pass or a fail');
+assert.equal(scorecard(tr, { now: NOW, primary: 'qwen' }).trial, null, 'no trial unless one is set');
+console.log('review-scorecard selftest: 5 groups passed');

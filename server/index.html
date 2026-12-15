@@ -1342,6 +1342,7 @@ function scorecardView() {
   const cost = (c) => (c?.credits != null ? `${c.credits.toLocaleString("en-US")} credits` : c?.usd != null ? `$${c.usd.toFixed(2)} (API price)` : null);
   const ROWS = [
     ["Reviews posted", (r) => d(r.reviews)],
+    ["Failed runs", (r) => d(r.failed, (v) => (v ? `${v} (${r.failRate}%)` : "0"))],
     ["Median time", (r) => d(r.medianMinutes, (v) => `${Math.round(v)} min`)],
     ["Asked for changes", (r) => d(r.blocked, (v) => `${v}%`)],
     ["Findings per review", (r) => d(r.findingsPerReview, (v) => `${v} (${r.mustPerReview} must-fix)`)],
@@ -1352,9 +1353,23 @@ function scorecardView() {
   ];
   const v = sc.verdict, col = v.light === "no" || v.critical === "no" ? "var(--warn)" : v.light === "yes" ? "var(--ok)" : "var(--dim)";
   const sh = w.shadow, pr = (g) => (g?.pairs ? `${g.agree}% same verdict, ${g.overlap}% of findings shared, ${g.missedPerPair} must-fix missed per PR (${plural(g.pairs, "PR")})` : "none yet");
-  V("scoreBody").html = `<div class="small" style="color:${col};margin:4px 0 10px"><b>${esc(v.text)}</b></div>
+  V("scoreBody").html = `${trialView(sc)}<div class="small" style="color:${col};margin:4px 0 10px"><b>${esc(v.text)}</b></div>
     ${who.length ? `<div class="tablewrap"><table><thead><tr><th>Last ${w.days} days</th>${who.map((k) => `<th>${esc(name(k))}</th>`).join("")}</tr></thead><tbody>${ROWS.map(([label, f]) => `<tr><td>${label}</td>${who.map((k) => `<td>${f(w.byReviewer[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No posted reviews in the last ${w.days} days.</div>`}
     ${sh ? `<div class="small" style="margin-top:10px"><b>Shadow comparison</b> <span class="dim">(${esc(name(sc.shadowOf))} reviews the same commit privately and blind, and posts nothing)</span></div><div class="small">Light reviews: ${pr(sh.light)}.</div><div class="small">Critical reviews: ${pr(sh.critical)}.</div>${sh.skipped ? `<div class="small dim">${plural(sh.skipped, "sampled shadow")} could not run.</div>` : ""}` : ""}`;
+}
+// The time-boxed trial (state.scorecard.trial): the pass marks, where each one stands, and the plain result line.
+function trialView(sc) {
+  const t = sc.trial; if (!t) return "";
+  const icon = (p) => (p === true ? "✅" : p === false ? "❌" : "⏳"), col = { pass: "var(--ok)", fail: "var(--bad)", pending: "var(--dim)" }[t.result];
+  const line = (c) => {
+    if (c.id === "cost") return `<div class="small">${icon(c.pass)} <b>Cost per review</b> below ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the other reviewer")}'s on every lane: ${c.lanes.length ? c.lanes.map((l) => `${esc(l.lane)} ${l.usd != null ? `$${l.usd.toFixed(2)}` : l.creditsPerReview != null ? `${n0(l.creditsPerReview)} credits` : "–"}${l.mark != null ? ` vs $${l.mark.toFixed(2)}` : ""}`).join(" · ") : "no reviews yet"}${t.needsPrice ? ' <span class="dim">(type the seat price on the Qwen credits card to turn credits into dollars)</span>' : ""}</div>`;
+    const val = c.value == null ? `not measured yet (${plural(c.settled, "settled review")}, needs 5)` : `${c.value}%`;
+    return `<div class="small">${icon(c.pass)} <b>${esc(c.label)}</b> ${c.better === "higher" ? "at least" : "at most"} ${c.mark}${c.unit}: ${val}</div>`;
+  };
+  return `<div class="trial" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:4px 0 12px">
+    <div class="small"><b>Trial</b> ${t.over ? "ended" : "until"} ${when(t.until)} · every ${esc(sc.label)} review gets a private shadow · ${plural(t.reviews, "review")}, ${plural(t.shadows, "shadow")}${t.agree != null ? ` (${t.agree}% same verdict)` : ""}, ${plural(t.failed, "failed run")}</div>
+    ${t.checks.map(line).join("")}
+    <div class="small" style="color:${col};margin-top:4px"><b>${esc(t.text)}</b></div></div>`;
 }
 const acctName = (k) => (S.accounts ?? []).find((a) => a.key === k)?.label ?? otherProvider(k)?.label ?? (k ? "Claude " + k : "A reviewer");
 // Where reviews go now: the reviewer role's current pick (provider and model), from the brain's routing answer.
@@ -1733,8 +1748,10 @@ function seatCredits(s) {
     <div class="small"><b>${n0(c.remaining)}</b> of ${n0(c.total)} credits left · resets ${when(c.resetAt)} (in ${plural(Math.floor(c.daysToReset), "day")})</div>
     <div class="small" style="color:${c.burnPerDay != null && c.lastsToReset === false ? "var(--warn)" : "var(--dim)"}">${burn}</div>
     <div class="small dim">${basis}${c.unpricedTokens ? ` ${n0(c.unpricedTokens)} tokens are on a model or token type with no rate set, so they are not counted.` : ""}${c.sourcesFound < c.sources ? ` ${c.sources - c.sourcesFound} of its ${c.sources} usage sources were not found.` : ""}</div>
-    <details class="more" data-seatcro="${esc(s.id)}"${seatCrOpen.has(s.id) ? " open" : ""}><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form></details>`;
+    ${c.usdPerCredit ? `<div class="small dim">About $${c.usedUsd.toFixed(2)} of the $${n0(c.price.usd)} seat used · one credit is about $${c.usdPerCredit.toPrecision(2)}</div>` : `<div class="small" style="margin-top:6px">What does this seat cost a cycle? Pitwall needs it to show credits as dollars and to compare reviewer costs.</div>${priceForm(s.id, "Seat price in US dollars")}`}
+    <details class="more" data-seatcro="${esc(s.id)}"${seatCrOpen.has(s.id) ? " open" : ""}><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form>${c.usdPerCredit ? `<div class="small dim" style="margin-top:8px">Seat price changed?</div>${priceForm(s.id, `Seat price, now $${n0(c.price.usd)}`)}` : ""}</details>`;
 }
+const priceForm = (id, ph) => `<form class="row" data-seatpr="${esc(id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="${esc(ph)}" aria-label="Seat price for one cycle in US dollars" style="width:220px"><button type="submit">Save price</button></form>`;
 // Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
 function doingPill(list) {
   const kinds = {}; for (const t of list ?? []) { const k = /^review/i.test(t) ? "review" : /^build/i.test(t) ? "build" : /^fix/i.test(t) ? "fix" : /^merge/i.test(t) ? "merge" : "job"; kinds[k] = (kinds[k] ?? 0) + 1; }
@@ -2223,7 +2240,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { "seat-credits": () => "Saving the console number…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();
@@ -2734,6 +2751,15 @@ document.addEventListener("submit", async (ev) => {
   if (!/^\d+(\.\d+)?$/.test(v)) { toast("Type the remaining credits the console shows, as a number.", "bad"); return; }
   f.querySelector("button").disabled = true;
   if (await act("seat-credits", [f.dataset.seatcr, v])) f.v.value = "";
+  f.querySelector("button").disabled = false; f.v.blur();
+});
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target.closest("[data-seatpr]"); if (!f) return;
+  ev.preventDefault();
+  const v = f.v.value.replace(/[$, ]/g, "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(v) || !(+v > 0)) { toast("Type what the seat costs a cycle in US dollars, e.g. 200.", "bad"); return; }
+  f.querySelector("button").disabled = true;
+  if (await act("seat-price", [f.dataset.seatpr, v])) f.v.value = "";
   f.querySelector("button").disabled = false; f.v.blur();
 });
 document.addEventListener("submit", async (ev) => {

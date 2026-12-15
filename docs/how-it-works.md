@@ -121,6 +121,10 @@ Catch rate, false alarms and found later count only reviews whose PR is merged o
 
 **Shadow comparison.** For a share of the main reviewer's reviews (Settings, Reviews: "Shadow review: 1 in every"), the other reviewer reviews the same commit privately. It is blind: it gets the diff and the changed files on disk and can only read, so it posts nothing and never sees the posted review. The card shows how often the two verdicts agree, how many findings they share, and how many must-fix points the shadow found that the main reviewer missed, for light and for critical reviews apart. The verdict line uses the thresholds in Settings and says "Not enough data yet" until there are enough reviews and comparisons. A sampled shadow that could not run (no room on the account, reviews paused) is counted, not retried.
 
+**Failed runs.** A review run that ended with an error and posted nothing is counted in its own row, and what it cost is added to the cost of the reviews that did post, so cost per review is what one usable review really cost.
+
+**Trial.** A brain can run a time-boxed trial: until its end every main review gets a shadow, and a box at the top of the card lists the pass marks (catch rate at least, false alarms at most, and cost per review below the other reviewer's on every lane), each with ✅, ❌ or ⏳ (not measured yet: catch rate and false alarms need 5 settled reviews). Cost is compared in dollars, so it needs the seat price: type it once on the seat's credits card ("What does this seat cost a cycle?").
+
 ### Team and focus
 
 The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
