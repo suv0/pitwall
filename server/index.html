@@ -742,7 +742,7 @@ a.qh{width:24px;height:24px}
         <p class="sub">Work stops for one of these reasons. Each page says which one applies, in these words.</p>
         <ul class="sub" style="line-height:1.7">
           <li><b>Paused or Stopped.</b> A part's switch is not On. A paused builder finishes its job, then starts nothing new; merges stop too unless Keep merging while paused is on.</li>
-          <li><b>A shared lane is busy.</b> Some repositories share one review copy, so their PRs are reviewed one at a time ("Waits for the docs lane"). Other slots can be free meanwhile.</li>
+          <li><b>Every review slot is busy.</b> Reviews side by side counts every repository's PRs together, so a waiting PR starts at the next free slot. A brain that keeps only one review copy for a repository says so instead ("Waits for the docs lane").</li>
           <li><b>An account or provider is used up.</b> Its limit resets at the time shown on Accounts and limits. Work moves to another provider when one is allowed and has room.</li>
           <li><b>The pace brake.</b> In Make it last until reset, new work waits for the day's share so the week lasts until its reset.</li>
           <li><b>A hold on the issue or PR.</b> A label (for example Blocked or Needs review), a skip, or a claim by someone else keeps it waiting until that changes.</li>
@@ -1407,7 +1407,8 @@ function laneHeadline() {
   const prs = S.watcher?.prs ?? [], run = prs.filter((p) => p.status === "active"); if (!prs.some((p) => "sharedLane" in p)) return "";
   const by = {}; for (const p of run) { const l = p.sharedLane || "code"; by[l] = (by[l] ?? 0) + 1; }
   const set = S.reviews?.slots?.now ?? S.reviews?.slots?.set, free = Number.isFinite(set) ? Math.max(0, set - (by.code ?? 0)) : null, queued = prs.filter((p) => p.status !== "active").length;
-  return `${run.length} running${run.length ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null ? ` · ${plural(free, "code slot")} free` : ""} · ${queued} queued`;
+  const lanes = Object.keys(by).some((l) => l !== "code"); // no one-at-a-time lane running: plain slots, no "code" label
+  return `${run.length} running${run.length && lanes ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null ? ` · ${plural(free, lanes ? "code slot" : "slot")} free` : ""} · ${queued} queued`;
 }
 function reviews(x) {
   reviewSelector();
@@ -2204,9 +2205,9 @@ function settings() {
   const revSub = (c) => `When using Claude: ${Cap(floor(cap("opus", c)))} for code, ${Cap(cap("sonnet", c))} for text.`;
   const critSub = (c) => `When using Claude: ${Cap(floor(cap("fable", c)))} for critical and design reviews.`;
   V("settings").html = hidesLimits()
-    ? `<div class="sh"><h2>Jobs at once</h2></div>` + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many code PRs are reviewed at once. Docs and infra PRs each get one extra lane on top, so you can see one or two more running." + slotsCutText(S.reviews?.slots, "<br><b>Now ", "</b>"))
+    ? `<div class="sh"><h2>Jobs at once</h2></div>` + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once, all repositories together. Any waiting PR takes the next free slot." + slotsCutText(S.reviews?.slots, "<br><b>Now ", "</b>"))
     : `<div class="sh"><h2>Models and simultaneous jobs</h2>${qh("settings", "Settings")}<span class="note">Choose limits for each type of work.</span></div>`
-    + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many code PRs are reviewed at once. Docs and infra PRs each get one extra lane on top, so you can see one or two more running." + slotsCutText(S.reviews?.slots, "<br><b>Now ", "</b>"))
+    + sel("review.slots", [1, 2, 3, 4], "Reviews side by side", "How many PRs are reviewed at once, all repositories together. Any waiting PR takes the next free slot." + slotsCutText(S.reviews?.slots, "<br><b>Now ", "</b>"))
     + sel("review.model", M, "Claude limit for reviews", revSub(rs["review.model"]))
     + sel("review.criticalModel", M, "Claude limit for critical reviews", critSub(rs["review.criticalModel"]))
     + sel("builder.model", M, "Claude for builds and fixes", "Used for building issues and fixing review threads")

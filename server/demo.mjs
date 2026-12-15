@@ -248,7 +248,7 @@ function baseState() {
   const now = Date.now(), last = usageHistory.at(-1);
   const prs = [
     ...W.reviews.map((r) => { const elapsed = Math.round((now - r.start) / MIN); return { kind: "review", n: r.n, repo: r.repo, title: r.title, status: "active", lane: r.lane, model: r.lane === "critical" ? W.settings["review.criticalModel"] : W.settings["review.model"], account: "review", elapsed, typical: r.lane === "critical" ? 35 : 25, by: hhmm(r.start + (r.lane === "critical" ? 35 : 25) * MIN), over: elapsed > 30, step: r.step }; }),
-    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light", sharedLane: r.repo === "docs" ? "docs" : null, ...(r.repo === "docs" ? { step: "Waits for the docs lane: one docs review at a time, and docs 1209 is in it." } : {}) })),
+    ...W.waiting.map((r) => ({ kind: "review", n: r.n, repo: r.repo, title: r.title, author: r.author, status: "waiting", lane: "light", sharedLane: null })),
   ];
   const job = W.job && W.control.builder !== "stopped" ? { ...W.job, elapsed: Math.round((now - W.job.start) / MIN), quietMin: 1, model: W.settings["builder.model"], account: "primary" } : null;
   const acc = (key, email, role, week, five, doing) => ({ key, label: `Claude ${key}`, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
