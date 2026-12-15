@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Builder: an approval whose text lists points under a plain heading ("Non-blocking nits:", "Nits:", "Suggestions:") now counts as approved with suggestions, like the bracket tags did, so the PR gets one fix job before it merges. The fix job fixes the small points in the PR and opens an issue, assigned to the builder's assignee, for each point that belongs in another PR.
+
 - Builder: a PR that is already approved now gets the normal base update after a base fix lands, when the base branch keeps approvals on a new commit (no "dismiss stale approvals" and no "approval of the last push", read from GitHub's branch rules). Before, approved PRs stayed red until someone updated them by hand. If the rules cannot be read, approved PRs are still left alone.
 
 - Judged scores: a cross-check's "split" points (the two reviewers' models disagree) count neither as caught nor as false alarms, and show in their own row.

@@ -2,6 +2,9 @@
 const login = r => r.author?.login?.toLowerCase();
 const time = r => Date.parse(r.submittedAt ?? r.createdAt);
 const tagged = /\[(?:minor|nit|suggestion|non-blocking)\]/i;
+// Plain headings count too ("Non-blocking nits:", "Nits:", "Suggestions:"): reviewers rarely tag each point.
+const notesHeading = /(?:^|\n)[ \t#*_-]*(?:non-?blocking(?:[ \t]+(?:nits?|notes?|points?|suggestions?))?|nits?|suggestions?|follow-?ups?)[ \t*_]*:/i;
+const suggests = body => tagged.test(body ?? "") || notesHeading.test(body ?? "");
 const blocking = /\[(?:blocker|blocking|critical|major|high|medium|p[012])\]|\b(?:do not merge|don't merge|must fix|before merg(?:e|ing)|hold off|needs? changes)\b/i;
 
 export function feedback(pr, since, human, other) {
@@ -19,12 +22,12 @@ export function feedback(pr, since, human, other) {
   const fresh = r => human(r.author,r.body) && time(r) > since;
   const comments = (pr.comments ?? []).filter(fresh);
   const reviews = (pr.reviews ?? []).filter(r => r.submittedAt && fresh(r) &&
-    (other(r.author) || r.body?.trim()) && (r.state !== "APPROVED" || tagged.test(r.body) || blocking.test(r.body)));
+    (other(r.author) || r.body?.trim()) && (r.state !== "APPROVED" || suggests(r.body) || blocking.test(r.body)));
   const entries = [...comments,...reviews];
   const minor = approved && entries.length > 0 && entries.every(r => {
     const vote = votes.get(login(r));
     return current(vote) && (time(vote) > time(r) || vote === r) && r.state !== "CHANGES_REQUESTED"
-      && tagged.test(r.body) && !blocking.test(r.body);
+      && suggests(r.body) && !blocking.test(r.body);
   });
   const reason = minor ? "approved with suggestions. Review each point, fix applicable items and record any deferral"
     : [reviews.length && "new review", comments.length && "new comment"].filter(Boolean).join(", ");

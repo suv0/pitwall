@@ -81,6 +81,15 @@ test("later approval leaves suggestions queued on the same commit",()=>{
   assert.equal(classify({comments:[],reviews:[{...vote,body:"[nit] spacing"}]}).minor,true);
   assert.equal(classify({comments:[]}).reason,"");
 });
+test("an approval with a plain notes heading queues its suggestions",()=>{
+  for (const body of ["Approving.\n\nNon-blocking nits:\n1. Move the batch size to config.","LGTM\n**Suggestions:**\n- rename x","Nits: spacing"]) {
+    const r=classify({comments:[],reviews:[{...vote,body}]});
+    assert.equal(r.minor,true,body);
+    assert.match(r.reason,/fix applicable/);
+  }
+  for (const body of ["Approving. Looks good.","The nits from last time are fixed, thanks."])
+    assert.equal(classify({comments:[],reviews:[{...vote,body}]}).reason,"",body);
+});
 test("newer, mixed, withdrawn, different-author and stale approvals never downgrade feedback",()=>{
   for (const patch of [
     {headRefOid:"def"}, {reviewDecision:"CHANGES_REQUESTED"},
