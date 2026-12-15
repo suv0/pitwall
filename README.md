@@ -47,7 +47,16 @@ The **How it works** page in the panel shows this round with the lit step moving
 
 ## Quick start (demo, one command)
 
-Needs Node 20.11 or newer. No npm install. Same command on Windows, macOS and Linux.
+No GitHub sign-in, AI account, or `npm install` needed. Use a supported Node.js LTS release (Node 24 recommended). The steps are the same on Windows, macOS and Linux.
+
+If you're starting from this README, first get a copy of the repo. With Git installed, run:
+
+```sh
+git clone https://github.com/suv0/pitwall.git
+cd pitwall
+```
+
+Already have a copy? Open a terminal in the Pitwall folder. Then run:
 
 ```powershell
 node server/server.mjs --demo
