@@ -1,3 +1,4 @@
+import { parseSet } from "../core/issue-priority.mjs";
 import {portfolio,reviewFile} from "./projects.mjs";
 // Pitwall server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
 // A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
@@ -348,6 +349,9 @@ function argsCheck(verb, a) {
   // focus <login,login,...|none> <hours>: review only these people's PRs (core/focus.mjs). Logins and a fixed timer only;
   // the brain also refuses a login that is not on its team list.
   if (verb === "focus") return a.length === 2 && /^(none|[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:,[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}){0,9})$/.test(a[0]) && /^(0|1|2|4|8|24|72)$/.test(a[1]) && (a[0] !== "none" || a[1] === "0") ? a : null;
+  // Priority and deadline (2.31): one issue named owner/repo#n and one level, or one day as YYYY-MM-DD (none clears it).
+  // Nothing else of the issue can be changed this way; the brain checks the repository, the owner and the real date again.
+  if (verb === "priority" || verb === "due") { if (a.length !== 2) return null; try { parseSet(verb, a[0], a[1]); return a; } catch { return null; } }
   if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (["tell", "close"].includes(verb)) {
     if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;

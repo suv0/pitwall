@@ -162,13 +162,26 @@ A job that fails for a code reason gets a couple of tries, then waits until the 
 One list, numbered in the order the builder takes the work:
 
 - what is running now,
-- then jobs on PRs (a merge first),
-- then the issues you picked, in your order,
-- then the builder's own picks.
+- then merges,
+- then the issues you picked with Do next, in your order, and after them urgent issues,
+- then fixes on open PRs,
+- then the other builds: overdue or due soon, high, normal, low, with the oldest first.
+
+Turn off "Urgent and Do next builds go before routine PR fixes" in Settings to put every fix before any new build. A brain without priorities lists jobs on PRs first, then your picks, then its own.
 
 Each row says when it starts and why. Your own picks are tagged "you picked" and have arrows to move them and a cross to remove them. The builder's own picks have **Do next**, which puts one first. A pick that will not start as things are is shown last, in amber, with the reason. A running job is never stopped by reordering.
 
 If a brain does not send a build queue, the page shows two lists instead: Up next for your picks, and Next in line for the builder's order.
+
+## Priority and deadlines
+
+Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. Change either on the Builder page, in the Build queue, under Issues on hold or in the Priorities and deadlines card, and it is saved on the GitHub issue. You can also change it on GitHub: the panel picks it up within a few minutes.
+
+**Where it is kept.** An organization with GitHub's own issue fields uses its Priority field and its Target date (or Due date, or Deadline) field. Everywhere else it is a priority label (`urgent`, `high`, `low`; a missing label is made the first time you pick it) and one line in the issue text, `Deadline: 2027-01-15`. A field wins over a label or a line. An issue with none of these is Normal with no deadline.
+
+**Warnings.** One card per issue on the Overview. It shows 3 days before the deadline, then changes 1 day before, on the day and once it is overdue, in your own time zone. An urgent issue also gets a card when it is on hold (with what it waits for) or when nobody is working on it, for example because the builder is paused. Issues you opened for someone else show as a heads-up that names them.
+
+**What it never does.** A near deadline moves an issue up the queue, but it never changes its priority, and no job sets Urgent: only you do. An issue on hold stays on hold whatever its priority.
 
 ## Issues the builder holds back
 

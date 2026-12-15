@@ -342,6 +342,8 @@ function fixCapped(n, p, need) {
   return null;
 }
 
+import { compareIssues, dayIn, tierOf, whyNext, workKey } from "../core/issue-priority.mjs";
+import { VALUES, shape, withFallback } from "../core/issue-priority-gh.mjs";
 import { feedback, snapshot, prioritizeFollowUps } from "../core/pr-follow-up.mjs";
 import { verifyRows } from "../core/pr-evidence.mjs";
 function prNeeds(n, p) {
@@ -463,16 +465,18 @@ function prNeeds(n, p) {
 // Open issues assigned to you (and with the configured label). Not `gh issue list --assignee X --label Y`: with both flags
 // gh switches to GitHub search, whose own small hidden limit runs out ("API rate limit already exceeded" while
 // `gh api rate_limit` shows plenty). One GraphQL query with filterBy costs a normal call and has no such limit.
-const ISSUES_Q = "query($o:String!,$r:String!,$a:String!,$l:[String!],$c:String){repository(owner:$o,name:$r){issues(first:100,after:$c,states:OPEN,filterBy:{assignee:$a,labels:$l}){pageInfo{hasNextPage endCursor} nodes{number title updatedAt author{login} labels(first:30){nodes{name}}}}}}";
+const ISSUES_Q = (fields) => "query($o:String!,$r:String!,$a:String!,$l:[String!],$c:String){repository(owner:$o,name:$r){issues(first:100,after:$c,states:OPEN,filterBy:{assignee:$a,labels:$l}){pageInfo{hasNextPage endCursor} nodes{number title url body createdAt updatedAt repository{nameWithOwner} author{login} assignees(first:10){nodes{login}} labels(first:30){nodes{name}} closedByPullRequestsReferences(first:5,includeClosedPrs:false){nodes{number state}} " + (fields ? VALUES : "") + "}}}}";
 function assignedIssues() {
   const out = [];
   let cursor = "";
   for (let page = 0; page < 5; page++) { // 500 issues is far more than one person has assigned
-    const args = ["api", "graphql", "-f", `query=${ISSUES_Q}`, "-f", `o=${OWNER}`, "-f", `r=${NAME}`, "-f", `a=${cfg.assignee}`];
-    if (cfg.label) args.push("-f", `l[]=${cfg.label}`);
-    if (cursor) args.push("-f", `c=${cursor}`);
-    const conn = ghJson(args).data.repository.issues;
-    for (const i of conn.nodes) out.push({ number: i.number, title: i.title, updatedAt: i.updatedAt, author: i.author, labels: i.labels.nodes });
+    const conn = withFallback(cfg.priority, (fields) => {
+      const args = ["api", "graphql", "-f", `query=${ISSUES_Q(fields)}`, "-f", `o=${OWNER}`, "-f", `r=${NAME}`, "-f", `a=${cfg.assignee}`];
+      if (cfg.label) args.push("-f", `l[]=${cfg.label}`);
+      if (cursor) args.push("-f", `c=${cursor}`);
+      return ghJson(args).data.repository.issues;
+    });
+    for (const i of conn.nodes) out.push({ number: i.number, title: i.title, updatedAt: i.updatedAt, author: i.author, labels: i.labels.nodes, said: { ...shape(i, cfg.priority), repo: cfg.repo } });
     if (!conn.pageInfo.hasNextPage) break;
     cursor = conn.pageInfo.endCursor;
   }
@@ -480,13 +484,25 @@ function assignedIssues() {
 }
 
 const eligibleBuilds = [];
+// The order (core/issue-priority.mjs): Do next, urgent, overdue or due soon, high, normal, low; oldest first on a tie.
+const prioCtx = { pins: control.buildFirst ?? [], today: dayIn(new Date(), cfg.priority.timeZone), soon: cfg.priority.dueSoonDays };
+const prioOn = cfg.priority.source !== "off";
+const saidOf = (i) => ({ ...i.said, ...(prioOn ? {} : { priority: "normal", due: null, createdAt: null }), n: i.number });
+// A PR counts as the issue it closes or was built for; a PR without one is normal.
+function tierOfJob(job, said) {
+  if (job.kind === "build") return job.tier ?? 4;
+  const own = said.filter((i) => i.n === state.prs[job.target]?.issue || i.prs?.includes(Number(job.target)));
+  return own.length ? Math.min(...own.map((i) => tierOf(i, prioCtx))) : 4;
+}
 function nextIssue(report) {
   const first = (control.buildFirst ?? []).map(Number);
   const issues = assignedIssues();
+  state.issuePriority = { at: now(), items: issues.map((i) => ({ ...saidOf(i), held: null })) };
+  const byPrio = compareIssues(prioCtx);
   const open = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "200", "--json", "number,title,body,headRefName"]);
   const blocked = cfg.blockedLabels.map((l) => l.toLowerCase());
   const picks = [];
-  for (const i of issues.sort((a, b) => (first.includes(b.number) - first.includes(a.number)) || a.number - b.number)) {
+  for (const i of issues.sort((a, b) => byPrio(saidOf(a), saidOf(b)))) {
     const n = i.number, rec = state.issues[n] ?? {};
     const ref = new RegExp(`(#|issues/)${n}(?!\\d)`);
     const mention = open.find((p) => ref.test(`${p.title}\n${p.body}`) || new RegExp(`(^|[-/])${n}(-|$)`).test(p.headRefName));
@@ -503,8 +519,10 @@ function nextIssue(report) {
       : rec.status === "skipped" && unchanged ? `skipped: ${rec.note ?? ""}`
       : (rec.tries ?? 0) >= MAX_TRIES && unchanged ? `failed ${rec.tries} times; waits for an issue update`
       : null;
-    report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible" });
-    if (!reason) picks.push({ kind: "build", target: String(n), title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
+    const said = saidOf(i), tier = tierOf(said, prioCtx);
+    report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible", ...(prioOn ? { priority: said.priority, due: said.due, whyNext: whyNext(said, prioCtx) } : {}) });
+    if (reason) Object.assign(state.issuePriority.items.find((x) => x.n === n), { held: reason, ...(mention ? { pr: mention.number } : rec.pr && builtPr && !builtPr.closedAt && !builtPr.mergedAt ? { pr: rec.pr } : {}) });
+    if (!reason) picks.push({ kind: "build", target: String(n), tier, title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
   }
   eligibleBuilds.push(...picks);
   return picks[0] ?? null;
@@ -590,7 +608,7 @@ function completeFold(m) {
 }
 
 let job = null;
-const followUps = [];
+const followUps = [], candidates = [];
 const report = [];
 // A used-up GitHub limit pauses the GitHub check until it refills, logged once (core/ghlimit.mjs).
 {
@@ -624,7 +642,15 @@ try {
   }
   prioritizeFollowUps(followUps);
   if (mergesOnly) { state.checkedAt = now(); state.lastReport = report; state.waiting = "paused: merges only"; save(); process.exit(0); }
-  if (!job) job = followUps[0] ?? nextIssue(report);
+  if (!job) {
+    const early = prioOn && cfg.priority.urgentBeforeFixes; // Do next and urgent builds may start before routine fixes
+    if (!followUps.length) nextIssue(report);
+    else if (prioOn) try { nextIssue(report); } catch (e) { if (isLimitError(e)) throw e; log(`issues not read, fixes go on: ${oneLine(String(e.message).split("\n")[0])}`); }
+    const said = state.issuePriority?.items ?? [], key = (j) => workKey(j.kind, prioOn ? tierOfJob(j, said) : 4, { urgentBeforeFixes: early });
+    candidates.push(...followUps, ...(followUps.length ? eligibleBuilds.filter((b) => early && b.tier <= 1) : eligibleBuilds));
+    if (followUps.length && prioOn) candidates.sort((a, b) => key(a) - key(b)); // a stable sort keeps the order inside one level
+    job = candidates[0] ?? null;
+  }
 } catch (e) {
   if (isLimitError(e) && !DRY) {
     const lim = noteLimit(e, "builder");
@@ -650,7 +676,7 @@ if (job?.kind === "check" && !peers) routed = { ...job.checkBy, kind: "check", h
 else if (cfg.router && job && !localDecision(job.kind)) {
   try {
     const config = job.kind === "check" ? { ...routeConfig, roles: { ...routeConfig.roles, builder: { provider: job.checkBy.provider, model: job.checkBy.model } } } : routeConfig;
-    const selected = await firstAvailable(job.kind === "check" ? [job] : followUps.length ? followUps : eligibleBuilds.length ? eligibleBuilds : [job],
+    const selected = await firstAvailable(job.kind === "check" ? [job] : candidates.length ? candidates : [job],
       candidate => routeNow({ kind: candidate.checkOf ?? candidate.kind, size: candidate.size, ...(candidate.kind === "check" ? { check: true } : {}),
         ...((readControl().buildFirst ?? []).map(Number).includes(Number(candidate.target)) ? { buildFirst: true } : {}) }, { config, providerPauses: state.providerPauses }));
     job = selected.job;

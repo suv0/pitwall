@@ -104,6 +104,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
+| `priority.source`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.timeZone` | Which issue goes first. `source`: `auto` uses the organization's Priority and date fields and falls back to labels and a `Deadline: YYYY-MM-DD` line, `labels` uses only those, `off` goes by age with every PR fix first. Also `priority.labels` (your own label names per level), `priority.priorityField` and `priority.dateFields`. `timeZone` is an IANA name such as `Asia/Dhaka` (default: this PC's) and decides when a deadline day ends. See "Priority and deadlines" in docs/how-it-works.md. |
 | `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked` | See below. |
 | `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |

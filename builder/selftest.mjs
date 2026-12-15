@@ -469,6 +469,38 @@ const ckAfter = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
 check("C4 a finished check records the build as done by the checker and empties the queue", !ckAfter.job && !ckAfter.checks?.length && ckAfter.history?.[0]?.kind === "build" && ckAfter.history[0].checked === "tool/m" && ckAfter.history[0].outcome === "pr" && ckAfter.prs?.[31], ckAfter);
 for (let i = 0; i < 50; i++) { let tp; try { tp = JSON.parse(readFileSync(join(data, "tick.lock"), "utf8")).pid; } catch {} if (!tp || !pidUp(tp)) break; await new Promise((r) => setTimeout(r, 100)); }
 
+// ---- priorities and deadlines (2.31): the tick's order, an urgent build before a routine fix, and the brain's cards ----
+{
+  const pd = join(root, "prio"); mkdirSync(pd, { recursive: true });
+  const pCfg = join(pd, "c.json"), day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const pWrite = (priority = {}, control = {}) => { writeFileSync(pCfg, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: pd, priority: { timeZone: "UTC", ...priority } })); writeFileSync(join(pd, "control.json"), JSON.stringify(control)); };
+  const field = (option, date) => ({ issueFieldValues: { nodes: [...(option ? [{ __typename: "IssueFieldSingleSelectValue", name: option, field: { name: "Priority" } }] : []), ...(date ? [{ __typename: "IssueFieldDateValue", value: date, field: { name: "Target date" } }] : [])] } });
+  const mine = { assignees: { nodes: [{ login: "me" }] }, labels: { nodes: [] } };
+  const nodes = [issue(21, mine), issue(22, { ...mine, ...field("Low", day(2)) }), issue(23, { ...mine, labels: { nodes: [{ name: "urgent" }] } }), issue(24, { ...mine, ...field("High") }), issue(25, { ...mine, ...field("Urgent"), labels: { nodes: [{ name: "Blocked" }] } }), issue(26, mine)];
+  const red = { ...foldPr, number: 31, baseRefName: "main", labels: [] };
+  const reply = { ...foldReplies(red, [], [], false), "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes }, pullRequest: { reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } } } } } } };
+  const dry = (prs = {}) => { writeFileSync(join(pd, "state.json"), JSON.stringify({ repo: "o/r", prs })); gh.setReply({ reply }); const x = run(TICK, ["--dry", "--config", pCfg], env({ PITWALL_DATA: join(root, "prio-meter") })); try { return JSON.parse(x.out.slice(x.out.indexOf("{"))); } catch { return { bad: x }; } };
+  const order = (x) => x.report?.filter((i) => i.pick).map((i) => i.issue).join();
+  const fixing = { 31: { openedAt: "2026-01-01", handledAt: "2099-01-01" } };
+  pWrite({}, { buildFirst: [26] });
+  let p = dry(); check("P1 Do next, urgent label, near deadline, high, then the oldest; Blocked stays held", order(p) === "26,23,22,24,21" && p.wouldStart?.target === "26", p);
+  check("P2 each issue says why it is next", p.report?.find((i) => i.issue === 22)?.whyNext?.startsWith("Due in 2 days") && p.report.find((i) => i.issue === 25)?.reason === "labelled as blocked", p.report);
+  pWrite(); p = dry(fixing); check("P3 an urgent build starts before a routine fix", p.wouldStart?.kind === "build" && p.wouldStart.target === "23", p);
+  p = dry({ 31: { ...fixing[31], issue: 23 } }); check("P4 the fix on the urgent issue's own PR goes before other work", p.wouldStart?.kind === "fix" && p.wouldStart.target === "31", p);
+  pWrite({ urgentBeforeFixes: false }); p = dry(fixing); check("P5 switched off: the fix goes first", p.wouldStart?.kind === "fix", p);
+  pWrite({ source: "off" }); p = dry(); check("P6 source off: by number, as before", order(p) === "21,22,23,24,26", p);
+  // the brain, from what a tick saved
+  pWrite({}, { state: "paused" });
+  const saved = (n, more) => ({ repo: "o/r", n, title: `issue ${n}`, url: `https://github.com/o/r/issues/${n}`, priority: "normal", due: null, assignees: ["me"], labels: [], prs: [], held: null, ...more });
+  writeFileSync(join(pd, "state.json"), JSON.stringify({ repo: "o/r", checkedAt: new Date().toISOString(), lastReport: [{ issue: 23, pick: true }], issuePriority: { at: new Date().toISOString(), items: [saved(21), saved(23, { priority: "urgent" }), saved(25, { priority: "urgent", held: "labelled as blocked" }), saved(22, { due: day(-1) })] } }));
+  const b = run(BRAIN, ["--json", "--config", pCfg], env({ PITWALL_DATA: join(root, "prio-meter") })); let st = {}; try { st = JSON.parse(b.out); } catch {}
+  const cards = (st.needsYou ?? []).filter((c) => c.key?.startsWith("issue-due:"));
+  check("P7 the brain: one card each for paused, held and overdue, and only issues that say something", cards.length === 3 && cards.some((c) => /builder is paused/.test(c.status)) && cards.some((c) => /Held: labelled as blocked/.test(c.status)) && cards.some((c) => c.stage === "overdue") && st.issuePriority?.items?.length === 3, { cards, err: b.err });
+  gh.clearCalls();
+  const no = [["priority", "x/y#1", "high"], ["priority", "o/r#1", "max"], ["due", "o/r#1", "2026-02-30"]].map((a) => run(BRAIN, [...a, "--config", pCfg], env({ PITWALL_DATA: join(root, "prio-meter") })));
+  check("P8 the brain refuses another repository, an unknown level and a day that does not exist, without calling GitHub", no.every((x) => x.code !== 0) && gh.calls().length === 0, no);
+}
+
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` got ${JSON.stringify(c.got)}`}`);
 const bad = checks.filter((c) => !c.ok).length;
 console.log(`${checks.length - bad}/${checks.length} passed`);
