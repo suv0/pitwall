@@ -20,10 +20,16 @@ export function steerSettings(config) {
   }
   return v;
 }
-export function steerNeed(row, job, config, now) {
+// The limits that count for this account and model: your reserve, else its own caps and its goal for the week.
+function capsOf(row, model, config) {
+  const caps = { fiveHour: 90, week: 95, ...config.caps, ...row.p.caps, ...config.caps?.byModel?.[model?.id], ...row.p.caps?.byModel?.[model?.id] };
+  const reserve = config.reserve?.account === row.p.id ? config.reserve : null;
+  return { fiveCap: (reserve?.fiveHour ?? caps.fiveHour) / 100, weekCap: reserve ? reserve.week / 100 : row.pace ? row.pace.goal ?? caps.week / 100 : caps.week / 100 };
+}
+export function steerNeed(row, job, config, now, model = null) {
   if (!row.valid || row.unknown || row.week == null) return null;
   const st = steerSettings(config);
-  const a = { id: row.p.id, label: row.p.label, week: { used: row.week, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : now + 7 * 864e5 },
+  const a = { id: row.p.id, label: row.p.label, week: { used: row.week, cap: capsOf(row, model, config).weekCap, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : now + 7 * 864e5 },
     cost: { [job.kind]: row.p.jobCost?.[job.kind] ?? jobWeekCost(job.kind, job.size ?? job.lane, config.allowance?.costs) }, rate: row.pace?.perHour ?? null, ownUse: st.ownUse?.[row.p.id] ?? 0,
     // narrow: a provider without tools or a seat can take only some kinds of work, so it goes first while behind its pace
     narrow: row.p.kind === 'cli' || !(row.p.tools ?? []).length || Boolean(row.p.seat) };
@@ -32,7 +38,7 @@ export function steerNeed(row, job, config, now) {
 const needText = (n) => (n < 0 ? 'no more jobs (it is already on course to use its room)' : n >= 10 ? `${Math.round(n)} jobs an hour` : n >= 0.95 ? `${n.toFixed(1)} jobs an hour` : n * 24 >= 1 ? `${Math.round(n * 24)} jobs a day` : 'under 1 job a day');
 // One plain sentence: why the first provider got the job over the next one.
 export function steerReason(ordered, job, config, now) {
-  const [a, b] = ordered.map((x) => ({ x, j: steerNeed(x.row, job, config, now) }));
+  const [a, b] = ordered.map((x) => ({ x, j: steerNeed(x.row, job, config, now, x.m) }));
   if (!a?.j || a.j.no) return null;
   if (a.j.behindNarrow) return `${a.x.row.p.label} can take only some kinds of work and is behind its pace, so it goes first`;
   const lead = `${a.x.row.p.label} needs about ${needText(a.j.need)} to use its week by its reset`;
@@ -43,7 +49,7 @@ export const steerOn = (config) => config.steer !== false;
 function steerAccount(row, config, now) {
   const st = steerSettings(config);
   return { id: row.p.id, label: row.p.label, off: Boolean(row.paused) || !row.valid,
-    week: row.week != null ? { used: row.week, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : null } : null,
+    week: row.week != null ? { used: row.week, cap: row.valid ? capsOf(row, null, config).weekCap : 1, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : null } : null,
     five: row.five != null ? { used: row.five, resetsAt: row.a?.fiveResets ?? null } : null,
     cost: row.p.jobCost, rate: row.pace?.perHour ?? null, ownUse: st.ownUse?.[row.p.id] ?? 0, tools: row.p.tools, narrow: row.p.kind === 'cli' || !(row.p.tools ?? []).length || Boolean(row.p.seat) };
 }
@@ -60,7 +66,7 @@ export function steerPlanState(config, usage, now, history = []) {
 // Orders a list of candidates { row, ... } by need; within closeBand of the top, a higher quality (cmp < 0) goes first.
 export function steerSort(list, job, config, now, quality = () => 0) {
   const band = steerSettings(config).closeBand ?? STEER_DEFAULTS.closeBand;
-  const j = new Map(list.map((x) => [x, steerNeed(x.row, job, config, now)]));
+  const j = new Map(list.map((x) => [x, steerNeed(x.row, job, config, now, x.m)]));
   const need = new Map(list.map((x) => [x, j.get(x) && !j.get(x).no ? j.get(x).need : -Infinity]));
   const byNeed = [...list].sort((a, b) => need.get(b) - need.get(a));
   if (!byNeed.length) return byNeed;
@@ -115,10 +121,7 @@ function availability(row, model, config, now) {
   if (row.paused) return { fits: false, until: row.paused, room: 0 };
   if (row.unknown) return { fits: true, until: null, room: 0 };
   if (!row.valid) return { fits: false, until: null, room: 0 };
-  const caps = { fiveHour: 90, week: 95, ...config.caps, ...row.p.caps, ...config.caps?.byModel?.[model.id], ...row.p.caps?.byModel?.[model.id] };
-  const reserve = config.reserve?.account === row.p.id ? config.reserve : null;
-  const fiveCap = (reserve?.fiveHour ?? caps.fiveHour) / 100;
-  const weekCap = reserve ? reserve.week / 100 : row.pace ? row.pace.goal ?? caps.week / 100 : caps.week / 100;
+  const { fiveCap, weekCap } = capsOf(row, model, config);
   if (![fiveCap, weekCap].every((v) => Number.isFinite(v) && v > 0 && v <= 1)) throw new Error('invalid provider caps');
   const blocked = [];
   if (row.five != null && row.five >= fiveCap) blocked.push(row.a.fiveResets);
