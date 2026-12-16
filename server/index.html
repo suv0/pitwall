@@ -357,19 +357,20 @@ label.suq:has(input:checked){border-color:var(--accent)}label.suq>span{display:f
 .lb{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:center;margin-top:6px}
 /* This week (Accounts and Overview): one row per account */
 .wk{padding:4px 16px}
-.wkrow{display:grid;grid-template-columns:150px minmax(120px,1fr) 200px 250px;grid-template-areas:"n b u r" ". s s s";gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line2)}
+.wkrow{display:grid;grid-template-columns:150px 50px minmax(120px,1fr) 190px 250px;grid-template-areas:"n l b u r" ". s s s s";gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line2)}
 .wkrow:first-child{border-top:0}
-.wkn{grid-area:n;min-width:0;overflow-wrap:anywhere}.wkrow .track{grid-area:b;height:10px}.wknum{grid-area:u}.wkres{grid-area:r}.wksay{grid-area:s;font-size:13px;line-height:1.45}
+.wkrow.two{grid-template-areas:"n l5 b5 u5 r5" ". l b u r" ". s s s s"}.wkl{grid-area:l;font-size:13px;color:var(--dim);white-space:nowrap}.wkl.h5{grid-area:l5}.wknum.h5{grid-area:u5}.wkres.h5{grid-area:r5}
+.wkn{grid-area:n;min-width:0;overflow-wrap:anywhere}.wkrow .track{grid-area:b;height:10px}.wkrow .track.h5{grid-area:b5}.wknum{grid-area:u}.wkres{grid-area:r}.wksay{grid-area:s;font-size:13px;line-height:1.45}
 .wknum,.wkres{font-size:13px;font-variant-numeric:tabular-nums}
 .track i.ahead{position:absolute;top:0;opacity:.35;border-radius:0 4px 4px 0}.track.none{opacity:.4}
-.wkrow.c{grid-template-columns:150px minmax(100px,1fr) 70px minmax(0,1.4fr) 230px;grid-template-areas:"n b u s r";color:var(--fg);padding:8px 0}a.wkrow.c:hover{text-decoration:none}a.wkrow.c:hover .wkn{color:var(--accent)}
+.wkrow.c{grid-template-columns:150px 50px minmax(100px,1fr) 80px minmax(0,1.3fr) 230px;grid-template-areas:"n l b u s r";color:var(--fg);padding:8px 0}.wkrow.c.two{grid-template-areas:"n l5 b5 u5 . r5" ". l b u s r"}a.wkrow.c:hover{text-decoration:none}a.wkrow.c:hover .wkn{color:var(--accent)}
 .wkrow.c .wksay{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 details.wkd>summary{list-style:none;cursor:pointer;border-top:0}details.wkd>summary::-webkit-details-marker{display:none}details.wkd+details.wkd{border-top:1px solid var(--line2)}
 details.wkd .wkn::before{content:"\25B8";display:inline-block;width:14px;color:var(--dim);font-size:11px;transition:transform .15s var(--ease)}details.wkd[open] .wkn::before{transform:rotate(90deg)}
 .wkbody{padding:2px 0 14px 164px;display:flex;flex-direction:column;gap:4px}.wkbody .row{flex-wrap:wrap}
 .wkhead{font-size:14px;padding:4px 0 10px;color:var(--fg)}.wkhead.warn{color:var(--warn)}
 .wkrule{padding:10px 0 2px;border-top:1px solid var(--line2)}
-@media (max-width:820px){.wkrow,.wkrow.c{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n u" "b b" "s s" "r r";gap:4px 10px}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}.wkbody{padding-left:0}}
+@media (max-width:820px){.wkrow,.wkrow.c{grid-template-columns:50px minmax(0,1fr) auto;grid-template-areas:"n n n" "l b u" ". r r" "s s s";gap:4px 10px}.wkrow.two,.wkrow.c.two{grid-template-areas:"n n n" "l5 b5 u5" ". r5 r5" "l b u" ". r r" "s s s"}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}.wkbody{padding-left:0}}
 .lbt{grid-column:2;font-size:13px;color:var(--dim)}
 .step{display:flex;align-items:center;gap:6px}.step b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px var(--mono);white-space:pre-wrap;word-break:break-all;margin:4px 0}
@@ -2065,16 +2066,24 @@ function weekRow(r, compact = false) {
   const capMark = r.cap < 100 ? `<u style="left:calc(${r.cap}% - 1px)" title="Weekly cap ${r.cap}%"></u>` : "", bc = col ?? (r.off || r.used >= 1 ? "var(--dim)" : "var(--accent)");
   const bar = r.noMeter ? '<div class="track none"></div>' : `<div class="track" role="img" aria-label="${esc(r.name)}: ${r.used == null ? "not read" : used + "% used now" + (land > used ? ", about " + land + "% at its reset" : "")}"><i style="width:${used}%;background:${bc}"></i>${land > used ? `<i class="ahead" style="left:${used}%;width:${land - used}%;background:${bc}"></i>` : ""}${capMark}</div>`;
   const res = Number.isFinite(reset) ? `resets ${esc(when(reset))} <span class="dim">(${inText(reset - Date.now())})</span>` : "";
+  // Each limit has its own bar: the 5 hour window (accounts that have one) above the week. Either can stop the account.
+  const label = r.noMeter ? "" : `<span class="wkl">${r.seat?.credits ? "Credits" : "Week"}</span>`;
+  let h5 = "";
+  if (r.five != null) {
+    const fr = toMs(r.fiveResets), over = Number.isFinite(fr) && fr <= Date.now(), u5 = over ? 0 : Math.min(100, Math.round(r.five * 100)), cap5 = r.fiveCap ?? 100;
+    const c5 = r.off ? null : u5 >= Math.min(95, cap5) ? "var(--bad)" : u5 >= 80 ? "var(--warn)" : null;
+    h5 = `<span class="wkl h5">5 hour</span><div class="track h5" role="img" aria-label="${esc(r.name)}, 5 hour limit: ${u5}% used now"><i style="width:${u5}%;background:${c5 ?? (r.off ? "var(--dim)" : "var(--accent)")}"></i>${cap5 < 100 ? `<u style="left:calc(${cap5}% - 1px)" title="5 hour cap ${cap5}%"></u>` : ""}</div><span class="wknum h5"><b${c5 ? ` style="color:${c5}"` : ""}>${u5}%</b> now${cap5 < 100 && !compact ? ` <span class="dim">· cap ${cap5}%</span>` : ""}</span><span class="wkres h5">${Number.isFinite(fr) && !over ? `resets ${esc(when(fr))} <span class="dim">(${inText(fr - Date.now())})</span>` : "starts with the next job"}</span>`;
+  }
+  const two = h5 ? " two" : "";
   if (compact) {
     const words = (s?.[2] ?? v.short) + (r.doing?.length ? " · running " + r.doing.join(", ") : "");
-    return `<a class="wkrow c" href="#accounts" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}</span><span class="wksay" style="color:${col ?? "var(--dim)"}">${esc(words)}</span><span class="wkres">${res}</span></a>`;
+    return `<a class="wkrow c${two}" href="#accounts" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wksay" style="color:${col ?? "var(--dim)"}">${esc(words)}</span><span class="wkres">${res}</span></a>`;
   }
   // One sentence: the brain's plan when it sends one, else the account's own state, else the page's pace verdict.
   const said = (s && !r.off && r.plan?.text ? s[1] + " " : "") + (r.plan?.text || s?.[1] || v.text); // the state first, once
-  const five = r.five != null ? `5 h window ${pc(r.five)}${r.fiveResets ? " until " + hm(r.fiveResets) : ""}${r.fiveCap < 100 ? `, cap ${r.fiveCap}%` : ""}.` : "";
   const doing = r.doing?.length ? `Running ${r.doing.join(", ")}.` : "";
-  return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
-    <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc([doing, five].filter(Boolean).join(" "))}</span></div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
+  return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow${two}"><b class="wkn">${esc(r.name)}</b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
+    <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc(doing)}</span></div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
 }
 // The answer to "will work keep going?", worked out from the rows: a gap, an account that would lose a lot, or all fine.
 function weekHeadline(rows, now = Date.now()) {
@@ -3874,7 +3883,9 @@ function loadLadderView(d) {
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts</a>` : "";
   // The Overview shows the run-out warning once: as the Needs you heads-up card when the brain sends it, else here.
   const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
-  V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : "");
+  // The sentence over This week already says when work would stop, from one forecast; a second warning here could disagree with it.
+  const weekTold = weekList(S?.extra ?? {}).length > 0;
+  V("limitLine").html = (usageCard || weekTold ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : "");
   $("limitLine").hidden = false;
 
   // Accounts: pace first, then the five steps with the jobs that sit on each.
@@ -3882,7 +3893,7 @@ function loadLadderView(d) {
   // What each week left unused at its last reset, in both modes (in Make it last until reset it is also in each line).
   const unusedTxt = pw.filter((w) => w.unusedAtLastReset && typeof w.unusedAtLastReset.unused === "number").map((w) => `${w.name} ${pcs(w.unusedAtLastReset.unused)} (${day(Date.parse(w.unusedAtLastReset.at))})`);
   const unusedLine = () => !alOn && unusedTxt.length ? line("mute", "ok", `Left unused at the last reset: ${unusedTxt.join(", ")}.`) : "";
-  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + (usageCard ? "" : warnLines()) + allowLines(true); // the run-out warning has one home: Needs you
+  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + (usageCard || weekTold ? "" : warnLines()) + allowLines(true); // the run-out warning has one home: Needs you
   // Each account's own pace facts go under its row: the weekly goal, a fast spend, a goal reached, the 5 h forecast.
   // The week's forecast is the row's own (one source), so it is not repeated here.
   const pn = {}, addN = (k, t) => { if (k && t) (pn[k] ??= []).push(t); };
