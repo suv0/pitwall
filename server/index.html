@@ -322,14 +322,15 @@ td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jo
 .team .pact{margin-left:auto;display:flex;gap:8px}
 .team details>summary{cursor:pointer;color:var(--dim);font-size:13px;padding:6px 0 0 42px;width:max-content}
 .team .prow{display:grid;grid-template-columns:128px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0 8px 42px}
-@media(max-width:820px){.team .prow{grid-template-columns:minmax(0,1fr) auto;padding-left:0}.team .prow>.pill{grid-column:1/-1;justify-self:start}.team details>summary{padding-left:0}.team .pact{margin-left:42px}}
+@media(max-width:820px){.team .prow{grid-template-columns:minmax(0,1fr) auto;padding-left:0}.team .prow>.pill{grid-column:1/-1;justify-self:start}.team details>summary{padding-left:0}.team .pact{margin-left:42px}
+  .team .ptop{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:2px 10px}.team .ptop>.pname{grid-column:2;grid-row:1}.team .ptop>.pcount{grid-column:2;grid-row:2}.team .ptop>.pact{grid-column:3;grid-row:1/span 2;margin-left:0}.team .ptop>details,.team .ptop>details[open]{grid-column:2/-1;grid-row:3}.team .ptop>.av{grid-row:1}}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-weight:600;font-size:13px;color:var(--dim);padding:6px 12px 8px 0;border-bottom:1px solid var(--line)}
 td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line2);vertical-align:top;overflow-wrap:anywhere}
 td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
 tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
-@media (max-width:600px){table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
+@media (max-width:600px){#bldRecent tr:has(>td.empty){display:block}table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
 tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
@@ -1890,7 +1891,7 @@ function builder(x) {
   // The start switch and the active job are independent: pausing never means the current job ended.
   const job = d.job ?? b.job, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = job ? `Running: ${job.kind ?? "job"} ${targetText(job.target, job.kind === "build" ? "issue" : "pr")}` : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
+  const work = job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
@@ -2677,7 +2678,7 @@ function tabsSync(page) {
   }
   if (st.flat) {
     strip.hidden = true;
-    for (const pn of all) { pn.hidden = false; pn.removeAttribute("role"); pn.removeAttribute("aria-labelledby"); }
+    for (const pn of all) { const none = ![...pn.children].some((c) => !c.hidden); if (pn.hidden !== none) pn.hidden = none; pn.removeAttribute("role"); pn.removeAttribute("aria-labelledby"); } // empty lines stay; a section with no card takes no room
     return;
   }
   if (!all.some((pn) => pn.dataset.tab === st.cur)) st.cur = (full[0] ?? all[0]).dataset.tab; // its section went away (an old brain)

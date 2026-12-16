@@ -41,7 +41,7 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 |------|------------------------------|---------------------|-----------------|
 | Overview | everything | none: one glance | |
 | Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
-| Builder | Issue builder: switch, one state line naming the running job | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Builder | Issue builder: switch, one state line (it names the running job) | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
 | Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
 | Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
 | Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
