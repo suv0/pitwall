@@ -245,7 +245,7 @@ async function check(browser, width) {
   await page.waitForTimeout(100);
   assert.equal(await dialog.isVisible(), false);
   // Team focus (2.27.0): Focus sends the person and the chosen timer; Add to focus keeps the timer; End focus sends none.
-  await page.evaluate(() => { location.hash = "#reviews"; });
+  await page.evaluate(() => { location.hash = "#reviews/team"; });
   await page.waitForSelector('#teamCard:not([hidden]) [data-focus="+dana"]');
   await page.selectOption("#focusFor", "4");
   await page.click('[data-focus="+dana"]'); await idle();
@@ -259,6 +259,100 @@ async function check(browser, width) {
   await page.click('#teamFocus [data-focus="none"]'); await idle();
   assert.deepEqual(posts.at(-1), { verb: "focus", args: ["none", "0"] });
   await page.evaluate(() => { S.team.focus = null; S.team.people.forEach(p => { p.focused = false; }); render(); });
+  // Sections inside a page (docs/panel-design.md): every tab by click and keyboard, its own address, Back, the
+  // remembered tab, and a refresh that keeps the tab, the scroll, open details and typed text.
+  const sel = (pg) => page.evaluate((pg) => document.querySelector(`#p-${pg}>.tabs [aria-selected="true"]`)?.dataset.t ?? null, pg);
+  const shownPanels = (pg) => page.evaluate((pg) => [...document.querySelectorAll(`#p-${pg} .tabp`)].filter((x) => !x.hidden).map((x) => x.dataset.tab), pg);
+  await page.evaluate(() => { window.__prs = S.prFollowUp; S.prFollowUp = { available: true, rows: [{ n: 8, repo: "example/project", title: "Menu", state: "unknown", url: "https://github.com/example/project/pull/8", unknowns: ["Branch protections not verified"] }] };
+    try { localStorage.clear(); } catch {} location.hash = "#overview"; });
+  await page.waitForFunction(() => route().p === "overview");
+  await page.evaluate(() => { location.hash = "#builder"; });
+  await page.waitForFunction(() => location.hash === "#builder/now");
+  assert.equal(await sel("builder"), "now", "Builder opens at Now");
+  const strip = await page.evaluate(() => { const s = document.querySelector("#p-builder>.tabs"); return { role: s.getAttribute("role"), tabs: [...s.querySelectorAll(".tab")].map((b) => ({ t: b.dataset.t, role: b.getAttribute("role"), ctl: document.getElementById(b.getAttribute("aria-controls"))?.getAttribute("role"), h: b.getBoundingClientRect().height })) }; });
+  assert.equal(strip.role, "tablist");
+  assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "prs", "issues", "history", "upkeep"]);
+  for (const x of strip.tabs) { assert.equal(x.role, "tab"); assert.equal(x.ctl, "tabpanel"); assert.ok(x.h >= 44, `tab ${x.t} is ${x.h} px tall`); }
+  for (const t of ["prs", "issues", "history", "upkeep", "now"]) {
+    await page.click(`#p-builder .tabs .tab[data-t="${t}"]`);
+    assert.equal(await page.evaluate(() => location.hash), "#builder/" + t);
+    assert.deepEqual(await shownPanels("builder"), [t]);
+  }
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#builder/upkeep");
+  assert.equal(await sel("builder"), "upkeep", "Back returns to the tab before");
+  await page.goBack(); await page.waitForFunction(() => location.hash === "#builder/history");
+  assert.deepEqual(await shownPanels("builder"), ["history"]);
+  // Keyboard: Right, Left (wrapping), Home, End move and show; the focus follows.
+  await page.focus('#p-builder .tabs .tab[aria-selected="true"]');
+  for (const [key, want] of [["ArrowRight", "upkeep"], ["ArrowRight", "now"], ["ArrowLeft", "upkeep"], ["Home", "now"], ["End", "upkeep"]]) {
+    await page.keyboard.press(key);
+    assert.equal(await sel("builder"), want, key);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.t), want);
+    assert.deepEqual(await shownPanels("builder"), [want]);
+  }
+  // An address that names a card opens the tab that holds it; old addresses keep working.
+  await page.evaluate(() => { location.hash = "#builder/priorities"; });
+  await page.waitForFunction(() => location.hash === "#builder/priorities");
+  await page.waitForFunction(() => document.querySelector('#p-builder .tab[data-t="issues"]')?.getAttribute("aria-selected") === "true");
+  assert.equal(await page.evaluate(() => document.getElementById("priCard").open), true, "the card opens");
+  await page.evaluate(() => { location.hash = "#follow-up"; }); await page.waitForTimeout(200);
+  assert.equal(await sel("builder"), "prs");
+  await page.evaluate(() => { location.hash = "#settings/who"; }); await page.waitForTimeout(200);
+  assert.equal(await sel("settings"), "who");
+  await page.evaluate(() => { location.hash = "#help/needs-you"; }); await page.waitForTimeout(300);
+  assert.equal(await sel("help"), "parts", "a help link opens the tab with its part");
+  // The menu reopens the tab used last on a page; after 30 minutes, the first tab.
+  await page.evaluate(() => { location.hash = "#reviews/history"; }); await page.waitForTimeout(200);
+  await page.evaluate(() => { location.hash = "#overview"; }); await page.waitForTimeout(150);
+  await page.evaluate(() => { location.hash = "#reviews"; }); await page.waitForTimeout(200);
+  assert.equal(await sel("reviews"), "history");
+  assert.equal(await page.evaluate(() => location.hash), "#reviews/history", "the address names the tab");
+  await page.evaluate(() => { localStorage.setItem("pw.tab.reviews", JSON.stringify({ tab: "history", at: Date.now() - 31 * 60_000 })); location.hash = "#overview"; });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { location.hash = "#reviews"; }); await page.waitForTimeout(200);
+  assert.equal(await sel("reviews"), "now");
+  // Without stored data (storage throws), the first tab still opens.
+  await page.evaluate(() => { window.__ls = Storage.prototype.getItem; Storage.prototype.getItem = () => { throw Error("blocked"); }; location.hash = "#overview"; });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { location.hash = "#builder"; }); await page.waitForTimeout(200);
+  assert.equal(await sel("builder"), "now");
+  await page.evaluate(() => { Storage.prototype.getItem = window.__ls; });
+  // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
+  await page.click('#p-builder .tabs .tab[data-t="prs"]');
+  await page.evaluate(() => { const d = document.querySelector("#followRows details"); d.open = true; window.__d = d.dataset.reviewKey; });
+  await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
+  assert.equal(await sel("builder"), "prs");
+  assert.equal(await page.evaluate(() => document.querySelector(`#followRows details[data-review-key="${CSS.escape(window.__d)}"]`)?.open), true);
+  assert.deepEqual(await page.evaluate(() => [document.getElementById("scroll").scrollTop, scrollY]), await page.evaluate(() => window.__y));
+  await page.click('#p-builder .tabs .tab[data-t="now"]');
+  await page.fill("#bldIssue", "4242"); await page.focus("#bldIssue");
+  await page.evaluate(() => { S.builderDetail.queue = []; render(); render(); });
+  assert.equal(await page.inputValue("#bldIssue"), "4242");
+  assert.equal(await sel("builder"), "now");
+  await page.fill("#bldIssue", "");
+  // A count on a tab says what waits there, in words for a screen reader.
+  const prsMark = await page.evaluate(() => { const b = document.querySelector('#p-builder .tab[data-t="prs"]'); return { n: b.querySelector(".tc").textContent, say: b.getAttribute("aria-label") ?? "" }; });
+  if (prsMark.n) assert.match(prsMark.say, /Your PRs, \d+ need you/);
+  // Settings search finds settings in every tab: the strip steps aside while you search.
+  await page.evaluate(() => { location.hash = "#settings/panel"; }); await page.waitForTimeout(250);
+  const word = await page.evaluate(() => (S.rules?.catalog ?? []).find((r) => r.group && r.label)?.label.split(" ")[0] ?? "");
+  if (word) {
+    await page.fill("#setFind", word);
+    assert.equal(await page.evaluate(() => document.querySelector("#p-settings>.tabs").hidden), true);
+    assert.ok((await shownPanels("settings")).some((t) => t.startsWith("g-")), "a match from a group tab shows");
+    await page.fill("#setFind", "");
+    assert.equal(await page.evaluate(() => document.querySelector("#p-settings>.tabs").hidden), false);
+    assert.equal(await sel("settings"), "panel", "clearing the search returns to the tab you were on");
+  }
+  // A page with one section left shows no strip and draws as one list (an older brain, an empty first day).
+  await page.evaluate(() => { window.__keep = [S.team, S.extra.verdicts, S.scorecard]; S.team = null; S.extra.verdicts = []; S.scorecard = null; location.hash = "#overview"; });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { location.hash = "#reviews"; }); await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => document.querySelector("#p-reviews>.tabs").hidden), true, "one section: no strip");
+  assert.match(await page.innerText("#verdicts"), /No review history yet/);
+  await page.evaluate(() => { [S.team, S.extra.verdicts, S.scorecard] = window.__keep; S.prFollowUp = window.__prs; location.hash = "#overview"; });
+  await page.waitForTimeout(150);
   // Hand-off states: a sign-in fallback is amber with a copy-only command, nothing started is red, the default stays blue.
   const ho = await page.evaluate(() => {
     const ext = (u, l) => `<a href="${u}">${l}</a>`;
@@ -286,8 +380,15 @@ async function check(browser, width) {
       } };
     grow(S);
   });
+  const every = [];
   for (const p of ["overview", "reviews", "builder", "accounts", "activity", "settings", "help"]) {
     await page.evaluate((p) => { location.hash = "#" + p; render(); }, p);
+    await page.waitForTimeout(150);
+    const tabs = await page.evaluate((p) => { const s = document.querySelector(`#p-${p}>.tabs`); return s && !s.hidden ? [...s.querySelectorAll(".tab")].map((b) => b.dataset.t) : [""]; }, p);
+    for (const t of tabs) every.push([p, t]);
+  }
+  for (const [p, t] of every) {
+    await page.evaluate(([p, t]) => { location.hash = "#" + p + (t ? "/" + t : ""); render(); }, [p, t]);
     await page.waitForTimeout(150);
     await page.evaluate(() => document.querySelectorAll("section.page.on details").forEach((d) => { d.open = true; }));
     await page.waitForTimeout(100);
@@ -303,7 +404,7 @@ async function check(browser, width) {
       }
       return { over, worst, text };
     });
-    assert.equal(wide, null, `${p} scrolls sideways at ${width}: ${JSON.stringify(wide)}`);
+    assert.equal(wide, null, `${p}${t ? "/" + t : ""} scrolls sideways at ${width}: ${JSON.stringify(wide)}`);
   }
   assert.deepEqual(errors, []);
   await page.close();
