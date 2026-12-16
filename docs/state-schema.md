@@ -348,8 +348,8 @@ Each catalog entry with a `key` and a `section` becomes a row on the Settings pa
 Optional fields that make the page easier to read:
 
 - `group`: the card the row sits in. Use a few plain groups (Builder, Reviews, Usage and accounts, ...); `section` then becomes a small heading inside the card. Without `group`, each `section` is its own card.
-- `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows both and brightens the one that is true now.
-- `advanced`: `true` folds the row under "More settings" in its card, `false` keeps it in view. Without it, numbers fold and switches, choices and text boxes show.
+- `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows the one that is true now under the label, and the other in the row's Details with `help`. Without them the page shows the first sentence of `help`. The page's search box matches `label`, `help`, `on`, `off`, `key`, `section`, `group` and the choice labels.
+- `advanced`: `true` folds the row under "More settings" in its group, `false` keeps it in view when the group is opened. Groups start closed; a changed row is also listed under "You changed" at the top. Without it, numbers fold and switches, choices and text boxes show.
 - `dropdown`: `true` shows a `choice` as a drop-down list instead of a row of buttons. Use it when there are more than about four choices.
 - `choiceHelp`: one sentence per choice, such as `{ "empty": "Pushes an empty commit ..." }`. The page shows the sentence for the choice picked now, under the help line.
 - `showWhen`: `{ "key": "<another row's key>", "is": ["comment"] }` shows the row only while that other row holds one of the listed values. The page puts it right under that row, indented, never under "More settings". A hidden row keeps its value, and **Reset all to defaults** still covers it. Use it for a box that only matters for one choice, such as the comment text under a method picker. An unknown `key` shows the row always.
