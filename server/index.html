@@ -193,15 +193,15 @@ details.hz[open] .chips{margin-top:8px}
 .lgrp{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:13.5px;margin-top:6px}
 .lgrp b{font-weight:600}.lgrp .d{color:var(--dim);font-size:13px}
 /* places: Local and remote links */
-.prow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 0;font-size:13.5px}.prow+.prow{border-top:1px solid var(--line2)}
-.prow .pg{min-width:150px;font-weight:600}
+.aprow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 0;font-size:13.5px}.aprow+.aprow{border-top:1px solid var(--line2)}
+.aprow .pg{min-width:150px;font-weight:600}
 .plink{display:inline-flex;align-items:center;gap:6px;color:var(--fg);white-space:nowrap}a.plink:hover{color:var(--accent);text-decoration:none}
 .plink .port{font:500 12px var(--mono);color:var(--dim)}.plink.off{color:var(--dim)}
 .pdown{display:inline-block}.pdown summary{cursor:pointer;color:var(--dim);font-size:13px}.pdown[open] summary{margin-bottom:4px}.pdown .plink{margin-right:12px}
 .pnote{color:var(--dim);font-size:12.5px;margin-left:auto}
 .hbad{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;margin-bottom:8px;border-radius:var(--r);background:var(--bad-bg);border:1px solid oklch(0.68 0.19 25 / .3)}.hbad>div{flex:1;min-width:0}.hbad .dot{margin-top:6px}
 #runIdle a{color:var(--fg)}#running:empty{display:none}.hbad .sub{color:var(--dim);font-size:13.5px}
-#needsOthers:empty{display:none}#healthFine{display:contents}#healthFine details[open]{flex-basis:100%}.prl{font-size:13.5px;color:var(--dim);margin-top:6px}.prl.warn span{color:var(--warn)}.prl a{margin-left:8px}.needfolds{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}.needfolds>*{min-width:0}.needfolds details[open],.needfolds span:has(details[open]){flex-basis:100%}details.others{margin-top:8px}.need .row>details.whatdoes{margin:0 0 0 6px}.need .row>details.whatdoes[open]{flex-basis:100%;margin:4px 0 0}details.others>summary{font-size:13.5px}details.others .needs{margin-top:8px}
+#needsOthers:empty{display:none}#healthFine{display:contents}#healthFine details[open]{flex:1 0 100%}.prl{font-size:13.5px;color:var(--dim);margin-top:6px}.prl.warn span{color:var(--warn)}.prl a{margin-left:8px}.needfolds{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}.needfolds>*{min-width:0}.needfolds details[open],.needfolds span:has(details[open]){flex:1 0 100%}details.others{margin-top:8px}.need .row>details.whatdoes{margin:0 0 0 6px}.need .row>details.whatdoes[open]{flex:1 0 100%;margin:4px 0 0}details.others>summary{font-size:13.5px}details.others .needs{margin-top:8px}
 .who{font-weight:600;color:var(--fg)}
 .qn{font:600 12px var(--mono);color:var(--dim);text-align:center}
 /* Priority and deadline of an issue (2.31): a level you pick and a day you pick, saved on the GitHub issue */
@@ -288,13 +288,13 @@ details.clip[open]>summary .cut{display:none}details.clip:not([open]) .full{disp
 .prog.over i{background:var(--warn)}
 .workMeter{margin-top:6px;max-width:520px;font-size:13px;color:var(--fg)}
 .workMeter .prog{height:7px;margin-top:4px}
-#revRunning{}
+.revsec{margin-top:10px}.skwho .dim{text-transform:none;font-weight:400;letter-spacing:0}details.vr{margin-top:2px}details.vr>summary{padding:2px 0;font-size:12.5px}details.vr div{padding:2px 0}.revsec>.skwho{margin-bottom:2px}#revNowCard .addf{margin-bottom:4px}
 .empty{color:var(--dim);font-size:13px;padding:4px 0}
 /* Team and review focus (2.27.0) */
 .focusbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--info-bg);margin:6px 0 10px}
 .focusbar b{color:var(--info)}.focusbar .sub{margin-top:4px}
 .focushint{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 10px}
-.team .person{border-top:1px solid var(--line2);padding:10px 0}
+.team .person{border-top:1px solid var(--line2);padding:6px 0}.team .ptop details{order:1;min-width:0;max-width:100%}.team .ptop details>summary{font-size:13px;padding:0}.team .ptop details[open]{order:3;flex:1 0 100%}.team .ptop .pact{order:2}.team .av{width:24px!important;height:24px!important;font-size:12px}
 .team .ptop{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .team .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--raise);font-weight:600;flex:none}
 .team .person.on .av{background:var(--info-bg);color:var(--info)}
@@ -670,10 +670,7 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-reviews">
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
-      <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
-      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next moves a PR to the front. Limits still apply.</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
-      <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
-      </div>
+      <div class="card" id="revNowCard"><div class="sh"><h2>Reviews now</h2><a class="qh" href="#help/auto-reviews" aria-label="How Reviews now works" title="How Reviews now works">?</a><span class="note" id="revRunningCount"></span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px;padding-top:0;border-top:0" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revRunning" class="list"></div><div class="revsec" id="revUpBox"><div class="skwho" id="revUpH">Your picks, in order<span class="dim"> · Do next moves a PR to the front. Limits still apply.</span></div><div id="revUp"></div></div><div class="revsec" id="revListBox"><div class="skwho" id="revListH">Waiting</div><div class="list" id="revList"></div></div><div class="empty" id="revEmpty" hidden>No review running and nothing waits. Type a PR number above to review it next.</div></div>
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
       <details class="card fold" id="scoreCard" hidden><summary class="sh"><h2>Reviewer scorecard</h2><span class="note" id="scoreNote"></span></summary><div class="row" style="margin-bottom:8px"><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></details>
@@ -1212,7 +1209,7 @@ function overview(x) {
   const plink = (p) => { const u = safeUrl(p.url), pcx = u && pcOnly(u), port = p.port != null ? `<span class="port">:${esc(p.port)}</span>` : "", tip = esc([p.what, u].filter(Boolean).join(" · "));
     return u && !pcx ? `<a class="plink" href="${esc(u)}" target="_blank" rel="noopener" title="${tip}">${dot(p.up === true ? "g" : "a")}${esc(p.name)}${port} ↗</a>` : `<span class="plink off" title="${tip}">${dot("a")}${esc(p.name)}${port}${pcx ? " <span class=\"dim\">(PC only)</span>" : ""}</span>`; };
   V("places").html = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note, down = ps.filter((p) => p.up === false), up = ps.filter((p) => p.up !== false);
-    return `<div class="prow"><b class="pg" title="${esc(note ?? "")}">${esc(g)}</b>${up.map(plink).join("")}${down.length ? `<details class="pdown" data-review-key="places:${esc(g)}"><summary>${down.length} not running</summary>${down.map((p) => `<span class="plink off" title="${esc(p.what ?? "")}">${dot("r")}${esc(p.name)}${p.port != null ? `<span class="port">:${esc(p.port)}</span>` : ""}</span>`).join("")}</details>` : ""}${note ? `<span class="pnote">${esc(note)}</span>` : ""}</div>`; }).join("");
+    return `<div class="aprow"><b class="pg" title="${esc(note ?? "")}">${esc(g)}</b>${up.map(plink).join("")}${down.length ? `<details class="pdown" data-review-key="places:${esc(g)}"><summary>${down.length} not running</summary>${down.map((p) => `<span class="plink off" title="${esc(p.what ?? "")}">${dot("r")}${esc(p.name)}${p.port != null ? `<span class="port">:${esc(p.port)}</span>` : ""}</span>`).join("")}</details>` : ""}${note ? `<span class="pnote">${esc(note)}</span>` : ""}</div>`; }).join("");
 
   const s7 = (x.stats ?? []).slice(-7), sum = (k) => s7.reduce((a, d) => a + num(d, k), 0);
   const rv = sum("approve") + sum("changes") + sum("comment"), bj = sum("ok") + sum("failed");
@@ -1285,7 +1282,7 @@ function reviewSelector() {
     select.dataset.signature = signature;
   }
   $("revPr").placeholder = catalog ? "PR number or GitHub URL" : "PR number";
-  $("revHint").textContent = catalog ? "Puts this PR first in Up next. It starts when a review slot is free." : "A PR number from the default repository. It goes first in Up next.";
+  $("revHint").textContent = catalog ? "Puts this PR first among your picks. It starts when a review slot is free." : "A PR number from the default repository. It goes first among your picks.";
 }
 // Prefer observed counts. Never present elapsed time as completed work.
 function workMeter(t, elapsed, typical, bare = false) {
@@ -1479,16 +1476,21 @@ function reviews(x) {
   V("revCtl").html = ctl("reviews");
   const prs = S.watcher?.prs ?? [];
   const running = prs.filter(p=>p.status==="active");
-  $("revRunningCount").textContent = running.length ? String(running.length) : "";
-  V("revRunning").html = running.map(reviewRow).join("") || '<div class="empty">No review running.</div>';
+  V("revRunning").html = running.map(reviewRow).join("");
   // A PR in Up next is listed there only (one home); the queue shows the rest.
   const inUp = (p) => unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
-  V("revList").html = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p)).map(reviewRow).join("") || '<div class="empty">Nothing else waits for a review.</div>';
+  const rest = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p));
+  V("revList").html = rest.map(reviewRow).join("");
   upNext("review");
+  // One list: running first, then your picks in order, then the rest. Empty parts take no room; all empty is one sentence.
+  const pickN = S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n)).length : 0, picks = pickN > 0;
+  $("revUpBox").hidden = !picks; $("revListBox").hidden = !rest.length; $("revListH").hidden = !running.length && !picks;
+  $("revEmpty").hidden = !!(running.length || picks || rest.length);
+  $("revRunningCount").textContent = [running.length ? `${running.length} running` : "", picks ? plural(pickN, "pick") : "", rest.length ? `${rest.length} waiting` : ""].filter(Boolean).join(" · ");
   // One verdict can arrive twice: once confirmed on GitHub and once as a local "not verified" record. Show it once.
   const all = x.verdicts ?? [], twin = (v) => v.publication === "unverified" && all.some((o) => o !== v && o.publication !== "unverified" && +o.n === +v.n && repoOf(o.repo) === repoOf(v.repo) && Math.abs(Date.parse(o.t) - Date.parse(v.t)) < 15 * 60_000);
-  V("verdicts").html = verdictRows(all.filter((v) => !twin(v)), histAll ? Infinity : 15) || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
-  V("verdictsMore").html = histAll ? '<button class="small" data-hist="0">Show the last 15 PRs</button>' : verdictRows.more ? `<button class="small" data-hist="1">Show ${plural(verdictRows.more, "older PR")}</button>` : "";
+  V("verdicts").html = verdictRows(all.filter((v) => !twin(v)), histAll ? Infinity : 8) || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
+  V("verdictsMore").html = histAll ? '<button class="small" data-hist="0">Show the last 8 PRs</button>' : verdictRows.more ? `<button class="small" data-hist="1">Show ${plural(verdictRows.more, "older PR")}</button>` : "";
 }
 // Review history, grouped by PR (the PR reviewed last comes first), each review with its round: "Round 4: changes
 // requested". The round is the brain's own number (verdicts[].round) or, without it, the count in the history shown.
@@ -1498,17 +1500,20 @@ function verdictRows(list, limit = Infinity) {
   for (const v of [...list].sort((a, b) => at(a) - at(b))) { const k = key(v); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
   const all = [...groups.values()].sort((a, b) => at(b.at(-1)) - at(a.at(-1)));
   verdictRows.more = Math.max(0, all.length - limit);
-  return all.slice(0, limit).map((g) => g.map((v, i) => {
+  // One row per PR: its latest review, with the earlier rounds folded inside the row.
+  return all.slice(0, limit).map((g) => { const parts = g.map((v, i) => {
     const ev = String(v.event ?? "comment"), cls = ev === "APPROVE" ? "ok" : ev === "REQUEST_CHANGES" ? "warn" : "info";
     const status = v.publication === "unverified" ? "GitHub status not verified" : v.posted === false ? "saved locally" : v.posted === true && ev === "COMMENT" ? "comment posted" : null;
     const text = status ? [v.verdict?.toLowerCase().replaceAll("_", " "), status].filter(Boolean).join(" · ")
       : ev === "REQUEST_CHANGES" ? "changes requested" : ev === "APPROVE" ? "approved" : ev.toLowerCase();
     const round = Number.isInteger(v.round) && v.round > 0 ? v.round : i + 1, many = g.length > 1 || round > 1;
     const pr = prL(v.n, v.repo, safeUrl(v.url) || null), who = !pr.includes('class="by"') && typeof v.author === "string" && v.author.trim() ? ` <span class="by">by ${esc(v.author === S.authors?.me ? "you" : v.author)}</span>` : "";
-    return `<tr${i > 0 ? ' class="vround"' : ""}><td class="t">${esc(when(v.t))}</td><td>${pr}${who}</td><td>${many ? `<span class="small dim">Round ${round}:</span> ` : ""}<span class="pill ${cls}">${esc(text)}</span></td></tr>`;
-  }).reverse().join("")).join("");
+    return { t: v.t, pr: pr + who, verdict: `${many ? `<span class="small dim">Round ${round}:</span> ` : ""}<span class="pill ${cls}">${esc(text)}</span>` };
+  }), last = parts.at(-1), earlier = parts.slice(0, -1).reverse();
+    return `<tr><td class="t">${esc(when(last.t))}</td><td>${last.pr}</td><td>${last.verdict}${earlier.length ? `<details class="more vr" data-review-key="hist:${esc(key(g[0]))}"><summary>${plural(earlier.length, "earlier round")}</summary>${earlier.map((e) => `<div>${e.verdict} <span class="small dim">${esc(when(e.t))}</span></div>`).join("")}</details>` : ""}</td></tr>`;
+  }).join("");
 }
-// Review history: the last 15 PRs, the rest with one button.
+// Review history: the last 8 PRs, the rest with one button.
 let histAll = false; // set by the page click handler ([data-hist])
 // Reviews the daily allowance holds (reviews.paceHeld): queued with the reason, never shown as failures.
 function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
@@ -1645,7 +1650,8 @@ function teamView() {
     const btn = ro ? "" : p.focused ? `<button class="small ghost" data-focus="${f.people.length === 1 ? "none" : "-" + esc(p.login)}">${f.people.length === 1 ? "End focus" : "Remove"}</button>`
       : `<button class="small${f ? "" : " go"}" data-focus="+${esc(p.login)}" title="${f ? "Review their PRs too during this focus" : "Review only " + esc(p.login) + "'s PRs until you end it"}">${f ? "Add to focus" : "Focus"}</button>`;
     const prs = p.prs ?? [], open = teamOpen.has(k) || (p.focused && !teamOpen.has("-" + k));
-    return `<div class="person${p.focused ? " on" : ""}"><div class="ptop"><span class="av" aria-hidden="true">${esc(String(p.login)[0].toUpperCase())}</span><div><div class="pname">${esc(p.login)}${p.focused ? ' <span class="pill info">In focus</span>' : ""}</div><div class="pcount">${bits.length ? bits.join(" · ") : "Nothing waits"}</div></div><div class="pact">${btn}</div></div>${prs.length ? `<details data-team="${esc(k)}"${open ? " open" : ""}><summary>${plural(prs.length, "PR")}${c.approved ? ` · ${c.approved} approved` : ""}</summary>${prs.map(row).join("")}</details>` : ""}</div>`;
+    // One line per person: name, what waits, the PR list (opens below the line) and the focus button.
+    return `<div class="person${p.focused ? " on" : ""}"><div class="ptop"><span class="av" aria-hidden="true">${esc(String(p.login)[0].toUpperCase())}</span><span class="pname">${esc(p.login)}${p.focused ? ' <span class="pill info">In focus</span>' : ""}</span><span class="pcount">${bits.length ? bits.join(" · ") : "Nothing waits"}</span>${prs.length ? `<details data-team="${esc(k)}"${open ? " open" : ""}><summary>${plural(prs.length, "PR")}${c.approved ? ` · ${c.approved} approved` : ""}</summary>${prs.map(row).join("")}</details>` : ""}<div class="pact">${btn}</div></div></div>`;
   };
   V("team").html = people.map(person).join("") || '<div class="empty">No teammates seen yet. They show up once their PRs are open.</div>';
 }
@@ -2647,12 +2653,12 @@ function upNext(kind) {
   if (kind === "build" && S?.buildQueue) return buildQueueView();
   const box = $(kind === "build" ? "bldUp" : "revUp");
   if (kind === "build") { $("bldUpH").textContent = "Up next"; $("bldUpNote").textContent = "builds you picked, in your order"; }
-  box.closest(".card").hidden = !S?.upNext;
+  if (kind === "review") { $("revUpBox").hidden = !S?.upNext; $("reviewForm").hidden = !S?.upNext; } else box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
   if(kind==="review" && S.reviewCatalog){
     const waiting = L.filter(p=>p.status!=="active" && !S.watcher?.prs?.some(r=>r.status==="active" && r.target===p.target));
-    put(box,waiting.length?waiting.map(reviewRow).join(""):'<div class="skempty">No priority reviews waiting. Enter a PR above to queue one.</div>');
+    put(box,waiting.map(reviewRow).join(""));
     return;
   }
   if (kind === "review" && L.some(u => u.target)) {
@@ -2662,7 +2668,7 @@ function upNext(kind) {
   }
   put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo)}${u.title ? " · " + esc(u.title) : ""}</div>${(kind === "review" ? holdFor(u) : u.hold) ? holdBlock(kind === "review" ? holdFor(u) : u.hold, { kind, target: u.target ?? String(u.n), n: u.n }) : `<div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div>`}</div>`
     + `<div class="skact">${unPos(kind, u.n, i, L.length)}<button class="small" data-un="up:${kind}:${u.n}" aria-label="Move ${u.n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${u.n}" aria-label="Move ${u.n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:${kind}:${u.n}" aria-label="Remove ${u.n} from Up next" title="Remove from Up next">✕</button></div></div>`).join("")
-    : `<div class="skempty">Nothing picked. Press Do next on any ${kind === "build" ? "issue" : "PR waiting for review"} to put it here.</div>`);
+    : kind === "build" ? `<div class="skempty">Nothing picked. Press Do next on any issue to put it here.</div>` : "");
 }
 function unSet(kind, nums) { // optimistic: the page shows the new order at once; the brain's answer follows
   const key = kind === "build" ? "buildFirst" : "reviewFirst", by = new Map(unList(kind).map((u) => [u.n, u]));

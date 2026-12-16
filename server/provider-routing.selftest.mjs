@@ -245,7 +245,7 @@ assert.match(element("prLine").innerHTML, /1 with green CI/);
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "" });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
+  ...ctx, plural: (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });
@@ -259,7 +259,8 @@ tab({ verdicts: [{ t: 3, n: 23, event: "APPROVE" }] });
 assert.match(element("verdicts").html, /approved/, "actual GitHub events remain visible");
 // Review history groups by PR, newest first, with the round number; an author only when one is sent.
 tab({ verdicts: [{ t: "2026-01-01T10:00:00Z", n: 31, event: "REQUEST_CHANGES" }, { t: "2026-01-01T11:00:00Z", n: 32, event: "APPROVE" }, { t: "2026-01-01T12:00:00Z", n: 31, event: "APPROVE", author: "carol" }] });
-assert.match(element("verdicts").html, /PR 31.*by carol.*Round 2:.*approved.*PR 31.*Round 1:.*changes requested.*PR 32/s);
+assert.match(element("verdicts").html, /PR 31.*by carol.*Round 2:.*approved.*1 earlier round.*Round 1:.*changes requested.*PR 32/s, "one row per PR, its earlier rounds folded inside");
+assert.equal((element("verdicts").html.match(/PR 31/g) ?? []).length, 1, "a PR is listed once in the history");
 assert.doesNotMatch(element("verdicts").html.split("PR 32")[1], /Round|class="by"/, "one review: no round, and no empty author");
 const aggregate = runInNewContext(server.slice(server.indexOf("function stats("), server.indexOf("\n}", server.indexOf("function stats(")) + 2) + "\nstats", { localDay: (n) => new Date(n).toISOString().slice(0, 10) });
 const day = new Date().toISOString();
