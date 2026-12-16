@@ -130,9 +130,11 @@ No page may be wider than the screen at 390, even with every fold open and long 
 
 The owner's first wish: every account used for its whole week, none expired unused, none empty days early. One sentence on top answers it, worked out from the rows: "Work goes on until about Thu 14:00, then waits until Fri 09:00, when Work resets", or "Claude primary is used up until 18 Dec 18:28; the others carry on." Only what needs attention is coloured. Then one row per account:
 
-    Claude review   [██████░░░░░░▒▒▒▒▒░░░]   22% now · about 61% at reset   resets Tue 22 Dec 00:00 (in 5 days)
+    Claude review   5 hour [███████░░░░░░░░░░░░░]   28% now   resets today 11:00 (in 2 h)
+                    Week   [██████▒▒▒▒▒▒▒▒░░░░░]   22% now   resets Tue 22 Dec 00:00 (in 5 days)
                     Takes most reviews and builds now, because it has the most room left.
 
+- Every limit that can stop the account has its own bar: the 5 hour limit above the week, on Overview and Accounts. Never merge them or put one only in words.
 - The solid bar is used now; the light part is where it will land at its reset at the current pace.
 - The words say the verdict: "on track", "about 39% would expire unused", "runs out around Sat 19 Dec 22:00, 1 day early", "used up until 08:12".
 - The sentence says what the account is doing and why. It comes from the brain when it sends one (`accounts[].plan`, see docs/state-schema.md) and otherwise from what it runs now and its mode ("Off for jobs: kept for your own chats").

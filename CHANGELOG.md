@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Accounts and Overview: an account with a 5 hour limit and a weekly limit shows a bar for each, with its own reset time. Before, the 5 hour limit was only words.
+
 - **Tabs inside long pages.** Reviews (Now, Team, History), Builder (Now, Your PRs, Issues, History, Upkeep), Settings (You changed, Who does the work, one tab per group, This panel) and How it works (Start here, Each part, Full guide) show one screen of what you came for instead of a long page. Overview, Accounts and Activity stay one page.
   - The part's switch and its state line stay above the tabs. A tab with something that needs you shows a count (Your PRs, Issues) or a word (Focus, Paused), and the Overview still shows it.
   - Each tab has its own address (`#builder/prs`), so Back and shared links work; old addresses such as `#follow-up` and `#builder/priorities` open the right tab and card. The menu reopens the tab you used last on a page for 30 minutes.
