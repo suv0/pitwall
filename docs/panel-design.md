@@ -27,11 +27,41 @@ Six pages and help. "PR follow-up" is merged into Builder: it showed the same PR
 | Page | Leads with | Then | Folded (Details) |
 |------|-----------|------|------------------|
 | Overview | Needs you | Running now (idle parts in its heading), This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
-| Reviews | The switch with its one-line state | Reviews now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), Review history (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
-| Builder | The switch with the running job | Your PRs (needs you, moving; two lines each), Build queue (with Build next), Recent jobs (6) | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Issues on hold (one line with counts), Priorities and deadlines, Additional repositories, Issue sync |
+| Reviews | The switch with its one-line state | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
+| Builder | The switch with its one-line state | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
 | Accounts | One sentence, then one row per account | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
-| Settings | A search box, then You changed | Who does the work, the groups, This panel | Every group (one line with its summary), each setting's Details, More settings |
+| Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
+
+## Sections inside a page (tabs)
+
+A long page is split into a few sections, each behind a tab, so a page shows one screen of what you came for. Decided on 16 Dec 2026 from the sources named below.
+
+| Page | Above the tabs (always seen) | Tabs, in this order | Mark on the tab |
+|------|------------------------------|---------------------|-----------------|
+| Overview | everything | none: one glance | |
+| Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
+| Builder | Issue builder: switch, one state line naming the running job | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
+| Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
+| Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
+| How it works | | **Start here** (one round, why nothing runs, how it connects) · **Each part** · **Full guide** | |
+
+Rules:
+
+- **When a page gets tabs.** Only when it is longer than about one and a half screens at 1440 with real data, and its parts are independent: nobody reads two of them side by side (NN/g "Tabs, used right"; GOV.UK tabs). One level only, never tabs inside tabs (menu breadth beats depth: Miller 1981, Kiger 1984, Larson and Czerwinski 1998). At most eight on a page (Carbon).
+- **Nothing urgent only inside a closed tab.** Whatever needs the owner is above the tabs, on the tab as a count or a word, and on the Overview (Needs you, Running now, the band). The tab's count is in its accessible name in words ("Your PRs, 9 need you") (GOV.UK: hidden content goes unnoticed; Atlassian: page-wide information above the tab line).
+- **The switch stays on top.** A part's On, Paused, Stopped switch and its one line of state sit above the tabs on every tab (Atlassian).
+- **Which tab opens.** The first tab is the one used most: Now, You changed (or Who does the work when nothing is changed), Start here (NN/g: the default tab holds the high-use content). The menu opens a page at the tab you used last on it, for 30 minutes in this browser; after that, or without stored data, the first tab.
+- **Addresses.** Every tab has its own address, `#page/tab` (`#builder/prs`, `#settings/who`), so Back steps through tabs and a link can be shared. An address that names a card (`#builder/priorities`, `#help/needs-you`) opens the tab that holds it, opens the card and scrolls to it. Old addresses keep working: `#follow-up` opens Builder at Your PRs.
+- **Empty sections.** A tab whose section has nothing to show is hidden. When a page has one section with something in it, it shows no strip and draws the page as one list, empty lines included ("No review history yet"). The tab you are on is never hidden under you; it goes when you leave it.
+- **The 10 second refresh** never changes the tab, never scrolls, never closes what is open and never touches typed text. It may update a count on a tab; it never adds or removes the strip while you are on the page (change blindness: Simons and Rensink 2005).
+- **Search in Settings** looks in every tab: while the box has words, the strip steps aside and every match shows, from every tab, with its group name.
+- **Computer and phone** get the same words in the same order. On a phone the strip scrolls sideways, with a fade at the cut edge that shows more tabs exist; each tab is 44 px tall. The strip sticks under the header while you scroll, and a jump to a card leaves room for it (Carbon, Primer, Material scrollable tabs).
+- **Keyboard and screen reader**: the W3C ARIA tabs pattern. Left and Right move between tabs (Up and Down still scroll), Home and End go to the first and last, Tab goes into the section. A tab shows itself as soon as it has focus, since its content is already drawn. The selected tab has two cues: bold text and an underline (NN/g).
+- **Older brains**: a part the state does not send hides, and its tab with it. A page left with one section shows no strip.
+
+Evidence disagrees on two points. NN/g prefers tabs on a computer and accordions on a phone; Carbon and Primer keep tabs on phones and let them scroll. GOV.UK prefers one long page with headings over tabs. The warnings that tabs hide content are expert advice, not experiments. Pitwall keeps one design for both widths (the owner uses both) and uses tabs only on the four pages that are long and made of independent parts.
 
 ## The one home of every fact
 
