@@ -139,7 +139,7 @@ assert.ok(sig.signInDays("10 Jan 2099 20:29 BD") > 7 && sig.signInDays("not a da
 assert.ok(page.indexOf('id="setFind"') < page.indexOf('id="setChanged"') && page.indexOf('id="setChanged"') < page.indexOf('id="whoCard"') && page.indexOf('id="whoCard"') < page.indexOf('id="providerSettings"') && page.indexOf('id="providerSettings"') < page.indexOf('id="rules"') && !page.includes("switches on</div>"), "Settings order: search, changed, who, groups");
 const rr = page.slice(page.indexOf("function ruleRow("), page.indexOf("// A row, then the rows that depend on it"));
 assert.ok(rr.includes("(v ? r.on : r.off)") && rr.includes('"When off: "') && rr.includes("<summary>Details</summary>"), "a switch says what it does now; the other position is in Details");
-assert.ok(page.includes('<details class="card sgrp" data-sg=') && !page.includes('data-sview='), "setting groups are closed folds; no Changed-only view");
+assert.ok(page.includes('data-tab="g-${slug(g)}"') && page.includes('<div class="card sgrp" data-sg=') && !page.includes('data-sview='), "each setting group is a tab of its own (docs/panel-design.md); no Changed-only view");
 assert.ok(!page.includes('id="limitDecisions"') && page.includes('<details class="card fold" id="effCard">'), "Accounts: limits first, AI efficiency folded");
 // u1: Setup names repositories and shows modes as labelled options.
 assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.includes("Disconnect…") && page.includes('"Check coding agents"'), "Setup repository modes");
