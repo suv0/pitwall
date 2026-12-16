@@ -4,6 +4,14 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Tabs inside long pages.** Reviews (Now, Team, History), Builder (Now, Your PRs, Issues, History, Upkeep), Settings (You changed, Who does the work, one tab per group, This panel) and How it works (Start here, Each part, Full guide) show one screen of what you came for instead of a long page. Overview, Accounts and Activity stay one page.
+  - The part's switch and its state line stay above the tabs. A tab with something that needs you shows a count (Your PRs, Issues) or a word (Focus, Paused), and the Overview still shows it.
+  - Each tab has its own address (`#builder/prs`), so Back and shared links work; old addresses such as `#follow-up` and `#builder/priorities` open the right tab and card. The menu reopens the tab you used last on a page for 30 minutes.
+  - Settings search finds settings in every tab. A tab with nothing in it is hidden, and a page with one part left (a small brain, an empty first day) shows no tabs.
+  - Keyboard: Left, Right, Home and End. On a phone the tabs scroll sideways with a fade at the edge, stick under the header and are 44 px tall. The 10 second refresh never changes the tab, the scroll, what is open or what you typed.
+  - On a phone, Team rows are a tidy grid with Focus on the right, and "No jobs yet" is one line.
+  - The reasons, and the sources they come from, are in [docs/panel-design.md](docs/panel-design.md), "Sections inside a page".
+
 ## 2.31.0
 
 - Accounts: If limits run low is folded, with the usage mode on its closed line, and no longer repeats the run-out warning that Needs you shows.

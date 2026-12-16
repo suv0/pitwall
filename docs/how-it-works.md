@@ -24,6 +24,12 @@ Every field in the state is optional. A part the brain does not report is hidden
 
 If the brain stops answering, the page dims and a banner says when the last update came. It never shows a green "all good" while it is not live.
 
+### Tabs inside a page
+
+Reviews, Builder, Settings and this page are split into a few tabs under the part's switch, so a page shows one screen of what you came for. The switch and its state line stay above the tabs. A tab with something that needs you shows a count (Your PRs 9, Issues 23), and the Overview shows it too. A tab with nothing in it is hidden; a page with only one part shows no tabs at all.
+
+Each tab has its own address, such as `#builder/prs`, so Back steps through tabs and a link opens the right one. The menu opens a page at the tab you used last on it, for 30 minutes; after that, at the first tab. The 10 second refresh never changes the tab. With the keyboard, Left and Right move between tabs, Home and End go to the first and last. On a phone the tabs scroll sideways; a fade at the edge shows there are more.
+
 ## Needs you
 
 The top of the Overview. It lists only things a person can act on. Each card says who is on it:
@@ -87,7 +93,7 @@ The Overview checks Docker, the build stack, the review base, the watch keeper, 
 
 ## Auto reviews
 
-The Reviews page is for the review watcher. About every five minutes it looks at your repositories. A PR is reviewed when:
+The Reviews page is for the review watcher: its switch on top, then three tabs, **Now** (running, your picks, waiting, and a box to add a PR), **Team** and **History** (review history and the scorecard). About every five minutes it looks at your repositories. A PR is reviewed when:
 
 - it is open and not a draft,
 - its author is on your trusted list,
@@ -127,7 +133,7 @@ Catch rate, false alarms and found later count only reviews whose PR is merged o
 
 ### Team and focus
 
-The **Team** card at the top of Reviews lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
+The **Team** tab of Reviews (it says Focus while one is on) lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
 
 - **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
 - **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
@@ -144,10 +150,10 @@ The Builder page is for the builder. About every five minutes it looks at GitHub
 - **finish**: a brain may also send finish jobs, which ready a PR to be merged.
 - **merge**: merges an approved PR whose checks are green. It is off in the starter builder until you turn it on.
 
-The page has these parts:
+The page has the switch on top and five tabs under it: **Now** (the running job and the Build queue), **Your PRs**, **Issues** (the issues it won't build now, and Priorities and deadlines), **History** (recent jobs) and **Upkeep** (Review base, Docker auto-start, Issue sync and Additional repositories). Its parts:
 
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
-- **The running job**, under the switch, with its log. **Tell this job something** opens a box for an instruction, which the job reads between steps. It is there only while a job runs.
+- **The running job**, first on Now, with its log. **Tell this job something** opens a box for an instruction, which the job reads between steps. It is there only while a job runs.
 - **Your PRs**: what needs you first, then what is moving; PRs waiting on someone else fold into one line. See [Your PRs](#your-prs).
 - **Build next**, at the top of the Build queue: type an issue number to put that issue first.
 - **Patches saved on this PC, not pushed**: a patch a coding agent wrote earlier and nothing has pushed. Each row says when it was saved, what its own check found and when, and what happens next: usually the issue is on hold, and when it is built again the builder starts from the patch and checks it before anything is pushed. If the agent's provider is out of limit, the row says so: nothing is running on it. Patches older than a day fold away.
@@ -185,7 +191,7 @@ Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. 
 
 ## Issues the builder holds back
 
-Below the queue is one closed line, for example "99 assigned issues it won't build now · 22 your call · 1 to close · 72 waiting". Open it for the issues, sorted by what you do about them; Needs your call comes first and open:
+They are on the Builder's **Issues** tab, which counts the ones that are your call. One line sums them up, for example "99 assigned issues it won't build now · 22 your call · 1 to close · 72 waiting", and the issues follow, sorted by what you do about them; Needs your call comes first and open:
 
 - **Needs your call**: only you can decide. The "Needs review" label holds an issue here until you look. **Okay it** takes the label off and puts the issue next in line. Failed issues land here too. Some rows carry a short hint written by a cheap model; it is a hint, and you decide.
 - **Close it, nothing left to build**: the work is already done. **Close** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
@@ -224,7 +230,7 @@ Privacy: it keeps what it learns on this PC in ~/.tokeneconomizer, its few model
 
 ## Settings
 
-The page starts with a search box: type a word ("merge", "label", "usage") and only the settings that match show. Under it, **You changed** lists every setting that differs from its default, with its controls. Then one closed line per group (for example Builder, Reviews, Usage and accounts) with how many settings it has, how many you changed and its parts; open one to see its settings. The brain decides which settings exist.
+The page starts with a search box: type a word ("merge", "label", "usage") and the settings that match show from every tab at once. Under it are the tabs: **You changed** lists every setting that differs from its default, with its controls; **Who does the work** sets the model per role; then one tab per group (for example Builder, Reviews, Usage and accounts), and **This panel** (where it runs, colours, updates). The brain decides which settings and groups exist.
 
 Each setting says in one sentence what it does in its current position; **Details** under it has the other position and the longer text. Numbers, such as time limits, fold under **More settings** in their group.
 
