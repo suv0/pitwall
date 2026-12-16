@@ -699,7 +699,7 @@ a.qh{width:24px;height:24px}
       <div class="card" id="weekCard"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">open a row for its settings and sign-in</span></div>
         <div id="weekHead"></div><div class="wk" id="weekRows" style="padding:0"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
-      <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
+      <details class="card fold" id="ladderCard" data-review-key="limits-low" hidden><summary class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></summary><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></details>
       <details class="card fold" id="wiwCard" hidden><summary class="sh"><h2>Usage by task</h2><span class="note" id="wiwNote">which jobs used each limit</span></summary><div id="wiw"></div></details>
       <div class="card"><div class="sh"><h2>Weekly usage</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
       <details class="card fold" id="effCard">
@@ -3617,8 +3617,8 @@ function loadLadderView(d) {
   const warnBtns = () => notLive() ? "" : `<span class="wbtns"><button class="small" data-do="pause:all" title="Stops new builds and reviews on every provider; running jobs finish.">Pause all</button><button class="small" data-do="pause:reviews" title="Stops new reviews on every provider; builds and fixes keep going.">Pause reviews only</button><button class="small" data-go="reviews" title="Opens Reviews, where you pick whose PRs to review.">Focus</button>${mode === "spread" ? "" : `<button class="small" data-set2="rule.allowance.mode:spread" title="${esc(`Slows new jobs so ${lasts()}; fixes and Build first still run.`)}">Make it last until reset</button>`}</span>`;
   const warnHelp = () => `<details class="more whatdoes" data-review-key="usage-help" style="margin-top:6px"><summary>What each does</summary><span class="sub" style="display:block">Pause all stops new builds and reviews on every provider. Pause reviews only stops new reviews everywhere; builds and fixes go on. Focus reviews only the people you pick.${mode === "spread" ? "" : ` Make it last until reset slows new jobs so ${lasts()}; fixes and Build first still run.`}</span></details>`;
   const warnLines = () => early.length ? `<div class="allgood stale" role="status">${ICON.warn}<span>${esc(`Usage: at this rate ${early.map(warnText).join("; ")}.${mode === "spread" ? "" : " Nothing is slowed down now (Run free)."}`)}${warnBtns()}${notLive() ? "" : warnHelp()}</span></div>` : "";
-  const modeLine = () => line("mute", "ok", mode === "spread" ? "Usage mode: Make it last until reset. Each provider gets a daily share of its week; held jobs start at the next share. Change it in Settings > Usage and pacing."
-    : "Usage mode: Run free. Nothing is slowed down; a job moves to another provider when one is out. Make it last until reset (Settings > Usage and pacing) gives each provider a daily share instead.");
+  const modeLine = () => line("mute", "ok", mode === "spread" ? "Usage mode: Make it last until reset. Each provider gets a daily share of its week; held jobs start at the next share. Change it in Settings."
+    : "Usage mode: Run free. Nothing is slowed down; a job moves to another account when one is used up. Make it last until reset, in Settings, gives each account a daily share instead.");
   const pcs = (x) => x == null ? "?" : `${x > 0 && x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100)}%`;
   const daysTxt = (a) => a.daysLeft < 1 ? `resets ${when(a.resetsAt)}` : `resets in ${Math.floor(a.daysLeft) === 1 ? "1 day" : Math.floor(a.daysLeft) + " days"}`;
   const at = (t) => `${hm(t)}${tzL()}`;
@@ -3671,11 +3671,11 @@ function loadLadderView(d) {
   $("limitLine").hidden = false;
 
   // Accounts: pace first, then the five steps with the jobs that sit on each.
-  $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
+  $("ladderNote").textContent = [pw.length ? (mode === "spread" ? "Make it last until reset" : "Run free: never slowed down") : "", d.at ? `limits read ${when(d.at)}` : ""].filter(Boolean).join(" · ");
   // What each week left unused at its last reset, in both modes (in Make it last until reset it is also in each line).
   const unusedTxt = pw.filter((w) => w.unusedAtLastReset && typeof w.unusedAtLastReset.unused === "number").map((w) => `${w.name} ${pcs(w.unusedAtLastReset.unused)} (${day(Date.parse(w.unusedAtLastReset.at))})`);
   const unusedLine = () => !alOn && unusedTxt.length ? line("mute", "ok", `Left unused at the last reset: ${unusedTxt.join(", ")}.`) : "";
-  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + warnLines() + allowLines(true);
+  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + (usageCard ? "" : warnLines()) + allowLines(true); // the run-out warning has one home: Needs you
   // Each account's own pace facts go under its row: the weekly goal, a fast spend, a goal reached, the 5 h forecast.
   // The week's forecast is the row's own (one source), so it is not repeated here.
   const pn = {}, addN = (k, t) => { if (k && t) (pn[k] ??= []).push(t); };

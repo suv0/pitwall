@@ -4,6 +4,10 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+## 2.31.0
+
+- Accounts: If limits run low is folded, with the usage mode on its closed line, and no longer repeats the run-out warning that Needs you shows.
+
 - **One clear panel.** One design for every page, written down in [docs/panel-design.md](docs/panel-design.md): the five questions the panel answers, in order, and one home for every fact.
   - **This week**, at the top of Accounts and on Overview: one row per account (Claude accounts, Codex, a seat with credits) with how much is used now, where it lands at its reset at the current pace, when it resets, and one sentence: on track, about how much would expire unused, or when it runs out before its reset. It uses the brain's plan (`providerRouting.plan`) when there is one, and the usage history otherwise. Weekly caps show as a tick on the bar. The per-account bars left the account cards, which now hold steering and sign-in.
   - **PR follow-up is now Your PRs on the Builder page.** It showed the same PR rows as the My PRs strip and the same jobs as the Build queue. Each PR is two lines (state and title, then what happens next); the rest is under Details. What needs you comes first, then what is moving; PRs waiting on someone else and drafts fold. Old `#follow-up` links open it.
