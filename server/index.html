@@ -97,6 +97,25 @@ details.more .need{opacity:.85;margin-top:8px}
 .scroll{overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;scrollbar-color:var(--line) transparent}
 .page{display:none;padding:20px 24px 48px;flex-direction:column;gap:24px;max-width:1240px}
 .page.on{display:flex}
+/* Sections inside a page (docs/panel-design.md): one strip of tabs, built from the page's .tabp[data-tab] panels. */
+.tabp{display:flex;flex-direction:column;gap:24px;min-width:0}
+.tabs{position:sticky;top:0;z-index:4;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--bg);margin:-6px -24px -8px;padding:0 24px;border-bottom:1px solid var(--line2);overscroll-behavior-x:contain}
+.tabs::-webkit-scrollbar{display:none}
+.tabs.cut-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.tabs.cut-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.tabs.cut-l.cut-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+button.tab{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 12px;margin:0 0 -1px;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);font:500 14px var(--sans);white-space:nowrap;cursor:pointer}
+button.tab:hover{color:var(--fg);background:none}
+button.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+button.tab .tlab{display:inline-grid}button.tab .tlab::after{content:attr(data-t);font-weight:700;visibility:hidden;height:0;overflow:hidden}
+button.tab[aria-selected=true] .tlab{font-weight:700}
+#bldSkipCard details.skips{margin-top:0;border-top:0;padding-top:0}
+button.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.tc{font:600 12px var(--sans);min-width:20px;padding:1px 7px;border-radius:9px;text-align:center;background:var(--raise);color:var(--dim)}
+.tc.warn{background:var(--warn-bg);color:var(--warn)}.tc.bad{background:var(--bad-bg);color:var(--bad)}.tc.info{background:var(--info-bg);color:var(--info)}
+.scroll:has(.page.on>.tabs:not([hidden])){scroll-padding-top:58px}
+#rules:not(:has(>:not([hidden]))){display:none}
+
 
 /* controls */
 button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none;display:inline}
@@ -303,14 +322,15 @@ td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jo
 .team .pact{margin-left:auto;display:flex;gap:8px}
 .team details>summary{cursor:pointer;color:var(--dim);font-size:13px;padding:6px 0 0 42px;width:max-content}
 .team .prow{display:grid;grid-template-columns:128px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0 8px 42px}
-@media(max-width:820px){.team .prow{grid-template-columns:minmax(0,1fr) auto;padding-left:0}.team .prow>.pill{grid-column:1/-1;justify-self:start}.team details>summary{padding-left:0}.team .pact{margin-left:42px}}
+@media(max-width:820px){.team .prow{grid-template-columns:minmax(0,1fr) auto;padding-left:0}.team .prow>.pill{grid-column:1/-1;justify-self:start}.team details>summary{padding-left:0}.team .pact{margin-left:42px}
+  .team .ptop{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:2px 10px}.team .ptop>.pname{grid-column:2;grid-row:1}.team .ptop>.pcount{grid-column:2;grid-row:2}.team .ptop>.pact{grid-column:3;grid-row:1/span 2;margin-left:0}.team .ptop>details,.team .ptop>details[open]{grid-column:2/-1;grid-row:3}.team .ptop>.av{grid-row:1}}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-weight:600;font-size:13px;color:var(--dim);padding:6px 12px 8px 0;border-bottom:1px solid var(--line)}
 td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line2);vertical-align:top;overflow-wrap:anywhere}
 td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
 tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
-@media (max-width:600px){table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
+@media (max-width:600px){#bldRecent tr:has(>td.empty){display:block}table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
 tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
@@ -538,6 +558,11 @@ details.hsec[open]{padding-bottom:12px}
   .control-note{padding:4px 16px}.control-note a{min-height:44px}.ctlmore>summary{width:44px;height:44px}
   #banner{padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))}
   .page{padding:16px max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left));gap:20px}
+  .tabp{gap:20px}
+  .tabs{top:var(--toph,56px);margin:-4px calc(-1 * max(16px,env(safe-area-inset-right))) -6px calc(-1 * max(16px,env(safe-area-inset-left)));padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
+  button.tab{padding:8px 11px}
+  html:has(.page.on>.tabs:not([hidden])){scroll-padding-top:calc(var(--toph,56px) + 58px)}
+  .sgrp div.gh{flex-wrap:wrap;row-gap:2px}
   .card{padding:14px}
   .grid2{grid-template-columns:1fr}
   button,.btn,input,select,summary{min-height:44px}
@@ -663,24 +688,43 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-reviews">
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
+      <div class="tabs" role="tablist" aria-label="Reviews sections" hidden></div>
+      <div class="tabp" data-tab="now" data-label="Now">
       <div class="card" id="revNowCard"><div class="sh"><h2>Reviews now</h2><a class="qh" href="#help/auto-reviews" aria-label="How Reviews now works" title="How Reviews now works">?</a><span class="note" id="revRunningCount"></span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px;padding-top:0;border-top:0" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revRunning" class="list"></div><div class="revsec" id="revUpBox"><div class="skwho" id="revUpH">Your picks, in order<span class="dim"> · Do next moves a PR to the front. Limits still apply.</span></div><div id="revUp"></div></div><div class="revsec" id="revListBox"><div class="skwho" id="revListH">Waiting</div><div class="list" id="revList"></div></div><div class="empty" id="revEmpty" hidden>No review running and nothing waits. Type a PR number above to review it next.</div></div>
+      </div>
+      <div class="tabp" data-tab="team" data-label="Team">
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
+      </div>
+      <div class="tabp" data-tab="history" data-label="History">
       <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
       <details class="card fold" id="scoreCard" hidden><summary class="sh"><h2>Reviewer scorecard</h2><span class="note" id="scoreNote"></span></summary><div class="row" style="margin-bottom:8px"><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></details>
+      </div>
     </section>
 
     <section class="page" id="p-builder">
-      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div><div class="list" id="bldJob"></div>
+      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
+      <div class="tabs" role="tablist" aria-label="Builder sections" hidden></div>
+      <div class="tabp" data-tab="now" data-label="Now">
+      <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form><div id="bldPatches"></div></div>
-      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/your-prs" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
-        <div class="list" id="followRows"></div></div>
       <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div>
         <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><div id="bldUp"></div></div>
-      <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap"><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
+      <div class="card" id="bldNextCard"><div class="sh"><h2 id="bldNextH">Next in line</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div></div>
+      </div>
+      <div class="tabp" data-tab="prs" data-label="Your PRs">
+      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/your-prs" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
+        <div class="list" id="followRows"></div></div>
+      </div>
+      <div class="tabp" data-tab="issues" data-label="Issues">
+      <div class="card" id="bldSkipCard"><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
       <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
         <div id="priList"></div></details>
-      <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
+      </div>
+      <div class="tabp" data-tab="history" data-label="History">
+      <div class="card" id="bldRecentCard"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
+      </div>
+      <div class="tabp" data-tab="upkeep" data-label="Upkeep">
       <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
       <details class="card fold" id="syncCard" hidden>
         <summary class="sh"><h2>Issue sync</h2><a class="qh" href="#help/issue-sync" aria-label="How Issue sync works" title="How Issue sync works">?</a><span class="note" id="syncFoldNote"></span></summary><div class="small dim" id="syncNote"></div>
@@ -692,6 +736,7 @@ a.qh{width:24px;height:24px}
       <div class="grid2">
         <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">Code used for comparison.</div><div id="baseCtl"></div></div>
         <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockCtl"></div></div>
+      </div>
       </div>
     </section>
 
@@ -722,7 +767,8 @@ a.qh{width:24px;height:24px}
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
 
-    <section class="page" id="p-help"><div class="hv">
+    <section class="page" id="p-help"><div class="tabs" role="tablist" aria-label="How it works sections" hidden></div><div class="hv">
+      <div class="tabp" data-tab="start" data-label="Start here">
       <div class="card hero">
         <h1>How Pitwall works</h1>
         <p>Follow a task from issue to merge. Required checks can pause a step while other work continues.</p>
@@ -760,6 +806,8 @@ a.qh{width:24px;height:24px}
         </div>
       </div>
 
+      </div>
+      <div class="tabp" data-tab="parts" data-label="Each part">
       <div class="parts">
         <div class="pcard" id="hv-needs-you"><h2>Needs you</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Overview</span>
@@ -828,7 +876,10 @@ a.qh{width:24px;height:24px}
           <a class="more" href="#help/full-activity">Full details</a></div>
       </div>
 
+      </div>
+      <div class="tabp" data-tab="guide" data-label="Full guide">
       <div class="card md" id="helpBody"><span class="dim">Loading…</span></div>
+      </div>
     </div></section>
 
     <section class="page" id="p-setup"><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
@@ -836,13 +887,17 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-settings">
       <div class="card" id="setTop"><div class="sh"><h2>Settings</h2><a class="qh" href="#help/settings" aria-label="How settings work" title="How settings work">?</a><span class="note">Changes apply at the next check</span><span class="sp"></span><span id="setReset"></span></div>
         <div class="row"><label class="sr" for="setFind">Find a setting</label><input id="setFind" type="search" maxlength="80" placeholder="Find a setting: merge, review, label…" autocomplete="off"></div></div>
-      <div id="setChanged"></div>
-      <details class="card sgrp" id="whoCard" data-sec="who"><summary class="gh"><span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.9"/></svg></span><h2>Who does the work</h2><span class="note gsum" id="whoSum"></span></summary>
-        <div id="providerSettings" hidden></div><div id="whoLimits"></div></details>
+      <div class="tabs" role="tablist" aria-label="Settings sections" hidden></div>
+      <div class="tabp" data-tab="changed" data-label="You changed"><div id="setChanged"></div></div>
+      <div class="tabp" data-tab="who" data-label="Who does the work" id="tpWho">
+      <div class="card sgrp" id="whoCard" data-sec="who"><div class="gh"><span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.9"/></svg></span><h2>Who does the work</h2><span class="note gsum" id="whoSum"></span></div>
+        <div id="providerSettings" hidden></div><div id="whoLimits"></div></div></div>
       <div id="rules" style="display:flex;flex-direction:column;gap:20px"></div>
+      <div class="tabp" data-tab="panel" data-label="This panel" id="tpPanel">
       <div class="card"><div class="sh"><h2>This panel</h2><span class="note">where it runs, its colours and its version</span></div>
         <div id="where" class="small"></div><div id="look"></div>
         <div class="set" id="updCard"><div>Updates <span class="note dim" id="updNote"></span><div id="updBody" class="small"><p class="sub">Checking…</p></div></div></div></div>
+      </div>
     </section>
   </div>
 </main>
@@ -1484,9 +1539,12 @@ function reviews(x) {
   $("revUpBox").hidden = !picks; $("revListBox").hidden = !rest.length; $("revListH").hidden = !running.length && !picks;
   $("revEmpty").hidden = !!(running.length || picks || rest.length);
   $("revRunningCount").textContent = [running.length ? `${running.length} running` : "", picks ? plural(pickN, "pick") : "", rest.length ? `${rest.length} waiting` : ""].filter(Boolean).join(" · ");
+  const nowN = running.length + pickN + rest.length;
+  tabMark("reviews", "now", nowN || "", running.length ? "info" : "", $("revRunningCount").textContent);
   // One verdict can arrive twice: once confirmed on GitHub and once as a local "not verified" record. Show it once.
   const all = x.verdicts ?? [], twin = (v) => v.publication === "unverified" && all.some((o) => o !== v && o.publication !== "unverified" && +o.n === +v.n && repoOf(o.repo) === repoOf(v.repo) && Math.abs(Date.parse(o.t) - Date.parse(v.t)) < 15 * 60_000);
   V("verdicts").html = verdictRows(all.filter((v) => !twin(v)), histAll ? Infinity : 8) || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
+  tabNone("reviews", "history", !all.length && $("scoreCard").hidden);
   V("verdictsMore").html = histAll ? '<button class="small" data-hist="0">Show the last 8 PRs</button>' : verdictRows.more ? `<button class="small" data-hist="1">Show ${plural(verdictRows.more, "older PR")}</button>` : "";
 }
 // Review history, grouped by PR (the PR reviewed last comes first), each review with its round: "Round 4: changes
@@ -1621,6 +1679,7 @@ let focusHours = 0; const teamOpen = new Set();
 function teamView() {
   const t = S.team, card = $("teamCard");
   card.hidden = !t;
+  tabMark("reviews", "team", t && teamFocus() ? "Focus" : "", "info", t && teamFocus() ? focusSummary() : "");
   if (!t) return;
   const f = teamFocus(), people = t.people ?? [], timers = Array.isArray(t.timers) && t.timers.length ? t.timers : [0, 1, 2, 4, 8, 24, 72];
   const ro = notLive() || !!S.monitoring, pending = people.reduce((n, p) => n + (p.counts?.pending ?? 0), 0);
@@ -1695,6 +1754,8 @@ function followUp() {
   const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank === 0).length, needs = sts.filter((x) => x.rank === 1).length;
   const newest = Math.max(...rows.map((r) => (typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? "")) || 0), 0);
   $("prsCard").hidden = !f.available && !rows.length;
+  tabNone("builder", "prs", !rows.length);
+  tabMark("builder", "prs", needs || "", "warn", needs ? `${needs} need you` : "");
   $("followSummary").textContent = !f.available ? "" : f.localOnly ? "from the builder's own records: GitHub was not checked" :
     `${plural(rows.length, "open PR")}: ${needs} need you, ${moving} moving, ${rows.length - moving - needs - sts.filter((x) => x.rank >= 3).length} waiting${newest ? " · GitHub " + checkedAgo({ checkedAt: newest }) : ""}${stale ? " · may be out of date" : ""}`;
   const repoOfRow = (p) => p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"";
@@ -1844,10 +1905,8 @@ function builder(x) {
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `${b.checkedMin == null ? "not checked yet" : "from its check " + ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
-  $("bldNextH").textContent = S.buildQueue ? "Issues on hold" : "Next in line";
-  $("bldNextH").closest(".sh").hidden = !!S.buildQueue; // the summary line below says it, with its counts
-  if (S.buildQueue) $("bldQNote").textContent = "";
-  $("bldNext").closest(".card").hidden = !!S.buildQueue && !(d.skipped ?? []).length;
+  // An older brain without buildQueue sends its own order: Next in line, on Now. The issues it won't build are on Issues.
+  $("bldNextCard").hidden = !!S.buildQueue;
   V("bldNext").html = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${plural(q.length - 8, "more issue")} after these</div>` : "")
     || `<div class="empty">Nothing waiting. Eligible issues appear after a successful check.</div>`;
@@ -1863,11 +1922,16 @@ function builder(x) {
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : ["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute" : "ok";
     t += `<tr><td class="t">${hm(r.t)}</td><td class="jone">${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 90, "dim small inl") : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
+  tabNone("builder", "history", !t);
   V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
   V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only the last 6</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
+  $("baseState").closest(".grid2").hidden = !S.control?.base && !S.control?.docker;
+  const offParts = [["base", "Review base"], ["docker", "Docker auto-start"]].filter(([k]) => S.control?.[k]?.state && S.control[k].state !== "on");
+  const worst = offParts.some(([k]) => S.control[k].state === "stopped") ? "Stopped" : offParts.length ? "Paused" : "";
+  tabMark("builder", "upkeep", worst, worst === "Stopped" ? "bad" : "warn", offParts.map(([k, n]) => `${n} is ${S.control[k].state}`).join(", "));
 }
 // Recent jobs: older days open with one button.
 let recentAll = false; // set by the page click handler ([data-recent])
@@ -2290,12 +2354,15 @@ function rowsWithSections(list, group) {
   for (const r of list.filter((x) => !isDep(x))) { if (r.section && r.section !== group && r.section !== last) h += `<div class="ssec">${esc(r.section)}</div>`; last = r.section; h += rowWithDeps(r); }
   return h;
 }
-const grpOpen = new Map(); // group -> open, as you left it
 let setFind = ""; // the search box under Settings
 const ruleText = (r) => [r.label, r.help, r.on, r.off, r.key, r.section, r.group, ...Object.values(r.choiceLabels ?? {}), ...Object.values(r.choiceHelp ?? {})].join(" ").toLowerCase();
 function rulesPage() {
   const R = S.rules, cat = (R?.catalog ?? []).filter((r) => r.key && (r.group || r.section));
   $("rules").hidden = $("setChanged").hidden = !cat.length;
+  const q0 = setFind.trim().toLowerCase();
+  // Search looks in every tab: the strip steps aside and each tab shows only what matches (docs/panel-design.md).
+  $("p-settings").dataset.search = q0 ? "1" : "";
+  for (const id of ["tpWho", "tpPanel"]) $(id).dataset.miss = q0 && !$(id).textContent.toLowerCase().includes(q0) ? "1" : "";
   if (!cat.length) { V("rules").html = ""; V("setChanged").html = ""; V("setReset").html = ""; return; }
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules,#setChanged")) return; // never redraw under a typing cursor
   const groups = [...new Set(cat.map((r) => r.group ?? r.section))];
@@ -2303,16 +2370,20 @@ function rulesPage() {
   V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length ? "" : "disabled"}>Reset all to defaults</button>` : "";
   // What you changed comes first, with its controls; while you search, only what matches shows, groups opened.
   $("setChanged").hidden = !!q;
+  tabNone("settings", "changed", !changed.length);
+  tabMark("settings", "changed", changed.length || "", "info", changed.length ? `${plural(changed.length, "setting")} changed` : "");
   V("setChanged").html = q ? "" : `<div class="card"><div class="sh"><h2>You changed</h2><span class="note">${changed.length ? `${plural(changed.length, "setting")} differ from the default · ↺ Reset puts one back` : "every setting is at its default"}</span></div>${groups.map((g) => { const rs = changed.filter((r) => (r.group ?? r.section) === g); return rs.length ? `<div class="ssec">${esc(g)}</div>` + rs.map((r) => ruleRow(r, "c-")).join("") : ""; }).join("")}</div>`;
   const hits = q ? cat.filter((r) => ruleVis(r) && ruleText(r).includes(q)) : null;
-  V("rules").html = (q && !hits.length ? `<div class="card"><div class="empty">No setting matches “${esc(setFind.trim())}”.</div></div>` : "") + groups.map((g) => {
+  // Each group is a tab of its own (data-tab "g-" + its name), drawn open: the tab is the fold.
+  const tp = (g, inner) => `<div class="tabp" data-tab="g-${slug(g)}" data-label="${esc(g)}">${inner}</div>`;
+  V("rules").html = (q && !hits.length && $("tpWho").dataset.miss && $("tpPanel").dataset.miss ? `<div class="card"><div class="empty">No setting matches “${esc(setFind.trim())}”.</div></div>` : "") + groups.map((g) => {
     const rows = cat.filter((r) => (r.group ?? r.section) === g && ruleVis(r)), anyMain = rows.some((r) => !isAdv(r)), main = anyMain ? rows.filter((r) => !isAdv(r)) : rows, adv = anyMain ? rows.filter(isAdv) : [];
     const nCh = rows.filter(ruleChanged).length, aCh = adv.filter(ruleChanged).length;
-    if (q) { const h = rows.filter((r) => hits.includes(r)); return h.length ? `<div class="card sgrp"><div class="gh">${groupIcon(g)}<h2>${esc(g)}</h2><span class="note">${plural(h.length, "match", "matches")}</span></div>${h.map((r) => ruleRow(r)).join("")}</div>` : ""; }
+    if (q) { const h = rows.filter((r) => hits.includes(r)); return h.length ? tp(g, `<div class="card sgrp"><div class="gh">${groupIcon(g)}<h2>${esc(g)}</h2><span class="note">${plural(h.length, "match", "matches")}</span></div>${h.map((r) => ruleRow(r)).join("")}</div>`) : ""; }
     const secs = [...new Set(rows.map((r) => r.section).filter((x) => x && x !== g))];
     const sum = [plural(rows.length, "setting"), nCh ? `${nCh} changed` : "", (secs.length ? secs : main.slice(0, 3).map((r) => r.label)).join(", ")].filter(Boolean).join(" · ");
-    return `<details class="card sgrp" data-sg="${esc(g)}"${grpOpen.get(g) ? " open" : ""}><summary class="gh">${groupIcon(g)}<h2>${esc(g)}</h2><span class="note gsum">${esc(sum)}</span></summary>${rowsWithSections(main, g)}`
-      + (adv.length ? `<details class="adv" data-g="${esc(g)}"${(advOpen.has(g) ? advOpen.get(g) : aCh) ? " open" : ""}><summary>More settings (${adv.length})${aCh ? ` <span class="badge">${aCh} changed</span>` : ""}</summary>${rowsWithSections(adv, g)}</details>` : "") + `</details>`;
+    return tp(g, `<div class="card sgrp" data-sg="${esc(g)}"><div class="gh">${groupIcon(g)}<h2>${esc(g)}</h2><span class="note gsum">${esc(sum)}</span></div>${rowsWithSections(main, g)}`
+      + (adv.length ? `<details class="adv" data-g="${esc(g)}"${(advOpen.has(g) ? advOpen.get(g) : aCh) ? " open" : ""}><summary>More settings (${adv.length})${aCh ? ` <span class="badge">${aCh} changed</span>` : ""}</summary>${rowsWithSections(adv, g)}</details>` : "") + `</div>`);
   }).join("");
 }
 async function resetAll() {
@@ -2499,6 +2570,7 @@ function render() {
     settings: [providerRoutingView, settings, rulesPage, lookCard],
   };
   for (const f of views[route().p] ?? []) { try { f(x); } catch (e) { console.error(f.name, e); } }
+  try { tabsSync(route().p); } catch (e) { console.error("tabsSync", e); }
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
@@ -2540,6 +2612,7 @@ function helpScroll() {
   const full = sec.startsWith("full-"), id = full ? sec.slice(5) : sec;
   const el = (!full && document.getElementById("hv-" + id)) || document.getElementById("help-" + id);
   if (!el) return;
+  const pn = el.closest(".tabp"); if (pn && !tabSt("help").flat && tabSt("help").cur !== pn.dataset.tab) { tabSt("help").cur = pn.dataset.tab; tabsSync("help"); }
   const d = el.matches("details") ? el : el.closest("details"); if (d) d.open = true;
   el.scrollIntoView({ block: "start" });
 }
@@ -2556,16 +2629,149 @@ async function loadHelp() {
   if (!helpState.loaded) $("retryHelp").onclick = loadHelp;
   helpScroll();
 }
+// ---- Sections inside a page (docs/panel-design.md, "Sections inside a page") ------------------------------------
+// A page with .tabp[data-tab][data-label] panels gets one strip of tabs (the W3C ARIA tabs pattern), built here from
+// the panels, so every page uses it the same way. A panel with nothing to show is hidden (tabNone, or every
+// child hidden); a page left with one such panel shows no strip and draws as one list. The strip is decided when you
+// arrive and never added or removed by the 10 second refresh; the refresh only updates counts on it.
+const TAB_KEEP_MS = 30 * 60_000; // the menu reopens the tab you used last on a page for this long
+const TABS = {}; // page -> { cur, flat, arrive, sig, marks: { tab: { text, tone, say } } }
+const tabSt = (page) => (TABS[page] ??= { cur: "", flat: false, arrive: true, sig: "", marks: {}, none: {} });
+const tabPage = (page) => $("p-" + page);
+const tabPanels = (page) => [...(tabPage(page)?.querySelectorAll(".tabp[data-tab]") ?? [])];
+const tabStrip = (page) => tabPage(page)?.querySelector(":scope>.tabs");
+const tabEmpty = (pn) => !!TABS[pn.closest(".page")?.id.slice(2)]?.none[pn.dataset.tab] || (pn.closest(".page")?.dataset.search === "1" && pn.dataset.miss === "1")
+  || !!pn.parentElement?.closest("[hidden]:not(.tabp)") || ![...pn.children].some((c) => !c.hidden);
+// A count or a word on a tab, set by the page's draw function: tabMark("builder", "prs", 9, "warn", "9 need you").
+function tabMark(page, tab, text, tone = "", say = "") { tabSt(page).marks[tab] = { text: String(text ?? ""), tone, say }; }
+// A section that has nothing to show, though its card is drawn ("No review history yet."): its tab hides.
+function tabNone(page, tab, none) { tabSt(page).none[tab] = !!none; }
+function tabRemembered(page) {
+  try { const v = JSON.parse(localStorage.getItem("pw.tab." + page) ?? "null"); return v && Date.now() - v.at < TAB_KEEP_MS ? v.tab : ""; } catch { return ""; }
+}
+function tabRemember(page, tab) { try { localStorage.setItem("pw.tab." + page, JSON.stringify({ tab, at: Date.now() })); } catch {} }
+// The panel that holds what an address names: a tab id, a card's data-sec, or a part of How it works.
+function tabTarget(page, sec) {
+  if (!sec) return null;
+  const pn = tabPanels(page).find((x) => x.dataset.tab === sec);
+  if (pn) return { pn, el: null };
+  const el = page === "help" ? (!sec.startsWith("full-") && document.getElementById("hv-" + sec)) || document.getElementById("help-" + sec.replace(/^full-/, ""))
+    : tabPage(page)?.querySelector(`[data-sec="${CSS.escape(sec)}"]`);
+  return el ? { pn: el.closest(".tabp"), el } : null;
+}
+// Draw the strip and show the current panel. Called on arrival, after every draw, and on a tab change.
+function tabsSync(page) {
+  const all = tabPanels(page), strip = tabStrip(page);
+  if (!strip || !all.length) return;
+  const st = tabSt(page), search = tabPage(page).dataset.search === "1";
+  if (search) { // Settings search: every match, from every tab
+    strip.hidden = true;
+    for (const pn of all) { pn.hidden = tabEmpty(pn); pn.removeAttribute("role"); }
+    return;
+  }
+  const full = all.filter((pn) => !tabEmpty(pn));
+  if (st.arrive && (S || page === "help")) {
+    st.arrive = false; st.flat = full.length <= 1;
+    const t = tabTarget(page, route().sec), mem = tabRemembered(page);
+    st.cur = t?.pn?.dataset.tab ?? (full.some((pn) => pn.dataset.tab === mem) ? mem : full[0]?.dataset.tab ?? all[0].dataset.tab);
+    if (!route().sec && !st.flat) history.replaceState(null, "", `#${page}/${st.cur}`);
+  }
+  if (st.flat) {
+    strip.hidden = true;
+    for (const pn of all) { const none = ![...pn.children].some((c) => !c.hidden); if (pn.hidden !== none) pn.hidden = none; pn.removeAttribute("role"); pn.removeAttribute("aria-labelledby"); } // empty lines stay; a section with no card takes no room
+    return;
+  }
+  if (!all.some((pn) => pn.dataset.tab === st.cur)) st.cur = (full[0] ?? all[0]).dataset.tab; // its section went away (an old brain)
+  const shown = all.filter((pn) => pn.dataset.tab === st.cur || full.includes(pn)); // the tab you are on never goes under you
+  const sig = shown.map((pn) => pn.dataset.tab + "=" + pn.dataset.label).join("|");
+  if (st.sig !== sig) {
+    const had = strip.contains(document.activeElement) ? document.activeElement.dataset.t : null;
+    strip.innerHTML = shown.map((pn) => `<button type="button" class="tab" role="tab" id="tab-${page}-${esc(pn.dataset.tab)}" data-t="${esc(pn.dataset.tab)}" aria-controls="tp-${page}-${esc(pn.dataset.tab)}"><span class="tlab" data-t="${esc(pn.dataset.label)}">${esc(pn.dataset.label)}</span><span class="tc" hidden></span></button>`).join("");
+    st.sig = sig;
+    if (had) strip.querySelector(`[data-t="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  }
+  strip.hidden = false;
+  for (const pn of all) {
+    const on = pn.dataset.tab === st.cur;
+    pn.id ||= `tp-${page}-${pn.dataset.tab}`; // a panel with its own id keeps it; the tab points at whichever it has
+    pn.setAttribute("role", "tabpanel"); pn.setAttribute("aria-labelledby", `tab-${page}-${pn.dataset.tab}`);
+    if (pn.hidden !== !on) pn.hidden = !on;
+  }
+  for (const b of strip.querySelectorAll(".tab")) {
+    const on = b.dataset.t === st.cur, m = st.marks[b.dataset.t] ?? { text: "" }, c = b.querySelector(".tc");
+    b.setAttribute("aria-controls", tabPanels(page).find((pn) => pn.dataset.tab === b.dataset.t)?.id ?? "");
+    if (b.getAttribute("aria-selected") !== String(on)) { b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
+    if (c.textContent !== m.text) c.textContent = m.text;
+    if (c.className !== "tc " + (m.tone ?? "")) c.className = "tc " + (m.tone ?? "");
+    c.hidden = !m.text;
+    const say = m.text ? `${b.querySelector(".tlab").dataset.t}, ${m.say || m.text}` : "";
+    if ((b.getAttribute("aria-label") ?? "") !== say) say ? b.setAttribute("aria-label", say) : b.removeAttribute("aria-label");
+    if ((b.title ?? "") !== (m.say ?? "")) b.title = m.say ?? "";
+  }
+  tabCut(strip);
+}
+// A fade at the cut edge says that more tabs exist (on a phone the strip scrolls sideways).
+function tabCut(strip) {
+  const l = strip.scrollLeft > 2, r = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
+  strip.classList.toggle("cut-l", l); strip.classList.toggle("cut-r", r);
+}
+// Keep the reader where they are: when the strip is stuck at the top, the new section starts right under it.
+function tabKeepPlace(page) {
+  const strip = tabStrip(page), prev = strip?.previousElementSibling;
+  if (!strip) return;
+  const stick = parseFloat(getComputedStyle(strip).top) || 0;
+  const natural = prev ? prev.getBoundingClientRect().bottom : tabPage(page).getBoundingClientRect().top;
+  const sr = $("scroll").getBoundingClientRect().top, base = getComputedStyle($("scroll")).overflowY === "visible" ? stick : sr;
+  if (natural < base) { const d = natural - base; $("scroll").scrollBy(0, d); scrollBy(0, d); }
+  strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+// Choose a tab. how: "push" (a click: Back returns here), "replace" (arrow keys), "route" (the address already says it).
+function tabGo(page, tab, how = "push") {
+  const st = tabSt(page);
+  if (st.flat || !tabPanels(page).some((pn) => pn.dataset.tab === tab)) return;
+  const same = st.cur === tab; st.cur = tab; tabRemember(page, tab);
+  if (how === "push" && location.hash !== `#${page}/${tab}`) history.pushState(null, "", `#${page}/${tab}`);
+  if (how === "replace") history.replaceState(null, "", `#${page}/${tab}`);
+  tabsSync(page);
+  if (!same) tabKeepPlace(page);
+}
+// The address changed inside the same page (Back, a link to a card): show its tab and, for a card, scroll to it.
+function tabRoute(page) {
+  const st = tabSt(page), t = tabTarget(page, route().sec);
+  if (!t) return false;
+  if (t.pn && !st.flat) { const same = st.cur === t.pn.dataset.tab; st.cur = t.pn.dataset.tab; tabRemember(page, st.cur); tabsSync(page); if (!t.el && !same) tabKeepPlace(page); }
+  if (t.el) { const d = t.el.matches("details") ? t.el : t.el.closest("details"); if (d) d.open = true; t.el.scrollIntoView({ block: "start" }); }
+  return true;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.(".tabs .tab"); if (!b) return;
+  tabGo(b.closest(".page").id.slice(2), b.dataset.t, "push");
+});
+document.addEventListener("keydown", (ev) => {
+  const b = ev.target.closest?.(".tabs .tab"); if (!b) return;
+  const list = [...b.parentElement.querySelectorAll(".tab")], i = list.indexOf(b);
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key]; // Up and Down still scroll the page
+  if (j == null) return;
+  ev.preventDefault();
+  const n = list[(j + list.length) % list.length];
+  n.focus(); tabGo(n.closest(".page").id.slice(2), n.dataset.t, "replace"); // shown at once: its content is already drawn
+});
+document.addEventListener("scroll", (ev) => { if (ev.target.classList?.contains("tabs")) tabCut(ev.target); }, true);
+addEventListener("resize", () => { const s = document.querySelector(".page.on>.tabs"); if (s) tabCut(s); });
+// On a phone the header sticks to the top, so the strip sticks right under it.
+if (typeof ResizeObserver === "function") new ResizeObserver(() => document.documentElement.style.setProperty("--toph", document.querySelector(".top").offsetHeight + "px")).observe(document.querySelector(".top"));
 function show(keepScroll) {
-  const p = route().p;
+  const p = route().p, prev = show.page; show.page = p;
+  if (!keepScroll && prev === p && tabStrip(p) && route().sec && tabRoute(p)) { setTitle(); return; } // a tab or a card on this page
   document.querySelectorAll(".page").forEach((s) => s.classList.toggle("on", s.id === "p-" + p));
   document.querySelectorAll("nav a").forEach((a) => { a.classList.toggle("cur", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("ptitle").textContent = PAGES[p]; setTitle();
   if (p === "setup") { $("navSetup").hidden = false; if (!keepScroll) setTimeout(() => loadSetup(false)); } // on arrival only (render calls show(true) on every push), after the script has run
   if (p === "help" && !keepScroll) setTimeout(loadHelp); // after the script has run, like Setup
-  if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (p === "help" && helpState.loaded) helpScroll(); }
-  // "#builder/prs" opens a page at one of its cards (data-sec), after the first draw.
-  if (!keepScroll && p !== "help" && route().sec) setTimeout(() => { const el = document.querySelector(`#p-${p} [data-sec="${route().sec}"]`); if (el?.tagName === "DETAILS") el.open = true; el?.scrollIntoView({ block: "start" }); }, 60);
+  if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (tabStrip(p)) { const st = tabSt(p); st.arrive = true; if (prev === p) st.cur = ""; } if (p === "help" && helpState.loaded) helpScroll(); }
+  if (p === "help") tabsSync(p); // the other pages sync after their draw (render), so an undrawn page is never judged empty
+  // "#builder/prs" opens a page at one of its tabs or cards (data-sec), after the first draw.
+  if (!keepScroll && p !== "help" && route().sec) setTimeout(() => { if (!tabRoute(p)) { const el = document.querySelector(`#p-${p} [data-sec="${route().sec}"]`); if (el?.tagName === "DETAILS") el.open = true; el?.scrollIntoView({ block: "start" }); } }, 60);
 }
 addEventListener("hashchange", () => { show(); if (S) render(); }); show();
 
@@ -3067,8 +3273,9 @@ function skTop(rs, key, sh) {
 function skips(list) {
   const wrap = $("bldSkipWrap"), box = $("bldSkip");
   const rows = skRows(list);
-  wrap.hidden = !rows.length;
+  wrap.hidden = $("bldSkipCard").hidden = !rows.length;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
+  tabMark("builder", "issues", by.call.length || "", "warn", by.call.length ? `${by.call.length} ${by.call.length === 1 ? "is" : "are"} your call` : "");
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
   V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
@@ -3262,7 +3469,7 @@ document.addEventListener("click", async (ev) => {
     if (what === "cancel") { if (await act("run-anyway-cancel", [kind, target])) { anywayLocal.delete(target); render(); } return; }
     return runAnyway(kind, target, provider || null);
   }
-  if (t.dataset.go) { if (t.dataset.go === "builder" && t.dataset.gof === "priority") { location.hash = "builder"; render(); $("priCard").open = true; return void requestAnimationFrame(() => $("priCard").scrollIntoView({ block: "start" })); } if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
+  if (t.dataset.go) { if (t.dataset.go === "builder" && t.dataset.gof === "priority") { location.hash = "#builder/priorities"; return; } if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
   if (t.dataset.days) {
     const days = Number(t.dataset.days);
     if (days > 2) {
@@ -3347,8 +3554,8 @@ document.addEventListener("keydown", ev => {
   // Focus only. Selecting Stop or changing a policy needs explicit activation.
   radios[(next+n)%n].focus();
 });
-document.addEventListener("toggle", (ev) => { if (ev.target.matches?.("details.adv[data-g]")) advOpen.set(ev.target.dataset.g, ev.target.open); else if (ev.target.matches?.("details.sgrp[data-sg]")) grpOpen.set(ev.target.dataset.sg, ev.target.open); }, true);
-document.addEventListener("input", (ev) => { if (ev.target.id === "setFind") { setFind = ev.target.value; rulesPage(); } });
+document.addEventListener("toggle", (ev) => { if (ev.target.matches?.("details.adv[data-g]")) advOpen.set(ev.target.dataset.g, ev.target.open); }, true);
+document.addEventListener("input", (ev) => { if (ev.target.id === "setFind") { setFind = ev.target.value; rulesPage(); tabsSync("settings"); } });
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-theme-cycle]")) { const order = ["dark", "light", "auto"], cur = document.documentElement.dataset.theme || "dark"; return setTheme(order[(order.indexOf(cur) + 1) % 3]); }
   const t = ev.target.closest("[data-sreset],[data-theme-set]"); if (!t) return;

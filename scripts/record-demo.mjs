@@ -43,11 +43,15 @@ await click(p.locator("#cfmYes")); await wait(1800);
 await go(p.locator("#revUp")); await wait(1800);
 // 4. Builder: the job, the queue, the PRs it waits on
 await click(p.locator('nav a[data-p="builder"]')); await wait(2000);
-// 4b. Issue sync: run it now and open what it found
+await click(p.locator('#p-builder .tab[data-t="prs"]')); await wait(2000);
+// 4b. Issue sync, on the Upkeep tab: run it now and open what it found
+await click(p.locator('#p-builder .tab[data-t="upkeep"]')); await wait(1200);
+await p.locator("#syncCard summary").click({ timeout: 4000 }).then(() => wait(800), () => {});
 if (await p.locator("#syncCard").isVisible()) { await click(p.locator("#syncBtn")); await wait(3200); await p.locator("#syncDet summary").click({ timeout: 4000 }).then(() => wait(2000), () => {}); }
 await p.mouse.wheel(0, 700); await wait(1800);
 // 5. Settings: turn a switch on (its On line lights up), change a number under More settings (open in the demo, it holds a change), then Reset all
 await click(p.locator('nav a[data-p="settings"]')); await wait(1800);
+await click(p.locator('#p-settings .tab[data-t="g-builder"]')); await wait(1200);
 await click(p.locator('button[data-set2="rule.builder.mergeReady:true"]')); await wait(2200);
 const waitBox = p.locator('input[data-rule="builder.waitForReviewsMin"]');
 await click(waitBox); await p.keyboard.press("Control+A"); await p.keyboard.type("0", { delay: 120 }); await p.keyboard.press("Enter"); await wait(1800);
@@ -60,7 +64,7 @@ await p.mouse.wheel(0, 650); await wait(2600);
 await p.mouse.wheel(0, 650); await wait(2400);
 console.log("seconds:", (Date.now() - t0) / 1000, "errors:", errs);
 // Stills: Settings on a computer, Overview on a phone
-await p.goto(URL + "/#settings"); await p.waitForSelector("#rules details.sgrp"); await wait(800);
+await p.goto(URL + "/#settings"); await p.waitForSelector("#p-settings .tabs .tab"); await wait(800);
 await p.screenshot({ path: join(OUT, "settings.png") });
 await p.goto(URL + "/#help"); await p.waitForSelector("#hv-needs-you"); await wait(1200);
 await p.screenshot({ path: join(OUT, "help.png") });

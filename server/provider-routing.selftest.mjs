@@ -59,6 +59,7 @@ const state = structuredClone(demo.state());
 const ctx = {
   S: state, $: element, V: element, document: { activeElement: null },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
+  tabMark: () => {}, tabNone: () => {}, // the page draw functions mark their tab; the tab strip itself is tested in scripts/dashboard-actions.cjs
   when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
   plural: (n, w, ws) => `${n} ${n === 1 ? w : ws ?? w + "s"}`,
 };

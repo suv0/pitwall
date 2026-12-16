@@ -38,10 +38,11 @@ The **How it works** page in the panel shows this round with the lit step moving
 - **Dark or light.** A switch under the page list goes Dark, Light or Match system and remembers your choice; every colour pair passes WCAG AA in both.
 - **Up next and Issue sync.** Pick which reviews and builds go first and in what order; a daily sync checks your open issues against the newest docs and proposes changes for your Okay.
 - **Honest when it's not live.** If the server stops answering, the page dims and says when it last updated, instead of showing an old all-clear.
+- **Short pages.** Reviews, Builder and Settings split into a few tabs under each switch; anything that needs you shows as a count on its tab and on the Overview.
 - **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels. Add it to the home screen and it opens full screen with its own icon.
 
 <p align="center"><img src="docs/overview.png" alt="Overview in demo mode: one needs-you card, the running reviews and build, and each account's limits" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
-<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch, Issue sync, the running build and Up next" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: a summary of switches on and settings changed with Reset all to defaults, then one card per group where each switch says what On and Off do" width="430"></p>
+<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch on top, then the Now, Your PRs, Issues, History and Upkeep tabs, with the running build and saved patches on Now" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
 
 <p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and Windows shows a notification when something breaks, and a button press sends a whitelisted command back" width="900"></p>
 
@@ -143,8 +144,8 @@ With phone access on (see Security model), open the panel in Safari on iPhone or
 
 Every page on a phone (demo mode, made-up data):
 
-<p align="center"><img src="docs/phone/overview.png" alt="Overview on a phone: a needs-you card with its buttons and the running reviews" width="180">&nbsp;<img src="docs/phone/reviews.png" alt="Reviews on a phone: the review watcher switch and the waiting PRs" width="180">&nbsp;<img src="docs/phone/builder.png" alt="Builder on a phone: the builder switch, Issue sync and the running build" width="180"></p>
-<p align="center"><img src="docs/phone/accounts.png" alt="Limits on a phone: each account's 5-hour and weekly use with Auto, Prefer, Avoid and Off" width="180">&nbsp;<img src="docs/phone/activity.png" alt="Activity on a phone: what the agents did, newest first" width="180">&nbsp;<img src="docs/phone/settings.png" alt="Settings on a phone: the summary card and switches that say what On and Off do" width="180"></p>
+<p align="center"><img src="docs/phone/overview.png" alt="Overview on a phone: a needs-you card with its buttons and the running reviews" width="180">&nbsp;<img src="docs/phone/reviews.png" alt="Reviews on a phone: the review switch, then the Now, Team and History tabs" width="180">&nbsp;<img src="docs/phone/builder.png" alt="Builder on a phone: the builder switch, then tabs that scroll sideways, starting with Now" width="180"></p>
+<p align="center"><img src="docs/phone/accounts.png" alt="Limits on a phone: each account's 5-hour and weekly use with Auto, Prefer, Avoid and Off" width="180">&nbsp;<img src="docs/phone/activity.png" alt="Activity on a phone: what the agents did, newest first" width="180">&nbsp;<img src="docs/phone/settings.png" alt="Settings on a phone: the search box, then the You changed tab with its count" width="180"></p>
 
 ### Phone over HTTPS (optional)
 
