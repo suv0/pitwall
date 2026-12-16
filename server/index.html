@@ -87,7 +87,7 @@ body.notlive .scroll{opacity:.55;transition:opacity .3s var(--ease)}
 .mrow a{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--fg);min-width:200px;flex:1 1 200px}
 .mrow a:hover{border-color:var(--dim);text-decoration:none}
 .mrow .m{color:var(--dim);font-size:12.5px}
-details.more{margin-top:8px}details.more>summary{cursor:pointer;color:var(--dim);font-size:13.5px;padding:6px 0;width:max-content}
+details.more{margin-top:8px}details.more>summary{cursor:pointer;color:var(--dim);font-size:13.5px;padding:6px 0;width:max-content;max-width:100%;overflow-wrap:anywhere}
 details.more .need{opacity:.85;margin-top:8px}
 .pc{font-size:12.5px;color:var(--dim);margin-left:4px}
 .chsum{font-size:13px;color:var(--dim);margin-top:6px}
@@ -3246,7 +3246,7 @@ function setupPage() {
   const box = $("setup"); if (!box) return;
   if (!isLocal()) { box.innerHTML = `<div class="card"><h2>Setup works only on the PC itself</h2><p class="dim">Open <span class="mono">http://127.0.0.1:${esc(S?.extra?.port ?? location.port)}</span> on the computer that runs Pitwall to set it up.</p></div>`; return; }
   if (!SU) { box.innerHTML = `<div class="card dim">Checking this PC…</div>`; return; }
-  if (SU.error) { box.innerHTML = `<div class="card"><p class="bad-t">${esc(SU.error)}</p><button data-su="reload">Try again</button></div>`; return; }
+  if (SU.error || !SU.tools) { box.innerHTML = `<div class="card"><p class="bad-t">${esc(SU.error ?? "Setup did not answer. Check that the panel server is running.")}</p><button data-su="reload">Try again</button></div>`; return; }
   const T = SU.tools, P = SU.project, D = SU.dry, SC = SU.schedule, f = suForm(), busy = (s) => suBusy === s, dis = suBusy ? "disabled" : "";
   const short = String(f.repo ?? "").split("/")[1] ?? "";
   const msg = (step) => suMsg?.step === step && suMsg.text ? `<p class="sumsg ${suMsg.ok ? "ok-t" : "bad-t"}" role="${suMsg.ok ? "status" : "alert"}">${esc(suMsg.text)}</p>` : "";
