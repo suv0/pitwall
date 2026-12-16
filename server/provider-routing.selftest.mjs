@@ -60,11 +60,13 @@ const ctx = {
   S: state, $: element, V: element, document: { activeElement: null },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
+  plural: (n, w, ws) => `${n} ${n === 1 ? w : ws ?? w + "s"}`,
 };
 const [render, peerControl, hidesLimits] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
 render();
-assert.match(element("providerSettings").html, /Who does what/);
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 4);
+assert.match(element("whoSum").textContent, /Builder: .*Reviewer: /, "Who does the work says each role's pick on its closed line");
+assert.match(element("providerSettings").html, /provider-reviewer.*data-set="review\.slots"/s, "the reviewer's pick and how many at once sit together");
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 4);
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 1, "fallback switch appears only for fixed picks");
 assert.match(element("providerSettings").html, /Auto would choose/);
 assert.match(element("providerSettings").html, /Tier [1-4]/);
@@ -99,9 +101,9 @@ assert.equal(peerControl(), true, "a brain that offers roles hands control to th
 const ro = structuredClone(demo.state().providerRouting); ro.readOnly = true; delete ro.roles.live;
 state.providerRouting = ro; element("ladderCard").hidden = false;
 render();
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 0, "read-only offers no role pickers");
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 0, "read-only offers no role pickers");
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
-assert.match(element("providerSettings").html, /selected automatically/);
+assert.match(element("providerSettings").html, /Pitwall picks for each job/);
 assert.ok(!/Live:/.test(element("providerSummary").html) && /Builder:/.test(element("providerSummary").html), "only the roles the brain sent");
 assert.equal(element("ladderCard").hidden, false, "read-only keeps the fallback ladder");
 assert.equal(peerControl(), false, "read-only keeps the account and Codex controls");
@@ -109,7 +111,7 @@ assert.equal(peerControl(), false, "read-only keeps the account and Codex contro
 const kl = structuredClone(demo.state().providerRouting); kl.keepLimits = true;
 state.providerRouting = kl; element("ladderCard").hidden = false; element("limitLine").hidden = false;
 render();
-assert.ok((element("providerSettings").html.match(/<select /g) ?? []).length > 0, "keepLimits still offers role pickers");
+assert.ok((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length > 0, "keepLimits still offers role pickers");
 assert.match(element("providerSettings").html, /provider-reviewer-auto.*Preferred Codex models for reviews/s, "the preferred Codex models sit beside the reviewer choice");
 assert.equal(peerControl(), true);
 assert.equal(hidesLimits(), false, "keepLimits keeps the account and Codex controls");
@@ -130,7 +132,7 @@ assert.equal(element("providerSummary").hidden, true);
 state.reviews.headline = headline;
 render();
 assert.equal(element("providerSettings").hidden, false);
-assert.match(element("providerSettings").html, /Who does what.*Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
+assert.match(element("providerSettings").html, /Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
 assert.doesNotMatch(element("providerSettings").html, /<select /);
 assert.equal(element("providerSummary").hidden, true);
 demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
@@ -235,7 +237,7 @@ const partial = structuredClone(demo.state().providerRouting);
 delete partial.roles.live;
 state.providerRouting = partial;
 render();
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 3);
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 3);
 assert.doesNotMatch(element("providerSettings").html + element("providerSummary").html, /provider-live|Live:/);
 const openPrs = runInNewContext(page.slice(page.indexOf("function prLine()"), page.indexOf("function overview(")) + "\nprLine", { ...ctx, ICON: { ok: "", warn: "" } });
 state.prs = [{ decision: "APPROVED" }, { decision: "APPROVED", base: "main", ci: "green" }];

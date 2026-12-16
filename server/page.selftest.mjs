@@ -135,7 +135,11 @@ assert.equal(conf.confirmOf({ type: "num", confirm: "x" }), null);
 const sig = vm.runInNewContext(between("// a5: the sign-in command", "function signInLine") + "\n({ signInDays })");
 assert.ok(sig.signInDays("10 Jan 2099 20:29 BD") > 7 && sig.signInDays("not a date") === null);
 // s1/s2: Settings start with your settings, no switch-count tile; a4: no decisions on Accounts, AI efficiency folded.
-assert.ok(page.indexOf('id="rules"') < page.indexOf('id="providerSettings"') && !page.includes("switches on</div>"), "Settings first, no count tile");
+// Settings: search, what you changed, then Who does the work (roles with their limits), then the groups, folded.
+assert.ok(page.indexOf('id="setFind"') < page.indexOf('id="setChanged"') && page.indexOf('id="setChanged"') < page.indexOf('id="whoCard"') && page.indexOf('id="whoCard"') < page.indexOf('id="providerSettings"') && page.indexOf('id="providerSettings"') < page.indexOf('id="rules"') && !page.includes("switches on</div>"), "Settings order: search, changed, who, groups");
+const rr = page.slice(page.indexOf("function ruleRow("), page.indexOf("// A row, then the rows that depend on it"));
+assert.ok(rr.includes("(v ? r.on : r.off)") && rr.includes('"When off: "') && rr.includes("<summary>Details</summary>"), "a switch says what it does now; the other position is in Details");
+assert.ok(page.includes('<details class="card sgrp" data-sg=') && !page.includes('data-sview='), "setting groups are closed folds; no Changed-only view");
 assert.ok(!page.includes('id="limitDecisions"') && page.includes('<details class="card fold" id="effCard">'), "Accounts: limits first, AI efficiency folded");
 // u1: Setup names repositories and shows modes as labelled options.
 assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.includes("Disconnect…") && page.includes('"Check coding agents"'), "Setup repository modes");
