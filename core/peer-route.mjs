@@ -1,7 +1,34 @@
 // Provider-neutral routing. Tier is a property of a model; capacity is a property of a provider.
 import { preferPeer } from "./build-work-selection.mjs";
 import { providersFor, roleFor, rolePick, ROLES, quickPrompt } from './providers.mjs';
-import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings } from './pace.mjs';
+import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings, jobWeekCost } from './pace.mjs';
+import { judge as steerJudge, STEER_DEFAULTS } from './steer.mjs';
+
+// Steering (core/steer.mjs, on unless config.steer is false): among the providers that can do the job well and have room,
+// the one that has to take the most jobs per hour to use its week by its reset goes first; a close call goes to the better
+// model. config.steer may be { closeBand, minHours, chatMargin, reserveHours, chatHardHours, rateHours, optionalBelow, ownUse: { <provider id>: share per hour } }.
+export function steerNeed(row, job, config, now) {
+  if (!row.valid || row.unknown || row.week == null) return null;
+  const st = config.steer && typeof config.steer === 'object' ? config.steer : {};
+  const a = { id: row.p.id, label: row.p.label, week: { used: row.week, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : now + 7 * 864e5 },
+    cost: { [job.kind]: row.p.jobCost?.[job.kind] ?? jobWeekCost(job.kind, job.size ?? job.lane, config.allowance?.costs) }, rate: row.pace?.perHour ?? null, ownUse: st.ownUse?.[row.p.id] ?? 0,
+    // narrow: a provider without tools or a seat can take only some kinds of work, so it goes first while behind its pace
+    narrow: row.p.kind === 'cli' || !(row.p.tools ?? []).length || Boolean(row.p.seat) };
+  return steerJudge(a, { kind: job.kind, category: job.size ?? job.lane ?? 'light' }, [], now, { ...STEER_DEFAULTS, ...st });
+}
+export const steerOn = (config) => config.steer !== false;
+// Orders a list of candidates { row, ... } by need; within closeBand of the top, a higher quality (cmp < 0) goes first.
+export function steerSort(list, job, config, now, quality = () => 0) {
+  const band = (config.steer && typeof config.steer === 'object' && Number.isFinite(config.steer.closeBand)) ? config.steer.closeBand : STEER_DEFAULTS.closeBand;
+  const j = new Map(list.map((x) => [x, steerNeed(x.row, job, config, now)]));
+  const need = new Map(list.map((x) => [x, j.get(x) && !j.get(x).no ? j.get(x).need : -Infinity]));
+  const byNeed = [...list].sort((a, b) => need.get(b) - need.get(a));
+  if (!byNeed.length) return byNeed;
+  const behind = byNeed.filter((x) => j.get(x)?.behindNarrow), pool = behind.length ? behind : byNeed;
+  const top = need.get(pool[0]), near = pool.filter((x) => top - need.get(x) <= band * Math.abs(top));
+  const first = [...near].sort((a, b) => quality(a, b) || need.get(b) - need.get(a))[0];
+  return [first, ...byNeed.filter((x) => x !== first)];
+}
 
 const build = { words: { tier: 3, floor: 3 }, light: { tier: 3, floor: 3 }, screens: { tier: 4, floor: 3, needs: ['pen'] }, critical: { tier: 4, floor: 4 }, '*': { tier: 4, floor: 4 } };
 export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
@@ -196,6 +223,12 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0, 
     quality(a,b) ||
     (config.autoDir && (role === 'reviewer' || cls.category === 'words') ? Number(b.row.p.kind === 'claude') - Number(a.row.p.kind === 'claude') : 0) ||
     order(a,b) : eng ? (a, b) => Number(a.row.unknown) - Number(b.row.unknown) || score(b) - score(a) || order(a, b) : order);
+  // Steering decides the order among the providers left (never against quality first, a hold or a fixed pick).
+  if (steerOn(config) && !eng?.qualityFirst && sorted.length > 1) {
+    const known = sorted.filter((x) => !x.row.unknown), unknownRows = sorted.filter((x) => x.row.unknown);
+    const ordered = steerSort(known, job, config, now, eng ? (a, b) => capOf(b.m) - capOf(a.m) : () => 0);
+    sorted.splice(0, sorted.length, ...ordered, ...unknownRows);
+  }
   // Preserve short-window capacity only among known, already eligible peers.
   if (sorted[0]?.row.valid && preferPeer(job.kind, job.size ?? job.lane, sorted[0].row.five, 0)) {
     const other = sorted.find(x => x.row.valid && x.row.five != null && x.row.five < .6 && x.m.tier >= sorted[0].m.tier && x.room > sorted[0].room);
