@@ -1879,9 +1879,9 @@ function signInLine(a) {
   return d != null && d <= 7 ? `<div class="small" style="color:var(--warn)">The sign-in ends in ${d < 1 ? "under a day" : plural(Math.floor(d), "day")}. Sign in again with: ${cmd}</div>` : `<details class="more"><summary>Sign-in command</summary><div class="small dim">${cmd}</div></details>`;
 }
 // ---- This week (docs/panel-design.md): one row per account. Used now, where it lands at its reset, when it resets, and
-// one sentence on what it is doing. The brain may send the plan itself (accounts[].plan, usage.codex.plan, seats[].plan:
-// { atReset, runsOutAt, text }, docs/state-schema.md); without it the landing comes from the readings since the last reset
-// (up to 24 hours), and with too few readings the row shows only used now and the reset.
+// one sentence on what it is doing. The brain may send the plan itself (providerRouting.plan, docs/state-schema.md);
+// without it the landing comes from the readings since the last reset (up to 24 hours), and with too few readings the
+// row shows only used now and the reset.
 function paceOf(hist, get, now = Date.now()) {
   const pts = (hist ?? []).map((r) => [Date.parse(r.at), Number(get(r))]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v) && t >= now - 864e5 && t <= now + 6e4);
   let i0 = 0; for (let i = 1; i < pts.length; i++) if (pts[i][1] < pts[i - 1][1] - 0.02) i0 = i; // a drop is a reset: count from there
@@ -1899,16 +1899,25 @@ function doingOf(id) {
   if (j && String(j.account ?? "").toLowerCase() === k) out.push((j.kind ?? "job") + " " + (isPrWork(j) ? "PR " : "issue ") + j.target);
   return out;
 }
+// The brain's plan (providerRouting.plan, docs/state-schema.md): matched to a row by provider id or label.
+const planRows = () => (Array.isArray(S.providerRouting?.plan?.accounts) ? S.providerRouting.plan.accounts : []).filter((p) => p && (p.id || p.label));
+function planFor(id, label) {
+  const p = planRows().find((q) => String(q.id ?? "").toLowerCase() === String(id).toLowerCase() || (label && q.label === label));
+  return p ? { atReset: Number.isFinite(p.landsAt) ? p.landsAt : undefined, runsOutAt: p.runsOutAt ?? null, text: typeof p.next === "string" ? p.next : "", rank: p.rank } : null;
+}
 function weekList(x) {
   const hist = x?.usageHistory ?? [], pf = S.routing?.prefs ?? {}, rows = [];
-  for (const a of S.accounts ?? []) rows.push({ id: a.key, name: acctName(a.key), used: a.usageError ? null : a.week, resets: a.weekResets, rate: paceOf(hist, (r) => r[a.key]?.week), plan: a.plan,
+  for (const a of S.accounts ?? []) rows.push({ id: a.key, name: acctName(a.key), used: a.usageError ? null : a.week, resets: a.weekResets, rate: paceOf(hist, (r) => r[a.key]?.week), plan: planFor(a.key, acctName(a.key)),
     off: pf[a.key]?.mode === "off", cap: pf[a.key]?.weekCap ?? 100, fiveCap: pf[a.key]?.fiveCap ?? 100, doing: a.doingNow ?? [], err: a.usageError, five: a.usageError ? null : a.fiveHour, fiveResets: a.fiveResets, login: a.login === "expired" || a.login === "missing" });
   const cx = S.usage?.codex;
-  if (cx && cx.week != null) rows.push({ id: "codex", name: "Codex", used: cx.week, resets: cx.weekResets, rate: paceOf(hist, (r) => (typeof r.codex === "number" ? r.codex : r.codex?.week)), plan: cx.plan, off: pf.codex?.mode === "off", cap: pf.codex?.weekCap ?? 60, doing: doingOf("codex") });
+  if (cx && cx.week != null) rows.push({ id: "codex", name: "Codex", used: cx.week, resets: cx.weekResets, rate: paceOf(hist, (r) => (typeof r.codex === "number" ? r.codex : r.codex?.week)), plan: planFor("codex", "Codex"), off: pf.codex?.mode === "off", cap: pf.codex?.weekCap ?? 60, doing: doingOf("codex") });
   for (const st of S.seats ?? []) {
-    const c = st.credits, base = { id: st.id, name: st.label ?? st.id, plan: st.plan, doing: doingOf(st.id), seat: st };
+    const c = st.credits, base = { id: st.id, name: st.label ?? st.id, plan: planFor(st.id, st.label), doing: doingOf(st.id), seat: st };
     rows.push(c ? { ...base, used: c.usedPct / 100, resets: c.resetAt, rate: c.burnPerDay != null && c.total ? c.burnPerDay / c.total / 864e5 : null } : { ...base, noMeter: true });
   }
+  // An account only the plan knows (a provider with its own meter) still gets its row.
+  for (const p of planRows()) if (!rows.some((r) => String(r.id).toLowerCase() === String(p.id ?? "").toLowerCase() || r.name === p.label) && Number.isFinite(p.used))
+    rows.push({ id: p.id ?? p.label, name: p.label ?? p.id, used: p.used, resets: p.resetsAt, rate: null, plan: planFor(p.id, p.label), doing: doingOf(p.id ?? "") });
   return rows;
 }
 // The verdict for one row: { tone, land (0..1 or null), text }.
@@ -1934,16 +1943,20 @@ function weekRow(r) {
   const used = r.used == null ? 0 : Math.min(100, Math.round(r.used * 100)), land = v.land == null ? used : Math.max(used, Math.min(100, Math.round(v.land * 100)));
   const early = v.tone === "warn" && v.land === 1;
   const nums = r.noMeter ? "no meter" : r.used == null ? "not read" : `<b style="color:${col}">${used}%</b> now${v.land != null && r.used < 1 ? (early ? " · used up before reset" : ` · about ${land}% at reset`) : ""}`;
-  const st = r.seat, doing = r.plan?.text ? r.plan.text
+  // The brain's sentence says the verdict and the plan in one: then it replaces both of the page's own.
+  const said = r.plan?.text || "", st = r.seat, doing = said ? (r.doing?.length ? `Running ${r.doing.join(", ")}.` : "")
     : st?.ended ? "The paid seat has ended." : st?.resting ? `Resting until ${when(st.resting.until)}.` : r.login ? "Signed out: sign in again on its card below."
     : r.off ? "Off for jobs: kept for your own chats." : r.doing?.length ? `Running ${r.doing.join(", ")}.` : r.used >= 1 ? "Waits for its reset." : "Idle now.";
   const five = r.five != null ? ` · 5 h window ${pc(r.five)}${r.fiveResets ? " until " + hm(r.fiveResets) : ""}${r.fiveCap < 100 ? `, cap ${r.fiveCap}%` : ""}` : "";
   const cap = r.cap < 100 ? `<u style="left:calc(${r.cap}% - 1px)" title="Weekly cap ${r.cap}%"></u>` : "";
   const bar = r.noMeter ? '<div class="track none"></div>' : `<div class="track" role="img" aria-label="${esc(r.name)}: ${r.used == null ? "not read" : used + "% used now" + (v.land != null ? ", about " + land + "% at its reset" : "")}"><i style="width:${used}%;background:${col}"></i>${land > used ? `<i class="ahead" style="left:${used}%;width:${land - used}%;background:${col}"></i>` : ""}${cap}</div>`;
   return `<div class="wkrow" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}${r.cap < 100 ? ` <span class="dim">· cap ${r.cap}%</span>` : ""}</span><span class="wkres">${Number.isFinite(reset) ? `resets ${esc(when(reset))} <span class="dim">(${inText(reset - Date.now())})</span>` : ""}</span>
-    <div class="wksay"><span style="color:${v.tone === "ok" || v.tone === "mute" ? "var(--dim)" : col}">${esc(v.text)}</span> <span class="dim">${esc(doing)}${esc(five)}</span></div></div>`;
+    <div class="wksay"><span style="color:${v.tone === "ok" || v.tone === "mute" ? "var(--dim)" : col}">${esc(said || v.text)}</span> <span class="dim">${esc(doing)}${esc(five)}</span></div></div>`;
 }
-function weekView(x) { const rows = weekList(x); return rows.length ? rows.map(weekRow).join("") : '<div class="empty">No account has reported usage yet.</div>'; }
+function weekView(x, rule = false) {
+  const rows = weekList(x), r = S.providerRouting?.plan?.rule;
+  return rows.length ? rows.map(weekRow).join("") + (rule && typeof r === "string" && r ? `<div class="wksay dim" style="padding:10px 0 2px;border-top:1px solid var(--line2)"><b>How work is shared:</b> ${esc(r)}</div>` : "") : '<div class="empty">No account has reported usage yet.</div>';
+}
 function accounts(x) {
   const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};
   const col = (v, cap) => v == null ? "var(--dim)" : v > .85 || (cap < 100 && v >= cap / 100) ? "var(--bad)" : v >= .6 ? "var(--warn)" : "var(--ok)";
@@ -1968,7 +1981,7 @@ function accounts(x) {
     + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
     : "") + (S.seats ?? []).map(seatCard).join("")
     : `<div class="empty">No provider usage has been reported yet.</div>`;
-  V("weekRows").html = weekView(x);
+  V("weekRows").html = weekView(x, true);
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
