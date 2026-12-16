@@ -274,6 +274,28 @@ Two optional fields (2.18.0) let a brain explain its choices:
 
 With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-ceiling controls, account steering controls and fallback ladder. Add `keepLimits: true` when the brain obeys the role picks but still reads those controls itself: the page then shows the role pickers and keeps the limit controls too. The new role previews and provider inventory describe peer routing. Brains that omit the field keep the older optional contracts below.
 
+#### The plan: where each account lands (optional, 2.31)
+
+`providerRouting.plan` (from `routingState()`, unless the route config has `"steer": false`) says in plain words how the work is shared across accounts. The rule is one sentence in `rule`. `accounts` has one row per provider with a usage meter:
+
+```json
+"plan": {
+  "rule": "Each job goes to the account, able to do it well, that has to take the most jobs per hour to use its week by its reset.",
+  "accounts": [
+    { "id": "main", "label": "Claude", "used": 0.82, "resetsAt": 1797739200000, "landsAt": 1, "leaves": 0, "runsOutAt": 1797600000000,
+      "keptForChats": 0.06, "need": 0.4, "rank": 2, "next": "Gets less new work: at this pace it runs out Thu 18:40, before its reset. Keeps 6% for your own chats." },
+    { "id": "review", "label": "Claude review", "used": 0.22, "resetsAt": 1797876000000, "landsAt": 0.55, "leaves": 0.45, "runsOutAt": null,
+      "keptForChats": 0, "need": 1.1, "rank": 1, "next": "First in line for new work: 78% left until Tue 00:00, about 45% would be lost at this pace." }
+  ]
+}
+```
+
+- `used`: share of the week used now (0 to 1; for a seat with credits, the share of its credits). `resetsAt`: epoch ms. `landsAt`: where the week ends at the recent pace. `leaves`: the share that would be lost at the reset. `runsOutAt`: when it would run out before its reset at the recent pace, else null.
+- `keptForChats`: the share kept free for your own chats (route config `steer.ownUse`, share per hour). `need`: jobs per hour it has to take to use its week by its reset (the number the rule compares). `rank`: 1 = first in line for new work, null = takes none now.
+- `next`: one sentence for the page. All fields are optional; a page shows `next` under each account and the `rule` once.
+
+Each route result may also carry `steerWhy`: one sentence on why that account got the job over the next one, for example "Claude review needs about 1.1 jobs an hour to use its week by its reset, more than Claude (10 jobs a day)". Route config `steer` (optional): `false` turns the rule off (the older order by pace state, then most room), or `{ closeBand, minHours, chatMargin, reserveHours, chatHardHours, rateHours, optionalBelow, ownUse: { <provider id>: share per hour } }` (defaults in `core/steer.mjs`). Nothing in it runs a program, and the panel cannot set it.
+
 ### Where it went (optional, its own call)
 
 The Accounts page can show which jobs used each account's limits: "account one is at 70%, what took it?". This is not part of `--json`: scanning run logs is slow, and `--json` must stay fast. The server calls `<brain> usage --json` only while the Accounts page is open, at most once a minute, and keeps the last good answer. A brain that doesn't know the verb (any non-JSON answer) simply gets no section.

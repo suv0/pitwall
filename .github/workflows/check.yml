@@ -38,6 +38,8 @@ jobs:
         run: node core/sync-policy.selftest.mjs
       - name: Router selftest
         run: node core/route.selftest.mjs
+      - name: Steering rule and its simulator (one rule for every job, the plan for the panel)
+        run: node core/steer.selftest.mjs
       - name: Provider peer routing selftest
         run: node core/providers.selftest.mjs
       - name: Seats (providers without a meter)
