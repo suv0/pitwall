@@ -104,3 +104,31 @@ assert.equal(base.jobsDone, jobs.length); assert.equal(st.jobsDone, jobs.length)
 assert.ok(st.unusedAtResets < base.unusedAtResets, `steer leaves less unused (${st.unusedAtResets} vs ${base.unusedAtResets})`);
 assert.ok(st.byAccount.two > base.byAccount.two ?? 0);
 console.log(`steer selftest ok (simulator: unused at resets old ${base.unusedAtResets}, steer ${st.unusedAtResets})`);
+
+// 11 the public router uses the rule: route() names why, routingState() carries the plan for the panel
+const { route, routingState } = await import('./route.mjs');
+const { DEFAULTS } = await import('./config.mjs');
+const prov = (id, label) => ({ id, label, kind: 'claude', tools: ['pen'], models: [{ id: 'big', tier: 4 }] });
+const config = { ...DEFAULTS, providers: [prov('one', 'Account one'), prov('two', 'Account two')] };
+const reading = (week, hours) => ({ fiveHour: 0.1, week, fiveResets: NOW + 2 * H, weekResets: NOW + hours * H });
+const u = { at: new Date(NOW).toISOString(), providers: { one: reading(0.82, 84), two: reading(0.22, 138) } };
+const r1 = route({ kind: 'build', size: 'light' }, { usage: u, config, now: NOW, history: [] });
+assert.equal(r1.provider, 'two'); assert.match(r1.steerWhy, /^Account two needs about .* to use its week by its reset, more than Account one/);
+// a near reset with room left pulls the work, against the old "most room" order
+const u2 = { at: new Date(NOW).toISOString(), providers: { one: reading(0.5, 10), two: reading(0.3, 140) } };
+assert.equal(route({ kind: 'build', size: 'light' }, { usage: u2, config, now: NOW, history: [] }).provider, 'one');
+assert.equal(route({ kind: 'build', size: 'light' }, { usage: u2, config: { ...config, steer: false }, now: NOW, history: [] }).provider, 'two', 'steer: false keeps the old order');
+const st2 = routingState({ config, usage: u, now: NOW, history: [] });
+assert.match(st2.plan.rule, /most jobs per hour/);
+assert.deepEqual(st2.plan.accounts.map((a) => a.id), ['one', 'two']);
+assert.equal(st2.plan.accounts.find((a) => a.id === 'two').rank, 1);
+assert.equal(routingState({ config: { ...config, steer: false }, usage: u, now: NOW, history: [] }).plan, undefined);
+console.log('steer selftest: public router ok');
+
+// 12 refusals: a bad steer config holds the job with a plain reason, never a wrong order
+for (const bad of [{ closeBand: 'x' }, { closeBand: -1 }, { ownUse: { one: 5 } }, { command: ['x'] }, 'on', [1]]) {
+  const r = route({ kind: 'build', size: 'light' }, { usage: u, config: { ...config, steer: bad }, now: NOW, history: [] });
+  assert.equal(r.hold, true); assert.match(r.why, /invalid steer config/);
+}
+assert.equal(route({ kind: 'build', size: 'light' }, { usage: u, config: { ...config, steer: { closeBand: 0.5, ownUse: { one: 0.01 } } }, now: NOW, history: [] }).provider, 'two');
+console.log('steer selftest: refusals ok');

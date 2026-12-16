@@ -42,10 +42,10 @@ const H = 3600_000;
 const pc = (x) => `${Math.round(x * 100)}%`;
 const num = (x) => typeof x === 'number' && Number.isFinite(x);
 
-export function costOf(a, job, table = a.cost) {
-  const t = table ?? {};
+export function costOf(a, job, five = false) {
+  const t = (five ? a.fiveCost : a.cost) ?? {};
   const c = t[`${job.kind}|${job.category}`] ?? t[job.kind] ?? t['*'];
-  return num(c) && c > 0 ? c : table === a.fiveCost ? 0 : a.credits ? 1 : DEFAULT_COST;
+  return num(c) && c > 0 ? c : five ? 0 : a.credits ? 1 : DEFAULT_COST;
 }
 
 // The hours to the reset that bounds this account's room, never under minHours.
@@ -111,7 +111,7 @@ export function judge(a, job, accounts, now, s = STEER_DEFAULTS) {
     const kept = reserveOf(a, now, s);
     return { ...out, no: kept > 0 && room + kept >= cost ? `the rest is kept for your own chats until its reset` : `week used (${pc(a.week?.used ?? 1)})`, until: a.credits?.resetsAt ?? a.week?.resetsAt };
   }
-  if (a.five && !(num(a.five.resetsAt) && a.five.resetsAt <= now) && (a.five.used ?? 0) + costOf(a, job, a.fiveCost) > 1)
+  if (a.five && !(num(a.five.resetsAt) && a.five.resetsAt <= now) && (a.five.used ?? 0) + costOf(a, job, true) > 1)
     return { ...out, no: `5 hour window full (${pc(a.five.used)})`, until: a.five.resetsAt };
   // What it is already on course to use (its recent spend, the owner's part excluded since the reserve holds it) does not need new jobs.
   const perH = num(a.rate) ? Math.max(0, a.rate - (num(a.ownUse) ? a.ownUse : 0)) * (a.credits ? a.credits.total : 1) : 0;
