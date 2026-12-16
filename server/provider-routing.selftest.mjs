@@ -80,7 +80,7 @@ state.providerRouting.roles.builder.pick = "auto";
 render();
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
 // Provider engine: why each job goes where, recent decisions, every provider compared; all escaped.
-// 2.27.0: the Overview keeps one line (who does what); the examples live on Settings and Accounts and limits only.
+// 2.27.0: the Overview keeps one line (who does what); the examples live on Settings and Accounts only.
 assert.doesNotMatch(element("providerSummary").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Light fix/);
@@ -150,7 +150,7 @@ const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.
   fetch: async () => { requestCount++; return { ok: answer.http !== false, status: 403, json: async () => answer }; } };
 const controlsUI = runInNewContext(controls + actions + accept + "\n({topControls,act,accept,pending:()=>pendingN})", ui);
 controlsUI.topControls();
-assert.match(element("controlNote").html, /Builder.*quota.*&lt;100%&gt;/i);
+assert.match(element("controlNote").html, /Builder.*room on an account.*&lt;100%&gt;/i);
 assert.doesNotMatch(element("controlNote").html, /reviews.*paused/i, "a manual pause is in the header already, not repeated in the band");
 assert.match(element("controlNote").html, /review.*off/i);
 assert.doesNotMatch(element("controlNote").html, /Codex|patch/i, "local work shows on the Builder page only, never in the top band");
@@ -172,7 +172,7 @@ await Promise.all([controlsUI.act("resume", ["all"]), controlsUI.act("resume", [
 assert.equal(requestCount, 2, "duplicate tap sends no second request");
 assert.equal(ui.S.control.reviews.state, "on");
 assert.equal(element("bResumeAll").hidden, true, "meter-only pauses cannot be lifted here");
-assert.match(messages.at(-1)[0], /Builder.*quota/i);
+assert.match(messages.at(-1)[0], /Builder.*room on an account/i);
 assert.doesNotMatch(messages.at(-1)[0], /everything is now on/i);
 assert.doesNotMatch(element("controlNote").html, /patch/i);
 controlsUI.accept({ ...initialState, extra: { at: "2025-12-11T00:00:00Z" } });
@@ -202,7 +202,7 @@ const header = meters + page.slice(page.indexOf("const isPrWork ="), page.indexO
 const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map() });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
-assert.match(element("bldState").html, /new starts paused/i);
+assert.match(element("bldState").html, /paused: finishes the running job/i);
 assert.doesNotMatch(element("bldState").html, /light: no new builds/i);
 assert.match(element("bldHead").textContent, /^Working/);
 assert.doesNotMatch(element("bldHead").textContent, /can be built|Idle|waiting for the Claude limit/);
@@ -211,7 +211,7 @@ assert.match(element("bldCtl").html, /data-do="stop:builder"/);
 assert.match(element("bldJob").html, /job 33/);
 controlsUI.topControls();
 assert.match(element("allState").html, /Builder queue paused/);
-assert.match(element("controlNote").html, /Builder queue: quota pause/);
+assert.match(element("controlNote").html, /Builder queue: waiting for room on an account/);
 delete current.builderDetail.job;
 assert.equal(inspectBuilder().length, 1, "local-only activity keeps the stop confirmation");
 current.builderDetail.localWork.state = "review-patch-ready";

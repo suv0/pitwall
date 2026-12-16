@@ -373,7 +373,7 @@ function baseState() {
       { group: "Production build of main", name: "API", port: 8400, what: "health check", url: "http://localhost:8400/health", up: true },
     ],
     needsYou: [...W.needs.map(({ key, since, handoffKey, ...n }) => ({ ...n, since: iso(since), ...(handoffKey ? { actions: [...n.actions, ...handoffButtons(handoffKey)] } : {}) })), ...seatCards(demoSeats(now)).map((c) => ({ ...c, since: iso(T0 - 2 * 3600e3) }))]
-      // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts and limits.
+      // The run-out warning (2.28.0): Codex would run out about a day before its reset, as on Accounts.
       .concat(runOutCards({ allowance: { mode: demoMode() }, windows: [{ key: "codex", name: "Codex", state: "on", early: true, earlyH: 26, runsOutAt: ENDS.codex - 26 * H, resetsAt: ENDS.codex }] })),
     extra: {
       verdicts, builds,

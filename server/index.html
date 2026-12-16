@@ -176,7 +176,7 @@ details.hz[open] .chips{margin-top:8px}
 .wlist .k{display:flex;gap:6px;align-items:baseline;min-width:0;flex-wrap:wrap}.wlist .k a,.wlist .k span.l{font-weight:600}.wlist .k .kd{color:var(--dim);font-size:12.5px}
 .wlist .wv{text-align:right;font-variant-numeric:tabular-nums}.wlist .wd{color:var(--dim)}
 .wmore{margin-top:6px;font-size:12.5px}
-/* If limits run low: one status line on the Overview, the steps on Accounts and limits */
+/* If limits run low: one status line on the Overview, the steps on Accounts */
 .lline{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .lline .allgood{padding:10px 14px;flex-wrap:wrap;row-gap:2px}.lline .allgood>span:first-of-type{flex:1 1 260px;min-width:0}
 .lline .allgood.bad{background:var(--bad-bg);border-color:oklch(0.7 0.17 25 / .3)}.lline .allgood.bad svg{stroke:var(--bad)}.lline .allgood.stale svg{stroke:var(--warn)}
@@ -616,7 +616,7 @@ a.qh{width:24px;height:24px}
   <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
   <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Reviews</span><span class="short">Reviews</span></a>
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
-  <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts and limits</span><span class="short">Accounts and limits</span></a>
+  <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts</span><span class="short">Accounts</span></a>
   <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">Activity</span><span class="short">Activity</span></a>
   <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
   <div class="sep"></div>
@@ -663,7 +663,7 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-reviews">
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
-      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
+      <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next moves a PR to the front. Limits still apply.</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
@@ -676,7 +676,7 @@ a.qh{width:24px;height:24px}
       <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
         <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div></div>
-      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/pr-follow-up" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
+      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/your-prs" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
         <div class="list" id="followRows"></div></div>
       <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div><div id="bldUp"></div></div>
       <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
@@ -747,9 +747,9 @@ a.qh{width:24px;height:24px}
         <p class="sub">Work stops for one of these reasons. Each page says which one applies, in these words.</p>
         <ul class="sub" style="line-height:1.7">
           <li><b>Paused or Stopped.</b> A part's switch is not On. A paused builder finishes its job, then starts nothing new; merges stop too unless Keep merging while paused is on.</li>
-          <li><b>Every review slot is busy.</b> Reviews side by side counts every repository's PRs together, so a waiting PR starts at the next free slot. A brain that keeps only one review copy for a repository says so instead ("Waits for the docs lane").</li>
-          <li><b>An account or provider is used up.</b> Its limit resets at the time shown on Accounts and limits. Work moves to another provider when one is allowed and has room.</li>
-          <li><b>The pace brake.</b> In Make it last until reset, new work waits for the day's share so the week lasts until its reset.</li>
+          <li><b>Every review slot is busy.</b> Reviews side by side counts every repository's PRs together, so a waiting PR starts at the next free slot. A repository with only one review copy reviews one PR at a time, and its rows say so.</li>
+          <li><b>An account or provider is used up.</b> Its limit resets at the time shown on Accounts. Work moves to another provider when one is allowed and has room.</li>
+          <li><b>Today's allowance is used.</b> Only in Make it last until reset: new work waits for the next day's share so the week lasts until its reset.</li>
           <li><b>A hold on the issue or PR.</b> A label (for example Blocked or Needs review), a skip, or a claim by someone else keeps it waiting until that changes.</li>
           <li><b>Local patches waiting for checks.</b> A local worker can write patches offline; nothing is pushed until a check passes.</li>
         </ul>
@@ -799,21 +799,21 @@ a.qh{width:24px;height:24px}
           <dl class="wwh"><dt>What</dt><dd>Builds eligible issues locally. Publishing requires checks and permission. Up next shows the order <span class="co">1</span>.</dd><dt>When</dt><dd>Checks the queue regularly while enabled.</dd><dt>Switch</dt><dd>Builder On, Paused or Stopped. Tell the builder <span class="co">2</span> gives one issue a note.</dd></dl>
           <a class="more" href="#help/full-issue-builder">Full details</a></div>
 
-        <div class="pcard" id="hv-accounts-and-limits"><h2>Accounts and limits</h2>
-          <div class="mock" inert aria-hidden="true"><span class="mcap">Accounts and limits</span>
+        <div class="pcard" id="hv-accounts-and-limits"><h2>Accounts</h2>
+          <div class="mock" inert aria-hidden="true"><span class="mcap">Accounts</span>
             <div class="mrowx"><span style="width:62px" class="dim">5 hours</span><div class="mbar"><i style="--a:30%;--b:45%;background:var(--ok)"></i></div></div>
             <div class="mrowx"><span style="width:62px" class="dim">Week</span><div class="mbar"><i style="--a:62%;--b:68%;background:var(--warn)"></i></div><span class="co">1</span></div>
             <div class="mrowx"><span class="seg cap"><button class="sel" tabindex="-1">auto</button><button tabindex="-1">prefer</button><button tabindex="-1">avoid</button><button tabindex="-1">off</button></span><span class="co">2</span></div>
           </div>
           <dl class="wwh"><dt>What</dt><dd>How full each account is <span class="co">1</span>. The router picks the account for each job.</dd><dt>When</dt><dd>Read about every 30 minutes, or press Read limits now.</dd><dt>Switch</dt><dd>Auto, Prefer, Avoid or Off for each account <span class="co">2</span>, plus caps.</dd></dl>
-          <a class="more" href="#help/full-accounts-and-limits">Full details</a></div>
+          <a class="more" href="#help/full-accounts">Full details</a></div>
 
         <div class="pcard" id="hv-pause-all-stop-all-and-undo"><h2>Pause all and Stop all</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Top bar</span>
             <div class="mrowx"><button class="small" tabindex="-1">Pause all</button><span class="co">1</span><button class="small" tabindex="-1" aria-label="More controls">⋯</button><button class="small stop" tabindex="-1">Stop all</button><span class="co">2</span></div>
             <div class="mrowx dim">Paused. <button class="small" tabindex="-1">Undo</button><span class="co">3</span></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>Pause <span class="co">1</span> lets running jobs finish and starts nothing new. Stop all <span class="co">2</span> sits in the ⋯ menu beside it and ends them now.</dd><dt>When</dt><dd>Pause to finish current jobs. Stop to end them now.</dd><dt>Switch</dt><dd>Resume turns the manual switches back on; it names the part when only one is paused ("Resume builder"). Quota pauses and accounts turned off in Accounts and limits stay separate. Undo <span class="co">3</span> in the message reverses a pause.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>Pause <span class="co">1</span> lets running jobs finish and starts nothing new. Stop all <span class="co">2</span> sits in the ⋯ menu beside it and ends them now.</dd><dt>When</dt><dd>Pause to finish current jobs. Stop to end them now.</dd><dt>Switch</dt><dd>Resume turns the manual switches back on; it names the part when only one is paused ("Resume builder"). Quota pauses and accounts turned off in Accounts stay separate. Undo <span class="co">3</span> in the message reverses a pause.</dd></dl>
           <a class="more" href="#help/full-pause-all-stop-all-and-undo">Full details</a></div>
 
         <div class="pcard" id="hv-settings"><h2>Settings</h2>
@@ -857,7 +857,7 @@ a.qh{width:24px;height:24px}
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts and limits", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
+const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
 // "#follow-up" was its own page until the PR list moved to Builder: old links open Builder at Your PRs.
 const route = () => { let [p, sec] = location.hash.slice(1).split("/"); if (p === "follow-up") [p, sec] = ["builder", "prs"]; return { p: Object.hasOwn(PAGES,p) ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
@@ -964,7 +964,7 @@ function runningNow(part) {
   return [];
 }
 // The words under a switch. Reviews and the builder share the generic ones; the review base and Docker have their own.
-const STATE_HELP = { on: "Can start jobs when limits allow.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
+const STATE_HELP = { on: "Starts work whenever an account has room.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
 const PART_HELP = {
   base: { on: "Keeps the shared review copy fresh.", paused: "Finishes a refresh that is running, then leaves the shared copy as it is.", stopped: "Stops refreshing the shared copy. A refresh that was running was ended." },
   docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
@@ -972,7 +972,7 @@ const PART_HELP = {
   builder: { paused: "Finishes the job it is on, then starts nothing new. Merges stop too, unless Keep merging while paused is on in Settings." },
 };
 const helpFor = (part, state) => part === "builder" && state === "on" && S?.control?.builder?.quotaLimited
-  ? S.control.builder.why || "Some jobs are waiting for provider capacity. Check Accounts and limits."
+  ? S.control.builder.why || "Some jobs are waiting for provider capacity. Check Accounts."
   : part === "builder" && state === "paused" && typeof S?.builder?.mergeWhilePaused === "boolean"
   ? STATE_HELP.paused + (S.builder.mergeWhilePaused ? " Ready PRs still merge (no model job)." : " Merges stop too.")
   : PART_HELP[part]?.[state] ?? STATE_HELP[state];
@@ -988,7 +988,7 @@ function pausedMerges() {
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
   const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${esc(helpFor(part, state))}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'Quota pause for new jobs. Current work can finish. Check <a href="#accounts">Accounts and limits</a>.' : esc(helpFor(part, st) ?? "")}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : esc(helpFor(part, st) ?? "")}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
@@ -1007,12 +1007,12 @@ function controlNotes(s) {
   const notes = [], add = (text, page = "accounts") => notes.push({ text, page });
   for (const p of switchParts(s)) {
     const c = s.control[p];
-    if (metered(c)) add(`${switchLabel(p, c.state)}: quota pause${c.why ? " · " + c.why : ""}`);
+    if (metered(c)) add(`${switchLabel(p, c.state)}: waiting for room on an account${c.why ? " · " + c.why : ""}`);
     else if (c.state !== "on" && c.why) add(`${switchLabel(p, c.state)} ${c.state}: ${c.why}`, p === "builder" || p === "reviews" ? p : "overview");
     else if (c.state === "on" && c.quotaLimited) add(`${PART[p]}: ${c.why || "provider capacity is limited"}`);
   }
-  if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) add("Builder queue: quota pause until " + s.builder.pausedUntil);
-  for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") add(`${a.label ?? "Claude " + a.key}: off in Accounts and limits`);
+  if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) add("Builder queue: waiting for room on an account until " + s.builder.pausedUntil);
+  for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") add(`${a.label ?? "Claude " + a.key}: off in Accounts`);
   return notes;
 }
 // Review focus (2.27.0): shown on every page; the Team card on Reviews changes it.
@@ -1033,7 +1033,7 @@ function topControls() {
   // One short line, linking to the page where you act on it; not shown on that page, which says it already.
   const notes = controlNotes(S), go = notes[0]?.page ?? "accounts", here = typeof route === "function" ? route().p : "";
   $("controlNote").hidden = !notes.length || here === go;
-  V("controlNote").html = notes.length ? `<div>${esc(notes.map((n) => n.text).join(" · "))}</div><a href="#${go}">${esc((typeof PAGES === "object" && PAGES[go]) || "Accounts and limits")}</a>` : "";
+  V("controlNote").html = notes.length ? `<div>${esc(notes.map((n) => n.text).join(" · "))}</div><a href="#${go}">${esc((typeof PAGES === "object" && PAGES[go]) || "Accounts")}</a>` : "";
   const set = (id, ok, why) => { const b = $(id); b.hidden = !ok; b.title = why; };
   // Resume names the part when only one is paused by hand ("Resume builder"); "Resume all" is for two or more.
   const manual = notOn.filter(p => !metered(S.control[p])), one = manual.length === 1 ? manual[0] : "all", rb = $("bResumeAll");
@@ -1422,7 +1422,7 @@ function reviews(x) {
   const ptxt = held.length ? `${plural(held.length, "review")} waiting for today's allowance. ${holdReason(holdFor(held[0]) ?? { reason: "pace", ...held[0] })}. They start on their own then, or as soon as a provider has allowance; nothing failed.` : "";
   if (pn.textContent !== tidy(ptxt)) pn.textContent = tidy(ptxt);
   const c = S.control?.reviews ?? {};
-  V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some tasks limited</span>' : "");
+  V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some accounts full</span>' : "");
   $("revHead").textContent = (laneHeadline() || (S.reviews?.headline ?? "").split(" | Codex preferences:")[0]) + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "") + slotsCutText(S.reviews?.slots, " · ", "", false);
   const quota = reviewCapacity(), notice = $("revCapacity");
   notice.hidden = !quota;
@@ -1466,8 +1466,7 @@ function verdictRows(list, limit = Infinity) {
   }).reverse().join("")).join("");
 }
 // Review history: the last 15 PRs, the rest with one button.
-let histAll = false;
-document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (!b) return; histAll = b.dataset.hist === "1"; render(); });
+let histAll = false; // set by the page click handler ([data-hist])
 // Reviews the daily allowance holds (reviews.paceHeld): queued with the reason, never shown as failures.
 function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
 // A hold by the daily allowance (2.28.0; brains older than 2.28.0 said "pace brake").
@@ -1785,8 +1784,8 @@ function builder(x) {
   const job = d.job ?? b.job, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
   const work = job ? "Working" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
-  const badge = c.state === "paused" ? '<span class="pill warn">New starts paused</span>' : statePill(c.state);
-  V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Limited capacity" : "Some tasks limited") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
+  const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
+  V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
   V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + savedPatches();
   $("bldNoteRow").hidden = !d.job;
@@ -1794,7 +1793,7 @@ function builder(x) {
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
-  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some tasks limited") : ""}`;
+  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
   $("bldNextH").textContent = S.buildQueue ? "Issues on hold" : "Next in line";
   if (S.buildQueue) $("bldQNote").textContent = "";
@@ -1821,8 +1820,7 @@ function builder(x) {
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
 }
 // Recent jobs: older days open with one button.
-let recentAll = false;
-document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-recent]"); if (!b) return; recentAll = b.dataset.recent === "1"; render(); });
+let recentAll = false; // set by the page click handler ([data-recent])
 // Seats (q2, 14 Dec): providers paid by time with no usage meter (core/seats.mjs). No bar is drawn, because a meter would
 // show a false 0%. The card says what is known: ready or resting (until when and why, and what happens meanwhile), the
 // roles that use it, and when the paid seat ends (amber inside the reminder window, red once it has ended).
@@ -2488,7 +2486,7 @@ function act(verb, args) {
         }
         S = next; lastOk = Date.now(); offline = false;
         const missed = parts.filter(p => next.control[p].state !== (verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused"));
-        if (missed.length) toast("Still waiting: " + missed.map(p => PART[p] + (metered(next.control[p]) ? " (quota pause)" : " (" + next.control[p].state + ")")).join(", "), "bad");
+        if (missed.length) toast("Still waiting: " + missed.map(p => PART[p] + (metered(next.control[p]) ? " (waiting for room on an account)" : " (" + next.control[p].state + ")")).join(", "), "bad");
         else if (verb === "resume") toast((args[0] === "all" ? "Manual switches" : PART[args[0]]) + " on. Account limits still apply.", "ok");
         else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
       }
@@ -3060,6 +3058,8 @@ $("retryBtn").onclick = () => { $("upd").textContent = "Loading…"; poll(); };
 setInterval(() => { if (!S) return; const was = document.body.classList.contains("notlive"), now = notLive(); if (now) poll(); if (was !== now) render(); }, 10_000)
 
 document.addEventListener("click", async (ev) => {
+  const more = ev.target.closest("[data-recent],[data-hist]"); // "Show older" on Recent jobs and Review history
+  if (more) { if (more.dataset.recent) recentAll = more.dataset.recent === "1"; else histAll = more.dataset.hist === "1"; return render(); }
   const at = ev.target.closest("[data-acttech],[data-actday]");
   if (at) { if (at.dataset.acttech) actTech = !actTech; else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
   const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra]");
@@ -3329,7 +3329,7 @@ $("dlgClose").onclick = () => $("dlg").close();
 poll();
 
 // If limits run low: /api/ladder is the brain's `ladder --json` (docs/state-schema.md): the router's dry run per job kind,
-// plus an optional pace forecast per account window. The Overview gets one status line; Accounts and limits gets the steps.
+// plus an optional pace forecast per account window. The Overview gets one status line; Accounts gets the steps.
 // A brain without the verb: no line, no card. A brain without `forecasts`: no pace lines.
 const LSTEPS = [["Normal", "Use the usual model on an available account."],
   ["Fewer jobs at once", "This job needs a free slot."],
@@ -3442,13 +3442,13 @@ function loadLadderView(d) {
     for (const w of pw) if (w.state === "behind" || w.state === "out" || (!alOn && brakeText(w))) ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
-  const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts and limits</a>` : "";
+  const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts</a>` : "";
   // The Overview shows the run-out warning once: as the Needs you heads-up card when the brain sends it, else here.
   const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
   V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : alOn || (early.length && !usageCard) ? "" : early.length ? "" : line("", "ok", "Limits fine: every job runs normally.", ""));
   $("limitLine").hidden = false;
 
-  // Accounts and limits: pace first, then the five steps with the jobs that sit on each.
+  // Accounts: pace first, then the five steps with the jobs that sit on each.
   $("ladderNote").textContent = d.at ? `limits read ${when(d.at)}` : "";
   // What each week left unused at its last reset, in both modes (in Make it last until reset it is also in each line).
   const unusedTxt = pw.filter((w) => w.unusedAtLastReset && typeof w.unusedAtLastReset.unused === "number").map((w) => `${w.name} ${pcs(w.unusedAtLastReset.unused)} (${day(Date.parse(w.unusedAtLastReset.at))})`);

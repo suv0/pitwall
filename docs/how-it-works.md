@@ -44,9 +44,9 @@ The Overview lists what is running at this moment: every review in progress, and
 
 A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link opens what the job has done so far.
 
-## Accounts and limits
+## Accounts
 
-Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Accounts and limits page shows the detail.
+Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Accounts page shows the detail.
 
 For each Claude account the page shows two bars, one for 5 hours and one for the week, and when each resets. A brain that offers account preferences can also show these buttons:
 
@@ -216,7 +216,7 @@ Settings > Updates shows this copy's version and the latest on GitHub. **Check f
 
 ## TokenEconomizer
 
-AI efficiency, folded at the bottom of Accounts and limits, has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
+AI efficiency, folded at the bottom of Accounts, has two parts. **Pitwall hints** are Pitwall's own short tips for the background jobs it starts. **TokenEconomizer** is an optional, free plugin by Microsoft (MIT licence, https://github.com/microsoft/TokenEconomizer) that works inside Claude Code, Codex and other agents, in background jobs and in your own chats. Pitwall shows, per agent and repository, how many sessions it folded, the tokens they used, its own overhead, the facts it injects, the tools it would prune (only proposed; nothing is removed without you) and how often its loop guard redirected a stuck turn.
 
 **Set up TokenEconomizer** asks first, then downloads it (or updates your copy), adds it to each agent CLI found and saves safe defaults. Codex then asks once, on your next interactive start, to approve its hooks: pick "Hooks need review" and then "Trust all and continue". Pitwall warns when an agent's version is outside the range it was tested with.
 
@@ -230,7 +230,7 @@ Below it, one card per group (for example Builder, Reviews, Usage and accounts).
 
 A setting you changed gets an amber edge and a **Changed** badge, and **Reset** next to it puts that one back. **Reset all to defaults** lists every change first and asks before it does anything. The brain keeps a copy of your current values, so a reset can be undone by hand.
 
-**Who does what** chooses Auto or a configured provider/model for Builder, Reviewer, Quick and Live, and shows why each job goes where (see Accounts and limits). Fixed picks show their optional fallback switch; Auto picks show what would be chosen now. Commands, login folders, meter files, model tiers and tools are configured only on the PC, never from the panel. Older brains can keep their own model settings. Other settings control how many jobs run side by side. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
+**Who does what** chooses Auto or a configured provider/model for Builder, Reviewer, Quick and Live, and shows why each job goes where (see Accounts). Fixed picks show their optional fallback switch; Auto picks show what would be chosen now. Commands, login folders, meter files, model tiers and tools are configured only on the PC, never from the panel. Older brains can keep their own model settings. Other settings control how many jobs run side by side. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
 
 A change is saved at once. The agents read it on their next check, so a running job is not changed halfway.
 
@@ -273,18 +273,14 @@ With no brain set, the panel opens on **Setup**: check the tools, save your proj
 `node server/server.mjs --demo` serves made-up data. Its buttons change only the demo, and nothing is written to disk.
 
 
-## My PRs
+## Your PRs
 
-The strip at the top of the Builder page. Each open PR of yours gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge, held by the builder (with its reason), draft, merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. "Every check and blocker" opens PR follow-up.
-
-## PR follow-up
-
-Every open PR the brain reports, with the same state words as My PRs, the first thing that blocks it, the rest under "All checks and blockers", and when GitHub was last checked. Below it, "Builder jobs on these PRs" lists the running job and the queued fix and merge jobs in their order.
+On the Builder page, under Working on. Every open PR the brain reports gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge (with its place in the Build queue), held by the builder (with its reason), merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. The first thing that blocks a PR shows on its row, the rest under "All checks and blockers". PRs are grouped by repository, the ones with work on them first; drafts fold at the end. This list used to be a page of its own, PR follow-up; old links to it open here.
 
 **Latest PR work** shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
 
-**Provider limits** means a provider has limited capacity while the switch remains on. Depending on your controller, another provider can still inspect feedback or prepare local fixes. Required checks still apply before publication. Accounts and limits shows the latest available usage. An unavailable reading does not mean zero usage.
+**Provider limits** means a provider has limited capacity while the switch remains on. Depending on your controller, another provider can still inspect feedback or prepare local fixes. Required checks still apply before publication. Accounts shows the latest available usage. An unavailable reading does not mean zero usage.
 
 - **Reviews** looks at other people's eligible pull requests and shows review work in progress.
-- **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in follow-up instead of starting the same issue again.
-- **PR follow-up** checks open pull requests outside the issue queue. It tells you if a draft, a review, checks or conflicts are blocking the PR. If data is missing, it says so. It can show a fix or merge job already planned by your brain, but it does not start that job, approve anything, or merge anything.
+- **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in Your PRs instead of starting the same issue again.
+- **Your PRs** checks open pull requests outside the issue queue. It tells you if a draft, a review, checks or conflicts are blocking the PR. If data is missing, it says so. It can show a fix or merge job already planned by your brain, but it does not start that job, approve anything, or merge anything.
