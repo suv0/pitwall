@@ -3036,7 +3036,7 @@ function skRow(s, shared = { line: "", reason: "" }) {
   const btns = (main ? btn(main, main === "close" ? "" : SK_BTN[main][1]) : "") + priMenu(s.repo, n, null, rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join(""));
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
-  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
+  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(String(s.line ?? "").replace(/\bPR (?:null|undefined)\b/g, "A PR"))}${link}</div>` : ""}`
     + skNote(s, n)
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
