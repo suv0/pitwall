@@ -88,6 +88,11 @@ assert.equal(R.rank, 1); assert.match(R.next, /^First in line for new work: 78% 
 assert.match(plan.find((p) => p.id === 'P').next, /Keeps \d+% for your own chats\./);
 assert.match(plan.find((p) => p.id === 'codex').next, /^Takes no new work now: week used \(100%\)\./);
 assert.equal(plan.find((p) => p.id === 'Q').next, 'Switched off for jobs.');
+// an account that takes only some kinds of work says what it takes, not "takes no new work"
+const narrowPlan = steerPlan([acct('A', 0.3, 100), { ...acct('S', 0.1, 400, { rate: 0.0005 }), kinds: ['review'], onlyLowRisk: true }, { ...acct('D', 0.1, 100), kinds: ['review'] }], { now: NOW, timeZone: 'UTC' });
+assert.equal(steerPlan([{ id: 'S', models: [], credits: { left: 900, total: 1000, resetsAt: NOW + 10 * 3600_000 }, rate: 0.001 }], { now: NOW })[0].runsOutAt, null, 'a seat that lasts past its reset does not run out');
+assert.match(narrowPlan.find((p) => p.id === 'S').next,/^Takes low-risk reviews first: about \d+% of its credits would be left at the reset\.$/);
+assert.match(narrowPlan.find((p) => p.id === 'D').next, /^Takes only review jobs: about \d+% would be left at the reset at this pace\.$/);
 for (const p of plan) { assert.ok(!/—/.test(p.next), 'no em dashes'); for (const k of ['used', 'resetsAt', 'landsAt', 'leaves', 'runsOutAt', 'keptForChats', 'next']) assert.ok(k in p, k); }
 // the why is one plain sentence with numbers
 assert.match(steer({ kind: 'build', category: 'light' }, [acct('B', 0.82, 84), acct('A', 0.22, 140)], { now: NOW }).why, /^A needs about 1\.1 jobs an hour to use its room by its reset, more than B \(10 jobs a day\)$/);

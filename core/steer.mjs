@@ -75,7 +75,9 @@ export function landing(a, now) {
     const { left, total, resetsAt } = a.credits, h = Math.max(0, (resetsAt - now) / H);
     const used = total > 0 ? 1 - left / total : null;
     const lands = used != null && num(a.rate) ? Math.min(1, used + a.rate * h) : used;
-    return { used, resetsAt, landsAt: lands, leaves: lands == null ? null : Math.max(0, 1 - lands), runsOutAt: num(a.rate) && a.rate > 0 && used < 1 ? Math.round(now + ((1 - used) / a.rate) * H) : null };
+    // runsOutAt only before the reset, the same as a week.
+    const out = num(a.rate) && a.rate > 0 && used < 1 ? Math.round(now + ((1 - used) / a.rate) * H) : null;
+    return { used, resetsAt, landsAt: lands, leaves: lands == null ? null : Math.max(0, 1 - lands), runsOutAt: out != null && !(num(resetsAt) && out >= resetsAt) ? out : null };
   }
   if (!a.week) return { used: null, resetsAt: null, landsAt: null, leaves: null, runsOutAt: null };
   const cap = a.week.cap ?? 1, reset = a.week.resetsAt, past = num(reset) && reset <= now;
@@ -178,7 +180,8 @@ export function steerPlan(accounts, { now = Date.now(), settings = {}, timeZone,
     const kept = reserveOf(a, now, s);
     let next;
     if (a.off) next = 'Switched off for jobs.';
-    else if (j.no && /low-risk/.test(j.no)) next = l.leaves > 0.05 ? `Takes low-risk reviews first: about ${pc(l.leaves)} of its credits would be left at the reset.` : 'Takes low-risk reviews while it keeps pace with its credits.';
+    else if (j.no && (a.onlyLowRisk || /low-risk/.test(j.no))) next =l.leaves > 0.05 ? `Takes low-risk reviews first: about ${pc(l.leaves)} of its credits would be left at the reset.` : 'Takes low-risk reviews while it keeps pace with its credits.';
+    else if (j.no && Array.isArray(a.kinds) && !a.kinds.includes(probe.kind)) next = `Takes only ${a.kinds.join(', ')} jobs${l.leaves > 0.05 ? `: about ${pc(l.leaves)} would be left at the reset at this pace` : ''}.`;
     else if (j.no) next = `Takes no new work now: ${j.no}.`;
     else if (l.runsOutAt) next = `Gets less new work: at this pace it runs out ${day(l.runsOutAt, timeZone)}, before its reset.`;
     else if (rank === 0) next = `First in line for new work: ${pc(1 - (l.used ?? 0))} left${l.resetsAt ? ` until ${day(l.resetsAt, timeZone)}` : ''}${l.leaves > 0.02 ? `, about ${pc(l.leaves)} would be lost at this pace` : ''}.`;
