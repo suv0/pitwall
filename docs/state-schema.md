@@ -280,7 +280,7 @@ With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-
 
 ```json
 "plan": {
-  "rule": "Each job goes to the account, able to do it well, that has to take the most jobs per hour to use its week by its reset.",
+  "rule": "New work goes first to the account with the most unused limit for the time left before its reset, if it can do the job well.",
   "accounts": [
     { "id": "main", "label": "Claude", "used": 0.82, "resetsAt": 1797739200000, "landsAt": 1, "leaves": 0, "runsOutAt": 1797600000000,
       "keptForChats": 0.06, "need": 0.4, "rank": 2, "next": "Gets less new work: at this pace it runs out Thu 18:40, before its reset. Keeps 6% for your own chats." },
@@ -291,7 +291,7 @@ With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-
 ```
 
 - `used`: share of the week used now (0 to 1; for a seat with credits, the share of its credits). `resetsAt`: epoch ms. `landsAt`: where the week ends at the recent pace. `leaves`: the share that would be lost at the reset. `runsOutAt`: when it would run out before its reset at the recent pace, else null.
-- `keptForChats`: the share kept free for your own chats (route config `steer.ownUse`, share per hour). `need`: jobs per hour it has to take to use its week by its reset (the number the rule compares). `rank`: 1 = first in line for new work, null = takes none now.
+- `keptForChats`: the share kept free for your own chats (route config `steer.ownUse`, share per hour). `need`: jobs per hour it has to take to use its week by its reset (the number the rule compares). `partial`: true = it takes only some kinds of work, so it cannot keep everything going alone. `rank`: 1 = first in line for new work, null = takes none now.
 - `next`: one sentence for the page. All fields are optional; a page shows `next` under each account and the `rule` once.
 
 Each route result may also carry `steerWhy`: one sentence on why that account got the job over the next one, for example "Claude review needs about 1.1 jobs an hour to use its week by its reset, more than Claude (10 jobs a day)". Route config `steer` (optional): `false` turns the rule off (the older order by pace state, then most room), or `{ closeBand, minHours, chatMargin, reserveHours, chatHardHours, rateHours, optionalBelow, ownUse: { <provider id>: share per hour } }` (defaults in `core/steer.mjs`). Nothing in it runs a program, and the panel cannot set it.

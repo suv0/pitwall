@@ -1945,7 +1945,7 @@ function doingOf(id) {
 const planRows = () => (Array.isArray(S.providerRouting?.plan?.accounts) ? S.providerRouting.plan.accounts : []).filter((p) => p && (p.id || p.label));
 function planFor(id, label) {
   const p = planRows().find((q) => String(q.id ?? "").toLowerCase() === String(id).toLowerCase() || (label && q.label === label));
-  return p ? { atReset: Number.isFinite(p.landsAt) ? p.landsAt : undefined, runsOutAt: p.runsOutAt ?? null, text: typeof p.next === "string" ? p.next : "", rank: p.rank } : null;
+  return p ? { atReset: Number.isFinite(p.landsAt) ? p.landsAt : undefined, runsOutAt: p.runsOutAt ?? null, text: typeof p.next === "string" ? p.next : "", rank: p.rank, partial: p.partial === true } : null;
 }
 function weekList(x) {
   const hist = x?.usageHistory ?? [], pf = S.routing?.prefs ?? {}, rows = [];
@@ -2019,6 +2019,15 @@ function weekHeadline(rows, now = Date.now()) {
   const room = xs.filter((x) => !x.s && x.r.used != null && x.r.used < 1), back = xs.filter((x) => !x.r.off && !(x.s && x.s[0] === "bad") && Number.isFinite(x.reset) && x.reset > now && (x.r.used >= 1 || x.v.out));
   const nextBack = back.sort((a, b) => a.reset - b.reset)[0], bad = xs.filter((x) => x.s && x.s[0] !== "mute");
   const tail = bad.length ? " " + bad.map((x) => `${x.r.name}: ${x.s[2]}.`).join(" ") : "";
+  // An account that takes only some kinds of work (plan partial) can't keep everything going by itself.
+  const part = (x) => x.r.plan?.partial === true, all = room.filter((x) => !part(x)), some = room.filter(part).concat(back.filter((x) => part(x) && !room.includes(x)));
+  if (some.length && all.length && all.every((x) => x.v.out)) {
+    const end = Math.max(...all.map((x) => x.v.out)), next = back.filter((x) => !part(x))[0];
+    if (!next || next.reset > end) {
+      const off = xs.find((x) => x.r.off && !part(x) && (x.r.used < 1 || x.reset < (next?.reset ?? Infinity)));
+      return [`Every kind of work goes on until about ${when(end)}. After that only ${some.map((x) => x.r.name).join(" and ")} can take jobs, and only some kinds${next ? `, until ${next.r.name} resets ${when(next.reset)}` : ""}.${off ? ` To close the gap, turn ${off.r.name} on before then.` : ""}${tail}`, "warn"];
+    }
+  }
   if (!room.length) return [nextBack ? `No account has room for jobs now. Work starts again ${when(nextBack.reset)}, when ${nextBack.r.name} resets.${tail}` : `No account has room for jobs now.${tail}`, "warn"];
   if (room.every((x) => x.v.out)) {
     const last = room.reduce((a, b) => (b.v.out > a.v.out ? b : a)), first = room.reduce((a, b) => (b.v.out < a.v.out ? b : a));

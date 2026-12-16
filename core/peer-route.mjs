@@ -60,7 +60,7 @@ export function steerPlanState(config, usage, now, history = []) {
   const rows = providerRooms(config, usage, now, history).filter((r) => !r.unknown && r.week != null);
   if (!rows.length) return null;
   const st = steerSettings(config);
-  return { rule: 'Each job goes to the account, able to do it well, that has to take the most jobs per hour to use its week by its reset.',
+  return { rule: 'New work goes first to the account with the most unused limit for the time left before its reset, if it can do the job well.',
     accounts: steerPlan(rows.map((r) => steerAccount(r, config, now)), { now, settings: { ...STEER_DEFAULTS, ...st }, timeZone: config.allowance?.timeZone }) };
 }
 // Orders a list of candidates { row, ... } by need; within closeBand of the top, a higher quality (cmp < 0) goes first.
