@@ -32,7 +32,7 @@ The top of the Overview. It lists only things a person can act on. Each card say
 - **Fixing itself**: the agents are handling it.
 - **Waiting on someone**: somebody else has to act first, for example a reviewer.
 
-Cards that are fixing themselves or waiting sit in a folded line under the real ones, so the number in the menu counts only what needs you. A card also says since when it has been open.
+Cards that are fixing themselves or waiting sit in a folded line under the real ones, so the number in the menu counts only what needs you. Urgent issues that other people hold fold into one line too ("2 urgent issues are with other people"). A card also says since when it has been open.
 
 A card is a headline, one line on what happens, and its buttons. When the brain explains each button, the explanation is folded under **What each does**.
 
@@ -42,13 +42,13 @@ Each card has buttons. A button can run a command (for example "Build again now"
 
 The Overview lists what is running at this moment: every review in progress, and the builder's one job. A row shows the PR or issue, which provider and model does it, the step it is on, and how long it has run. A progress bar compares the time with the usual time.
 
-A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link opens what the job has done so far.
+A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link opens what the job has done so far. A part with nothing running is a few words in the heading ("Builder: idle").
 
 ## Accounts
 
-Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter. The Overview shows the readings the brain sends. The Accounts page shows the detail.
+Your configured providers can report their limits. Claude subscription accounts have 5-hour and weekly windows; other providers use the meter you configure, or show unknown room when they have no meter.
 
-For each Claude account the page shows two bars, one for 5 hours and one for the week, and when each resets. A brain that offers account preferences can also show these buttons:
+The page starts with one sentence that answers "will work go on until the resets?", worked out from the rows: for example "Work goes on until about Thu 14:00, then waits until Fri 09:00, when Work resets." Then one row per account: how full its week is, when it resets and how long it lasts. When the brain sends a plan (`providerRouting.plan`) the row uses it; otherwise it works the forecast out from the readings. Only what needs attention is coloured. Open a row for its controls: its sign-in and the command to sign in again, and, when the brain offers account preferences, these buttons:
 
 - **Auto**: the router decides.
 - **Prefer**: use this account whenever it has room.
@@ -59,13 +59,13 @@ The **caps** keep an account from being filled up. A mark on the bar shows the c
 
 **Read limits now** reads all accounts again. It takes one to three minutes and works at most once every five minutes. Without a press the limits are read about every 30 minutes. A chart shows each account's weekly use over the last 7 days.
 
-**Who does what** on Settings lists Builder, Reviewer, Quick and Live. Each role can use Auto or a fixed provider/model, and the Overview summarizes those choices. A brain that weighs how good each model is at each kind of work also shows **Right now a new job would go to**, a few sample jobs (a light fix, a critical build, a screen fix and so on) with the provider and model each would get and why. Its last real choices (**Who got each job**, with the time and the issue or PR) are folded at the top of Activity. Open any line to see every provider it compared, with its score or why it could not take the job. A brain that picks providers by itself shows its picks read only and keeps the account buttons and caps above. The provider list shows configured models, their tiers and available room; Auto previews show representative choices and the reasons for them. Live is a routing choice for brains that run live work, not a button that starts a session.
+**Who does the work** on Settings lists Builder, Reviewer, Quick and Live. Each role can use Auto or a fixed provider/model, with its Claude model limit and, for reviews, how many run at once under it. The Overview summarizes those choices. A brain that weighs how good each model is at each kind of work also shows **Right now a new job would go to**, a few sample jobs (a light fix, a critical build, a screen fix and so on) with the provider and model each would get and why. Its last real choices (**Who got each job**, with the time and the issue or PR) are folded at the top of Activity. Open any line to see every provider it compared, with its score or why it could not take the job. A brain that picks providers by itself shows its picks read only and keeps the account buttons and caps above. The provider list shows configured models, their tiers and available room; Auto previews show representative choices and the reasons for them. Live is a routing choice for brains that run live work, not a button that starts a session.
 
 **Where it went** answers "this account is at 70%: what took it?". For each account and each of its windows (5 hours, week) a bar splits the reading by kind of job (review, build, fix, merge and so on, one colour each) and grey for Other: your own sessions and anything not logged. Under the bar the PRs and issues are ranked by how much they used, with their percent and dollars. The parts always add up to the reading. When the logged jobs come to more than the reading, they are scaled down and the window says "estimated". The brain works this out from its run logs at most every 5 minutes, and only while the page is open. A brain that doesn't offer it shows no card.
 
 ### If limits run low
 
-When your brain can answer it, the Overview shows one line under the limit tiles. Most of the time it says "Limits fine: every job runs normally". When a limit is nearly full it names the jobs that now run differently and why, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed". It also warns when, at the recent pace, a limit would run out before it resets.
+When a limit is nearly full and jobs run differently because of it, the Overview says so in one line, for example "Review 5 h is at 97%, resets 04:10, so 2 kinds of job changed". When limits are fine it says nothing. A warning that an account would run out before its reset sits on that account's row.
 
 With provider routing, Auto checks the tools and model tier the job needs, then compares suitable providers using capacity and pacing. It prefers the lowest available tier that meets the requirement. Known room comes before unknown room at the same tier. It can step down only to the job's configured floor, and otherwise waits with a reason and a reset time when known. It does not raise a small job's tier just to spend unused allowance.
 
@@ -77,13 +77,13 @@ A provider configured with a meter waits when that reading is stale or unreadabl
 
 - **Run free** (the default): nothing is slowed down. Jobs run until a provider is really out (100% of its week or 5 hour window), then move to another provider with room. When a week would run out more than a day before its reset, the Overview and Needs you say so ("At this rate Primary runs out Wed 16 Dec 14:00, 4 days before its reset") with **Pause all**, **Pause reviews only**, **Focus** and **Make it last until reset**.
 - **Make it last until reset**: each provider gets a daily share of its week (the room left divided by the days to its reset, unspent room rolls forward, a busy day may spend ahead, and on the last day everything left may be spent). A job starts while it fits in today's share, else another provider takes it or it waits for the next share at midnight.
-- In both modes, when jobs compete for a slot: fixes and merges first, then builds, then reviews. Each switch is under Settings > Usage and pacing.
+- In both modes, when jobs compete for a place: fixes and merges first, then builds, then reviews. Each switch is in Settings; type "usage" in its search box.
 
 Background jobs also run without Claude's advisor tool, except on critical work (it re-reads the whole job on every call), and the agents a job starts use the job's own model.
 
 ## Health
 
-Small chips on the Overview, one per check: Docker, the build stack, the review base, the watch keeper, CI, the phone door and so on. The brain says which checks exist. A chip is green (fine), amber (look soon) or red (broken). Problems come first. When every check is fine they fold into one line, "All N checks OK", which you can open. A chip that has a link opens it in a new tab.
+The Overview checks Docker, the build stack, the review base, the watch keeper, CI, the phone door and so on. The brain says which checks exist. When all are fine this is one line, "7 checks fine", which you can open. A broken check gets its own row: what is wrong, what it means for your work, and the button or link that helps.
 
 ## Auto reviews
 
@@ -94,7 +94,7 @@ The Reviews page is for the review watcher. About every five minutes it looks at
 - it has no skip label, and
 - it is new or has a new push since the last review.
 
-A review starts when a slot is free. How many reviews run side by side is a setting. A re-review after a push reads only what changed.
+A review starts when a place is free. How many reviews run at once is set in Settings, Who does the work. A re-review after a push reads only what changed.
 
 The page has these parts:
 
@@ -147,11 +147,11 @@ The Builder page is for the builder. About every five minutes it looks at GitHub
 The page has these parts:
 
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
-- **Working on**: the running job, with its log. **Send note** gives the running job an instruction, which it reads between steps. It works only while a job runs.
-- **Build next**: type an issue number to put that issue first.
-- **Your PRs** (under Working on): one row per open PR of yours, with its state in a few words, what happens next and when GitHub was last checked. See [Your PRs](#your-prs).
+- **The running job**, under the switch, with its log. **Tell this job something** opens a box for an instruction, which the job reads between steps. It is there only while a job runs.
+- **Your PRs**: what needs you first, then what is moving; PRs waiting on someone else fold into one line. See [Your PRs](#your-prs).
+- **Build next**, at the top of the Build queue: type an issue number to put that issue first.
 - **Patches saved on this PC, not pushed**: a patch a coding agent wrote earlier and nothing has pushed. Each row says when it was saved, what its own check found and when, and what happens next: usually the issue is on hold, and when it is built again the builder starts from the patch and checks it before anything is pushed. If the agent's provider is out of limit, the row says so: nothing is running on it. Patches older than a day fold away.
-- **Recent jobs**: finished jobs with their result and how long they took. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
+- **Recent jobs**: the last 6 finished jobs, one line each, with their result and how long they took; older ones open with one button. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
 
@@ -175,7 +175,7 @@ If a brain does not send a build queue, the page shows two lists instead: Up nex
 
 ## Priority and deadlines
 
-Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. Change either on the Builder page, in the Build queue, under Issues on hold or in the Priorities and deadlines card, and it is saved on the GitHub issue. You can also change it on GitHub: the panel picks it up within a few minutes.
+Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. A priority other than Normal, or a deadline, shows as a small label beside the issue. Change either in the issue's **More** menu on the Builder page (Build queue, Issues on hold, or the folded Priorities and deadlines card, which lists only urgent issues and issues with a deadline), and it is saved on the GitHub issue. You can also change it on GitHub: the panel picks it up within a few minutes.
 
 **Where it is kept.** An organization with GitHub's own issue fields uses its Priority field and its Target date (or Due date, or Deadline) field. Everywhere else it is a priority label (`urgent`, `high`, `low`; a missing label is made the first time you pick it) and one line in the issue text, `Deadline: 2027-01-15`. A field wins over a label or a line. An issue with none of these is Normal with no deadline.
 
@@ -185,10 +185,10 @@ Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. 
 
 ## Issues the builder holds back
 
-Below the queue is a list called "Not building now": your assigned issues that the builder will not build, sorted by what you do about them:
+Below the queue is one closed line, for example "99 assigned issues it won't build now · 22 your call · 1 to close · 72 waiting". Open it for the issues, sorted by what you do about them; Needs your call comes first and open:
 
-- **Close it, nothing left to build**: the work is already done. **Close** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
 - **Needs your call**: only you can decide. The "Needs review" label holds an issue here until you look. **Okay it** takes the label off and puts the issue next in line. Failed issues land here too. Some rows carry a short hint written by a cheap model; it is a hint, and you decide.
+- **Close it, nothing left to build**: the work is already done. **Close** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
 - **Waiting on someone**: another person, PR or docs question acts first. The rows are grouped by whom they wait on.
 - **Not code work**: a run, a setting or a bot report. There is no code to write.
 - **Hidden**: issues you hid from the builder. **Unhide** lets it build them again.
@@ -224,17 +224,17 @@ Privacy: it keeps what it learns on this PC in ~/.tokeneconomizer, its few model
 
 ## Settings
 
-The top card counts how many switches are on and how many settings differ from their default. **Changed only** hides everything you never touched.
+The page starts with a search box: type a word ("merge", "label", "usage") and only the settings that match show. Under it, **You changed** lists every setting that differs from its default, with its controls. Then one closed line per group (for example Builder, Reviews, Usage and accounts) with how many settings it has, how many you changed and its parts; open one to see its settings. The brain decides which settings exist.
 
-Below it, one card per group (for example Builder, Reviews, Usage and accounts). The brain decides which settings exist. Switches come first. Each one says in two short lines what happens when it is **On** and when it is **Off**, and the line that is true now is bright. Numbers, such as time limits, fold under **More settings** in their card.
+Each setting says in one sentence what it does in its current position; **Details** under it has the other position and the longer text. Numbers, such as time limits, fold under **More settings** in their group.
 
 A setting you changed gets an amber edge and a **Changed** badge, and **Reset** next to it puts that one back. **Reset all to defaults** lists every change first and asks before it does anything. The brain keeps a copy of your current values, so a reset can be undone by hand.
 
-**Who does what** chooses Auto or a configured provider/model for Builder, Reviewer, Quick and Live, and shows why each job goes where (see Accounts). Fixed picks show their optional fallback switch; Auto picks show what would be chosen now. Commands, login folders, meter files, model tiers and tools are configured only on the PC, never from the panel. Older brains can keep their own model settings. Other settings control how many jobs run side by side. **Look** switches the page between dark, light and your system's choice; it is kept in this browser only.
+**Who does the work** is one place per role: Builder, Reviewer, Quick and Live. Each role uses Auto or a configured provider/model; under it sit its Claude model limit and, for reviews, how many run at once. Fixed picks show their optional fallback switch; Auto picks show what would be chosen now. How Pitwall chooses (examples for sample jobs) and the configured providers are folded inside. Commands, login folders, meter files, model tiers and tools are configured only on the PC, never from the panel.
 
 A change is saved at once. The agents read it on their next check, so a running job is not changed halfway.
 
-Under the settings, "Where this runs" shows the address of the panel on this PC and on your phone, and a link to Setup when you are on the PC.
+At the end, **This panel** shows its address on this PC and on your phone, a link to Setup when you are on the PC, the colours (dark, light or your system's choice, kept in this browser only) and updates.
 
 ## Pause all, Stop all and Undo
 
@@ -256,9 +256,9 @@ That is why the starter brains avoid search. They ask GitHub's GraphQL API for t
 
 ## Activity
 
-Everything the agents and you did, newest first, grouped by day. Filters: Everything, Reviews, Builder, Autopilot, and Your actions. The page shows the last two days. **Show 7 days** and **Show 30 days** load more. **Builder log** and **Watcher log** open the raw log in a window.
+What the agents and you did, newest first, grouped by day. Each day says how many things got done and how many went wrong; what went wrong comes first, with a red edge. Routine lines (a job starting, a restart, the review base, PRs waiting for checks) fold into one line per day with their counts, and open in place. A line Pitwall has no rule for always shows. A PR's review and its second review are one row, and settings you changed within a few minutes are one row. Filters: Everything, Reviews, Builder, Autopilot, and Your actions. The page shows the last two days. **Show 7 days** and **Show 30 days** load more. **Builder log** and **Watcher log** open the raw log in a window.
 
-The agents check the same things every ten minutes, so a problem that stays would write the same line again and again. Neighbouring identical lines from the same source on the same day are folded into one row. It shows the newest time, how many times it came, and the time span, for example "×11 · 04:44 to 06:23".
+The agents check the same things every ten minutes, so a problem that stays would write the same line again and again. Identical lines from the same source on the same day are folded into one row. It shows the newest time, how many times it came, and the time span, for example "×11 · 04:44 to 06:23".
 
 ## Phone access
 
@@ -275,7 +275,7 @@ With no brain set, the panel opens on **Setup**: check the tools, save your proj
 
 ## Your PRs
 
-On the Builder page, under Working on. Every open PR the brain reports gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge (with its place in the Build queue), held by the builder (with its reason), merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. The first thing that blocks a PR shows on its row, the rest under "All checks and blockers". PRs are grouped by repository, the ones with work on them first; drafts fold at the end. This list used to be a page of its own, PR follow-up; old links to it open here.
+On the Builder page, under the builder. Every open PR the brain reports gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge (with its place in the Build queue), held by the builder (with its reason), merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. Each PR is two lines: its state and title, then what happens next or who must act. Everything else (blockers, the builder's note, progress, when it was checked) is under **Details**. PRs that need you come first, then the ones moving; the ones waiting on someone else fold into one line, and drafts fold at the end. This list used to be a page of its own, PR follow-up; old links to it open here.
 
 **Latest PR work** (on the Overview, under Running now) shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
 

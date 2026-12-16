@@ -20,7 +20,7 @@ assert.ok(/Estimate/.test(crFn) && /data-seatcr/.test(crFn), "the credits bar sa
 assert.ok(page.includes("Your pick: "), "a fixed pick is named as the user's pick");
 // Reviewer scorecard (2.30): hidden without a scorecard, a 7/30-day switch, the verdict line and the shadow comparison.
 const scoreFn = page.slice(page.indexOf("function scorecardView"), page.indexOf("const acctName = (k) =>"));
-assert.ok(/card\.hidden = !sc/.test(scoreFn) && /data-scorewin/.test(scoreFn) && /v\.text/.test(scoreFn) && /Shadow comparison/.test(scoreFn), "the scorecard card shows the verdict and the shadow comparison");
+assert.ok(/card\.hidden = !sc/.test(scoreFn) && /data-scorewin/.test(scoreFn) && /v\.text/.test(scoreFn) && /Second review comparison/.test(scoreFn), "the scorecard card shows the verdict and the shadow comparison");
 // Everywhere, Overview and Reviews (e1-e7, o1, o4, r4-r7).
 const between = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));
 // e2: Stop all sits in the small menu next to Pause all, not in the header row itself.

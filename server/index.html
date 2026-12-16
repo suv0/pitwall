@@ -739,7 +739,7 @@ a.qh{width:24px;height:24px}
         <p class="sub">Work stops for one of these reasons. Each page says which one applies, in these words.</p>
         <ul class="sub" style="line-height:1.7">
           <li><b>Paused or Stopped.</b> A part's switch is not On. A paused builder finishes its job, then starts nothing new; merges stop too unless Keep merging while paused is on.</li>
-          <li><b>Every review slot is busy.</b> Reviews side by side counts every repository's PRs together, so a waiting PR starts at the next free slot. A repository with only one review copy reviews one PR at a time, and its rows say so.</li>
+          <li><b>Every review place is taken.</b> Reviews at once (Settings, Who does the work) counts every repository's PRs together, so a waiting PR starts at the next free place. A repository with only one review copy reviews one PR at a time, and its rows say so.</li>
           <li><b>An account or provider is used up.</b> Its limit resets at the time shown on Accounts. Work moves to another provider when one is allowed and has room.</li>
           <li><b>Today's allowance is used.</b> Only in Make it last until reset: new work waits for the next day's share so the week lasts until its reset.</li>
           <li><b>A hold on the issue or PR.</b> A label (for example Blocked or Needs review), a skip, or a claim by someone else keeps it waiting until that changes.</li>
@@ -786,18 +786,18 @@ a.qh{width:24px;height:24px}
         <div class="pcard" id="hv-issue-builder"><h2>Issue builder</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Builder</span>
             <div class="mrowx"><b>Building issue 418</b><span class="dim">running the unit tests it touched</span></div>
-            <div class="mrowx"><span class="co">1</span><span class="dim">Up next:</span><span class="pill mute">433</span><span class="pill mute">421</span><span class="co">2</span><button class="small" tabindex="-1">Tell the builder</button></div>
+            <div class="mrowx"><span class="co">1</span><span class="dim">Up next:</span><span class="pill mute">433</span><span class="pill mute">421</span><span class="co">2</span><button class="small" tabindex="-1">Tell this job something</button></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>Builds eligible issues locally. Publishing requires checks and permission. Up next shows the order <span class="co">1</span>.</dd><dt>When</dt><dd>Checks the queue regularly while enabled.</dd><dt>Switch</dt><dd>Builder On, Paused or Stopped. Tell the builder <span class="co">2</span> gives one issue a note.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>Builds eligible issues locally. Publishing requires checks and permission. Up next shows the order <span class="co">1</span>.</dd><dt>When</dt><dd>Checks the queue regularly while enabled.</dd><dt>Switch</dt><dd>Builder On, Paused or Stopped. Tell this job something <span class="co">2</span> gives the running job a note.</dd></dl>
           <a class="more" href="#help/full-issue-builder">Full details</a></div>
 
         <div class="pcard" id="hv-accounts-and-limits"><h2>Accounts</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Accounts</span>
-            <div class="mrowx"><span style="width:62px" class="dim">5 hours</span><div class="mbar"><i style="--a:30%;--b:45%;background:var(--ok)"></i></div></div>
-            <div class="mrowx"><span style="width:62px" class="dim">Week</span><div class="mbar"><i style="--a:62%;--b:68%;background:var(--warn)"></i></div><span class="co">1</span></div>
+            <div class="mrowx"><b style="width:86px">Work</b><div class="mbar"><i style="--a:62%;--b:68%;background:var(--accent)"></i></div><span class="dim">62% · lasts until its reset</span><span class="co">1</span></div>
+            <div class="mrowx"><b style="width:86px">Personal</b><div class="mbar"><i style="--a:30%;--b:45%;background:var(--accent)"></i></div><span class="dim">30% · resting</span></div>
             <div class="mrowx"><span class="seg cap"><button class="sel" tabindex="-1">auto</button><button tabindex="-1">prefer</button><button tabindex="-1">avoid</button><button tabindex="-1">off</button></span><span class="co">2</span></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>How full each account is <span class="co">1</span>. The router picks the account for each job.</dd><dt>When</dt><dd>Read about every 30 minutes, or press Read limits now.</dd><dt>Switch</dt><dd>Auto, Prefer, Avoid or Off for each account <span class="co">2</span>, plus caps.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>One sentence on top says whether work goes on until each reset. One row per account: how full it is and how long it lasts <span class="co">1</span>.</dd><dt>When</dt><dd>Read about every 30 minutes, or press Read limits now.</dd><dt>Switch</dt><dd>Open an account's row for Auto, Prefer, Avoid or Off <span class="co">2</span>, its caps and its sign-in.</dd></dl>
           <a class="more" href="#help/full-accounts">Full details</a></div>
 
         <div class="pcard" id="hv-pause-all-stop-all-and-undo"><h2>Pause all and Stop all</h2>
@@ -811,18 +811,18 @@ a.qh{width:24px;height:24px}
         <div class="pcard" id="hv-settings"><h2>Settings</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Settings</span>
             <div class="mrowx" style="justify-content:space-between"><b>Skip issues labelled Blocked</b><button class="tsw" role="switch" aria-checked="true" tabindex="-1"><span class="knob"></span></button></div>
-            <div class="eff"><div class="now on"><i>On</i>Blocked issues wait until the label comes off.</div><div><i>Off</i>Blocked issues are built too.</div></div>
+            <div class="rnow sw on">Blocked issues wait until the label comes off.</div><div class="small dim">▸ Details</div>
             <div class="mrowx"><span class="badge">Changed</span><span class="co">1</span><button class="small" tabindex="-1">Reset all to defaults</button><span class="co">2</span></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>The rules the bots follow. Each switch says what On and Off do. A badge marks what you changed <span class="co">1</span>.</dd><dt>When</dt><dd>The bots read a change on their next check, within minutes.</dd><dt>Switch</dt><dd>Each row has its own reset. Reset all <span class="co">2</span> shows the list first.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>Each setting says what it does now; Details has the other position. You changed lists yours first <span class="co">1</span>; a search box finds any setting.</dd><dt>When</dt><dd>The bots read a change on their next check, within minutes.</dd><dt>Switch</dt><dd>Each row has its own reset. Reset all <span class="co">2</span> shows the list first. Who does the work sets the model per role.</dd></dl>
           <a class="more" href="#help/full-settings">Full details</a></div>
 
         <div class="pcard" id="hv-activity"><h2>Activity</h2>
           <div class="mock" inert aria-hidden="true"><span class="mcap">Activity</span>
             <div class="mrowx"><span class="dim mono">12:40</span><span class="src reviews">reviews</span><span>PR 1188 approved</span></div>
-            <div class="mrowx"><span class="dim mono">12:31</span><span class="src builder">builder</span><span>issue 418: build started</span><span class="co">1</span></div>
+            <div class="mrowx"><span class="dim mono"></span><span class="dim">14 routine lines · 9 reviews started · 5 PR checks</span><span class="co">1</span></div>
           </div>
-          <dl class="wwh"><dt>What</dt><dd>Everything that happened, newest first. Repeats fold into one line <span class="co">1</span>.</dd><dt>When</dt><dd>Two days by default; Show 7 or 30 days for more.</dd><dt>Switch</dt><dd>The chips filter by who did it.</dd></dl>
+          <dl class="wwh"><dt>What</dt><dd>What went wrong first, then what got done, newest first. Routine lines fold into one line per day <span class="co">1</span>.</dd><dt>When</dt><dd>Two days by default; Show 7 or 30 days for more.</dd><dt>Switch</dt><dd>The chips filter by who did it.</dd></dl>
           <a class="more" href="#help/full-activity">Full details</a></div>
       </div>
 
@@ -1275,7 +1275,7 @@ function reviewSelector() {
     select.dataset.signature = signature;
   }
   $("revPr").placeholder = catalog ? "PR number or GitHub URL" : "PR number";
-  $("revHint").textContent = catalog ? "Puts this PR first among your picks. It starts when a review slot is free." : "A PR number from the default repository. It goes first among your picks.";
+  $("revHint").textContent = catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
 }
 // Prefer observed counts. Never present elapsed time as completed work.
 function workMeter(t, elapsed, typical, bare = false) {
@@ -1388,7 +1388,7 @@ function scorecardView() {
   const sc = S.scorecard, card = $("scoreCard"); card.hidden = !sc; if (!sc) return;
   const w = sc.windows.find((x) => x.days === scoreDays) ?? sc.windows[0];
   V("scoreWin").html = sc.windows.map((x) => `<button type="button" data-scorewin="${x.days}" class="${x.days === w.days ? "sel" : ""}" aria-pressed="${x.days === w.days}">${x.days} days</button>`).join("");
-  $("scoreNote").textContent = sc.shadowEvery > 0 ? `shadow: 1 in ${sc.shadowEvery} ${sc.label} reviews` : "shadow reviews off";
+  $("scoreNote").textContent = sc.shadowEvery > 0 ? `second review: 1 in ${sc.shadowEvery} ${sc.label} reviews` : "second reviews off";
   const who = Object.keys(w.byReviewer), name = (k) => (k === sc.primary ? sc.label : k === "claude" ? "Claude" : k);
   const d = (v, f = (x) => x) => (v == null ? '<span class="dim">–</span>' : f(v));
   const cost = (c) => (c?.credits != null ? `${c.credits.toLocaleString("en-US")} credits` : c?.usd != null ? `$${c.usd.toFixed(2)} (API price)` : null);
@@ -1407,7 +1407,7 @@ function scorecardView() {
   const sh = w.shadow, pr = (g) => (g?.pairs ? `${g.agree}% same verdict, ${g.overlap}% of findings shared, ${g.missedPerPair} must-fix missed per PR (${plural(g.pairs, "PR")})` : "none yet");
   V("scoreBody").html = `${trialView(sc)}<div class="small" style="color:${col};margin:4px 0 10px"><b>${esc(v.text)}</b></div>
     ${who.length ? `<div class="tablewrap"><table><thead><tr><th>Last ${w.days} days</th>${who.map((k) => `<th>${esc(name(k))}</th>`).join("")}</tr></thead><tbody>${ROWS.map(([label, f]) => `<tr><td>${label}</td>${who.map((k) => `<td>${f(w.byReviewer[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No posted reviews in the last ${w.days} days.</div>`}
-    ${sh ? `<div class="small" style="margin-top:10px"><b>Shadow comparison</b> <span class="dim">(${esc(name(sc.shadowOf))} reviews the same commit privately and blind, and posts nothing)</span></div><div class="small">Light reviews: ${pr(sh.light)}.</div><div class="small">Critical reviews: ${pr(sh.critical)}.</div>${sh.skipped ? `<div class="small dim">${plural(sh.skipped, "sampled shadow")} could not run.</div>` : ""}` : ""}`;
+    ${sh ? `<div class="small" style="margin-top:10px"><b>Second review comparison</b> <span class="dim">(${esc(name(sc.shadowOf))} reviews the same commit privately and blind, and posts nothing)</span></div><div class="small">Light reviews: ${pr(sh.light)}.</div><div class="small">Critical reviews: ${pr(sh.critical)}.</div>${sh.skipped ? `<div class="small dim">${plural(sh.skipped, "sampled shadow")} could not run.</div>` : ""}` : ""}`;
 }
 // The time-boxed trial (state.scorecard.trial): the pass marks, where each one stands, and the plain result line.
 function trialView(sc) {
@@ -1419,9 +1419,9 @@ function trialView(sc) {
     return `<div class="small">${icon(c.pass)} <b>${esc(c.label)}</b> ${c.better === "higher" ? "at least" : "at most"} ${c.mark}${c.unit}: ${val}</div>`;
   };
   return `<div class="trial" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:4px 0 12px">
-    <div class="small"><b>Trial</b> ${t.over ? "ended" : "until"} ${when(t.until)} · every ${esc(sc.label)} review gets a private shadow · ${plural(t.reviews, "review")}, ${plural(t.shadows, "shadow")}${t.agree != null ? ` (${t.agree}% same verdict)` : ""}, ${plural(t.failed, "failed run")}</div>
+    <div class="small"><b>Trial</b> ${t.over ? "ended" : "until"} ${when(t.until)} · every ${esc(sc.label)} review gets a private second review · ${plural(t.reviews, "review")}, ${plural(t.shadows, "shadow")}${t.agree != null ? ` (${t.agree}% same verdict)` : ""}, ${plural(t.failed, "failed run")}</div>
     ${t.checks.map(line).join("")}
-    ${t.gate ? `<div class="small">🛡️ <b>${esc(sc.label)} approvals</b> wait for ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the shadow")}'s check: ${plural(t.gate.passed, "approval")} posted, ${t.gate.held} held back as ${t.gate.held === 1 ? "a comment" : "comments"}${t.gate.added ? ` (${plural(t.gate.added, "point")} added)` : ""}${t.gate.waiting ? `, ${t.gate.waiting} waiting` : ""}${t.gate.refused ? `, <span style="color:var(--warn)">${t.gate.refused} the poster refused</span>` : ""}</div>` : ""}
+    ${t.gate ? `<div class="small">🛡️ <b>${esc(sc.label)} approvals</b> wait for ${esc(sc.shadowOf === "claude" ? "Claude" : sc.shadowOf ?? "the second reviewer")}'s check: ${plural(t.gate.passed, "approval")} posted, ${t.gate.held} held back as ${t.gate.held === 1 ? "a comment" : "comments"}${t.gate.added ? ` (${plural(t.gate.added, "point")} added)` : ""}${t.gate.waiting ? `, ${t.gate.waiting} waiting` : ""}${t.gate.refused ? `, <span style="color:var(--warn)">${t.gate.refused} the poster refused</span>` : ""}</div>` : ""}
     <div class="small" style="color:${col};margin-top:4px"><b>${esc(t.text)}</b></div>${judgedView(sc, t.judged)}</div>`;
 }
 // Judged scores: a neutral model's blind check of both reviewers' points, side by side, with one plain line.

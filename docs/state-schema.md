@@ -219,7 +219,7 @@ Shared routing returns the selected `provider`, `model`, `account`, `builder` (`
 
 Existing account-only configs still work. Deprecated `otherBuilder` configs are adapted into a CLI provider with their existing kinds and sizes; older brains may still return `builder: "other"`. Starter jobs get a size only from exactly one label matched by local `sizeLabels`; missing or ambiguous sizes do not default to light. See [the builder guide](../builder/README.md#provider-routing).
 
-### Who does what (optional)
+### Who does the work (optional)
 
 `providerRouting` adds four role choices to Settings and one summary line to Overview. Starter brains obtain it from `routingState({ config, usage, now, history })` in `core/route.mjs`:
 
@@ -268,7 +268,7 @@ Two optional fields (2.18.0) let a brain explain its choices:
 ```
 
 - `decisions.now`: sample jobs routed now, in the order to show them. `recent`: the last real decisions, newest first (the page shows what it is sent; 15 is a good number). Each row has `kind`, optional `lane` and `label` (the page writes "Light fix" from them when `label` is missing), `provider`, `providerLabel`, `model`, `modelName` (shown instead of `model` when present), `hold` (true: no provider has room), `why` (one plain sentence) and `candidates` (one plain line per provider compared: its score, or why it could not take the job). Recent rows add `at` (ISO time, shown in the page's zone) and `target` (the issue or PR number, or null). All text is shown as text, never as HTML.
-- The Overview line lists the role summary. Settings > Who does what shows the sample jobs; Activity shows `recent`, folded, as "Who got each job". Each row opens to its candidates.
+- The Overview line lists the role summary. Settings > Who does the work shows the sample jobs, folded; Activity shows `recent`, folded, as "Who got each job". Each row opens to its candidates.
 - `readOnly: true`: the brain picks providers by itself. The page shows only the roles sent, as text with their `auto` choice and `why`, offers no role pickers or fallback switches, and keeps the account buttons, the Codex cap and the fallback ladder, which still steer that brain. Without `readOnly`, `roles` means the panel controls the roles, as below.
 - Starter brains send `decisions` from `routingState()` when the route config has an `engine` (see [the core guide](../core/README.md#provider-engine-optional)); `recent` comes from `provider-decisions.jsonl` in the Pitwall data folder, which the starter builder appends to. `decisions` may be sent with or without `roles`.
 
