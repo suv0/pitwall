@@ -60,11 +60,13 @@ const ctx = {
   S: state, $: element, V: element, document: { activeElement: null },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
+  plural: (n, w, ws) => `${n} ${n === 1 ? w : ws ?? w + "s"}`,
 };
 const [render, peerControl, hidesLimits] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
 render();
-assert.match(element("providerSettings").html, /Who does what/);
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 4);
+assert.match(element("whoSum").textContent, /Builder: .*Reviewer: /, "Who does the work says each role's pick on its closed line");
+assert.match(element("providerSettings").html, /provider-reviewer.*data-set="review\.slots"/s, "the reviewer's pick and how many at once sit together");
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 4);
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 1, "fallback switch appears only for fixed picks");
 assert.match(element("providerSettings").html, /Auto would choose/);
 assert.match(element("providerSettings").html, /Tier [1-4]/);
@@ -80,7 +82,7 @@ state.providerRouting.roles.builder.pick = "auto";
 render();
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
 // Provider engine: why each job goes where, recent decisions, every provider compared; all escaped.
-// 2.27.0: the Overview keeps one line (who does what); the examples live on Settings and Accounts and limits only.
+// 2.27.0: the Overview keeps one line (who does what); the examples live on Settings and Accounts only.
 assert.doesNotMatch(element("providerSummary").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Examples for new jobs/);
 assert.match(element("providerSettings").html, /Light fix/);
@@ -99,9 +101,9 @@ assert.equal(peerControl(), true, "a brain that offers roles hands control to th
 const ro = structuredClone(demo.state().providerRouting); ro.readOnly = true; delete ro.roles.live;
 state.providerRouting = ro; element("ladderCard").hidden = false;
 render();
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 0, "read-only offers no role pickers");
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 0, "read-only offers no role pickers");
 assert.equal((element("providerSettings").html.match(/role="switch"/g) ?? []).length, 0);
-assert.match(element("providerSettings").html, /selected automatically/);
+assert.match(element("providerSettings").html, /Pitwall picks for each job/);
 assert.ok(!/Live:/.test(element("providerSummary").html) && /Builder:/.test(element("providerSummary").html), "only the roles the brain sent");
 assert.equal(element("ladderCard").hidden, false, "read-only keeps the fallback ladder");
 assert.equal(peerControl(), false, "read-only keeps the account and Codex controls");
@@ -109,7 +111,7 @@ assert.equal(peerControl(), false, "read-only keeps the account and Codex contro
 const kl = structuredClone(demo.state().providerRouting); kl.keepLimits = true;
 state.providerRouting = kl; element("ladderCard").hidden = false; element("limitLine").hidden = false;
 render();
-assert.ok((element("providerSettings").html.match(/<select /g) ?? []).length > 0, "keepLimits still offers role pickers");
+assert.ok((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length > 0, "keepLimits still offers role pickers");
 assert.match(element("providerSettings").html, /provider-reviewer-auto.*Preferred Codex models for reviews/s, "the preferred Codex models sit beside the reviewer choice");
 assert.equal(peerControl(), true);
 assert.equal(hidesLimits(), false, "keepLimits keeps the account and Codex controls");
@@ -130,7 +132,7 @@ assert.equal(element("providerSummary").hidden, true);
 state.reviews.headline = headline;
 render();
 assert.equal(element("providerSettings").hidden, false);
-assert.match(element("providerSettings").html, /Who does what.*Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
+assert.match(element("providerSettings").html, /Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
 assert.doesNotMatch(element("providerSettings").html, /<select /);
 assert.equal(element("providerSummary").hidden, true);
 demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
@@ -150,9 +152,9 @@ const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.
   fetch: async () => { requestCount++; return { ok: answer.http !== false, status: 403, json: async () => answer }; } };
 const controlsUI = runInNewContext(controls + actions + accept + "\n({topControls,act,accept,pending:()=>pendingN})", ui);
 controlsUI.topControls();
-assert.match(element("controlNote").html, /Builder.*quota.*&lt;100%&gt;/i);
+assert.match(element("controlNote").html, /Builder.*room on an account.*&lt;100%&gt;/i);
 assert.doesNotMatch(element("controlNote").html, /reviews.*paused/i, "a manual pause is in the header already, not repeated in the band");
-assert.match(element("controlNote").html, /review.*off/i);
+assert.doesNotMatch(element("controlNote").html, /off in Accounts/i, "an account the owner switched off is a choice: it shows on its own row, not in the band");
 assert.doesNotMatch(element("controlNote").html, /Codex|patch/i, "local work shows on the Builder page only, never in the top band");
 assert.match(element("controlNote").html, /href="#accounts"/);
 assert.equal(element("bResumeAll").hidden, false);
@@ -172,7 +174,7 @@ await Promise.all([controlsUI.act("resume", ["all"]), controlsUI.act("resume", [
 assert.equal(requestCount, 2, "duplicate tap sends no second request");
 assert.equal(ui.S.control.reviews.state, "on");
 assert.equal(element("bResumeAll").hidden, true, "meter-only pauses cannot be lifted here");
-assert.match(messages.at(-1)[0], /Builder.*quota/i);
+assert.match(messages.at(-1)[0], /Builder.*room on an account/i);
 assert.doesNotMatch(messages.at(-1)[0], /everything is now on/i);
 assert.doesNotMatch(element("controlNote").html, /patch/i);
 controlsUI.accept({ ...initialState, extra: { at: "2025-12-11T00:00:00Z" } });
@@ -186,7 +188,7 @@ assert.equal(ui.S.control.builder.state, "on", "stale acknowledgements do not ov
 assert.equal(controlsUI.pending(), 0);
 assert.match(page, /V\("actDecisions"\).html = rec.length/, "Activity shows the decision log from the latest state (a4, s1)");
 assert.match(page, /localWork\(S\).*jobRow|jobRow\(j\).*localWork\(S\)/, "Running now does not mislabel local work as idle");
-assert.match(page, /hidesLimits\(\) \? "" : .*step\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
+assert.match(page, /hidesLimits\(\) \? "" : .*[sS]tep\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
 // A quota pause controls new starts; local work may still be running on the same target.
 const current = structuredClone(initialState);
 current.control.builder.light = true;
@@ -202,7 +204,7 @@ const header = meters + page.slice(page.indexOf("const isPrWork ="), page.indexO
 const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map() });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
-assert.match(element("bldState").html, /new starts paused/i);
+assert.match(element("bldState").html, /paused: finishes the running job/i);
 assert.doesNotMatch(element("bldState").html, /light: no new builds/i);
 assert.match(element("bldHead").textContent, /^Working/);
 assert.doesNotMatch(element("bldHead").textContent, /can be built|Idle|waiting for the Claude limit/);
@@ -211,7 +213,7 @@ assert.match(element("bldCtl").html, /data-do="stop:builder"/);
 assert.match(element("bldJob").html, /job 33/);
 controlsUI.topControls();
 assert.match(element("allState").html, /Builder queue paused/);
-assert.match(element("controlNote").html, /Builder queue: quota pause/);
+assert.match(element("controlNote").html, /Builder queue: waiting for room on an account/);
 delete current.builderDetail.job;
 assert.equal(inspectBuilder().length, 1, "local-only activity keeps the stop confirmation");
 current.builderDetail.localWork.state = "review-patch-ready";
@@ -235,17 +237,17 @@ const partial = structuredClone(demo.state().providerRouting);
 delete partial.roles.live;
 state.providerRouting = partial;
 render();
-assert.equal((element("providerSettings").html.match(/<select /g) ?? []).length, 3);
+assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 3);
 assert.doesNotMatch(element("providerSettings").html + element("providerSummary").html, /provider-live|Live:/);
 const openPrs = runInNewContext(page.slice(page.indexOf("function prLine()"), page.indexOf("function overview(")) + "\nprLine", { ...ctx, ICON: { ok: "", warn: "" } });
 state.prs = [{ decision: "APPROVED" }, { decision: "APPROVED", base: "main", ci: "green" }];
 openPrs();
 assert.doesNotMatch(element("prLine").innerHTML, /ready to merge/i);
 assert.match(element("prLine").innerHTML, /1 with green CI/);
-const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "" });
+const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "", priLabel: () => "", priMenu: (repo, n, row, extra = "") => extra });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
-  ...ctx, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
+  ...ctx, plural: (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
   S: { control: { reviews: { state: "on" } } },
 });
 tab({ verdicts: [{ t: 1, n: 21, posted: false, verdict: "LOOKS_GOOD", event: "SAVED" }, { t: 2, n: 22, posted: true, verdict: "BLOCKERS", event: "COMMENT" }] });
@@ -259,7 +261,8 @@ tab({ verdicts: [{ t: 3, n: 23, event: "APPROVE" }] });
 assert.match(element("verdicts").html, /approved/, "actual GitHub events remain visible");
 // Review history groups by PR, newest first, with the round number; an author only when one is sent.
 tab({ verdicts: [{ t: "2026-01-01T10:00:00Z", n: 31, event: "REQUEST_CHANGES" }, { t: "2026-01-01T11:00:00Z", n: 32, event: "APPROVE" }, { t: "2026-01-01T12:00:00Z", n: 31, event: "APPROVE", author: "carol" }] });
-assert.match(element("verdicts").html, /PR 31.*by carol.*Round 2:.*approved.*PR 31.*Round 1:.*changes requested.*PR 32/s);
+assert.match(element("verdicts").html, /PR 31.*by carol.*Round 2:.*approved.*1 earlier round.*Round 1:.*changes requested.*PR 32/s, "one row per PR, its earlier rounds folded inside");
+assert.equal((element("verdicts").html.match(/PR 31/g) ?? []).length, 1, "a PR is listed once in the history");
 assert.doesNotMatch(element("verdicts").html.split("PR 32")[1], /Round|class="by"/, "one review: no round, and no empty author");
 const aggregate = runInNewContext(server.slice(server.indexOf("function stats("), server.indexOf("\n}", server.indexOf("function stats(")) + 2) + "\nstats", { localDay: (n) => new Date(n).toISOString().slice(0, 10) });
 const day = new Date().toISOString();

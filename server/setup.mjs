@@ -146,9 +146,48 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
         : detected.length ? "Signed in: " + detected.join(", ") : "Monitor only until you sign in to a supported agent"});
     if (codexV.ok && !codex) list.push({key:"codex",label:"Codex",state:"warn",detail:codexAuth?.ok ? "Native executable or supported npm install required" : "Sign in with codex login"});
     if (claudeV.ok && !claude) list.push({key:"claude",label:"Claude Code",state:"warn",detail:"Sign-in not confirmed. Run claude auth login."});
-    const v = { list, login, detected, catalog, ok: list.every((t) => t.state === "ok" || t.state === "warn") };
+    const v = { list, login, detected, catalog, ok: list.every((t) => t.state === "ok" || t.state === "warn"), repos: login ? await suggestRepos() : [] };
     toolsCache = { at: Date.now(), v };
     return v;
+  }
+
+  // Repositories to offer on first run, so nobody has to type one: the folder the server was started from (when it is a
+  // GitHub clone and not Pitwall itself), then the person's most recently pushed repositories. Read only; a failure
+  // just offers fewer.
+  async function suggestRepos() {
+    const out = [], add = (repo, why) => { if (RE.repo.test(repo) && !out.some((x) => x.repo.toLowerCase() === repo.toLowerCase())) out.push({ repo, why }); };
+    const here = resolve(process.cwd());
+    if (here !== ROOT && !here.startsWith(ROOT + (WIN ? "\\" : "/"))) {
+      const r = await tool("git", ["-C", here, "remote", "get-url", "origin"], { timeout: 10_000 });
+      const m = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(r.ok ? r.out.trim() : "");
+      if (m) add(m[1], "the folder Pitwall was started from");
+    }
+    const r = await tool("gh", ["api", "user/repos?sort=pushed&per_page=6", "--jq", ".[].full_name"], { timeout: 20_000 });
+    if (r.ok) for (const line of r.out.split(/\r?\n/)) add(line.trim(), "pushed to recently");
+    return out.slice(0, 6);
+  }
+
+  // ---- quick start: two answers (which repository, watch or build), safe defaults for the rest ---------------------
+  // Build mode clones into ~/pitwall-work/<name>-builder when that folder is new, saves the project with the defaults
+  // (your issues with the label "pitwall", Auto agent) and runs the preview. It never turns the builder on: that stays
+  // a separate click after the person has seen the preview.
+  async function quick(b) {
+    const repo = String(b.repo ?? "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "").replace(/\/$/, "");
+    if (!RE.repo.test(repo)) return { ok: false, errors: { repo: "Write it as owner/name, for example octocat/hello-world." }, output: "Pick a repository first." };
+    if (b.mode === "watch") return watch({ repo });
+    if (b.mode !== "build") return { ok: false, output: "Choose Watch only or Build my issues." };
+    const t = await tools(true);
+    if (!t.ok) return { ok: false, output: "A tool is missing. Install what the list says, then press Check again." };
+    if (!t.detected.length && !t.catalog.length) return { ok: false, output: "No coding agent is signed in. Sign in to Claude Code (claude auth login) or Codex (codex login), or choose Watch only." };
+    const checkout = join(homedir(), "pitwall-work", repo.split("/")[1] + "-builder");
+    const form = { repo, assignee: t.login, label: "pitwall", trustedAuthors: "", model: "auto", branchPrefix: "feat/issue-", checkout };
+    // A failure says what is wrong in one sentence: the first field error, else the step's own words.
+    const said = (r) => ({ ...r, output: Object.values(r.errors ?? {}).find(Boolean) ?? r.output });
+    if (!existsSync(checkout)) { const c = await clone(form); if (!c.ok) return said(c); }
+    const sv = await save(form);
+    if (!sv.ok) return said(sv);
+    const d = await dry();
+    return { ...d, ok: true, output: d.ok ? "Saved and previewed. Nothing runs until you turn the builder on below." : "Saved. The preview did not finish: " + (d.output ?? "") };
   }
 
   // ---- step 2: the project ----------------------------------------------------------------------------------------
@@ -239,7 +278,10 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     if (existsSync(v.checkout)) return { ok: false, errors: { checkout: existsSync(join(v.checkout, ".git")) ? "This folder is already a clone. Press Save instead." : "This folder already exists. Pick a new folder name to clone into." }, output: "Not cloned." };
     if (resolve(v.checkout).startsWith(ROOT)) return { ok: false, errors: { checkout: "Pick a folder outside Pitwall itself." }, output: "Not cloned." };
     mkdirSync(dirname(v.checkout), { recursive: true });
-    const r = await tool("gh", ["repo", "clone", v.repo, v.checkout], { timeout: 15 * 60_000 });
+    let r = await tool("gh", ["repo", "clone", v.repo, v.checkout], { timeout: 15 * 60_000 });
+    // gh set to clone over SSH fails on a PC without SSH keys: try HTTPS with gh's own sign-in as the credential helper.
+    // Every argument is fixed here or checked above (v.repo matches RE.repo, v.checkout is a checked folder).
+    if (!r.ok && !existsSync(join(v.checkout, ".git"))) r = await tool("git", ["-c", "credential.https://github.com.helper=", "-c", "credential.https://github.com.helper=!gh auth git-credential", "clone", `https://github.com/${v.repo}.git`, v.checkout], { timeout: 15 * 60_000 });
     if (!r.ok) return { ok: false, errors: { checkout: (r.err || r.out).split(/\r?\n/).filter(Boolean).slice(-2).join(" ").slice(0, 300) || "The clone failed." }, output: "The clone failed." };
     return { ok: true, output: `Cloned ${v.repo} into ${v.checkout}. Now press Save.` };
   }
@@ -391,9 +433,9 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
         return {ok:true,output:"Repository list updated."};
       }catch(e){return {ok:false,output:e.message}}
     }
-    const steps = { buildProject:()=>projectAction("build"),addProject:()=>projectAction("add"),removeProject:()=>projectAction("remove"),monitorProject:()=>projectAction("monitor"),draftProject:()=>projectAction("draft"),unwatch, watch: () => watch(body), check: () => status(true), save: () => save(body), clone: () => clone(body), dry, enable, disable };
+    const steps = { quick: () => quick(body), buildProject:()=>projectAction("build"),addProject:()=>projectAction("add"),removeProject:()=>projectAction("remove"),monitorProject:()=>projectAction("monitor"),draftProject:()=>projectAction("draft"),unwatch, watch: () => watch(body), check: () => status(true), save: () => save(body), clone: () => clone(body), dry, enable, disable };
     if (!Object.hasOwn(steps,step)) return { code: 400, body: { ok: false, output: "unknown setup step" } };
-    if(readConfig().primaryRepo&&["enable","disable","watch","unwatch","save","clone","dry"].includes(step))return {code:409,body:{ok:false,output:"Primary repository managed by the existing controller."}};
+    if(readConfig().primaryRepo&&["enable","disable","watch","unwatch","save","clone","dry","quick"].includes(step))return {code:409,body:{ok:false,output:"Primary repository managed by the existing controller."}};
     if (busy) return { code: 409, body: { ok: false, output: `Still busy with "${busy}". Wait for it to finish.` } };
     busy = step;
     try {

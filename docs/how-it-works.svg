@@ -62,7 +62,7 @@
 <text class="s" x="700" y="130">whitelisted verbs</text>
 <rect class="box" x="680" y="186" width="240" height="44" rx="10"/><text class="t" x="700" y="213" style="font-size:14px">PR review watcher</text>
 <rect class="box" x="680" y="240" width="240" height="44" rx="10"/><text class="t" x="700" y="267" style="font-size:14px">Issue builder</text>
-<rect class="box" x="680" y="294" width="240" height="44" rx="10"/><text class="t" x="700" y="321" style="font-size:14px">Accounts and limits</text>
+<rect class="box" x="680" y="294" width="240" height="44" rx="10"/><text class="t" x="700" y="321" style="font-size:14px">Accounts</text>
 <path class="wire" d="M670 108 H650 V316 H670 M650 208 H670 M650 262 H670"/>
 
 <!-- wires between columns -->

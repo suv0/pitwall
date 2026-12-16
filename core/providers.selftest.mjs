@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync as tempDir } from 'node:fs';
+import { join as joinPath } from 'node:path';
+import { tmpdir as tempRoot } from 'node:os';
+// Saved role picks live in the data folder (PITWALL_DATA, else ~/.claude/control-panel) and apply to every config.
+// The test gets its own empty folder, so a machine's own picks never change what it expects (and it never reads them).
+process.env.PITWALL_DATA = tempDir(joinPath(tempRoot(), 'pitwall-data-'));
 import { route } from './route.mjs';
 import { DEFAULTS } from './config.mjs';
 

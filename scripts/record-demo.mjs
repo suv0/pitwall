@@ -60,7 +60,7 @@ await p.mouse.wheel(0, 650); await wait(2600);
 await p.mouse.wheel(0, 650); await wait(2400);
 console.log("seconds:", (Date.now() - t0) / 1000, "errors:", errs);
 // Stills: Settings on a computer, Overview on a phone
-await p.goto(URL + "/#settings"); await p.waitForSelector("#rules .tg"); await wait(800);
+await p.goto(URL + "/#settings"); await p.waitForSelector("#rules details.sgrp"); await wait(800);
 await p.screenshot({ path: join(OUT, "settings.png") });
 await p.goto(URL + "/#help"); await p.waitForSelector("#hv-needs-you"); await wait(1200);
 await p.screenshot({ path: join(OUT, "help.png") });

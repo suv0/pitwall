@@ -189,6 +189,7 @@ export function steerPlan(accounts, { now = Date.now(), settings = {}, timeZone,
     else if (l.leaves > 0.05) next = `Takes work when it is ahead in line: about ${pc(l.leaves)} would be left at the reset at this pace.`;
     else next = 'On track to use its week by the reset.';
     if (kept > 0.005 && !a.off) next += ` Keeps ${pc(kept)} for your own chats.`;
-    return { id: a.id, label: a.label ?? a.id, used: l.used, resetsAt: l.resetsAt, landsAt: l.landsAt, leaves: l.leaves, runsOutAt: l.runsOutAt, keptForChats: +kept.toFixed(3), need: j.need ?? null, rank: rank >= 0 ? rank + 1 : null, next };
+    const partial = Boolean(a.onlyLowRisk || a.kinds || a.narrow || (a.models && !(a.tools ?? []).length && a.narrow !== false)); // takes only some kinds of work
+    return { id: a.id, label: a.label ?? a.id, ...(partial ? { partial: true } : {}), used: l.used, resetsAt: l.resetsAt, landsAt: l.landsAt, leaves: l.leaves, runsOutAt: l.runsOutAt, keptForChats: +kept.toFixed(3), need: j.need ?? null, rank: rank >= 0 ? rank + 1 : null, next };
   });
 }

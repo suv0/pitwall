@@ -124,7 +124,7 @@ const u2 = { at: new Date(NOW).toISOString(), providers: { one: reading(0.5, 10)
 assert.equal(route({ kind: 'build', size: 'light' }, { usage: u2, config, now: NOW, history: [] }).provider, 'one');
 assert.equal(route({ kind: 'build', size: 'light' }, { usage: u2, config: { ...config, steer: false }, now: NOW, history: [] }).provider, 'two', 'steer: false keeps the old order');
 const st2 = routingState({ config, usage: u, now: NOW, history: [] });
-assert.match(st2.plan.rule, /most jobs per hour/);
+assert.match(st2.plan.rule, /most unused limit/);
 assert.deepEqual(st2.plan.accounts.map((a) => a.id), ['one', 'two']);
 assert.equal(st2.plan.accounts.find((a) => a.id === 'two').rank, 1);
 assert.equal(routingState({ config: { ...config, steer: false }, usage: u, now: NOW, history: [] }).plan, undefined);

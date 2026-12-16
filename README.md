@@ -45,6 +45,23 @@ The **How it works** page in the panel shows this round with the lit step moving
 
 <p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and Windows shows a notification when something breaks, and a button press sends a whitelisted command back" width="900"></p>
 
+## Quick start (your repository, two questions)
+
+Needs Node 20.11 or newer, Git and the GitHub CLI signed in (`gh auth login`). No npm install.
+
+```powershell
+git clone https://github.com/suv0/pitwall
+cd pitwall
+node server/server.mjs
+```
+
+Open **http://127.0.0.1:47800**. Pitwall checks this PC (Node, Git, GitHub sign-in, Claude Code and Codex) and asks two things:
+
+1. **Which repository?** It offers the repositories you pushed to recently, or the one of the folder you started it from. You can type another as owner/name.
+2. **What should it do?** **Watch only** shows the repository's PRs and issues and changes nothing. **Build my issues** copies the repository into `~/pitwall-work/<name>-builder`, builds issues assigned to you with the label `pitwall`, and opens PRs.
+
+Watch only starts at once. Build my issues first shows a preview of what it would build; nothing builds, posts or spends until you press **Enable builder**. If something is missing, Setup says what and the one command to run. Every other setting (label, teammates, agent, folder) is under **Every setting**.
+
 ## Quick start (demo, one command)
 
 Needs Node 20.11 or newer. No npm install. Same command on Windows, macOS and Linux.
@@ -83,7 +100,7 @@ Then point the panel at it in `config.json` (next section) and start `node serve
 
 The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder that builds issues into PRs and answers review comments and failing checks. It uses `gh` and a coding provider, with a `brain.mjs` that feeds the panel. Setup defaults to Auto. It respects a local [provider catalog](core/README.md), or builds a catalog from signed-in Codex and Claude Code installations. The starter monitor works without an AI agent.
 
-Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. With no brain set, it opens on **Setup**, four steps with a button each:
+Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. With no brain set, it opens on **Setup** with the two questions above. Under **Every setting** are the same steps in full, a button each:
 
 1. **Check the tools.** Use Node 20.11 or newer and sign in with the GitHub CLI. Setup checks agent sign-in locally. It never asks for account tokens. A sign-in check cannot guarantee quota, model permissions or network access.
 2. **Choose a repository.** Enter owner/name. Choose Monitor only to watch recent PRs and CI with read access. For Builder, use a dedicated clone and verify that you trust the selected providers to receive this repository and run tools. Stop an existing schedule before changing projects.
@@ -96,7 +113,7 @@ To keep the panel server itself running: on Windows run `scripts/install-task.ps
 
 Read the builder's [Safety section](builder/README.md) before you turn it on: it runs a coding provider with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
 
-**Provider choices stay local.** Define providers, models, editable tiers, tools, meters and CLI argument lists in the route config. Settings > Who does what can select only a pair already defined there. Auto chooses suitable providers; a fixed pair waits if unavailable unless fallback is on. Existing Claude account configurations still work, and enabled `otherBuilder` configurations become peer providers. See [core/README.md](core/README.md) for examples and compatibility. Quick and Live are available to brains that route those kinds of work; the starters do not launch interactive sessions.
+**Provider choices stay local.** Define providers, models, editable tiers, tools, meters and CLI argument lists in the route config. Settings > Who does the work can select only a pair already defined there. Auto chooses suitable providers; a fixed pair waits if unavailable unless fallback is on. Existing Claude account configurations still work, and enabled `otherBuilder` configurations become peer providers. See [core/README.md](core/README.md) for examples and compatibility. Quick and Live are available to brains that route those kinds of work; the starters do not launch interactive sessions.
 
 Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
 
@@ -167,7 +184,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | Path | What it is |
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
-| `server/index.html` | The whole interface: Overview, Reviews, Builder, Accounts and limits, Activity, Settings, How it works, and Setup on first run. |
+| `server/index.html` | The whole interface: Overview, Reviews, Builder (with Your PRs), Accounts, Activity, Settings, How it works, and Setup on first run. |
 | `server/buildlog.mjs` | Reads a `builder.log` line into a finished-job row (`node server/buildlog.selftest.mjs` checks it). |
 | `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |

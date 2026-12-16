@@ -12,15 +12,15 @@ assert.equal(page.includes("reached its weekly target"), false, "100% reads as u
 // Seats and providers (q1-q3): no OpenRouter card, a seat never draws a meter, a fixed pick says it is yours.
 assert.equal(/openrouter/i.test(page), false, "OpenRouter is no longer built into the page");
 assert.ok(page.includes("No usage meter: this provider does not report usage"), "a seat card says it has no meter");
-const seatFn = page.slice(page.indexOf("function seatCard"), page.indexOf("// Seat credits (core/seat-credits.mjs)"));
-assert.ok(seatFn.length > 100 && !/lbar\(|class="track"/.test(seatFn), "a seat card draws no usage bar of its own");
+const seatFn = page.slice(page.indexOf("function seatBody"), page.indexOf("// Seat credits (core/seat-credits.mjs)"));
+assert.ok(seatFn.length > 100 && !/lbar\(|class="track"/.test(seatFn), "a seat draws no usage bar of its own (its row on Accounts has the one bar)");
 assert.ok(seatFn.includes("s.credits ? seatCredits(s) :"), "only a seat with a credit allowance gets the credits bar");
 const crFn = page.slice(page.indexOf("function seatCredits"), page.indexOf("// Pitwall a1:"));
 assert.ok(/Estimate/.test(crFn) && /data-seatcr/.test(crFn), "the credits bar says it is an estimate and can be corrected");
 assert.ok(page.includes("Your pick: "), "a fixed pick is named as the user's pick");
 // Reviewer scorecard (2.30): hidden without a scorecard, a 7/30-day switch, the verdict line and the shadow comparison.
 const scoreFn = page.slice(page.indexOf("function scorecardView"), page.indexOf("const acctName = (k) =>"));
-assert.ok(/card\.hidden = !sc/.test(scoreFn) && /data-scorewin/.test(scoreFn) && /v\.text/.test(scoreFn) && /Shadow comparison/.test(scoreFn), "the scorecard card shows the verdict and the shadow comparison");
+assert.ok(/card\.hidden = !sc/.test(scoreFn) && /data-scorewin/.test(scoreFn) && /v\.text/.test(scoreFn) && /Second review comparison/.test(scoreFn), "the scorecard card shows the verdict and the shadow comparison");
 // Everywhere, Overview and Reviews (e1-e7, o1, o4, r4-r7).
 const between = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));
 // e2: Stop all sits in the small menu next to Pause all, not in the header row itself.
@@ -98,10 +98,11 @@ assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && pag
 // b4: Skipped is grey; b6: next run says today or tomorrow; b8: the queue comes before the folded repositories and sync.
 assert.ok(page.includes('["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute"'), "Skipped is neutral");
 assert.ok(page.includes('"tomorrow" : "today"') && !page.includes("next automatic run"), "next run today or tomorrow");
-const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-follow-up"'));
-assert.ok(bp.indexOf("Working on") < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
-// f3: follow-up rows grouped by repository; each row says only "PR n".
-assert.ok(page.includes('"PR " + (+p.n)') && page.includes("grouped by repository"), "follow-up grouped by repo");
+const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-accounts"'));
+assert.ok(bp.indexOf('id="bldJob"') > 0 && bp.indexOf('id="bldJob"') < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
+// Your PRs: grouped by what they need (needs you, moving, waiting), two lines per PR, the rest in Details.
+const fu = page.slice(page.indexOf("function followUp()"), page.indexOf("function projectInfo("));
+assert.ok(/\[\[1, "Needs you"\], \[0, "Moving"\], \[2, "Waiting"\]\]/.test(fu) && fu.includes("<summary>Details</summary>") && fu.includes('refText("pr", p.n'), "Your PRs: needs you first, two lines, details folded");
 // x1: technical lines are recognised and common review lines are put in words; x2: repeats fold across other lines.
 const act = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ plainEvent, foldRepeats })", { dayKey: (t) => String(t).slice(0, 10) });
 assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("review started for docs 1271 in docs -> C:\\x\\run.log"))), { text: "Review of docs 1271 started.", tech: false });
@@ -113,6 +114,17 @@ for (const t of ["check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT", "GitHub 
 assert.equal(act.plainEvent("check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT").text, "check failed: spawnSync node.exe ETIMEDOUT");
 assert.equal(act.plainEvent("review finished for monorepo 3013 with code 1, stopped (no longer needs a review)").text, "Review of monorepo 3013 ended with an error: stopped (no longer needs a review).");
 for (const t of ["PR 2992: PR changed or held, recheck next scan", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
+// Activity: no internal words, no alert ids; the second review in words; routine lines fold, failures lead.
+assert.equal(act.plainEvent("full shadow of monorepo 3097 finished with code 0: APPROVE, 1 findings").text, "Second review of monorepo 3097: approved, 1 finding.");
+assert.equal(act.plainEvent("review started for docs 12 shadow in auto1 -> C:\\x").text, "Second review of docs 12 started.");
+assert.equal(act.plainEvent("monorepo 3094 shadow: docs a64f63f").tech, true);
+assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("ALERT manual-3098-today 02:02: Issue 3098 is yours to build by hand."))), { text: "Issue 3098 is yours to build by hand.", tech: false, alert: true });
+const ak = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ actKind, dropEchoes })", { dayKey: (t) => String(t).slice(0, 10) });
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "Review of docs 1 started." })], ["routine", "reviews started"]);
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "check failed: node.exe ETIMEDOUT" })], ["wrong"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["done"]);
+assert.equal(ak.dropEchoes([{ t: "2026-12-14T10", src: "autopilot", text: "reviews: check failed" }, { t: "2026-12-14T10", src: "reviews", text: "check failed" }]).length, 1);
+assert.ok(page.includes('data-actrt="${k}"') && page.includes("routine line"), "routine lines fold into one line per day");
 const folded = act.foldRepeats([{ t: "2026-12-14T10", src: "b", text: "x" }, { t: "2026-12-14T09", src: "b", text: "y" }, { t: "2026-12-14T08", src: "b", text: "x" }]);
 assert.equal(folded.length, 2); assert.equal(folded[0].count, 2); assert.equal(folded[0].first, "2026-12-14T08");
 // s13: a plain-sentence confirm on a switch means "ask when it is turned on".
@@ -123,7 +135,11 @@ assert.equal(conf.confirmOf({ type: "num", confirm: "x" }), null);
 const sig = vm.runInNewContext(between("// a5: the sign-in command", "function signInLine") + "\n({ signInDays })");
 assert.ok(sig.signInDays("10 Jan 2099 20:29 BD") > 7 && sig.signInDays("not a date") === null);
 // s1/s2: Settings start with your settings, no switch-count tile; a4: no decisions on Accounts, AI efficiency folded.
-assert.ok(page.indexOf('id="rules"') < page.indexOf('id="providerSettings"') && !page.includes("switches on</div>"), "Settings first, no count tile");
+// Settings: search, what you changed, then Who does the work (roles with their limits), then the groups, folded.
+assert.ok(page.indexOf('id="setFind"') < page.indexOf('id="setChanged"') && page.indexOf('id="setChanged"') < page.indexOf('id="whoCard"') && page.indexOf('id="whoCard"') < page.indexOf('id="providerSettings"') && page.indexOf('id="providerSettings"') < page.indexOf('id="rules"') && !page.includes("switches on</div>"), "Settings order: search, changed, who, groups");
+const rr = page.slice(page.indexOf("function ruleRow("), page.indexOf("// A row, then the rows that depend on it"));
+assert.ok(rr.includes("(v ? r.on : r.off)") && rr.includes('"When off: "') && rr.includes("<summary>Details</summary>"), "a switch says what it does now; the other position is in Details");
+assert.ok(page.includes('<details class="card sgrp" data-sg=') && !page.includes('data-sview='), "setting groups are closed folds; no Changed-only view");
 assert.ok(!page.includes('id="limitDecisions"') && page.includes('<details class="card fold" id="effCard">'), "Accounts: limits first, AI efficiency folded");
 // u1: Setup names repositories and shows modes as labelled options.
 assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.includes("Disconnect…") && page.includes('"Check coding agents"'), "Setup repository modes");

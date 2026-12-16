@@ -20,7 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
-const PAGES: [(&str, &str); 9] = [("overview", "Overview"), ("reviews", "Reviews"), ("builder", "Builder"), ("accounts", "Accounts and limits"), ("activity", "Activity"), ("follow-up", "PR follow-up"), ("settings", "Settings"), ("help", "How it works"), ("setup", "Setup")];
+const PAGES: [(&str, &str); 8] = [("overview", "Overview"), ("reviews", "Reviews"), ("builder", "Builder"), ("accounts", "Accounts"), ("activity", "Activity"), ("settings", "Settings"), ("help", "How it works"), ("setup", "Setup")];
 // Links that open a new tab go through a normal navigation, which on_navigation sends to the browser.
 const INIT: &str = r#"document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[target=_blank]');if(a&&/^https?:/.test(a.href)){e.preventDefault();location.href=a.href;}},true);"#;
 

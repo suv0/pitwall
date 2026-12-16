@@ -209,6 +209,8 @@ A card on the Overview listing the apps and tools running on the machine, groupe
 
 `accounts` (`key`, `dir` the account's config folder, `email`, `role`, `doingNow`, `login`, `loginExpires` a date (when the long-lived token or, with `signIn`, the interactive sign-in ends), `signIn` optional: the command that signs this account in again (an interactive login ends at its time limit; the page shows it with a Copy button and never runs it), `fiveHour`, `week`, `fiveResets`, `weekResets`, `readAt` when its limits were read), `usage` (`at`, `codex`), `routing` (`prefs`, `picks`, `isDefault`), `settings` (key to value) and `modelChoices` fill the Accounts and Settings pages. Leave them out and those pages show "No reading yet". The values are fractions from 0 to 1, and times are ISO strings or epoch milliseconds.
 
+**This week** (top of Accounts, and the same rows on Overview) draws one row per account from these fields: `week` and `weekResets` for each of `accounts`, `usage.codex`, and `seats[].credits` (`usedPct`, `resetAt`, `burnPerDay`, `total`). Where it lands at its reset comes from `providerRouting.plan` when the brain sends it (`landsAt`, `runsOutAt` and the sentence `next`, matched to a row by provider id or label; `rule` shows once under the rows; see "The plan" below). Without a plan the page works it out from `extra.usageHistory` since the account's last reset (up to 24 hours, at least 3 hours of readings); with fewer readings the row shows only used now and the reset. A provider that only the plan lists, with `used` and `resetsAt`, still gets a row. Nothing here is required.
+
 The starter builder (`builder/brain.mjs`) fills `accounts` itself when its config has `"router": true`: one entry per account in `core/route.config.json` with `key`, `dir`, `role: "builder"`, `doingNow` (an array), `fiveHour`, `week`, `fiveResets`, `weekResets` (epoch milliseconds) and `readAt`, taken from the usage meter cache (`core/meter.mjs`, see `core/README.md`). An account that could not be read has `usageError` (and `login: "expired"` when its login ran out). It adds no email and no `routing`.
 
 The starter builder's Settings catalog also offers boolean `builder.merge.foldStacked` (default `true`), under Merging. It only acts when `merge.enabled` is on in the local builder config. Stacks fold into a same-repository open base PR with the ordinary green-check rule, known clean mergeability, no draft, unresolved thread, standing change request or hold; separate approval is not required. Fold attempts are saved once per head, and history/logs say `folded into PR N`. Refusals wait for a new commit. The base's earlier human reviewers are notified and requested again.
@@ -217,7 +219,7 @@ Shared routing returns the selected `provider`, `model`, `account`, `builder` (`
 
 Existing account-only configs still work. Deprecated `otherBuilder` configs are adapted into a CLI provider with their existing kinds and sizes; older brains may still return `builder: "other"`. Starter jobs get a size only from exactly one label matched by local `sizeLabels`; missing or ambiguous sizes do not default to light. See [the builder guide](../builder/README.md#provider-routing).
 
-### Who does what (optional)
+### Who does the work (optional)
 
 `providerRouting` adds four role choices to Settings and one summary line to Overview. Starter brains obtain it from `routingState({ config, usage, now, history })` in `core/route.mjs`:
 
@@ -266,7 +268,7 @@ Two optional fields (2.18.0) let a brain explain its choices:
 ```
 
 - `decisions.now`: sample jobs routed now, in the order to show them. `recent`: the last real decisions, newest first (the page shows what it is sent; 15 is a good number). Each row has `kind`, optional `lane` and `label` (the page writes "Light fix" from them when `label` is missing), `provider`, `providerLabel`, `model`, `modelName` (shown instead of `model` when present), `hold` (true: no provider has room), `why` (one plain sentence) and `candidates` (one plain line per provider compared: its score, or why it could not take the job). Recent rows add `at` (ISO time, shown in the page's zone) and `target` (the issue or PR number, or null). All text is shown as text, never as HTML.
-- The Overview line lists the role summary. Settings > Who does what shows the sample jobs; Activity shows `recent`, folded, as "Who got each job". Each row opens to its candidates.
+- The Overview line lists the role summary. Settings > Who does the work shows the sample jobs, folded; Activity shows `recent`, folded, as "Who got each job". Each row opens to its candidates.
 - `readOnly: true`: the brain picks providers by itself. The page shows only the roles sent, as text with their `auto` choice and `why`, offers no role pickers or fallback switches, and keeps the account buttons, the Codex cap and the fallback ladder, which still steer that brain. Without `readOnly`, `roles` means the panel controls the roles, as below.
 - Starter brains send `decisions` from `routingState()` when the route config has an `engine` (see [the core guide](../core/README.md#provider-engine-optional)); `recent` comes from `provider-decisions.jsonl` in the Pitwall data folder, which the starter builder appends to. `decisions` may be sent with or without `roles`.
 
@@ -278,7 +280,7 @@ With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-
 
 ```json
 "plan": {
-  "rule": "Each job goes to the account, able to do it well, that has to take the most jobs per hour to use its week by its reset.",
+  "rule": "New work goes first to the account with the most unused limit for the time left before its reset, if it can do the job well.",
   "accounts": [
     { "id": "main", "label": "Claude", "used": 0.82, "resetsAt": 1797739200000, "landsAt": 1, "leaves": 0, "runsOutAt": 1797600000000,
       "keptForChats": 0.06, "need": 0.4, "rank": 2, "next": "Gets less new work: at this pace it runs out Thu 18:40, before its reset. Keeps 6% for your own chats." },
@@ -289,7 +291,7 @@ With `providerRouting.roles` and no `readOnly`, the page hides the legacy model-
 ```
 
 - `used`: share of the week used now (0 to 1; for a seat with credits, the share of its credits). `resetsAt`: epoch ms. `landsAt`: where the week ends at the recent pace. `leaves`: the share that would be lost at the reset. `runsOutAt`: when it would run out before its reset at the recent pace, else null.
-- `keptForChats`: the share kept free for your own chats (route config `steer.ownUse`, share per hour). `need`: jobs per hour it has to take to use its week by its reset (the number the rule compares). `rank`: 1 = first in line for new work, null = takes none now.
+- `keptForChats`: the share kept free for your own chats (route config `steer.ownUse`, share per hour). `need`: jobs per hour it has to take to use its week by its reset (the number the rule compares). `partial`: true = it takes only some kinds of work, so it cannot keep everything going alone. `rank`: 1 = first in line for new work, null = takes none now.
 - `next`: one sentence for the page. All fields are optional; a page shows `next` under each account and the `rule` once.
 
 Each route result may also carry `steerWhy`: one sentence on why that account got the job over the next one, for example "Claude review needs about 1.1 jobs an hour to use its week by its reset, more than Claude (10 jobs a day)". Route config `steer` (optional): `false` turns the rule off (the older order by pace state, then most room), or `{ closeBand, minHours, chatMargin, reserveHours, chatHardHours, rateHours, optionalBelow, ownUse: { <provider id>: share per hour } }` (defaults in `core/steer.mjs`). Nothing in it runs a program, and the panel cannot set it.
@@ -346,8 +348,8 @@ Each catalog entry with a `key` and a `section` becomes a row on the Settings pa
 Optional fields that make the page easier to read:
 
 - `group`: the card the row sits in. Use a few plain groups (Builder, Reviews, Usage and accounts, ...); `section` then becomes a small heading inside the card. Without `group`, each `section` is its own card.
-- `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows both and brightens the one that is true now.
-- `advanced`: `true` folds the row under "More settings" in its card, `false` keeps it in view. Without it, numbers fold and switches, choices and text boxes show.
+- `on` and `off`: one short sentence each, saying what happens when the switch is on and when it is off. The page shows the one that is true now under the label, and the other in the row's Details with `help`. Without them the page shows the first sentence of `help`. The page's search box matches `label`, `help`, `on`, `off`, `key`, `section`, `group` and the choice labels.
+- `advanced`: `true` folds the row under "More settings" in its group, `false` keeps it in view when the group is opened. Groups start closed; a changed row is also listed under "You changed" at the top. Without it, numbers fold and switches, choices and text boxes show.
 - `dropdown`: `true` shows a `choice` as a drop-down list instead of a row of buttons. Use it when there are more than about four choices.
 - `choiceHelp`: one sentence per choice, such as `{ "empty": "Pushes an empty commit ..." }`. The page shows the sentence for the choice picked now, under the help line.
 - `showWhen`: `{ "key": "<another row's key>", "is": ["comment"] }` shows the row only while that other row holds one of the listed values. The page puts it right under that row, indented, never under "More settings". A hidden row keeps its value, and **Reset all to defaults** still covers it. Use it for a box that only matters for one choice, such as the comment text under a method picker. An unknown `key` shows the row always.
@@ -403,7 +405,7 @@ node examples/minimal-brain.mjs --json
 
 ## PR follow-up
 
-Each optional `builderDetail.openPrs[]` record can include `progress` with a matching `head`, a `stage` (analysis, repair, tested, finding, waiting or failed), optional `provider`, `model`, `detail`, ISO timestamp `at`, and positive integer `passed` for tested work. Send short public summaries only. Omit local paths, commands, credentials and raw logs. Entries join to snapshot rows by PR URL and commit. No stage grants actions or proves GitHub readiness. A controller can set `control.builder.quotaLimited` with `light` and a plain-language `why` to explain partial availability while on.
+These fields fill **Your PRs** on the Builder page (it used to be a page of its own, PR follow-up; `#follow-up` still opens it). Each optional `builderDetail.openPrs[]` record can include `progress` with a matching `head`, a `stage` (analysis, repair, tested, finding, waiting or failed), optional `provider`, `model`, `detail`, ISO timestamp `at`, and positive integer `passed` for tested work. Send short public summaries only. Omit local paths, commands, credentials and raw logs. Entries join to snapshot rows by PR URL and commit. No stage grants actions or proves GitHub readiness. A controller can set `control.builder.quotaLimited` with `light` and a plain-language `why` to explain partial availability while on.
 
 A brain may supply `prs` as its separate open-PR snapshot. Each row has `n`, `title`, `url`, `base`, `head`, `draft` and any known `decision`, `ci`, or `changesBy`. Keep polling it when build work is paused. The current status rollup can show waiting or failing, but cannot prove required checks or permissions to merge.
 
