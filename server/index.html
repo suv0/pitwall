@@ -116,6 +116,25 @@ button.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .scroll:has(.page.on>.tabs:not([hidden])){scroll-padding-top:58px}
 #rules:not(:has(>:not([hidden]))){display:none}
 .tabsearch{font-size:13px;color:var(--dim);margin:-8px 0 -8px}
+/* Sections inside a page (docs/panel-design.md): one strip of tabs, built from the page's .tabp[data-tab] panels. */
+.tabp{display:flex;flex-direction:column;gap:24px;min-width:0}
+.tabs{position:sticky;top:0;z-index:4;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--bg);margin:-6px -24px -8px;padding:0 24px;border-bottom:1px solid var(--line2);overscroll-behavior-x:contain}
+.tabs::-webkit-scrollbar{display:none}
+.tabs.cut-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.tabs.cut-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.tabs.cut-l.cut-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+button.tab{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 12px;margin:0 0 -1px;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);font:500 14px var(--sans);white-space:nowrap;cursor:pointer}
+button.tab:hover{color:var(--fg);background:none}
+button.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+button.tab .tlab{display:inline-grid}button.tab .tlab::after{content:attr(data-t);font-weight:700;visibility:hidden;height:0;overflow:hidden}
+button.tab[aria-selected=true] .tlab{font-weight:700}
+#bldSkipCard details.skips{margin-top:0;border-top:0;padding-top:0}
+button.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.tc{font:600 12px var(--sans);min-width:20px;padding:1px 7px;border-radius:9px;text-align:center;background:var(--raise);color:var(--dim)}
+.tc.warn{background:var(--warn-bg);color:var(--warn)}.tc.bad{background:var(--bad-bg);color:var(--bad)}.tc.info{background:var(--info-bg);color:var(--info)}
+.scroll:has(.page.on>.tabs:not([hidden])){scroll-padding-top:58px}
+#rules:not(:has(>:not([hidden]))){display:none}
+.tabsearch{font-size:13px;color:var(--dim);margin:-8px 0 -8px}
 
 /* controls */
 button.lnk{background:none;border:0;padding:0;min-height:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none;display:inline}
@@ -538,6 +557,11 @@ details.hsec[open]{padding-bottom:12px}
 }
 @keyframes flowy{to{background-position:0 24px}}
 
+  .tabp{gap:20px}
+  .tabs{top:var(--toph,56px);margin:-4px calc(-1 * max(16px,env(safe-area-inset-right))) -6px calc(-1 * max(16px,env(safe-area-inset-left)));padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
+  button.tab{padding:8px 11px}
+  html:has(.page.on>.tabs:not([hidden])){scroll-padding-top:calc(var(--toph,56px) + 58px)}
+  .sgrp div.gh{flex-wrap:wrap;row-gap:2px}
 /* phone and narrow windows: stacked rows, bottom tabs, 44px targets */
 @media (max-width:820px){
   body{overflow:auto}.app{display:block;height:auto}
@@ -663,10 +687,17 @@ a.qh{width:24px;height:24px}
       <span class="allstate" id="allState"></span>
       <button class="go" id="bResumeAll" data-do="resume:all" hidden>Resume all</button>
       <button id="bPauseAll" data-do="pause:all" hidden>Pause all</button>
+      <div class="tabs" role="tablist" aria-label="Reviews sections" hidden></div>
+      <div class="tabp" data-tab="now" data-label="Now">
       <details class="ctlmore" id="ctlMore" hidden><summary aria-label="More controls" title="More controls"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary><div class="ctlmenu"><button class="stop ghost" id="bStopAll" data-do="stop:all" hidden>Stop all</button><span class="sub">Ends what is running now. Asks first.</span></div></details>
+      </div>
+      <div class="tabp" data-tab="team" data-label="Team">
     </div>
+      </div>
+      <div class="tabp" data-tab="history" data-label="History">
     <div id="toast" hidden></div>
   </header>
+      </div>
   <div class="scroll" id="scroll">
     <div class="control-note" id="controlNote" role="status" hidden></div>
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
@@ -1484,9 +1515,12 @@ function reviews(x) {
   const c = S.control?.reviews ?? {};
   V("revState").html = statePill(c.state) + (c.light && c.state === "on" ? ' <span class="pill warn">Some accounts full</span>' : "");
   $("revHead").textContent = (laneHeadline() || (S.reviews?.headline ?? "").split(" | Codex preferences:")[0]) + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "") + slotsCutText(S.reviews?.slots, " · ", "", false);
+  const nowN = running.length + pickN + rest.length;
+  tabMark("reviews", "now", nowN || "", running.length ? "info" : "", $("revRunningCount").textContent);
   const quota = reviewCapacity(), notice = $("revCapacity");
   notice.hidden = !quota;
   const at = quota ? when(quota.until) : "";
+  tabNone("reviews", "history", !all.length && $("scoreCard").hidden);
   const outNames = (quota?.limited ?? []).map((l) => acctName(l.account) + " is used up until " + when(l.until)), runsOn = reviewsRunOn();
   const copy = !quota ? "" : quota.blocked
     ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Next check after " + at + ". Queued reviews start again on their own then; Do next keeps your place in the queue."
@@ -1621,6 +1655,7 @@ function clickLine(kind) {
 }
 // Run anyway: asks first, because it spends allowance kept for builds or for later days.
 async function runAnyway(kind, target, provider) {
+  tabMark("reviews", "team", t && teamFocus() ? "Focus" : "", "info", t && teamFocus() ? focusSummary() : "");
   const row = [...(S.watcher?.prs ?? []), ...unList("review"), ...paceHeld()].find((p) => heldTarget(p) === target || p.target === target);
   const h = holdFor(row);
   if (!h || notLive()) return toast("Refresh the review list before trying again.", "bad");
@@ -2499,6 +2534,7 @@ function render() {
   $("navSetup").hidden = !setupMode && location.hash !== "#setup";
   if (setupMode) {
     if (location.hash !== "#setup") { location.hash = "#setup"; return; }
+  try { tabsSync(route().p); } catch (e) { console.error("tabsSync", e); }
     $("upd").textContent = "Not set up yet"; $("liveDot").className = "dot a";
     if (!SU && !suLoading) loadSetup(false); else if (!SU) setupPage();
     return;
@@ -2540,6 +2576,7 @@ function mdInline(t) {
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, u) => (/^https?:\/\//i.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${text}</a>` : text)); // a link to another file in the repo is plain text here
 }
 function mdToHtml(md) {
+  const pn = el.closest(".tabp"); if (pn && !tabSt("help").flat && tabSt("help").cur !== pn.dataset.tab) { tabSt("help").cur = pn.dataset.tab; tabsSync("help"); }
   // The title and intro are the picture part above; each part (## heading) folds open on its own.
   const out = []; let para = [], list = [], open = false, seenH2 = false;
   const flush = () => { if (para.length) out.push(`<p>${mdInline(para.join(" "))}</p>`); if (list.length) out.push(`<ul>${list.map((i) => `<li>${mdInline(i)}</li>`).join("")}</ul>`); para = []; list = []; };
@@ -2556,16 +2593,149 @@ function mdToHtml(md) {
     else if (li) { if (para.length) flush(); list.push(li[1]); }
     else if (!l.trim()) flush();
     else { if (list.length) flush(); para.push(l.trim()); }
+// ---- Sections inside a page (docs/panel-design.md, "Sections inside a page") ------------------------------------
+// A page with .tabp[data-tab][data-label] panels gets one strip of tabs (the W3C ARIA tabs pattern), built here from
+// the panels, so every page uses it the same way. A panel with nothing to show is hidden (tabNone, or every
+// child hidden); a page left with one such panel shows no strip and draws as one list. The strip is decided when you
+// arrive and never added or removed by the 10 second refresh; the refresh only updates counts on it.
+const TAB_KEEP_MS = 30 * 60_000; // the menu reopens the tab you used last on a page for this long
+const TABS = {}; // page -> { cur, flat, arrive, sig, marks: { tab: { text, tone, say } } }
+const tabSt = (page) => (TABS[page] ??= { cur: "", flat: false, arrive: true, sig: "", marks: {}, none: {} });
+const tabPage = (page) => $("p-" + page);
+const tabPanels = (page) => [...(tabPage(page)?.querySelectorAll(".tabp[data-tab]") ?? [])];
+const tabStrip = (page) => tabPage(page)?.querySelector(":scope>.tabs");
+const tabEmpty = (pn) => !!TABS[pn.closest(".page")?.id.slice(2)]?.none[pn.dataset.tab] || (pn.closest(".page")?.dataset.search === "1" && pn.dataset.miss === "1")
+  || !!pn.parentElement?.closest("[hidden]:not(.tabp)") || ![...pn.children].some((c) => !c.hidden);
+// A count or a word on a tab, set by the page's draw function: tabMark("builder", "prs", 9, "warn", "9 need you").
+function tabMark(page, tab, text, tone = "", say = "") { tabSt(page).marks[tab] = { text: String(text ?? ""), tone, say }; }
+// A section that has nothing to show, though its card is drawn ("No review history yet."): its tab hides.
+function tabNone(page, tab, none) { tabSt(page).none[tab] = !!none; }
+function tabRemembered(page) {
+  try { const v = JSON.parse(localStorage.getItem("pw.tab." + page) ?? "null"); return v && Date.now() - v.at < TAB_KEEP_MS ? v.tab : ""; } catch { return ""; }
+}
+function tabRemember(page, tab) { try { localStorage.setItem("pw.tab." + page, JSON.stringify({ tab, at: Date.now() })); } catch {} }
+// The panel that holds what an address names: a tab id, a card's data-sec, or a part of How it works.
+function tabTarget(page, sec) {
+  if (!sec) return null;
+  const pn = tabPanels(page).find((x) => x.dataset.tab === sec);
+  if (pn) return { pn, el: null };
+  const el = page === "help" ? (!sec.startsWith("full-") && document.getElementById("hv-" + sec)) || document.getElementById("help-" + sec.replace(/^full-/, ""))
+    : tabPage(page)?.querySelector(`[data-sec="${CSS.escape(sec)}"]`);
+  return el ? { pn: el.closest(".tabp"), el } : null;
+}
+// Draw the strip and show the current panel. Called on arrival, after every draw, and on a tab change.
+function tabsSync(page) {
+  const all = tabPanels(page), strip = tabStrip(page);
+  if (!strip || !all.length) return;
+  const st = tabSt(page), search = tabPage(page).dataset.search === "1";
+  if (search) { // Settings search: every match, from every tab
+    strip.hidden = true;
+    for (const pn of all) { pn.hidden = tabEmpty(pn); pn.removeAttribute("role"); }
+    return;
   }
-  flush(); if (open) out.push("</details>");
+  const full = all.filter((pn) => !tabEmpty(pn));
+  if (st.arrive && (S || page === "help")) {
+    st.arrive = false; st.flat = full.length <= 1;
+    const t = tabTarget(page, route().sec), mem = tabRemembered(page);
+    st.cur = t?.pn?.dataset.tab ?? (full.some((pn) => pn.dataset.tab === mem) ? mem : full[0]?.dataset.tab ?? all[0].dataset.tab);
+    if (!route().sec && !st.flat) history.replaceState(null, "", `#${page}/${st.cur}`);
+  }
+  if (st.flat) {
+    strip.hidden = true;
+    for (const pn of all) { pn.hidden = false; pn.removeAttribute("role"); pn.removeAttribute("aria-labelledby"); }
+    return;
+  }
+  if (!all.some((pn) => pn.dataset.tab === st.cur)) st.cur = (full[0] ?? all[0]).dataset.tab; // its section went away (an old brain)
+  const shown = all.filter((pn) => pn.dataset.tab === st.cur || full.includes(pn)); // the tab you are on never goes under you
+  const sig = shown.map((pn) => pn.dataset.tab + "=" + pn.dataset.label).join("|");
+  if (st.sig !== sig) {
+    const had = strip.contains(document.activeElement) ? document.activeElement.dataset.t : null;
+    strip.innerHTML = shown.map((pn) => `<button type="button" class="tab" role="tab" id="tab-${page}-${esc(pn.dataset.tab)}" data-t="${esc(pn.dataset.tab)}" aria-controls="tp-${page}-${esc(pn.dataset.tab)}"><span class="tlab" data-t="${esc(pn.dataset.label)}">${esc(pn.dataset.label)}</span><span class="tc" hidden></span></button>`).join("");
+    st.sig = sig;
+    if (had) strip.querySelector(`[data-t="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  }
+  strip.hidden = false;
+  for (const pn of all) {
+    const on = pn.dataset.tab === st.cur;
+    pn.id ||= `tp-${page}-${pn.dataset.tab}`; // a panel with its own id keeps it; the tab points at whichever it has
+    pn.setAttribute("role", "tabpanel"); pn.setAttribute("aria-labelledby", `tab-${page}-${pn.dataset.tab}`);
+    if (pn.hidden !== !on) pn.hidden = !on;
+  }
+  for (const b of strip.querySelectorAll(".tab")) {
+    const on = b.dataset.t === st.cur, m = st.marks[b.dataset.t] ?? { text: "" }, c = b.querySelector(".tc");
+    b.setAttribute("aria-controls", tabPanels(page).find((pn) => pn.dataset.tab === b.dataset.t)?.id ?? "");
+    if (b.getAttribute("aria-selected") !== String(on)) { b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
+    if (c.textContent !== m.text) c.textContent = m.text;
+    if (c.className !== "tc " + (m.tone ?? "")) c.className = "tc " + (m.tone ?? "");
+    c.hidden = !m.text;
+    const say = m.text ? `${b.querySelector(".tlab").dataset.t}, ${m.say || m.text}` : "";
+    if ((b.getAttribute("aria-label") ?? "") !== say) say ? b.setAttribute("aria-label", say) : b.removeAttribute("aria-label");
+    if ((b.title ?? "") !== (m.say ?? "")) b.title = m.say ?? "";
+  }
+  tabCut(strip);
+}
+// A fade at the cut edge says that more tabs exist (on a phone the strip scrolls sideways).
+function tabCut(strip) {
+  const l = strip.scrollLeft > 2, r = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2;
+  strip.classList.toggle("cut-l", l); strip.classList.toggle("cut-r", r);
+}
+// Keep the reader where they are: when the strip is stuck at the top, the new section starts right under it.
+function tabKeepPlace(page) {
+  const strip = tabStrip(page), prev = strip?.previousElementSibling;
+  if (!strip) return;
+  const stick = parseFloat(getComputedStyle(strip).top) || 0;
+  const natural = prev ? prev.getBoundingClientRect().bottom : tabPage(page).getBoundingClientRect().top;
+  const sr = $("scroll").getBoundingClientRect().top, base = getComputedStyle($("scroll")).overflowY === "visible" ? stick : sr;
+  if (natural < base) { const d = natural - base; $("scroll").scrollBy(0, d); scrollBy(0, d); }
+  strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+// Choose a tab. how: "push" (a click: Back returns here), "replace" (arrow keys), "route" (the address already says it).
+function tabGo(page, tab, how = "push") {
+  const st = tabSt(page);
+  if (st.flat || !tabPanels(page).some((pn) => pn.dataset.tab === tab)) return;
+  const same = st.cur === tab; st.cur = tab; tabRemember(page, tab);
+  if (how === "push" && location.hash !== `#${page}/${tab}`) history.pushState(null, "", `#${page}/${tab}`);
+  if (how === "replace") history.replaceState(null, "", `#${page}/${tab}`);
+  tabsSync(page);
+  if (!same) tabKeepPlace(page);
+}
+// The address changed inside the same page (Back, a link to a card): show its tab and, for a card, scroll to it.
+function tabRoute(page) {
+  const st = tabSt(page), t = tabTarget(page, route().sec);
+  if (!t) return false;
+  if (t.pn && !st.flat) { const same = st.cur === t.pn.dataset.tab; st.cur = t.pn.dataset.tab; tabRemember(page, st.cur); tabsSync(page); if (!t.el && !same) tabKeepPlace(page); }
+  if (t.el) { const d = t.el.matches("details") ? t.el : t.el.closest("details"); if (d) d.open = true; t.el.scrollIntoView({ block: "start" }); }
+  return true;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.(".tabs .tab"); if (!b) return;
+  tabGo(b.closest(".page").id.slice(2), b.dataset.t, "push");
+});
+document.addEventListener("keydown", (ev) => {
+  const b = ev.target.closest?.(".tabs .tab"); if (!b) return;
+  const list = [...b.parentElement.querySelectorAll(".tab")], i = list.indexOf(b);
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key]; // Up and Down still scroll the page
+  if (j == null) return;
+  ev.preventDefault();
+  const n = list[(j + list.length) % list.length];
+  n.focus(); tabGo(n.closest(".page").id.slice(2), n.dataset.t, "replace"); // shown at once: its content is already drawn
+});
+document.addEventListener("scroll", (ev) => { if (ev.target.classList?.contains("tabs")) tabCut(ev.target); }, true);
+addEventListener("resize", () => { const s = document.querySelector(".page.on>.tabs"); if (s) tabCut(s); });
+// On a phone the header sticks to the top, so the strip sticks right under it.
+if (typeof ResizeObserver === "function") new ResizeObserver(() => document.documentElement.style.setProperty("--toph", document.querySelector(".top").offsetHeight + "px")).observe(document.querySelector(".top"));
+  }
+  const p = route().p, prev = show.page; show.page = p;
+  if (!keepScroll && prev === p && tabStrip(p) && route().sec && tabRoute(p)) { setTitle(); return; } // a tab or a card on this page
   return `<div class="sh"><h2>The full guide</h2><span class="note">open a part to read it</span></div>` + out.join("");
 }
 function helpScroll() {
   const sec = route().sec; if (route().p !== "help" || !sec) return;
   const full = sec.startsWith("full-"), id = full ? sec.slice(5) : sec;
-  const el = (!full && document.getElementById("hv-" + id)) || document.getElementById("help-" + id);
-  if (!el) return;
-  const pn = el.closest(".tabp"); if (pn && !tabSt("help").flat && tabSt("help").cur !== pn.dataset.tab) { tabSt("help").cur = pn.dataset.tab; tabsSync("help"); }
+  if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (tabStrip(p)) { const st = tabSt(p); st.arrive = true; if (prev === p) st.cur = ""; } if (p === "help" && helpState.loaded) helpScroll(); }
+  if (p === "help") tabsSync(p); // the other pages sync after their draw (render), so an undrawn page is never judged empty
+  // "#builder/prs" opens a page at one of its tabs or cards (data-sec), after the first draw.
+  if (!keepScroll && p !== "help" && route().sec) setTimeout(() => { if (!tabRoute(p)) { const el = document.querySelector(`#p-${p} [data-sec="${route().sec}"]`); if (el?.tagName === "DETAILS") el.open = true; el?.scrollIntoView({ block: "start" }); } }, 60);
   const d = el.matches("details") ? el : el.closest("details"); if (d) d.open = true;
   el.scrollIntoView({ block: "start" });
 }
