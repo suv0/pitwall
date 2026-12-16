@@ -275,6 +275,36 @@ async function check(browser, width) {
   assert.match(ho.plain, /pill info">Handed off</);
   assert.match(ho.odd, /pill info">Handed off</);
   assert.doesNotMatch(ho.odd, /data-copy/);
+  // No page scrolls sideways, even with long data: every sentence the brain sends gets a long link and a long path
+  // (words that cannot break), and every fold is open. Reports the widest element when one sticks out.
+  await page.evaluate(() => {
+    const tail = " see https://github.com/example-organisation/a-rather-long-repository-name/pull/12345#discussion_r1234567890 in C:\\Users\\someone\\work\\a-long-checkout-folder\\src\\components\\SomethingQuiteLong.tsx";
+    const grow = (o, depth = 0) => { if (!o || typeof o !== "object" || depth > 8) return;
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === "string" && v.includes(" ") && v.length > 12 && !/url|href|key|id$/i.test(k)) o[k] = v + tail;
+        else if (typeof v === "object") grow(v, depth + 1);
+      } };
+    grow(S);
+  });
+  for (const p of ["overview", "reviews", "builder", "accounts", "activity", "settings", "help"]) {
+    await page.evaluate((p) => { location.hash = "#" + p; render(); }, p);
+    await page.waitForTimeout(150);
+    await page.evaluate(() => document.querySelectorAll("section.page.on details").forEach((d) => { d.open = true; }));
+    await page.waitForTimeout(100);
+    const wide = await page.evaluate(() => {
+      const W = document.documentElement.clientWidth, over = document.scrollingElement.scrollWidth - W;
+      if (over <= 1) return null;
+      let worst = null;
+      const name = (el) => el.tagName + (el.id ? "#" + el.id : "") + "." + String(el.className).split(" ").join(".") + " in " + (el.closest("[id]")?.id ?? "?");
+      const text = []; // text wider than its own box (a select clips its own text, so it is left out)
+      for (const el of document.querySelectorAll("body *")) {
+        const r = el.getBoundingClientRect(); if (r.width && r.right > W + 1 && (!worst || r.right > worst.r)) worst = { r: Math.round(r.right), tag: name(el) };
+        if (el.tagName !== "SELECT" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth && getComputedStyle(el).overflowX === "visible" && r.right + el.scrollWidth - el.clientWidth > W + 1 && text.length < 12) text.push({ tag: name(el), by: el.scrollWidth - el.clientWidth });
+      }
+      return { over, worst, text };
+    });
+    assert.equal(wide, null, `${p} scrolls sideways at ${width}: ${JSON.stringify(wide)}`);
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Dashboard action checks passed at", width);
