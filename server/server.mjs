@@ -632,7 +632,7 @@ const server = http.createServer(async (req, res) => {
       let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 4000) return send(res, 413, { error: "too big" }); }
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 400, { error: "bad body" });
-      const pick = {}; for (const k of ["repo", "assignee", "label", "checkout", "model", "branchPrefix", "trustedAuthors"]) if (typeof body[k] === "string") pick[k] = body[k].slice(0, 300);
+      const pick = {}; for (const k of ["repo", "assignee", "label", "checkout", "model", "branchPrefix", "trustedAuthors", "mode"]) if (typeof body[k] === "string") pick[k] = body[k].slice(0, 300);
       const r = await setup.handle(String(body.step ?? ""), pick);
       if(r.body?.ok && String(body.step).endsWith("Project"))void extraProjects.refresh();
       return send(res, r.code, r.body);

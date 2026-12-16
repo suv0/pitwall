@@ -329,6 +329,9 @@ tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 /* accounts */
 .acct{display:flex;flex-direction:column;gap:6px}
 .track{position:relative;height:8px;background:var(--line2);border-radius:4px}.track i{display:block;height:100%;border-radius:4px}.track u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.7}
+.suqset{border:0;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.suqset legend{font-weight:600;margin-bottom:8px;padding:0}
+label.suq{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;cursor:pointer;min-height:44px}
+label.suq:has(input:checked){border-color:var(--accent)}label.suq>span{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}label.suq input[type=radio]{margin-top:4px}label.suq input:not([type]){margin-top:6px;max-width:420px;width:100%}
 .lb{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:center;margin-top:6px}
 /* This week (Accounts and Overview): one row per account */
 .wk{padding:4px 16px}
@@ -649,7 +652,7 @@ a.qh{width:24px;height:24px}
         <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
       <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a></div><div class="list" id="running"></div></div>
       <div id="providerSummary" hidden></div>
-      <div><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now, and where each account lands at its reset</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
+      <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now, and where each account lands at its reset</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
       <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="prLine" hidden></div></div>
@@ -1023,7 +1026,8 @@ function focusSummary() { const f = teamFocus(); return f ? `Focus: ${namesOf(f.
 function topControls() {
   // Only the parts the controller reports take part (it may have no base or Docker part).
   // Buttons that would do nothing are hidden, not greyed out, so the bar only offers real choices.
-  const parts = switchParts(S), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
+  // A read-only monitor runs nothing, so there is nothing to pause or stop.
+  const parts = S.monitoring ? [] : switchParts(S), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !runningNow("all").length && !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
   const focusPill = teamFocus() ? `<a class="pill info" href="#reviews" title="${esc(focusSummary())}. Open Reviews to change it.">Focus: ${esc(namesOf(teamFocus().people))}</a> ` : "";
@@ -1143,6 +1147,7 @@ function overview(x) {
 
   // This week: the same rows as the Accounts page (its home), so the two never disagree.
   V("meters").html = weekView(x);
+  $("weekBox").hidden = !weekList(x).length && !!S.monitoring; // a read-only monitor has no accounts: no empty box
 
   const h = [], st = S.stack, k = x.keeper, ph = S.phone;
   if (Array.isArray(S.health)) S.health.forEach((c) => h.push([c.name, c.color, c.text, c.url]));
@@ -3187,6 +3192,7 @@ function ruleChange(inp, rk) {
 // ---- Setup (first run): check tools, save the project, dry run, turn it on ----------------------------------------
 // Shown instead of the panel when no brain is set (or the one set has never started). Works only on 127.0.0.1.
 let SU = null, suBusy = null, suDraft = null, suErr = {}, suMsg = null, suLoading = false;
+let suQuick = { repo: null, other: "", mode: "watch" }; // first run: the two answers
 const isLocal = () => ["127.0.0.1", "localhost"].includes(location.hostname);
 const SU_PILL = { ok: ["ok", "Done"], need: ["warn", "Needs you"], warn: ["warn", "Needs a look"], fail: ["bad", "Failed"], wait: ["mute", "Waiting"], old: ["warn", "Preview again"] };
 const suPill = (s) => { const [k, t] = SU_PILL[s] ?? SU_PILL.wait; return `<span class="pill ${k}">${t}</span>`; };
@@ -3217,7 +3223,7 @@ async function setupStep(step,extra={}) {
     if (["save","watch","unwatch"].includes(step) && j.ok) suDraft = null;
   } catch (e) { suMsg = { ok: false, text: "Failed: " + e.message + ". Check that the panel server is running.", step }; }
   finally { suBusy = null; setupPage(); }
-  if (["watch", "unwatch"].includes(step) && suMsg.ok) { location.hash = "#overview"; poll(); }
+  if ((["watch", "unwatch"].includes(step) || (step === "quick" && extra.mode === "watch")) && suMsg.ok) { location.hash = "#overview"; poll(); }
   if (step === "save" && suMsg.ok) return setupStep("dry");
   if (step === "enable" && suMsg.ok) { toast("The builder is on. Opening the Builder page.", "ok"); setTimeout(() => { location.hash = "#builder"; poll(); }, 900); }
   if (step === "clone" && suMsg.ok) return setupStep("save"); // a fresh clone is saved at once
@@ -3276,9 +3282,26 @@ function setupPage() {
   // u1: the page manages repositories once one is set; each shows its modes as labelled options, the current one marked.
   const MODES = [["build", "Build and open PRs", (p) => "Builds assigned issues on a separate checkout and opens PRs" + ((p.base || SU.buildTargets?.[p.repo]) ? " against " + (p.base || SU.buildTargets[p.repo]) : "") + "."],
     ["draft", "Local drafts only", () => "Prepares changes on this PC. Nothing is pushed."], ["monitor", "Monitor only", () => "Reads GitHub activity. Changes nothing."]];
-  box.innerHTML = `<div class="suintro"><h2>${SU.managedPrimary || SU.primary || (SU.projects || []).length ? "Setup" : "Connect a repository"}</h2><p class="dim">${SU.managedPrimary?"Manage additional repositories here.":"Choose monitoring or automatic builds. Saving runs a preview. You decide when to enable builds."}</p></div>
-    ${fails}
-    <section class="card"><h2>Repositories</h2>
+  // First run: two questions (which repository, watch or build) with safe defaults for everything else; the full form
+  // folds under "Every setting". Nothing builds, posts or spends until the person turns the builder on.
+  const firstRun = !SU.managedPrimary && !SU.primary && !(SU.projects || []).length && !P.saved && !SU.watching;
+  const sugg = T.repos ?? [];
+  if (suQuick.repo == null) suQuick.repo = sugg[0]?.repo ?? "";
+  const qRepo = suQuick.repo || suQuick.other.trim(), qBusy = busy("quick");
+  const toolsLine = T.ok ? `<p class="small"><span class="pill ok">Ready</span> Node, Git and GitHub${T.login ? ` (signed in as ${esc(T.login)})` : ""}${T.detected?.length ? `, coding agents: ${esc(T.detected.join(", "))}` : T.catalog?.length ? `, agents: ${esc(T.catalog.join(", "))}` : ". No coding agent is signed in, so Build needs one first"}. <button class="lnk small" data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button></p>` : "";
+  const radio = (name, value, cur, title, line) => `<label class="suq"><input type="radio" name="suq-${name}" data-suq="${name}" value="${esc(value)}"${cur ? " checked" : ""} ${dis}><span><b>${title}</b>${line ? `<span class="small dim">${line}</span>` : ""}</span></label>`;
+  const quickCard = !firstRun ? "" : `<section class="card" aria-labelledby="suq-h"><h2 id="suq-h">Two questions, then it runs</h2>${toolsLine}
+    ${T.ok ? "" : `<p class="bad-t small" role="alert">Install what the list above says first, then press Check again.</p>`}
+    <fieldset class="suqset"><legend>1. Which repository?</legend>
+      ${sugg.map((r) => radio("repo", r.repo, suQuick.repo === r.repo, esc(r.repo), esc(r.why))).join("")}
+      <label class="suq"><input type="radio" name="suq-repo" data-suq="repo" value=""${suQuick.repo === "" ? " checked" : ""} ${dis}><span><b>${sugg.length ? "Another repository" : "Repository"}</b><input id="suq-other" data-suq="other" value="${esc(suQuick.other)}" placeholder="owner/name, for example octocat/hello-world" autocomplete="off" spellcheck="false" aria-label="Repository as owner/name"${suErr.repo ? ` aria-invalid="true"` : ""}></span></label>
+      ${err("repo")}</fieldset>
+    <fieldset class="suqset"><legend>2. What should Pitwall do?</legend>
+      ${radio("mode", "watch", suQuick.mode === "watch", "Watch only", "Shows the repository's pull requests and issues. Changes nothing and spends nothing.")}
+      ${radio("mode", "build", suQuick.mode === "build", "Build my issues", `Builds issues assigned to you with the label <b>pitwall</b>, in its own copy of the repository, and opens pull requests. You see a preview first and turn it on yourself.`)}</fieldset>
+    <div class="row suact"><button class="primary" data-su="quick" ${dis || (!qRepo || !T.ok ? "disabled" : "")}>${qBusy ? (suQuick.mode === "build" ? "Copying the repository and previewing, this can take a few minutes…" : "Checking with GitHub…") : suQuick.mode === "build" ? "Prepare the builder" : "Start watching"}</button>
+      <span class="small dim">${!T.ok ? "Install what is missing first." : !qRepo ? "Pick a repository first." : suQuick.mode === "build" ? "Nothing builds, posts or spends until you press Enable builder after the preview." : "Read only. You can turn on building later in Setup."}</span></div>${msg("quick")}</section>`;
+  const repoCard = firstRun ? "" : `<section class="card"><h2>Repositories</h2>
     ${SU.primary?'<div>Primary · '+esc(SU.primary)+'</div>':""}
     <p class="sub">Additional repositories track your assigned issues and open PRs. ${SU.adapter?"Build opens PRs for verified assigned work. Local drafts stay on this PC.": "Local drafts require a controller that supports them."}</p>
     ${(SU.projects||[]).map(p=>{
@@ -3288,13 +3311,25 @@ function setupPage() {
       return '<div class="suproj"><div class="row"><strong>'+esc(p.repo)+'</strong><span class="sp"></span><button type="button" class="lnk small" data-su="removeProject" data-project="'+esc(p.repo)+'" '+dis+'>Disconnect…</button></div><div class="suopts" role="radiogroup" aria-label="Mode for '+esc(p.repo)+'">'+MODES.filter(([m])=>can(m)||p.mode===m).map(opt).join("")+'</div></div>';
     }).join("")}
     <div class="row suact"><label for="newProject">Additional repository</label><input id="newProject" placeholder="owner/name" autocomplete="off"><button data-su="addProject" ${dis}>Add repository</button></div>
-    ${["add","remove","draft","monitor","build"].map(k=>msg(k+"Project")).join("")}</section>
-    ${step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody)}
+    ${["add","remove","draft","monitor","build"].map(k=>msg(k+"Project")).join("")}</section>`;
+  const steps = `${step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody)}
     ${SU.managedPrimary ? '<p class="sub">Your controller manages the primary repository. Use Builder to pause or resume work.</p>' : step(2, "Your project", projState, projBody)}
     ${SU.managedPrimary?"":step(3, "Dry run", dryState, dryBody)}
     ${SU.managedPrimary?"":step(4, "Enable builder", onState, onBody)}`;
+  // Saved but not on yet: the preview and the switch lead; the rest folds.
+  const almost = !firstRun && !SU.managedPrimary && P.saved && !SU.on;
+  const wasOpen = box.querySelector("#suEvery")?.open;
+  const fold = (inner) => `<details class="card fold" id="suEvery"${wasOpen ? " open" : ""}><summary class="sh"><h2>Every setting</h2><span class="note">tools, login, label, teammates, agent, folder, more repositories</span></summary><div style="display:flex;flex-direction:column;gap:16px">${inner}</div></details>`;
+  box.innerHTML = `<div class="suintro"><h2>${firstRun ? "Connect a repository" : "Setup"}</h2><p class="dim">${SU.managedPrimary ? "Manage additional repositories here." : firstRun ? "Pitwall checked this PC. Answer two questions and it starts." : "Saving runs a preview. You decide when to enable builds."}</p></div>
+    ${fails}${firstRun && !T.ok ? step(1, "First, install what is missing", "need", toolsBody) : ""}${quickCard}${almost ? "" : repoCard}
+    ${firstRun ? fold(T.ok ? steps : steps.replace(step(1, "Check coding agents", "need", toolsBody), ""))
+      : almost ? `${step(3, "Preview", dryState, dryBody)}${step(4, "Enable builder", onState, onBody)}${fold(step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody) + step(2, "Your project", projState, projBody) + repoCard)}`
+      : steps}`;
+  if (almost) { const h = box.querySelector(".suintro"); if (h) h.innerHTML = `<h2>Almost there</h2><p class="dim">Check what the builder would do, then turn it on. Until then nothing builds, posts or spends.</p>`; }
 }
 document.addEventListener("input", (ev) => { const k = ev.target.dataset?.suf; if (k) suDraft = { ...(suDraft ?? {}), [k]: ev.target.value }; });
+document.addEventListener("input", (ev) => { const q = ev.target.dataset?.suq; if (q === "other") { suQuick.other = ev.target.value; suQuick.repo = ""; const r = document.querySelector('input[data-suq="repo"][value=""]'); if (r) r.checked = true; const b = document.querySelector('[data-su="quick"]'); if (b && SU?.tools?.ok) b.disabled = !ev.target.value.trim(); } });
+document.addEventListener("change", (ev) => { const q = ev.target.dataset?.suq; if (q === "repo" || q === "mode") { suQuick[q] = ev.target.value; setupPage(); document.querySelector(`input[data-suq="${q}"][value="${CSS.escape(ev.target.value)}"]`)?.focus(); } });
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.suf; if (k) suDraft = { ...(suDraft ?? {}), [k]: ev.target.value }; });
 document.addEventListener("click", async (ev) => {
   const c = ev.target.closest("[data-copy]");
@@ -3308,6 +3343,7 @@ document.addEventListener("click", async (ev) => {
     if(s==="draftProject"&&!await ask({title:"Prepare local changes for "+repo+"?",body:"Eligible work can use your AI quota. No automatic GitHub writes.",yes:"Enable local drafts"}))return;
     return setupStep(s,{repo});
   }
+  if (s === "quick") return setupStep("quick", { repo: suQuick.repo || suQuick.other.trim(), mode: suQuick.mode });
   if (s === "reload") return loadSetup(false);
   if (s === "enable" && suDraft) return toast("Save the changed project and preview it first.");
   if (s === "check") return loadSetup(true);
