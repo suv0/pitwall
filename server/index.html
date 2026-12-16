@@ -370,7 +370,9 @@ details.wkd .wkn::before{content:"\25B8";display:inline-block;width:14px;color:v
 .wkbody{padding:2px 0 14px 164px;display:flex;flex-direction:column;gap:4px}.wkbody .row{flex-wrap:wrap}
 .wkhead{font-size:14px;padding:4px 0 10px;color:var(--fg)}.wkhead.warn{color:var(--warn)}
 .wkrule{padding:10px 0 2px;border-top:1px solid var(--line2)}
-@media (max-width:820px){.wkrow,.wkrow.c{grid-template-columns:50px minmax(0,1fr) auto;grid-template-areas:"n n n" "l b u" ". r r" "s s s";gap:4px 10px}.wkrow.two,.wkrow.c.two{grid-template-areas:"n n n" "l5 b5 u5" ". r5 r5" "l b u" ". r r" "s s s"}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}.wkbody{padding-left:0}}
+/* the rows stack before the two fixed columns would leave the card (the side menu takes 216px) */
+@media (max-width:1160px){.wkrow,.wkrow.c{grid-template-columns:50px minmax(0,1fr) auto;grid-template-areas:"n n n" "l b u" ". r r" "s s s";gap:4px 10px}.wkrow.two,.wkrow.c.two{grid-template-areas:"n n n" "l5 b5 u5" ". r5 r5" "l b u" ". r r" "s s s"}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}}
+@media (max-width:820px){.wkbody{padding-left:0}}
 .lbt{grid-column:2;font-size:13px;color:var(--dim)}
 .step{display:flex;align-items:center;gap:6px}.step b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px var(--mono);white-space:pre-wrap;word-break:break-all;margin:4px 0}
