@@ -1210,7 +1210,8 @@ function overview(x) {
   const rv = sum("approve") + sum("changes") + sum("comment"), bj = sum("ok") + sum("failed");
   const waiting = (S.builderDetail?.openPrs ?? []).length;
   const kp = (p, n, label, c) => `<a href="#${p}"><b style="${c ? "color:" + c : ""}">${n}</b>${esc(label)}</a>`;
-  V("kpis").html = kp("reviews", rv, `reviews posted (${sum("approve")} approved, ${sum("changes")} asked for changes)`)
+  // A first day (nothing done, nothing followed) is one sentence, not three zeros.
+  V("kpis").html = !rv && !bj && !waiting ? '<span class="dim small">Nothing done yet in the last 7 days. Reviews and builds show here once a part is on.</span>' : kp("reviews", rv, `reviews posted (${sum("approve")} approved, ${sum("changes")} asked for changes)`)
     + kp("builder", bj, `builder jobs (${sum("ok")} done, ${sum("failed")} failed)`, sum("failed") > sum("ok") ? "var(--warn)" : "")
     + kp("builder/prs", waiting, "PRs the builder follows", S.ci?.blocked && waiting ? "var(--bad)" : "");
   $("chartsSum").textContent = "reviews and builder jobs";
@@ -1231,8 +1232,8 @@ function overview(x) {
   const j = S.builderDetail?.job ?? S.builder?.job;
   if (j) r += jobRow(j); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
   else if (S.builder?.capped) r += `<div class="item"><span class="pill warn">builder</span><div>Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
+  else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: ${S.control?.builder?.state === "off" ? "off" : S.control?.builder?.state === "paused" ? "paused" : "idle"}${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${S.control?.reviews?.state === "off" ? "off" : S.control?.reviews?.state === "paused" ? "paused" : reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
   const cm = Math.min(S.reviews?.checkedMin ?? Infinity, S.builder?.checkedMin ?? Infinity);
   // The idle parts are one short line in the heading: "Reviews: none running · checked 5 min ago".
   V("runIdle").html = idle.length ? idle.join(" · ") + (Number.isFinite(cm) ? ` <span class="stamp">· checked ${ago(cm)}</span>` : "") : "";
@@ -1475,7 +1476,8 @@ function reviews(x) {
   // A PR in Up next is listed there only (one home); the queue shows the rest.
   const inUp = (p) => unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
   const rest = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p));
-  V("revList").html = rest.map(reviewRow).join("");
+  // The first 6 waiting PRs show; the rest fold into one line.
+  V("revList").html = rest.slice(0, 6).map(reviewRow).join("") + (rest.length > 6 ? `<details class="more" data-review-key="rev:waiting"><summary>${rest.length - 6} more waiting</summary>${rest.slice(6).map(reviewRow).join("")}</details>` : "");
   upNext("review");
   // One list: running first, then your picks in order, then the rest. Empty parts take no room; all empty is one sentence.
   const pickN = S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n)).length : 0, picks = pickN > 0;
@@ -1828,7 +1830,7 @@ function builder(x) {
   // The start switch and the active job are independent: pausing never means the current job ended.
   const job = d.job ?? b.job, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = job ? "Working" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
+  const work = job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
@@ -1839,7 +1841,7 @@ function builder(x) {
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
-  $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
+  $("bldQNote").textContent = `${b.checkedMin == null ? "not checked yet" : "from its check " + ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
   $("bldNextH").textContent = S.buildQueue ? "Issues on hold" : "Next in line";
   $("bldNextH").closest(".sh").hidden = !!S.buildQueue; // the summary line below says it, with its counts
@@ -2022,9 +2024,11 @@ function weekHeadline(rows, now = Date.now()) {
     if (!nextBack || nextBack.reset > last.v.out) return [`Work goes on until about ${when(last.v.out)}, then waits${nextBack ? ` until ${when(nextBack.reset)}, when ${nextBack.r.name} resets` : " for a reset"}.${tail}`, "warn"];
     return [`Work goes on without a gap: ${nextBack.r.name} is back ${when(nextBack.reset)}, before ${first.r.name} runs out (about ${when(first.v.out)}).${tail}`, bad.length ? "warn" : ""];
   }
+  // An account that is used up comes first: the others carry on until it is back.
+  const used = xs.filter((x) => !x.r.off && !x.s && x.r.used >= 1), upText = used.length ? `${used.map((x) => x.r.name).join(" and ")} ${used.length === 1 ? "is" : "are"} used up${used.length === 1 && Number.isFinite(used[0].reset) ? ` until ${when(used[0].reset)}` : ""}; the others carry on. ` : "";
   const lose = room.filter((x) => x.v.waste >= 0.3).sort((a, b) => b.v.waste - a.v.waste)[0], top = room.find((x) => x.r.plan?.rank === 1);
-  if (lose) return [`${lose.r.name} would lose about ${pc(lose.v.waste)} at its reset${top === lose ? ": it gets new work first." : "."}${tail}`, bad.length ? "warn" : ""];
-  return [`Work goes on: every account with room lasts until its reset${top ? `, and new work goes to ${top.r.name} first` : ""}.${tail}`, bad.length ? "warn" : ""];
+  if (lose) return [`${upText}${lose.r.name} would lose about ${pc(lose.v.waste)} at its reset${top === lose ? ": it gets new work first." : "."}${tail}`, bad.length || used.length ? "warn" : ""];
+  return [`${upText}Work goes on: every account with room lasts until its reset${top ? `, and new work goes to ${top.r.name} first` : ""}.${tail}`, bad.length || used.length ? "warn" : ""];
 }
 function weekView(x, full = false) {
   const rows = weekList(x), r = S.providerRouting?.plan?.rule;
@@ -2281,12 +2285,14 @@ let setFind = ""; // the search box under Settings
 const ruleText = (r) => [r.label, r.help, r.on, r.off, r.key, r.section, r.group, ...Object.values(r.choiceLabels ?? {}), ...Object.values(r.choiceHelp ?? {})].join(" ").toLowerCase();
 function rulesPage() {
   const R = S.rules, cat = (R?.catalog ?? []).filter((r) => r.key && (r.group || r.section));
+  $("rules").hidden = $("setChanged").hidden = !cat.length;
   if (!cat.length) { V("rules").html = ""; V("setChanged").html = ""; V("setReset").html = ""; return; }
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules,#setChanged")) return; // never redraw under a typing cursor
   const groups = [...new Set(cat.map((r) => r.group ?? r.section))];
   const changed = cat.filter((r) => ruleVis(r) && ruleChanged(r)), q = setFind.trim().toLowerCase();
   V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length ? "" : "disabled"}>Reset all to defaults</button>` : "";
   // What you changed comes first, with its controls; while you search, only what matches shows, groups opened.
+  $("setChanged").hidden = !!q;
   V("setChanged").html = q ? "" : `<div class="card"><div class="sh"><h2>You changed</h2><span class="note">${changed.length ? `${plural(changed.length, "setting")} differ from the default · ↺ Reset puts one back` : "every setting is at its default"}</span></div>${groups.map((g) => { const rs = changed.filter((r) => (r.group ?? r.section) === g); return rs.length ? `<div class="ssec">${esc(g)}</div>` + rs.map((r) => ruleRow(r, "c-")).join("") : ""; }).join("")}</div>`;
   const hits = q ? cat.filter((r) => ruleVis(r) && ruleText(r).includes(q)) : null;
   V("rules").html = (q && !hits.length ? `<div class="card"><div class="empty">No setting matches “${esc(setFind.trim())}”.</div></div>` : "") + groups.map((g) => {
@@ -2395,6 +2401,7 @@ function limitSel(key, label, sub) {
 }
 const roleLimits = (role) => (ROLE_LIMITS[role] ?? []).filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("");
 function whoSummary(roleLine) {
+  $("whoCard").hidden = !S.settings && $("providerSettings").hidden;
   const sl = S.settings?.["review.slots"];
   $("whoSum").textContent = [roleLine, sl != null ? `${plural(+sl, "review")} at once` : "", !hidesLimits() && S.settings?.["builder.model"] ? `builds up to ${S.settings["builder.model"]}` : ""].filter(Boolean).join(" · ");
 }
