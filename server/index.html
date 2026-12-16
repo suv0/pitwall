@@ -193,16 +193,15 @@ details.hz[open] .chips{margin-top:8px}
 .lgrp{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:13.5px;margin-top:6px}
 .lgrp b{font-weight:600}.lgrp .d{color:var(--dim);font-size:13px}
 /* places: Local and remote links */
-.pgrp+.pgrp{margin-top:14px}
-.pgrp .gh{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:13px;color:var(--dim)}
-.pgrp .gh b{color:var(--fg);font-weight:600;font-size:13.5px}
-.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}
-.ptile{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);color:var(--fg);min-width:0}
-a.ptile:hover{border-color:var(--accent);text-decoration:none}
-.ptile .n{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px}
-.ptile .n .port{margin-left:auto;font:500 12px var(--mono);color:var(--dim)}
-.ptile .w{font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ptile.off{opacity:.55;background:transparent}
+.prow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 0;font-size:13.5px}.prow+.prow{border-top:1px solid var(--line2)}
+.prow .pg{min-width:150px;font-weight:600}
+.plink{display:inline-flex;align-items:center;gap:6px;color:var(--fg);white-space:nowrap}a.plink:hover{color:var(--accent);text-decoration:none}
+.plink .port{font:500 12px var(--mono);color:var(--dim)}.plink.off{color:var(--dim)}
+.pdown{display:inline-block}.pdown summary{cursor:pointer;color:var(--dim);font-size:13px}.pdown[open] summary{margin-bottom:4px}.pdown .plink{margin-right:12px}
+.pnote{color:var(--dim);font-size:12.5px;margin-left:auto}
+.hbad{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;margin-bottom:8px;border-radius:var(--r);background:var(--bad-bg);border:1px solid oklch(0.68 0.19 25 / .3)}.hbad>div{flex:1;min-width:0}.hbad .dot{margin-top:6px}
+#runIdle a{color:var(--fg)}#running:empty{display:none}.hbad .sub{color:var(--dim);font-size:13.5px}
+#needsOthers:empty{display:none}#healthFine{display:contents}#healthFine details[open]{flex-basis:100%}.prl{font-size:13.5px;color:var(--dim);margin-top:6px}.prl.warn span{color:var(--warn)}.prl a{margin-left:8px}.needfolds{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}.needfolds>*{min-width:0}.needfolds details[open],.needfolds span:has(details[open]){flex-basis:100%}details.others{margin-top:8px}.need .row>details.whatdoes{margin:0 0 0 6px}.need .row>details.whatdoes[open]{flex-basis:100%;margin:4px 0 0}details.others>summary{font-size:13.5px}details.others .needs{margin-top:8px}
 .who{font-weight:600;color:var(--fg)}
 .qn{font:600 12px var(--mono);color:var(--dim);text-align:center}
 /* Priority and deadline of an issue (2.31): a level you pick and a day you pick, saved on the GitHub issue */
@@ -340,7 +339,14 @@ label.suq:has(input:checked){border-color:var(--accent)}label.suq>span{display:f
 .wkn{grid-area:n;min-width:0;overflow-wrap:anywhere}.wkrow .track{grid-area:b;height:10px}.wknum{grid-area:u}.wkres{grid-area:r}.wksay{grid-area:s;font-size:13px;line-height:1.45}
 .wknum,.wkres{font-size:13px;font-variant-numeric:tabular-nums}
 .track i.ahead{position:absolute;top:0;opacity:.35;border-radius:0 4px 4px 0}.track.none{opacity:.4}
-@media (max-width:820px){.wkrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n u" "b b" "r r" "s s";gap:4px 10px}.wkres{color:var(--dim)}}
+.wkrow.c{grid-template-columns:150px minmax(100px,1fr) 70px minmax(0,1.4fr) 230px;grid-template-areas:"n b u s r";color:var(--fg);padding:8px 0}a.wkrow.c:hover{text-decoration:none}a.wkrow.c:hover .wkn{color:var(--accent)}
+.wkrow.c .wksay{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.wkd>summary{list-style:none;cursor:pointer;border-top:0}details.wkd>summary::-webkit-details-marker{display:none}details.wkd+details.wkd{border-top:1px solid var(--line2)}
+details.wkd .wkn::before{content:"\25B8";display:inline-block;width:14px;color:var(--dim);font-size:11px;transition:transform .15s var(--ease)}details.wkd[open] .wkn::before{transform:rotate(90deg)}
+.wkbody{padding:2px 0 14px 164px;display:flex;flex-direction:column;gap:4px}.wkbody .row{flex-wrap:wrap}
+.wkhead{font-size:14px;padding:4px 0 10px;color:var(--fg)}.wkhead.warn{color:var(--warn)}
+.wkrule{padding:10px 0 2px;border-top:1px solid var(--line2)}
+@media (max-width:820px){.wkrow,.wkrow.c{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n u" "b b" "s s" "r r";gap:4px 10px}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}.wkbody{padding-left:0}}
 .lbt{grid-column:2;font-size:13px;color:var(--dim)}
 .step{display:flex;align-items:center;gap:6px}.step b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px var(--mono);white-space:pre-wrap;word-break:break-all;margin:4px 0}
@@ -365,7 +371,7 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 .provider-table th{color:var(--dim);font-size:13px;font-weight:500}.provider-table th:first-child,.provider-table td:first-child{padding-left:0}
 .provider-table th:nth-child(2){width:43%}.provider-table td .sub{font-size:13px;color:var(--dim);margin-top:4px}
 .provider-model{display:block;margin-bottom:4px}.provider-model .pill{margin-left:5px}
-#providerSummary{font-size:13px;color:var(--dim);overflow-wrap:anywhere}#providerSummary a{white-space:nowrap}
+#providerSummary{font-size:13px;color:var(--dim);overflow-wrap:anywhere;padding-top:10px;border-top:1px solid var(--line2);margin-top:4px}#providerSummary a{white-space:nowrap}
 .pdecs{margin-top:6px}.pdh{font-size:12.5px;color:var(--dim);margin:8px 0 2px}
 details.pdec{border-top:1px solid var(--line2);padding:7px 0;min-width:0}details.pdec>summary{display:block;cursor:pointer;list-style:none;color:var(--fg);font-size:13.5px;overflow-wrap:anywhere}details.pdec>summary::-webkit-details-marker{display:none}details.pdec>summary::before{content:'▸ ';color:var(--dim)}details.pdec[open]>summary::before{content:'▾ '}
 .pwhy{display:block;font-size:13px;color:var(--dim);margin:2px 0 0 14px;overflow-wrap:anywhere}.pdt{color:var(--dim);font-variant-numeric:tabular-nums}.pcands{margin:6px 0 2px 14px;padding-left:16px;font-size:13px;color:var(--dim)}.pcands li{overflow-wrap:anywhere;margin:2px 0}details.pdrecent>summary{width:auto}#providerSummary details.pdec:not([open]) .pwhy{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -546,7 +552,7 @@ details.hsec[open]{padding-bottom:12px}
   button.lnk{min-height:44px;display:inline-flex;align-items:center}
   summary{display:flex;align-items:center}details.hz summary{display:inline-flex}
   .list .title2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .ptile{min-height:44px}.mrow a{min-width:150px}
+  .plink{min-height:32px}.mrow a{min-width:150px}
   .md h2,.md h3,.pcard,details.hsec{scroll-margin-top:84px}.md .toc a{min-height:44px}
   nav a{letter-spacing:-.01em}
   .skmain .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -649,11 +655,10 @@ a.qh{width:24px;height:24px}
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
-        <details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div>
-      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a></div><div class="list" id="running"></div></div>
-      <div id="providerSummary" hidden></div>
-      <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now, and where each account lands at its reset</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
-      <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a></div><div id="health"></div></div>
+        <div class="needfolds"><span id="needsOthers"></span><details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div></div>
+      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="providerSummary" hidden></div></div>
+      <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
+      <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
       <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="prLine" hidden></div></div>
       <details class="fold" id="chartsFold"><summary class="sh"><h2>Per day, last 14 days</h2><span class="note" id="chartsSum"></span></summary>
@@ -702,15 +707,12 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-accounts">
-      <div class="card" id="weekCard"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now, and where each account lands at its reset at the current pace</span></div>
-        <div class="wk" id="weekRows" style="padding:0"></div>
+      <div class="card" id="weekCard"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">open a row for its settings and sign-in</span></div>
+        <div id="weekHead"></div><div class="wk" id="weekRows" style="padding:0"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
-      <div><div class="sh"><h2>Steering and sign-in</h2><span class="note">one card per account</span></div><div class="grid2" id="accts"></div></div>
       <div class="card" id="ladderCard" hidden><div class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></div><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></div>
       <details class="card fold" id="wiwCard" hidden><summary class="sh"><h2>Usage by task</h2><span class="note" id="wiwNote">which jobs used each limit</span></summary><div id="wiw"></div></details>
       <div class="card"><div class="sh"><h2>Weekly usage</h2><span class="note" id="histNote"></span></div><div class="legend"><span><i style="background:var(--accent)"></i>Claude primary</span><span><i style="background:var(--info)"></i>Claude review</span><span><i style="background:var(--warn)"></i>Codex</span></div><div id="chUse"></div><div class="chsum" id="chUseSum"></div></div>
-      <details class="card fold" id="routingCard"><summary class="sh"><h2>Model selection examples</h2><span class="note">which model each kind of job gets now</span></summary><div id="routing"></div>
-</details>
       <details class="card fold" id="effCard">
         <summary class="sh"><h2>AI efficiency</h2><span id="effAge" class="note"></span></summary>
         <p class="sub">Two separate helpers. <b>Pitwall hints</b> are Pitwall's own: short tips added to the prompts of the background jobs it starts, learned from their logs. <b>TokenEconomizer</b> is Microsoft's optional plugin: it runs inside the agent itself (Claude Code, Codex, opencode and others), on whichever provider a job goes to and in your own chats, wherever it is installed. Runs by agent below compare jobs with and without it.</p>
@@ -1015,7 +1017,7 @@ function controlNotes(s) {
     else if (c.state === "on" && c.quotaLimited) add(`${PART[p]}: ${c.why || "provider capacity is limited"}`);
   }
   if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) add("Builder queue: waiting for room on an account until " + s.builder.pausedUntil);
-  for (const a of s.accounts ?? []) if (s.routing?.prefs?.[a.key]?.mode === "off") add(`${a.label ?? "Claude " + a.key}: off in Accounts`);
+  // An account the owner switched off is a choice, not news: it shows on that account's row only.
   return notes;
 }
 // Review focus (2.27.0): shown on every page; the Team card on Reviews changes it.
@@ -1095,6 +1097,24 @@ const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
 // A heads-up (owner "info", 2.28.0: the usage warning) shows with the real cards but is never counted as needing you.
 const counts = (n) => !quiet(n) && n.owner !== "info";
+// A note on an issue that someone else holds: about an issue (its key starts with "issue"), and not yours to act on.
+const withOthers = (n) => n.owner === "info" && /^issue/i.test(String(n.key ?? ""));
+// What a broken health check means for the owner, and where to act. A brain's own check may send its sentence (why or fix).
+const HEALTH_SAYS = {
+  "Docker": ["Docker is not running. Builds and checks that need it wait until it is back.", "builder", "Docker auto-start"],
+  "Build stack": ["Some services the build needs are not running, so builds that need them fail."],
+  "Review base": ["The shared review copy could not refresh. Reviews start from an older copy until it does.", "builder", "Review base"],
+  "Watch keeper": ["The task that starts Pitwall again after a crash failed its last run. Nothing restarts it by itself now."],
+  "Autopilot": ["The brain's loop is not running, so nothing new starts and this page stops changing.", "activity", "Activity"],
+  "Latest build": ["The build of the main branch is not running, so its link does not open. Nothing here builds it again by itself."],
+  "Phone": ["The phone link is down. This page on the PC still works; it tries again every minute."],
+};
+function healthMeaning(name, said) {
+  const k = /ci$/i.test(name) && !HEALTH_SAYS[name] ? "CI" : name, m = HEALTH_SAYS[k];
+  if (typeof said === "string" && said) return { text: said, go: m?.[1], goLabel: m?.[2] };
+  if (k === "CI") return { text: "CI is failing or blocked, so merges wait until it is green." };
+  return m ? { text: m[0], go: m[1], goLabel: m[2] } : { text: "This check is failing." };
+}
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
 // state "warn" (sent, but something needs you, e.g. a sign-in) or "bad" (nothing was started); cmd is a command for you
 // to copy and run yourself: the page only copies it, never runs it.
@@ -1116,7 +1136,7 @@ function prLine() {
     changes ? `${changes} with changes requested` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
   const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
   const link = new Set(ps.map(p=>p.url?.split("/pull/")[0])).size>1?'<a href="#builder/prs">Your PRs</a>':repo ? `<a href="https://github.com/${esc(repo)}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
-  el.innerHTML = `<div class="allgood ${other > 0 ? "stale" : ""}">${ICON[other > 0 ? "warn" : "ok"]}<span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
+  el.innerHTML = `<div class="prl ${other > 0 ? "warn" : ""}"><span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
   el.hidden = false;
 }
 function overview(x) {
@@ -1135,22 +1155,29 @@ function overview(x) {
   const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
     const fold = Array.isArray(n.notes) && n.notes.length ? `<details class="more whatdoes" data-review-key="need:${esc(n.key ?? text)}"><summary>What each does</summary><ul class="notes">${n.notes.map((x) => `<li>${esc(tidy(String(x)))}</li>`).join("")}</ul></details>` : "";
     return `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
-      ${pill || line ? `<p>${pill}${esc(line)}</p>` : ""}${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}${fold}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
+      ${pill || line ? `<p>${pill}${esc(line)}</p>` : ""}${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}${fold}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}${fold}</div>` : fold}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
   const nc = nl.filter(counts).length;
-  $("needsNote").textContent = nc ? `${nc} open` : nl.length ? "heads-up only" : "";
-  V("needs").html = nl.length ? nl.map(card).join("")
+  // Needs you holds what this owner can act on. A note about an issue someone else holds ("Sam has it, with no open PR
+  // yet") is not that: such notes fold into one line, "2 urgent issues are with other people".
+  const others = nl.filter(withOthers), mine = nl.filter((n) => !withOthers(n));
+  const urgent = others.every((n) => /\(urgent/i.test(String(n.text ?? ""))), od = others.some((n) => /overdue/i.test(String(n.text ?? "")));
+  const othersLine = others.length ? `<details class="more others" data-review-key="needs:others"><summary>${esc(plural(others.length, (od ? "overdue " : urgent ? "urgent " : "") + "issue"))} ${others.length === 1 ? "is" : "are"} with other people</summary><div class="needs">${others.map(card).join("")}</div></details>` : "";
+  $("needsNote").textContent = nc ? `${nc} open` : mine.length ? "notes only" : "";
+  V("needs").html = (mine.length ? mine.map(card).join("")
     : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
-    : `<div class="allgood">${ICON.ok}<span>No action needed right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`;
+    : `<div class="allgood">${ICON.ok}<span>No action needed right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`);
+  V("needsOthers").html = othersLine;
   $("needsMore").hidden = !qt.length;
   $("needsMoreSum").textContent = `${qt.length} more: fixing itself or waiting`;
   V("needsQuiet").html = qt.map(card).join("");
 
   // This week: the same rows as the Accounts page (its home), so the two never disagree.
   V("meters").html = weekView(x);
+  { const [hd, ht] = weekHeadline(weekList(x)); V("weekHeadOv").html = hd ? `<div class="wkhead ${ht}">${esc(hd)}</div>` : ""; }
   $("weekBox").hidden = !weekList(x).length && !!S.monitoring; // a read-only monitor has no accounts: no empty box
 
   const h = [], st = S.stack, k = x.keeper, ph = S.phone;
-  if (Array.isArray(S.health)) S.health.forEach((c) => h.push([c.name, c.color, c.text, c.url]));
+  if (Array.isArray(S.health)) S.health.forEach((c) => h.push([c.name, c.color, c.text, c.url, c.why ?? c.fix]));
   else {
   if (S.docker != null) h.push(["Docker", S.docker === "up" ? "g" : "r", S.docker === "up" ? "up" : "down"]);
   if (st !== undefined) { const miss = st?.missing ?? [], bad = st?.unhealthy ?? []; h.push(["Build stack", !st ? "a" : miss.length ? "r" : bad.length ? "a" : "g", !st ? "unknown" : miss.length ? "down: " + miss.join(", ") : bad.length ? "unhealthy" : "up"]); }
@@ -1165,22 +1192,27 @@ function overview(x) {
   if (S.latest) h.push(["Latest build", S.latest.building ? "a" : S.latest.up ? "g" : "r", S.latest.building ? "rebuilding" : S.latest.up ? (S.latest.sha ? S.latest.sha.slice(0, 7) : "up") : "down", S.latest.up ? S.latest.url : null]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
-  // Problems first; when every check is fine they fold into one line (open state survives the refresh).
-  const rank = { r: 0, a: 1 }, sorted = [...h].sort((p, q) => (rank[p[1]] ?? 2) - (rank[q[1]] ?? 2));
-  const chips = `<div class="chips">${sorted.map(([n, c, t, url]) => { const w = safeUrl(url); return w && !pcOnly(w) ? `<a class="chip" href="${esc(w)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}${w ? " (PC only)" : ""}</span></span>`; }).join("")}</div>`;
-  const wasOpen = $("health").querySelector("details")?.open;
-  // Never a green all-clear while the page is not live: the checks are old news.
-  V("health").html = !h.length ? `<div class="empty">No health checks reported.</div>`
-    : h.every((c) => c[1] === "g") ? `<details class="hz"${wasOpen ? " open" : ""}><summary class="chip">${dot(nolive ? "a" : "g")}${nolive ? `Last known: all ${h.length} checks were OK` : `All ${h.length} checks OK`}<span class="t"></span></summary>${chips}</details>`
-    : chips;
+  // A broken check gets its own row: what it means and where to act. Everything else is one line ("7 checks fine")
+  // that opens to the chips (the open state survives the refresh). Never a green all-clear while the page is not live.
+  const chip = ([n, c, t, url]) => { const w = safeUrl(url); return w && !pcOnly(w) ? `<a class="chip" href="${esc(w)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}${w ? " (PC only)" : ""}</span></span>`; };
+  const broken = h.filter((c) => c[1] === "r"), rest = h.filter((c) => c[1] !== "r"), busy = rest.filter((c) => c[1] !== "g").length;
+  const brokenRow = ([n, , t, url, said]) => { const m = healthMeaning(n, said), w = safeUrl(url);
+    const act = w && !pcOnly(w) ? `<a class="btn" href="${esc(w)}" target="_blank" rel="noopener">Open ↗</a>` : m.go ? `<a class="btn" href="#${esc(m.go)}">${esc(m.goLabel)}</a>` : "";
+    return `<div class="hbad">${dot("r")}<div><b>${esc(n)}: ${esc(t)}</b><div class="sub">${esc(m.text)}</div></div>${act}</div>`; };
+  const fineText = (nolive ? "Last known: " : "") + (busy ? `${rest.length - busy} fine, ${busy} busy or unknown` : `${plural(rest.length, broken.length ? "other check" : "check")} fine`);
+  const fine = rest.length ? `<details class="hz" data-review-key="health:fine"><summary class="chip">${dot(nolive || busy ? "a" : "g")}${esc(fineText)}<span class="t"></span></summary><div class="chips">${rest.map(chip).join("")}</div></details>` : "";
+  V("healthFine").html = fine;
+  V("health").html = !h.length ? `<div class="empty">No health checks reported.</div>` : broken.map(brokenRow).join("");
+  $("health").hidden = !!h.length && !broken.length;
 
   // What runs where: the controller lists each app with its link; a down one is shown but not clickable.
   const pl = Array.isArray(S.places) ? S.places : [];
   $("placesCard").hidden = !pl.length;
-  V("places").html = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note;
-    return `<div class="pgrp"><div class="gh"><b>${esc(g)}</b>${note ? `<span>${esc(note)}</span>` : ""}</div><div class="ptiles">${ps.map((p) => {
-      const u = safeUrl(p.url), pcx = u && pcOnly(u), ok = p.up !== false && u && !pcx, inner = `<span class="n">${dot(p.up === true ? "g" : p.up === false ? "r" : "a")}${esc(p.name)}<span class="port">${p.port != null ? ":" + esc(p.port) : ""}${ok ? " ↗" : ""}</span></span><span class="w">${esc(p.up === false ? "not running" : pcx ? "PC only: open it on the PC" : p.what ?? "")}</span>`;
-      return ok ? `<a class="ptile" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">${inner}</a>` : `<div class="ptile off" title="${esc(p.url ?? "")}">${inner}</div>`; }).join("")}</div></div>`; }).join("");
+  // One compact row per group: the running apps as links (what each is in its tooltip), the stopped ones behind "2 not running".
+  const plink = (p) => { const u = safeUrl(p.url), pcx = u && pcOnly(u), port = p.port != null ? `<span class="port">:${esc(p.port)}</span>` : "", tip = esc([p.what, u].filter(Boolean).join(" · "));
+    return u && !pcx ? `<a class="plink" href="${esc(u)}" target="_blank" rel="noopener" title="${tip}">${dot(p.up === true ? "g" : "a")}${esc(p.name)}${port} ↗</a>` : `<span class="plink off" title="${tip}">${dot("a")}${esc(p.name)}${port}${pcx ? " <span class=\"dim\">(PC only)</span>" : ""}</span>`; };
+  V("places").html = [...new Set(pl.map((p) => p.group))].map((g) => { const ps = pl.filter((p) => p.group === g), note = ps.find((p) => p.note)?.note, down = ps.filter((p) => p.up === false), up = ps.filter((p) => p.up !== false);
+    return `<div class="prow"><b class="pg" title="${esc(note ?? "")}">${esc(g)}</b>${up.map(plink).join("")}${down.length ? `<details class="pdown" data-review-key="places:${esc(g)}"><summary>${down.length} not running</summary>${down.map((p) => `<span class="plink off" title="${esc(p.what ?? "")}">${dot("r")}${esc(p.name)}${p.port != null ? `<span class="port">:${esc(p.port)}</span>` : ""}</span>`).join("")}</details>` : ""}${note ? `<span class="pnote">${esc(note)}</span>` : ""}</div>`; }).join("");
 
   const s7 = (x.stats ?? []).slice(-7), sum = (k) => s7.reduce((a, d) => a + num(d, k), 0);
   const rv = sum("approve") + sum("changes") + sum("comment"), bj = sum("ok") + sum("failed");
@@ -1201,16 +1233,22 @@ function overview(x) {
     $("chBuildSum").textContent = `Last 7 days: ${bj} builder job${bj === 1 ? "" : "s"}, ${sum("ok")} finished, ${sum("failed")} failed.`;
   }
 
-  let r = "";
+  // Work that runs gets its row; a part with nothing running shares one short line with the other idle parts.
+  let r = ""; const idle = [];
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
   const j = S.builderDetail?.job ?? S.builder?.job;
-  r += j ? jobRow(j) : S.builderDetail?.localWork?.state === "running" ? `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${S.builderDetail.localWork.state==="running" ? jobMeter({...S.builderDetail.localWork,kind:"build"}) : ""}</div></div>` : `<div class="item"><span class="pill ${S.builder?.capped ? "warn" : "mute"}">builder</span><div>${S.builder?.capped ? `Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.` : `Idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ", no active build reported"}`}</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
-  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active")) r = `<div class="item"><span class="pill mute">reviews</span><div>${reviewCapacity()?.blocked ? "Waiting for review capacity." : "No review running."}${paceHeld().length ? ` ${plural(paceHeld().length, "review")} waiting for today's allowance.` : ""} <a href="#reviews">View queue</a></div><div class="meta stamp">checked ${ago(S.reviews?.checkedMin)}</div></div>` + r;
+  if (j) r += jobRow(j); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
+  else if (S.builder?.capped) r += `<div class="item"><span class="pill warn">builder</span><div>Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
+  else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: idle${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
+  if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
+  const cm = Math.min(S.reviews?.checkedMin ?? Infinity, S.builder?.checkedMin ?? Infinity);
+  // The idle parts are one short line in the heading: "Reviews: none running · checked 5 min ago".
+  V("runIdle").html = idle.length ? idle.join(" · ") + (Number.isFinite(cm) ? ` <span class="stamp">· checked ${ago(cm)}</span>` : "") : "";
   // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   if (teamFocus()) r = `<div class="item"><span class="pill info">focus</span><div>${esc(focusSummary())}. <a href="#reviews">Team</a></div><div class="meta stamp">${teamFocus().until ? "until " + esc(when(teamFocus().until)) : ""}</div></div>` + r;
-  V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map(projectInfo).join("") + progressSummary();
+  V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map((p) => projectInfo(p, true)).join("") + progressSummary();
 }
 // Which model on which account runs a job (2026-12-03).
 // A provider that is not one of the brain's accounts (a seat, a CLI) is named by its own label: "Team seat · big-model".
@@ -1679,8 +1717,10 @@ function followUp() {
       progressNote(p) + (!p.progress && st.label !== "Held" ? noteFold(st) : '') + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
   }).join("") + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")) || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
-function projectInfo(p){
+// compact (Running now): the repository, its counts and what runs; the assigned issues are listed on Builder only.
+function projectInfo(p, compact = false){
   if(p.error)return '<div class="item">'+esc(p.repo??"Repositories")+' · '+esc(p.error)+'</div>';
+  if(compact){ const w=p.work; return '<div class="item"><span class="pill info">'+esc(repoShort(p.repo))+'</span><div style="min-width:0;overflow-wrap:anywhere">'+(w?refLink(w.kind==="pr"?"pr":"issue",w.n,p.repo,"https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n))+' · '+esc(w.detail||w.stage):"")+'<div class="sub">'+plural((p.assigned??[]).length,"assigned issue")+' · '+plural((p.prs??[]).length,"PR")+' of yours · <a href="#builder">list on Builder</a></div></div><div class="meta stamp">'+esc(when(w?.at??p.checkedAt))+'</div></div>'; }
   const w=p.work;
   const work=w?'<div class="sub">'+refLink(w.kind==="pr"?"pr":"issue",w.n,p.repo,"https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n))+' · '+esc(w.stage)+' · '+esc(when(w.at))+(w.detail?' · '+esc(w.detail):'')+'</div>':"";
   return '<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc(p.repo)+'</b> · '+esc(p.mode==="build"?p.base:p.branch)+'<div class="sub">'+(p.mode==="build"?"Build assigned issues and open PRs":p.mode==="draft"?"Local drafts only":"Monitoring")+' · '+p.assigned.length+' assigned · '+p.prs.length+' of your PRs'+(p.partial?' · partial list':'')+' · '+esc(when(p.checkedAt))+'</div>'+work+p.assigned.map(i=>'<div class="sub">'+refLink("issue",i.n,p.repo,"https://github.com/"+p.repo+"/issues/"+Number(i.n))+' '+esc(i.title)+' · '+esc(i.author||"Unknown author")+(i.hold?' · '+esc(i.hold):p.mode==='draft'&&i.author!==p.me?' · Monitoring only':'')+'</div>').join("")+'</div></div>';
@@ -1829,31 +1869,28 @@ let recentAll = false; // set by the page click handler ([data-recent])
 // Seats (q2, 14 Dec): providers paid by time with no usage meter (core/seats.mjs). No bar is drawn, because a meter would
 // show a false 0%. The card says what is known: ready or resting (until when and why, and what happens meanwhile), the
 // roles that use it, and when the paid seat ends (amber inside the reminder window, red once it has ended).
-function seatCard(s) {
+// A seat's own details, under its row on Accounts: credits (an estimate the owner can correct), price, models, rest, end.
+// The forecast is the row's (one source: the brain's plan when it sends one), so the details never give a second date.
+function seatBody(s) {
   const picks = Object.entries(S.providerRouting?.roles ?? {}).filter(([, r]) => typeof r?.pick === "string" && r.pick.startsWith(s.id + "/"));
   const uses = picks.map(([role, r]) => `${(PROVIDER_ROLES[role]?.[0] ?? role).toLowerCase()} pick${r.fallbackToAuto ? ", falls back to Auto" : ""}`);
   const meanwhile = picks.some(([, r]) => r.fallbackToAuto) ? " Meanwhile Auto gives its jobs to another provider." : picks.length ? " Its jobs wait until then." : "";
-  const state = s.ended ? ["bad", "ended"] : s.resting ? ["warn", "resting"] : ["ok", "ready"];
   const end = s.endsAt ? `<div class="small" style="color:${s.ended ? "var(--bad)" : s.remind ? "var(--warn)" : "var(--dim)"}">${s.ended ? `The paid seat ended on ${esc(s.endsAt)}.` : `The paid seat ends on ${esc(s.endsAt)}${s.daysLeft != null ? ` (in ${plural(s.daysLeft, "day")})` : ""}.`}</div>` : "";
-  return `<div class="card acct"><div class="row"><h2>${esc(s.label)}</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${s.resting ? "warn" : "mute"}">${uses.length ? esc(uses[0].split(",")[0]) : "seat"}</span><span class="sp"></span>${dot(state[0] === "ok" ? "g" : state[0] === "warn" ? "a" : "r")}<span class="small dim">${state[1]}</span></div>
-    ${s.credits ? seatCredits(s) : `<div class="small dim">No usage meter: this provider does not report usage, so Pitwall shows no percentage for it.</div>`}
+  return `${s.credits ? seatCredits(s) : `<div class="small dim">No usage meter: this provider does not report usage, so Pitwall shows no percentage for it.</div>`}
     <div class="small dim">Models: ${esc((s.models ?? []).join(", ") || "none listed")}${uses.length ? " · your " + esc(uses.join("; ")) : " · Auto may use it"}</div>
-    ${s.resting ? `<div class="small" style="color:var(--warn)">Resting until ${when(s.resting.until)}${s.resting.why ? ` after: ${esc(s.resting.why)}` : ""}.${meanwhile}</div>` : ""}${end}</div>`;
+    ${s.resting && meanwhile ? `<div class="small dim">While it rests:${meanwhile}</div>` : ""}${end}`; // the rest itself is on the row
 }
-// Seat credits (core/seat-credits.mjs): a seat with a credit allowance gets a bar, but it is an estimate from the tokens
-// Pitwall's own jobs logged, priced with the console's rates, so the card says so, and the number typed from the
-// provider's console (Correct it) becomes the starting point the estimate carries forward.
+// Seat credits (core/seat-credits.mjs): an estimate from the tokens Pitwall's own jobs logged, priced with the console's
+// rates. The number typed from the provider's console becomes the starting point the estimate carries forward.
 const n0 = (v) => Math.round(v).toLocaleString("en-US");
-const seatCrOpen = new Set(); // folds the reader opened stay open across redraws
 function seatCredits(s) {
-  const c = s.credits, used = c.usedPct / 100, col = used >= .9 ? "var(--bad)" : used >= .7 ? "var(--warn)" : "var(--ok)";
-  const basis = c.source === "corrected" ? `Estimate, carried on from the ${n0(c.reading.remaining)} you typed from the console ${when(c.reading.at)}${c.calib !== 1 ? ` (the logs saw ${Math.round(100 / c.calib)}% of what the console counted, so the estimate is scaled by ${c.calib})` : ""}.` : "Estimate from the tokens Pitwall's own jobs logged, priced with the console's rates. Type the console's number to correct it.";
-  const burn = c.burnPerDay == null ? "Not enough use yet to say how fast it goes." : c.burnPerDay === 0 ? "No use in the last days." : `Uses about ${n0(c.burnPerDay)} a day${c.basisHours < 48 ? ` (from the first ${plural(c.basisHours, "hour")} only)` : ""}. ${c.lastsToReset ? `At this rate it lasts past the reset.` : `At this rate it runs out ${when(c.runOutAt)}, before the reset.`}`;
-  return `<div class="small"><b>${n0(c.remaining)}</b> of ${n0(c.total)} credits left · resets ${when(c.resetAt)} (in ${plural(Math.floor(c.daysToReset), "day")})</div>
-    <div class="small" style="color:${c.burnPerDay != null && c.lastsToReset === false ? "var(--warn)" : "var(--dim)"}">${burn}</div>
-    <div class="small dim">${basis}${c.unpricedTokens ? ` ${n0(c.unpricedTokens)} tokens are on a model or token type with no rate set, so they are not counted.` : ""}${c.sourcesFound < c.sources ? ` ${c.sources - c.sourcesFound} of its ${c.sources} usage sources were not found.` : ""}</div>
-    ${c.usdPerCredit ? `<div class="small dim">About $${c.usedUsd.toFixed(2)} of the $${n0(c.price.usd)} seat used · one credit is about $${c.usdPerCredit.toPrecision(2)}</div>` : `<div class="small" style="margin-top:6px">What does this seat cost a cycle? Pitwall needs it to show credits as dollars and to compare reviewer costs.</div>${priceForm(s.id, "Seat price in US dollars")}`}
-    <details class="more" data-seatcro="${esc(s.id)}"${seatCrOpen.has(s.id) ? " open" : ""}><summary>Correct it from the console</summary><form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Remaining credits, e.g. ${n0(c.remaining)}" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form>${c.usdPerCredit ? `<div class="small dim" style="margin-top:8px">Seat price changed?</div>${priceForm(s.id, `Seat price, now $${n0(c.price.usd)}`)}` : ""}</details>`;
+  const c = s.credits;
+  const burn = c.burnPerDay == null ? "Not enough use yet to say how fast it goes." : c.burnPerDay === 0 ? "No use in the last days." : `Uses about ${n0(c.burnPerDay)} a day${c.basisHours < 48 ? ` (from the first ${plural(c.basisHours, "hour")} only)` : ""}.`;
+  const basis = c.source === "corrected" ? `Estimate, carried on from the ${n0(c.reading.remaining)} you typed ${when(c.reading.at)}.` : "Estimate.";
+  return `<div class="small"><b>${n0(c.remaining)}</b> of ${n0(c.total)} credits left. ${esc(burn)}</div>
+    <div class="small dim">${basis} Type the number from the console to correct it.${c.unpricedTokens ? ` ${n0(c.unpricedTokens)} tokens are on a model or token type with no rate set, so they are not counted.` : ""}${c.sourcesFound < c.sources ? ` ${c.sources - c.sourcesFound} of its ${c.sources} usage sources were not found.` : ""}</div>
+    <form class="row" data-seatcr="${esc(s.id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="Credits left in the console" aria-label="Remaining credits shown in the console" style="width:220px"><button type="submit">Save</button></form>
+    ${c.usdPerCredit ? `<div class="small dim" style="margin-top:6px">About $${c.usedUsd.toFixed(2)} of the $${n0(c.price.usd)} seat used · one credit is about $${c.usdPerCredit.toPrecision(2)}</div><details class="more"><summary>Seat price changed?</summary>${priceForm(s.id, `Seat price, now $${n0(c.price.usd)}`)}</details>` : `<div class="small" style="margin-top:6px">What does this seat cost a cycle? Pitwall needs it to show credits as dollars and to compare reviewer costs.</div>${priceForm(s.id, "Seat price in US dollars")}`}`;
 }
 const priceForm = (id, ph) => `<form class="row" data-seatpr="${esc(id)}" style="margin-top:6px"><input name="v" inputmode="decimal" autocomplete="off" placeholder="${esc(ph)}" aria-label="Seat price for one cycle in US dollars" style="width:220px"><button type="submit">Save price</button></form>`;
 // Pitwall a1: the pill says what the account does now ("3 reviews"), not its fixed role.
@@ -1907,10 +1944,10 @@ function planFor(id, label) {
 }
 function weekList(x) {
   const hist = x?.usageHistory ?? [], pf = S.routing?.prefs ?? {}, rows = [];
-  for (const a of S.accounts ?? []) rows.push({ id: a.key, name: acctName(a.key), used: a.usageError ? null : a.week, resets: a.weekResets, rate: paceOf(hist, (r) => r[a.key]?.week), plan: planFor(a.key, acctName(a.key)),
+  for (const a of S.accounts ?? []) rows.push({ id: a.key, acct: a, name: acctName(a.key), used: a.usageError ? null : a.week, resets: a.weekResets, rate: paceOf(hist, (r) => r[a.key]?.week), plan: planFor(a.key, acctName(a.key)),
     off: pf[a.key]?.mode === "off", cap: pf[a.key]?.weekCap ?? 100, fiveCap: pf[a.key]?.fiveCap ?? 100, doing: a.doingNow ?? [], err: a.usageError, five: a.usageError ? null : a.fiveHour, fiveResets: a.fiveResets, login: a.login === "expired" || a.login === "missing" });
   const cx = S.usage?.codex;
-  if (cx && cx.week != null) rows.push({ id: "codex", name: "Codex", used: cx.week, resets: cx.weekResets, rate: paceOf(hist, (r) => (typeof r.codex === "number" ? r.codex : r.codex?.week)), plan: planFor("codex", "Codex"), off: pf.codex?.mode === "off", cap: pf.codex?.weekCap ?? 60, doing: doingOf("codex") });
+  if (cx && cx.week != null) rows.push({ id: "codex", codexRow: true, name: "Codex", used: cx.week, resets: cx.weekResets, rate: paceOf(hist, (r) => (typeof r.codex === "number" ? r.codex : r.codex?.week)), plan: planFor("codex", "Codex"), off: pf.codex?.mode === "off", cap: pf.codex?.weekCap ?? 60, doing: doingOf("codex") });
   for (const st of S.seats ?? []) {
     const c = st.credits, base = { id: st.id, name: st.label ?? st.id, plan: planFor(st.id, st.label), doing: doingOf(st.id), seat: st };
     rows.push(c ? { ...base, used: c.usedPct / 100, resets: c.resetAt, rate: c.burnPerDay != null && c.total ? c.burnPerDay / c.total / 864e5 : null } : { ...base, noMeter: true });
@@ -1920,78 +1957,114 @@ function weekList(x) {
     rows.push({ id: p.id ?? p.label, name: p.label ?? p.id, used: p.used, resets: p.resetsAt, rate: null, plan: planFor(p.id, p.label), doing: doingOf(p.id ?? "") });
   return rows;
 }
-// The verdict for one row: { tone, land (0..1 or null), text }.
+// The verdict for one row: { tone, land, out, waste, text, short }. Pace stays plain: when the brain sends its plan it
+// steers the work itself, and the headline says what matters. Colour is kept for what needs the owner (rowState).
+const toMs = (v) => typeof v === "number" ? v : Date.parse(v ?? "");
 function weekVerdict(r, now = Date.now()) {
-  const reset = typeof r.resets === "number" ? r.resets : Date.parse(r.resets ?? ""), left = reset - now;
-  if (r.used == null) return { tone: "mute", land: null, text: r.err ? "Usage could not be read." : "No reading yet." };
-  if (r.used >= 1) return { tone: "bad", land: 1, text: `Used up until ${Number.isFinite(reset) ? when(reset) : "its reset"}.` };
-  const p = r.plan ?? {}, planOut = Date.parse(p.runsOutAt ?? "") || (typeof p.runsOutAt === "number" ? p.runsOutAt : NaN);
+  const reset = toMs(r.resets), left = reset - now, rs = Number.isFinite(reset) ? when(reset) : "its reset";
+  if (r.used == null) return { tone: r.err ? "warn" : "mute", land: null, text: r.err ? "Usage could not be read." : "No reading yet.", short: r.err ? "usage not readable" : "no reading yet" };
+  if (r.used >= 1) return { tone: "mute", land: 1, full: true, text: `Used up until ${rs}.`, short: `used up until ${rs}` };
+  const p = r.plan ?? {}, planOut = toMs(p.runsOutAt);
   let land = Number.isFinite(p.atReset) ? p.atReset : null, out = Number.isFinite(planOut) ? planOut : null;
   if (land == null && r.rate != null && Number.isFinite(left) && left > 0) {
     land = r.used + r.rate * left;
     if (land >= 1 && r.rate > 0) out = now + (1 - r.used) / r.rate;
   }
-  if (land == null) return { tone: "mute", land: null, text: "Not enough readings yet to say where it lands." };
-  if (out != null && Number.isFinite(reset) && reset - out > 2 * 3600e3) return { tone: "warn", land: 1, text: `At this pace it is used up ${aroundWhen(out)}, ${spanText(reset - out)} before its reset.` };
-  if (land >= 0.9) return { tone: "ok", land: Math.min(1, land), text: "On track: about all of it gets used by the reset." };
+  if (land == null) return { tone: "mute", land: null, text: "Not enough readings yet to say where it lands.", short: "too few readings to say where it lands" };
+  if (out != null && Number.isFinite(reset) && reset - out > 2 * 3600e3)
+    return { tone: !r.plan && !r.off && reset - out > 864e5 ? "warn" : "mute", land: 1, out, text: `At this pace it is used up ${aroundWhen(out)}, ${spanText(reset - out)} before its reset.`, short: `runs out ${when(out)}` };
+  if (land >= 0.9) return { tone: "mute", land: Math.min(1, land), text: "On track: about all of it gets used by the reset.", short: "on track" };
   const waste = 1 - land;
-  return { tone: waste >= 0.15 ? "warn" : "ok", land, text: `At this pace about ${pc(waste)} expires unused at the reset.` };
+  return { tone: "mute", land, waste, text: `At this pace about ${pc(waste)} expires unused at the reset.`, short: `about ${pc(waste)} unused at reset` };
 }
-function weekRow(r) {
-  const v = r.noMeter ? { tone: "mute", land: null, text: "No meter: this account does not report usage." } : weekVerdict(r);
-  const reset = typeof r.resets === "number" ? r.resets : Date.parse(r.resets ?? ""), col = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", mute: "var(--dim)" }[v.tone];
-  const used = r.used == null ? 0 : Math.min(100, Math.round(r.used * 100)), land = v.land == null ? used : Math.max(used, Math.min(100, Math.round(v.land * 100)));
-  const early = v.tone === "warn" && v.land === 1;
-  const nums = r.noMeter ? "no meter" : r.used == null ? "not read" : `<b style="color:${col}">${used}%</b> now${v.land != null && r.used < 1 ? (early ? " · used up before reset" : ` · about ${land}% at reset`) : ""}`;
-  // The brain's sentence says the verdict and the plan in one: then it replaces both of the page's own.
-  const said = r.plan?.text || "", st = r.seat, doing = said ? (r.doing?.length ? `Running ${r.doing.join(", ")}.` : "")
-    : st?.ended ? "The paid seat has ended." : st?.resting ? `Resting until ${when(st.resting.until)}.` : r.login ? "Signed out: sign in again on its card below."
-    : r.off ? "Off for jobs: kept for your own chats." : r.doing?.length ? `Running ${r.doing.join(", ")}.` : r.used >= 1 ? "Waits for its reset." : "Idle now.";
-  const five = r.five != null ? ` · 5 h window ${pc(r.five)}${r.fiveResets ? " until " + hm(r.fiveResets) : ""}${r.fiveCap < 100 ? `, cap ${r.fiveCap}%` : ""}` : "";
-  const cap = r.cap < 100 ? `<u style="left:calc(${r.cap}% - 1px)" title="Weekly cap ${r.cap}%"></u>` : "";
-  const bar = r.noMeter ? '<div class="track none"></div>' : `<div class="track" role="img" aria-label="${esc(r.name)}: ${r.used == null ? "not read" : used + "% used now" + (v.land != null ? ", about " + land + "% at its reset" : "")}"><i style="width:${used}%;background:${col}"></i>${land > used ? `<i class="ahead" style="left:${used}%;width:${land - used}%;background:${col}"></i>` : ""}${cap}</div>`;
-  return `<div class="wkrow" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}${r.cap < 100 ? ` <span class="dim">· cap ${r.cap}%</span>` : ""}</span><span class="wkres">${Number.isFinite(reset) ? `resets ${esc(when(reset))} <span class="dim">(${inText(reset - Date.now())})</span>` : ""}</span>
-    <div class="wksay"><span style="color:${v.tone === "ok" || v.tone === "mute" ? "var(--dim)" : col}">${esc(said || v.text)}</span> <span class="dim">${esc(doing)}${esc(five)}</span></div></div>`;
+// What the owner must know about the account itself, before any pace: [tone, sentence, short words].
+function rowState(r) {
+  const st = r.seat;
+  if (r.login) return ["bad", "Signed out: open the row for the sign-in command.", "signed out"];
+  if (st?.ended) return ["bad", "The paid seat has ended.", "seat ended"];
+  if (r.err) return ["warn", `Usage could not be read: ${r.err}`, "usage not readable"];
+  if (st?.resting) return ["mute", `Resting until ${when(st.resting.until)}${st.resting.why ? ` after: ${st.resting.why}` : ""}.`, `resting until ${hm(st.resting.until)}`];
+  if (r.off) return ["mute", "Off for jobs: kept for your own chats.", "off for jobs"];
+  return null;
 }
-function weekView(x, rule = false) {
+// One row. compact (Overview): one line that links to Accounts. Otherwise (Accounts) the row opens to its own controls.
+function weekRow(r, compact = false) {
+  const v = r.noMeter ? { tone: "mute", land: null, text: "No meter: this account does not report usage.", short: "no meter" } : weekVerdict(r), s = rowState(r);
+  const tone = s && s[0] !== "mute" ? s[0] : v.tone, col = { warn: "var(--warn)", bad: "var(--bad)" }[tone];
+  const reset = toMs(r.resets), used = r.used == null ? 0 : Math.min(100, Math.round(r.used * 100)), land = v.land == null ? used : Math.max(used, Math.min(100, Math.round(v.land * 100)));
+  const nums = r.noMeter ? "no meter" : r.used == null ? "not read" : `<b${col ? ` style="color:${col}"` : ""}>${used}%</b> now${r.cap < 100 ? ` <span class="dim">· cap ${r.cap}%</span>` : ""}`;
+  const capMark = r.cap < 100 ? `<u style="left:calc(${r.cap}% - 1px)" title="Weekly cap ${r.cap}%"></u>` : "", bc = col ?? (r.off || r.used >= 1 ? "var(--dim)" : "var(--accent)");
+  const bar = r.noMeter ? '<div class="track none"></div>' : `<div class="track" role="img" aria-label="${esc(r.name)}: ${r.used == null ? "not read" : used + "% used now" + (land > used ? ", about " + land + "% at its reset" : "")}"><i style="width:${used}%;background:${bc}"></i>${land > used ? `<i class="ahead" style="left:${used}%;width:${land - used}%;background:${bc}"></i>` : ""}${capMark}</div>`;
+  const res = Number.isFinite(reset) ? `resets ${esc(when(reset))} <span class="dim">(${inText(reset - Date.now())})</span>` : "";
+  if (compact) {
+    const words = (s?.[2] ?? v.short) + (r.doing?.length ? " · running " + r.doing.join(", ") : "");
+    return `<a class="wkrow c" href="#accounts" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}</span><span class="wksay" style="color:${col ?? "var(--dim)"}">${esc(words)}</span><span class="wkres">${res}</span></a>`;
+  }
+  // One sentence: the brain's plan when it sends one, else the account's own state, else the page's pace verdict.
+  const said = (s && !r.off && r.plan?.text ? s[1] + " " : "") + (r.plan?.text || s?.[1] || v.text); // the state first, once
+  const five = r.five != null ? `5 h window ${pc(r.five)}${r.fiveResets ? " until " + hm(r.fiveResets) : ""}${r.fiveCap < 100 ? `, cap ${r.fiveCap}%` : ""}.` : "";
+  const doing = r.doing?.length ? `Running ${r.doing.join(", ")}.` : "";
+  return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow"><b class="wkn">${esc(r.name)}</b>${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
+    <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc([doing, five].filter(Boolean).join(" "))}</span></div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
+}
+// The answer to "will work keep going?", worked out from the rows: a gap, an account that would lose a lot, or all fine.
+function weekHeadline(rows, now = Date.now()) {
+  const xs = rows.filter((r) => !r.noMeter).map((r) => ({ r, v: weekVerdict(r, now), s: rowState(r), reset: toMs(r.resets) }));
+  if (!xs.length) return ["", ""];
+  const room = xs.filter((x) => !x.s && x.r.used != null && x.r.used < 1), back = xs.filter((x) => !x.r.off && !(x.s && x.s[0] === "bad") && Number.isFinite(x.reset) && x.reset > now && (x.r.used >= 1 || x.v.out));
+  const nextBack = back.sort((a, b) => a.reset - b.reset)[0], bad = xs.filter((x) => x.s && x.s[0] !== "mute");
+  const tail = bad.length ? " " + bad.map((x) => `${x.r.name}: ${x.s[2]}.`).join(" ") : "";
+  if (!room.length) return [nextBack ? `No account has room for jobs now. Work starts again ${when(nextBack.reset)}, when ${nextBack.r.name} resets.${tail}` : `No account has room for jobs now.${tail}`, "warn"];
+  if (room.every((x) => x.v.out)) {
+    const last = room.reduce((a, b) => (b.v.out > a.v.out ? b : a)), first = room.reduce((a, b) => (b.v.out < a.v.out ? b : a));
+    if (!nextBack || nextBack.reset > last.v.out) return [`Work goes on until about ${when(last.v.out)}, then waits${nextBack ? ` until ${when(nextBack.reset)}, when ${nextBack.r.name} resets` : " for a reset"}.${tail}`, "warn"];
+    return [`Work goes on without a gap: ${nextBack.r.name} is back ${when(nextBack.reset)}, before ${first.r.name} runs out (about ${when(first.v.out)}).${tail}`, bad.length ? "warn" : ""];
+  }
+  const lose = room.filter((x) => x.v.waste >= 0.3).sort((a, b) => b.v.waste - a.v.waste)[0], top = room.find((x) => x.r.plan?.rank === 1);
+  if (lose) return [`${lose.r.name} would lose about ${pc(lose.v.waste)} at its reset${top === lose ? ": it gets new work first." : "."}${tail}`, bad.length ? "warn" : ""];
+  return [`Work goes on: every account with room lasts until its reset${top ? `, and new work goes to ${top.r.name} first` : ""}.${tail}`, bad.length ? "warn" : ""];
+}
+function weekView(x, full = false) {
   const rows = weekList(x), r = S.providerRouting?.plan?.rule;
-  return rows.length ? rows.map(weekRow).join("") + (rule && typeof r === "string" && r ? `<div class="wksay dim" style="padding:10px 0 2px;border-top:1px solid var(--line2)"><b>How work is shared:</b> ${esc(r)}</div>` : "") : '<div class="empty">No account has reported usage yet.</div>';
+  return rows.length ? rows.map((w) => weekRow(w, !full)).join("") + (full && typeof r === "string" && r ? `<div class="wksay dim wkrule"><b>How work is shared:</b> ${esc(r)}</div>` : "") : '<div class="empty">No account has reported usage yet.</div>';
 }
-function accounts(x) {
-  const u = S.usage, rt = S.routing ?? {}, pf = rt.prefs ?? {};
-  const col = (v, cap) => v == null ? "var(--dim)" : v > .85 || (cap < 100 && v >= cap / 100) ? "var(--bad)" : v >= .6 ? "var(--warn)" : "var(--ok)";
-  const step = (key, val, lo, hi, label) => `<div class="step"><span class="small dim" style="width:86px">${label}</span><button data-set2="${key}:${Math.max(lo, val - 5)}" ${val <= lo ? "disabled" : ""} aria-label="Lower ${label} by 5">−</button><b>${val}%</b><button data-set2="${key}:${Math.min(hi, val + 5)}" ${val >= hi ? "disabled" : ""} aria-label="Raise ${label} by 5">+</button></div>`;
-  const HELP = { auto: "Pitwall chooses automatically.", prefer: "Prefer this account when available.", avoid: "Use only if other accounts are unavailable.", off: "Never used." };
-  const acct = (a) => {
-    const bad = a.login === "expired" || a.login === "missing", p = pf[a.key] ?? { mode: "auto", weekCap: 100, fiveCap: 100 };
-    // The fix command comes from config.json ui.tokenHint ({dir} {email} {key} are filled in); without one, a plain sentence.
+// Steering for one account (mode and caps). Role picks in Settings come first when the brain has them.
+const ACCT_HELP = { auto: "Pitwall chooses automatically.", prefer: "Prefer this account when available.", avoid: "Use only if other accounts are unavailable.", off: "Never used." };
+const capStep = (key, val, lo, hi, label) => `<div class="step"><span class="small dim" style="width:86px">${label}</span><button data-set2="${key}:${Math.max(lo, val - 5)}" ${val <= lo ? "disabled" : ""} aria-label="Lower ${label} by 5">−</button><b>${val}%</b><button data-set2="${key}:${Math.min(hi, val + 5)}" ${val >= hi ? "disabled" : ""} aria-label="Raise ${label} by 5">+</button></div>`;
+const steerCtl = (a, p) => `<div class="row" style="margin-top:10px"><div class="seg cap" role="group" aria-label="${esc(acctName(a.key))} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${ACCT_HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${ACCT_HELP[p.mode]}</span></div>
+      <div class="row" style="gap:8px 18px">${capStep(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${capStep(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`;
+// Pace facts from the brain's ladder (weekly goal, spend per day, the 5 h forecast), filled in by loadLadderView.
+let paceNotes = {};
+function acctBody(r) {
+  const notes = (paceNotes[r.id] ?? []).map((t) => `<div class="small dim">${esc(t)}</div>`).join("");
+  if (r.acct) {
+    const a = r.acct, bad = r.login, p = S.routing?.prefs?.[a.key] ?? { mode: "auto", weekCap: 100, fiveCap: 100 };
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
     const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint || a.signIn ? " Fix it with:" : " Sign in again for this account."}</div>${a.signIn ? `<pre class="cmd">${esc(a.signIn)}</pre>` : ""}${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
-    return `<div class="card acct"><div class="row"><h2>${esc(acctName(a.key))}</h2>${qh("accounts-and-limits", "limits")}<span class="pill ${(a.doingNow ?? []).length ? "info" : "mute"}" title="${a.role ? "Default role: " + esc(a.role) : ""}">${esc(doingPill(a.doingNow))}</span>${readAge(a.readAt ?? u?.at)}<span class="sp"></span>${dot(bad ? "r" : "g")}<span class="small dim">${bad ? "login expired" : "signed in"}</span></div>
-      <div class="small dim">${esc(a.email ?? "")}${a.role ? " · default: " + esc(a.role) : ""}${(a.doingNow ?? []).length ? " · doing: " + esc(a.doingNow.join(", ")) : ""}</div>
-      ${a.usageError ? `<div class="small" style="color:var(--bad)">Usage not readable: ${esc(a.usageError)}</div>` : ""}
-
-      ${hidesLimits() ? '<div class="small dim" style="margin-top:12px">Choose its roles in <a href="#settings">Who does what</a>.</div>' : peerControl() ? `<details class="more"><summary>Steering for Auto</summary><div class="small dim" style="margin-top:6px">${STEER_NOTE}</div>${steerCtl(a, p)}</details>` : steerCtl(a, p)}
-      ${a.loginExpires ? `<div class="small dim">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? signInLine(a) : ""}${fix}</div>`;
-  };
-  const steerCtl = (a, p) => `<div class="row" style="margin-top:12px"><div class="seg cap" role="group" aria-label="Claude ${esc(a.key)} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${HELP[p.mode]}</span></div>
-      <div class="row" style="gap:8px 18px">${step(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${step(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`;
-  const cxCap = pf.codex?.weekCap ?? 60;
-  if (document.activeElement?.matches?.("select, input") && $("accts").contains(document.activeElement)) { /* a menu is open: do not redraw under it */ } else V("accts").html = u || S.accounts?.length ? (S.accounts ?? []).map(acct).join("")
-    + (u ? `<div class="card acct"><div class="row"><h2>Codex</h2>${qh("accounts-and-limits", "limits")}<span class="pill mute">provider</span></div><div class="small dim">${esc(codexLine(u.codex, cxCap))}${hidesLimits() ? ' Choose its roles in <a href="#settings">Who does what</a>.' : ""}</div>${hidesLimits() ? "" : `<div style="margin-top:8px">${step("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}</div>`
-    : "") + (S.seats ?? []).map(seatCard).join("")
-    : `<div class="empty">No provider usage has been reported yet.</div>`;
-  V("weekRows").html = weekView(x, true);
+    return `<div class="small dim">${dot(bad ? "r" : "g")} ${bad ? "login expired" : "signed in"}${a.email ? " · " + esc(a.email) : ""}${a.role ? " · default role: " + esc(a.role) : ""}${readAge(a.readAt ?? S.usage?.at)}</div>${notes}
+      ${hidesLimits() ? '<div class="small dim" style="margin-top:8px">Choose its roles in <a href="#settings/who">Who does the work</a>.</div>' : peerControl() ? `<details class="more"><summary>Steering for Auto</summary><div class="small dim" style="margin-top:6px">${STEER_NOTE}</div>${steerCtl(a, p)}</details>` : steerCtl(a, p)}
+      ${a.loginExpires ? `<div class="small dim" style="margin-top:6px">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? signInLine(a) : ""}${fix}`;
+  }
+  if (r.codexRow) { const cxCap = r.cap;
+    return `${notes}${hidesLimits() ? '<div class="small dim">Choose its roles in <a href="#settings/who">Who does the work</a>.</div>' : ""}${hidesLimits() ? "" : `<div>${capStep("route.codex.weekCap", cxCap, 0, 100, "Weekly cap")}</div>`}`; }
+  if (r.seat) return seatBody(r.seat) + notes;
+  return notes || '<div class="small dim">The brain reports this account in its plan only; it has no settings here.</div>';
+}
+function accounts(x) {
+  const u = S.usage, rt = S.routing ?? {}, rows = weekList(x);
+  const [head, ht] = weekHeadline(rows);
+  V("weekHead").html = head ? `<div class="wkhead ${ht}">${esc(head)}</div>` : "";
+  if (document.activeElement?.matches?.("select, input") && $("weekRows").contains(document.activeElement)) { /* typing in a row: do not redraw under it */ } else V("weekRows").html = rows.length || u || S.accounts?.length ? weekView(x, true) : `<div class="empty">No provider usage has been reported yet.</div>`;
   const hist = x.usageHistory ?? [];
   $("histNote").textContent = hist.length < 3 ? `recording since ${hist[0] ? when(hist[0].at) : "now"}; a new point every 30 min` : "last 7 days, a point every 30 min";
   V("chUse").html = lines(hist); $("chUseSum").textContent = lines.sum;
-  const hidePicks = ladderOk || hidesLimits();
-  $("routingCard").hidden = hidePicks;
   $("readRow").hidden = !!S.monitoring;
-  V("routing").html = (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "") || '<div class="empty">No routing answer.</div>';
+  // The models each kind of job gets now: shown in Settings > Who does the work, next to the picks.
+  routingExamples = ladderOk || hidesLimits() ? "" : (rt.picks ?? []).map((k) => `<div class="row" style="padding:4px 0">${esc(k.text)} <span class="pill mute">${esc(k.model ?? "?")}</span></div>`).join("") + (rt.isDefault === false ? '<div class="small dim" style="margin-top:4px">Steering is on: a mode or cap differs from its default.</div>' : "");
   const m = u ? Math.round((Date.now() - Date.parse(u.at)) / 60000) : null;
   $("readAge").textContent = `${Number.isFinite(m) ? "Usage last checked " + ago(m) + "." : "Usage check time unavailable."}`;
 }
+let routingExamples = "";
 // The brain checks the same things every 10 minutes, so a problem that stays writes the same line again and again.
 // Rows are newest first: neighbours with the same source, the same text and the same day become one row.
 // It keeps the newest time, how many times the line came, and when the first one came.
@@ -3004,7 +3077,6 @@ document.addEventListener("click", async (ev) => {
 // Reviewer scorecard: the 7 / 30 days switch.
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-scorewin]"); if (!b) return; scoreDays = +b.dataset.scorewin; scorecardView(); });
 // Seat credits: the number typed from the provider's console becomes the estimate's new starting point.
-document.addEventListener("toggle", (ev) => { const id = ev.target.dataset?.seatcro; if (id) ev.target.open ? seatCrOpen.add(id) : seatCrOpen.delete(id); }, true);
 document.addEventListener("submit", async (ev) => {
   const f = ev.target.closest("[data-seatcr]"); if (!f) return;
   ev.preventDefault();
@@ -3472,7 +3544,8 @@ function loadLadderView(d) {
 
   // Overview: one line when all is normal; otherwise the changes first, then the pace warnings, at most three lines.
   const ov = [];
-  if (d.pacingOnly) { for (const w of pw) if (w.state === "out" || (!alOn && brakeText(w))) ov.push(pacingLine(w)); }
+  // Pace per account is on its row (This week); here only what changed for the jobs, and why.
+  if (d.pacingOnly) { /* pace only: the rows say it */ }
   else if (!rows.length || bad.length === rows.length) ov.push(line("mute", "warn", "Can't tell how jobs would run: the limits could not be read.", more));
   else {
     // Changes that share a cause become one line: "Review 5 h is at 97%, resets 04:10, so 3 kinds of job changed: ...".
@@ -3487,14 +3560,12 @@ function loadLadderView(d) {
       const text = (es.length === 1 ? moveLine(es[0]) : `${cap1(cause(es[0].cause))}, so ${es.length} kinds of job changed: ${es.map(movePhrase).join("; ")}.`) + (f ? " " + paceTail(f) : "");
       ov.push(line(worst ? "bad" : "stale", worst ? "bad" : "warn", text, more));
     }
-    for (const f of short) if (!paced.has(f)) ov.push(line("stale", "warn", paceLine(f), more));
-    for (const w of pw) if (w.state === "behind" || w.state === "out" || (!alOn && brakeText(w))) ov.push(line(w.state === "out" ? "bad" : "stale", w.state === "out" ? "bad" : "warn", pacingText(w), more));
     if (bad.length) ov.push(line("mute", "warn", `${bad.length} kind${bad.length > 1 ? "s" : ""} of job could not be checked.`, more));
   }
   const extra = ov.length > 3 ? `<a class="small" href="#accounts">${ov.length - 3} more on Accounts</a>` : "";
   // The Overview shows the run-out warning once: as the Needs you heads-up card when the brain sends it, else here.
   const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
-  V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : alOn || (early.length && !usageCard) ? "" : early.length ? "" : line("", "ok", "Limits fine: every job runs normally.", ""));
+  V("limitLine").html = (usageCard ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : "");
   $("limitLine").hidden = false;
 
   // Accounts: pace first, then the five steps with the jobs that sit on each.
@@ -3502,9 +3573,17 @@ function loadLadderView(d) {
   // What each week left unused at its last reset, in both modes (in Make it last until reset it is also in each line).
   const unusedTxt = pw.filter((w) => w.unusedAtLastReset && typeof w.unusedAtLastReset.unused === "number").map((w) => `${w.name} ${pcs(w.unusedAtLastReset.unused)} (${day(Date.parse(w.unusedAtLastReset.at))})`);
   const unusedLine = () => !alOn && unusedTxt.length ? line("mute", "ok", `Left unused at the last reset: ${unusedTxt.join(", ")}.`) : "";
-  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + warnLines() + allowLines(true) + pw.filter((w) => !w.early || w.state === "out").map(pacingLine).join("") + (Array.isArray(d.forecasts)
-    ? (short.length ? short.map((f) => line("stale", "warn", paceLine(f))).join("") : pw.length ? "" : line("", "ok", "At the recent pace, every limit lasts until it resets."))
-    : "");
+  V("ladderPace").html = (pw.length ? modeLine() + unusedLine() : "") + warnLines() + allowLines(true);
+  // Each account's own pace facts go under its row: the weekly goal, a fast spend, a goal reached, the 5 h forecast.
+  // The week's forecast is the row's own (one source), so it is not repeated here.
+  const pn = {}, addN = (k, t) => { if (k && t) (pn[k] ??= []).push(t); };
+  for (const w of pw) {
+    if (typeof w.goal === "number") addN(w.key, `Weekly goal: ${pc(w.goal)} used by the reset.`);
+    if (w.state === "fast") addN(w.key, `Spending about ${perDay(w.perHour)} of its week a day; an even pace is ${perDay(w.budgetPerHour)}.`);
+    if (w.state === "out" && w.used < 1) addN(w.key, `Reached its weekly goal (${pc(w.goal)}): no new jobs until ${when(w.resetsAt)}.`);
+  }
+  for (const f of short) if (f.window !== "week") addN(f.account, `5 h window: ${pc(f.used)} now. ${paceTail(f)}`);
+  paceNotes = pn; if (S) accounts(S.extra ?? {});
   $("ladderSteps").hidden = !!d.pacingOnly;
   if (d.pacingOnly) return;
   const steps = LSTEPS.map(([t, s], i) => [d.steps?.[i] ?? t, s]);

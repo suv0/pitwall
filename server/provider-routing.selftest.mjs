@@ -152,7 +152,7 @@ const controlsUI = runInNewContext(controls + actions + accept + "\n({topControl
 controlsUI.topControls();
 assert.match(element("controlNote").html, /Builder.*room on an account.*&lt;100%&gt;/i);
 assert.doesNotMatch(element("controlNote").html, /reviews.*paused/i, "a manual pause is in the header already, not repeated in the band");
-assert.match(element("controlNote").html, /review.*off/i);
+assert.doesNotMatch(element("controlNote").html, /off in Accounts/i, "an account the owner switched off is a choice: it shows on its own row, not in the band");
 assert.doesNotMatch(element("controlNote").html, /Codex|patch/i, "local work shows on the Builder page only, never in the top band");
 assert.match(element("controlNote").html, /href="#accounts"/);
 assert.equal(element("bResumeAll").hidden, false);
@@ -186,7 +186,7 @@ assert.equal(ui.S.control.builder.state, "on", "stale acknowledgements do not ov
 assert.equal(controlsUI.pending(), 0);
 assert.match(page, /V\("actDecisions"\).html = rec.length/, "Activity shows the decision log from the latest state (a4, s1)");
 assert.match(page, /localWork\(S\).*jobRow|jobRow\(j\).*localWork\(S\)/, "Running now does not mislabel local work as idle");
-assert.match(page, /hidesLimits\(\) \? "" : .*step\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
+assert.match(page, /hidesLimits\(\) \? "" : .*[sS]tep\("route.codex.weekCap"/, "keepLimits includes the Codex cap");
 // A quota pause controls new starts; local work may still be running on the same target.
 const current = structuredClone(initialState);
 current.control.builder.light = true;
