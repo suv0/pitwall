@@ -1784,12 +1784,19 @@ function followUp() {
     + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")
     || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
+// Your open PRs in an added repository: what happens next with each, and whose move it is, from the lane's last check.
+function projectMoves(p){
+  return (p.moves?p.prs:[]).map(x=>{
+    const m=p.moves[x.n],mine=m?.on==="you",tone=mine?"warn":m?.on==="job"?"info":"mute",label=!m?"New":mine?"Needs you":m.ready?"Ready":m.on==="job"?"Moving":"Waiting";
+    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why??"Looked at on the next check")+'</div>';
+  }).join("");
+}
 function projectInfo(p, compact = false){
   if(p.error)return '<div class="item">'+esc(p.repo??"Repositories")+' · '+esc(p.error)+'</div>';
   if(compact){ const w=p.work; return '<div class="item"><span class="pill info">'+esc(repoShort(p.repo))+'</span><div style="min-width:0;overflow-wrap:anywhere">'+(w?refLink(w.kind==="pr"?"pr":"issue",w.n,p.repo,"https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n))+' · '+esc(w.detail||w.stage):"")+'<div class="sub">'+plural((p.assigned??[]).length,"assigned issue")+' · '+plural((p.prs??[]).length,"PR")+' of yours · <a href="#builder">list on Builder</a></div></div><div class="meta stamp">'+esc(when(w?.at??p.checkedAt))+'</div></div>'; }
   const w=p.work;
   const work=w?'<div class="sub">'+refLink(w.kind==="pr"?"pr":"issue",w.n,p.repo,"https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n))+' · '+esc(w.stage)+' · '+esc(when(w.at))+(w.detail?' · '+esc(w.detail):'')+'</div>':"";
-  return '<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc(p.repo)+'</b> · '+esc(p.mode==="build"?p.base:p.branch)+'<div class="sub">'+(p.mode==="build"?"Build assigned issues and open PRs":p.mode==="draft"?"Local drafts only":"Monitoring")+' · '+p.assigned.length+' assigned · '+p.prs.length+' of your PRs'+(p.partial?' · partial list':'')+' · '+esc(when(p.checkedAt))+'</div>'+work+p.assigned.map(i=>'<div class="sub">'+refLink("issue",i.n,p.repo,"https://github.com/"+p.repo+"/issues/"+Number(i.n))+' '+esc(i.title)+' · '+esc(i.author||"Unknown author")+(i.hold?' · '+esc(i.hold):p.mode==='draft'&&i.author!==p.me?' · Monitoring only':'')+'</div>').join("")+'</div></div>';
+  return '<div class="item"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc(p.repo)+'</b> · '+esc(p.mode==="build"?p.base:p.branch)+'<div class="sub">'+(p.mode==="build"?"Build assigned issues and keep your PRs moving":p.mode==="follow"?"Keep your PRs moving":p.mode==="draft"?"Local drafts only":"Monitoring")+' · '+p.assigned.length+' assigned · '+p.prs.length+' of your PRs'+(p.partial?' · partial list':'')+' · '+esc(when(p.checkedAt))+'</div>'+work+projectMoves(p)+p.assigned.map(i=>'<div class="sub">'+refLink("issue",i.n,p.repo,"https://github.com/"+p.repo+"/issues/"+Number(i.n))+' '+esc(i.title)+' · '+esc(i.author||"Unknown author")+(i.hold?' · '+esc(i.hold):p.mode==='draft'&&i.author!==p.me?' · Monitoring only':'')+'</div>').join("")+'</div></div>';
 }
 // Pitwall b1: what would happen on Resume, in one sentence, from the brain's own queue and hold lists.
 function resumePreview() {
@@ -3697,7 +3704,8 @@ function setupPage() {
       : `<button class="primary" data-su="enable" ${dis || (dryState !== "ok" ? "disabled" : "")}>${busy("enable") ? "Turning on…" : "Enable builder"}</button>${dryState !== "ok" ? `<span class="small dim">Preview next build first.</span>` : ""}${SC.exists || SU.brainOn ? `<button class="small ghost" data-su="disable" ${dis}>Remove the old schedule</button>` : ""}`}</div>
     ${msg("enable")}${msg("disable")}`;
   // u1: the page manages repositories once one is set; each shows its modes as labelled options, the current one marked.
-  const MODES = [["build", "Build and open PRs", (p) => "Builds assigned issues on a separate checkout and opens PRs" + ((p.base || SU.buildTargets?.[p.repo]) ? " against " + (p.base || SU.buildTargets[p.repo]) : "") + "."],
+  const MODES = [["build", "Build and open PRs", (p) => "Builds assigned issues on a separate checkout, opens PRs and keeps them moving" + ((p.base || SU.buildTargets?.[p.repo]) ? " against " + (p.base || SU.buildTargets[p.repo]) : "") + "."],
+    ["follow", "Keep my PRs moving", () => "Takes the base branch in when a PR conflicts, answers review points, and merges once approved and green, unless only a person may merge there. Builds no issues."],
     ["draft", "Local drafts only", () => "Prepares changes on this PC. Nothing is pushed."], ["monitor", "Monitor only", () => "Reads GitHub activity. Changes nothing."]];
   // First run: two questions (which repository, watch or build) with safe defaults for everything else; the full form
   // folds under "Every setting". Nothing builds, posts or spends until the person turns the builder on.
@@ -3728,7 +3736,7 @@ function setupPage() {
       return '<div class="suproj"><div class="row"><strong>'+esc(p.repo)+'</strong><span class="sp"></span><button type="button" class="lnk small" data-su="removeProject" data-project="'+esc(p.repo)+'" '+dis+'>Disconnect…</button></div><div class="suopts" role="radiogroup" aria-label="Mode for '+esc(p.repo)+'">'+MODES.filter(([m])=>can(m)||p.mode===m).map(opt).join("")+'</div></div>';
     }).join("")}
     <div class="row suact"><label for="newProject">Additional repository</label><input id="newProject" placeholder="owner/name" autocomplete="off"><button data-su="addProject" ${dis}>Add repository</button></div>
-    ${["add","remove","draft","monitor","build"].map(k=>msg(k+"Project")).join("")}</section>`;
+    ${["add","remove","draft","monitor","follow","build"].map(k=>msg(k+"Project")).join("")}</section>`;
   const steps = `${step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody)}
     ${SU.managedPrimary ? '<p class="sub">Your controller manages the primary repository. Use Builder to pause or resume work.</p>' : step(2, "Your project", projState, projBody)}
     ${SU.managedPrimary?"":step(3, "Dry run", dryState, dryBody)}

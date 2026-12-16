@@ -8,19 +8,19 @@ export function projects(dir){
   const path=join(dir,"projects.json");
   if(!existsSync(path))return [];
   const list=JSON.parse(readFileSync(path,"utf8"));
-  if(!Array.isArray(list)||list.length>20||list.some(p=>!validRepo(p?.repo)||!["monitor","draft","build"].includes(p.mode))||
+  if(!Array.isArray(list)||list.length>20||list.some(p=>!validRepo(p?.repo)||!["monitor","draft","follow","build"].includes(p.mode))||
     new Set(list.map(p=>p.repo.toLowerCase())).size!==list.length)throw Error("Invalid projects.json");
   return list;
 }
 export function change(dir,repo,action,primary,adapter,targets={}){
-  if(!validRepo(repo)||!["add","draft","monitor","remove","build"].includes(action))throw Error("Invalid repository or mode");
+  if(!validRepo(repo)||!["add","draft","monitor","remove","follow","build"].includes(action))throw Error("Invalid repository or mode");
   const rows=projects(dir), match=p=>p.repo.toLowerCase()===repo.toLowerCase(),found=rows.find(match);
   if(action==="add"){
     if(found||primary?.toLowerCase()===repo.toLowerCase()||rows.length>=20)throw Error("Already connected or repository limit reached");
-    rows.push({repo,mode:"monitor"});
+    rows.push({repo,mode:adapter===true?"follow":"monitor"});
   }else{
     if(!found)throw Error("Repository is no longer connected");
-    if(action==="draft"&&!adapter)throw Error("No local preparation adapter");
+    if((action==="draft"||action==="follow")&&!adapter)throw Error("No local preparation adapter");
     if(action==="build"){
       const base=Object.hasOwn(targets,found.repo)?targets[found.repo]:null;
       if(adapter!==true||typeof base!=="string"||!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(base))throw Error("No build adapter for this repository");
@@ -100,13 +100,17 @@ export function portfolio(dir){
   function view(){
     try{return projects(dir).map(p=>{
       const row=cache.get(p.repo);
-      let work=null;
+      let work=null,moves=null;
       try{const data=JSON.parse(readFileSync(join(dir,"project-work.json"),"utf8"));
         work=data[p.repo]??null;
         if(work?.stage==="running"&&Date.now()-Date.parse(work.at)>1800000)work={...work,stage:"Check worker status"};
       }catch{}
+      try{const data=JSON.parse(readFileSync(join(dir,"project-prs.json"),"utf8"));
+        if(["follow","build"].includes(p.mode)&&Date.now()-Date.parse(data.checkedAt)<3600000)moves=Object.fromEntries(Object.entries(data.prs??{}).filter(([k,s])=>k.startsWith(p.repo+"#")&&Number.isSafeInteger(s?.n))
+          .map(([,s])=>[s.n,{why:String(s.why??""),on:String(s.on??"none"),ready:s.ready===true,at:s.at??null,head:s.head??null}]));
+      }catch{}
       if(!row||row.error||Date.now()-Date.parse(row.checkedAt)>600000)return {...p,error:row?.error||"Waiting for current GitHub data"};
-      return {...row,...p,work,authors:Object.fromEntries(row.prs.map(x=>[x.n,x.author])),prs:row.prs.filter(x=>x.author===row.me)};
+      return {...row,...p,work:moves&&work?.kind==="pr"?null:work,moves,authors:Object.fromEntries(row.prs.map(x=>[x.n,x.author])),prs:row.prs.filter(x=>x.author===row.me)};
     })}catch{return [{error:"Check projects.json"}]}
   }
   return {view,refresh};
