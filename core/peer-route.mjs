@@ -1,7 +1,80 @@
 // Provider-neutral routing. Tier is a property of a model; capacity is a property of a provider.
 import { preferPeer } from "./build-work-selection.mjs";
 import { providersFor, roleFor, rolePick, ROLES, quickPrompt } from './providers.mjs';
-import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings } from './pace.mjs';
+import { pacePlan, SLOWNESS, brakeOf, priorityOf, allowanceSettings, jobWeekCost } from './pace.mjs';
+import { judge as steerJudge, STEER_DEFAULTS, steerPlan } from './steer.mjs';
+
+// Steering (core/steer.mjs, on unless config.steer is false): among the providers that can do the job well and have room,
+// the one that has to take the most jobs per hour to use its week by its reset goes first; a close call goes to the better
+// model. config.steer may be { closeBand, minHours, chatMargin, reserveHours, chatHardHours, rateHours, optionalBelow, ownUse: { <provider id>: share per hour } }.
+// config.steer: false (off), true or missing (defaults), or an object of numbers. Anything else is refused, like other route config errors.
+const STEER_RANGES = { closeBand: [0, 10], minHours: [0, 168], chatMargin: [0, 10], reserveHours: [0, 10000], chatHardHours: [0, 10000], rateHours: [0, 10000], optionalBelow: [0, 2], minCap: [0, 10] };
+export function steerSettings(config) {
+  const v = config.steer;
+  if (v === undefined || v === true || v === false) return {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('invalid steer config');
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'ownUse') { if (!x || typeof x !== 'object' || Array.isArray(x) || !Object.values(x).every((y) => Number.isFinite(y) && y >= 0 && y <= 1)) throw new Error('invalid steer config: ownUse'); continue; }
+    const r = STEER_RANGES[k];
+    if (!r || !Number.isFinite(x) || x < r[0] || x > r[1]) throw new Error(`invalid steer config: ${k}`);
+  }
+  return v;
+}
+// The limits that count for this account and model: your reserve, else its own caps and its goal for the week.
+function capsOf(row, model, config) {
+  const caps = { fiveHour: 90, week: 95, ...config.caps, ...row.p.caps, ...config.caps?.byModel?.[model?.id], ...row.p.caps?.byModel?.[model?.id] };
+  const reserve = config.reserve?.account === row.p.id ? config.reserve : null;
+  return { fiveCap: (reserve?.fiveHour ?? caps.fiveHour) / 100, weekCap: reserve ? reserve.week / 100 : row.pace ? row.pace.goal ?? caps.week / 100 : caps.week / 100 };
+}
+export function steerNeed(row, job, config, now, model = null) {
+  if (!row.valid || row.unknown || row.week == null) return null;
+  const st = steerSettings(config);
+  const a = { id: row.p.id, label: row.p.label, week: { used: row.week, cap: capsOf(row, model, config).weekCap, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : now + 7 * 864e5 },
+    cost: { [job.kind]: row.p.jobCost?.[job.kind] ?? jobWeekCost(job.kind, job.size ?? job.lane, config.allowance?.costs) }, rate: row.pace?.perHour ?? null, ownUse: st.ownUse?.[row.p.id] ?? 0,
+    // narrow: a provider without tools or a seat can take only some kinds of work, so it goes first while behind its pace
+    narrow: row.p.kind === 'cli' || !(row.p.tools ?? []).length || Boolean(row.p.seat) };
+  return steerJudge(a, { kind: job.kind, category: job.size ?? job.lane ?? 'light' }, [], now, { ...STEER_DEFAULTS, ...st });
+}
+const needText = (n) => (n < 0 ? 'no more jobs (it is already on course to use its room)' : n >= 10 ? `${Math.round(n)} jobs an hour` : n >= 0.95 ? `${n.toFixed(1)} jobs an hour` : n * 24 >= 1 ? `${Math.round(n * 24)} jobs a day` : 'under 1 job a day');
+// One plain sentence: why the first provider got the job over the next one.
+export function steerReason(ordered, job, config, now) {
+  const [a, b] = ordered.map((x) => ({ x, j: steerNeed(x.row, job, config, now, x.m) }));
+  if (!a?.j || a.j.no) return null;
+  if (a.j.behindNarrow) return `${a.x.row.p.label} can take only some kinds of work and is behind its pace, so it goes first`;
+  const lead = `${a.x.row.p.label} needs about ${needText(a.j.need)} to use its week by its reset`;
+  return b?.j && !b.j.no ? (a.j.need >= b.j.need ? `${lead}, more than ${b.x.row.p.label} (${needText(b.j.need)})` : `${lead}; close to ${b.x.row.p.label}, and its model is better at this work`) : lead;
+}
+export const steerOn = (config) => config.steer !== false;
+// The steer account for one provider row (core/steer.mjs shape), for the plan the panel shows.
+function steerAccount(row, config, now) {
+  const st = steerSettings(config);
+  return { id: row.p.id, label: row.p.label, off: Boolean(row.paused) || !row.valid,
+    week: row.week != null ? { used: row.week, cap: row.valid ? capsOf(row, null, config).weekCap : 1, resetsAt: Number.isFinite(row.a?.weekResets) && row.a.weekResets > now ? row.a.weekResets : null } : null,
+    five: row.five != null ? { used: row.five, resetsAt: row.a?.fiveResets ?? null } : null,
+    cost: row.p.jobCost, rate: row.pace?.perHour ?? null, ownUse: st.ownUse?.[row.p.id] ?? 0, tools: row.p.tools, narrow: row.p.kind === 'cli' || !(row.p.tools ?? []).length || Boolean(row.p.seat) };
+}
+// Per provider: used, resetsAt, landsAt (where the week ends at the recent pace), leaves, runsOutAt, keptForChats, rank, and
+// "next", one plain sentence on what it does next and why. Providers with no meter are left out (nothing to plan).
+export function steerPlanState(config, usage, now, history = []) {
+  if (!steerOn(config)) return null;
+  const rows = providerRooms(config, usage, now, history).filter((r) => !r.unknown && r.week != null);
+  if (!rows.length) return null;
+  const st = steerSettings(config);
+  return { rule: 'Each job goes to the account, able to do it well, that has to take the most jobs per hour to use its week by its reset.',
+    accounts: steerPlan(rows.map((r) => steerAccount(r, config, now)), { now, settings: { ...STEER_DEFAULTS, ...st }, timeZone: config.allowance?.timeZone }) };
+}
+// Orders a list of candidates { row, ... } by need; within closeBand of the top, a higher quality (cmp < 0) goes first.
+export function steerSort(list, job, config, now, quality = () => 0) {
+  const band = steerSettings(config).closeBand ?? STEER_DEFAULTS.closeBand;
+  const j = new Map(list.map((x) => [x, steerNeed(x.row, job, config, now, x.m)]));
+  const need = new Map(list.map((x) => [x, j.get(x) && !j.get(x).no ? j.get(x).need : -Infinity]));
+  const byNeed = [...list].sort((a, b) => need.get(b) - need.get(a));
+  if (!byNeed.length) return byNeed;
+  const behind = byNeed.filter((x) => j.get(x)?.behindNarrow), pool = behind.length ? behind : byNeed;
+  const top = need.get(pool[0]), near = pool.filter((x) => top - need.get(x) <= band * Math.abs(top));
+  const first = [...near].sort((a, b) => quality(a, b) || need.get(b) - need.get(a))[0];
+  return [first, ...byNeed.filter((x) => x !== first)];
+}
 
 const build = { words: { tier: 3, floor: 3 }, light: { tier: 3, floor: 3 }, screens: { tier: 4, floor: 3, needs: ['pen'] }, critical: { tier: 4, floor: 4 }, '*': { tier: 4, floor: 4 } };
 export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
@@ -48,10 +121,7 @@ function availability(row, model, config, now) {
   if (row.paused) return { fits: false, until: row.paused, room: 0 };
   if (row.unknown) return { fits: true, until: null, room: 0 };
   if (!row.valid) return { fits: false, until: null, room: 0 };
-  const caps = { fiveHour: 90, week: 95, ...config.caps, ...row.p.caps, ...config.caps?.byModel?.[model.id], ...row.p.caps?.byModel?.[model.id] };
-  const reserve = config.reserve?.account === row.p.id ? config.reserve : null;
-  const fiveCap = (reserve?.fiveHour ?? caps.fiveHour) / 100;
-  const weekCap = reserve ? reserve.week / 100 : row.pace ? row.pace.goal ?? caps.week / 100 : caps.week / 100;
+  const { fiveCap, weekCap } = capsOf(row, model, config);
   if (![fiveCap, weekCap].every((v) => Number.isFinite(v) && v > 0 && v <= 1)) throw new Error('invalid provider caps');
   const blocked = [];
   if (row.five != null && row.five >= fiveCap) blocked.push(row.a.fiveResets);
@@ -196,6 +266,14 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0, 
     quality(a,b) ||
     (config.autoDir && (role === 'reviewer' || cls.category === 'words') ? Number(b.row.p.kind === 'claude') - Number(a.row.p.kind === 'claude') : 0) ||
     order(a,b) : eng ? (a, b) => Number(a.row.unknown) - Number(b.row.unknown) || score(b) - score(a) || order(a, b) : order);
+  let steerWhy = null;
+  // Steering decides the order among the providers left (never against quality first, a hold or a fixed pick).
+  if (steerOn(config) && !eng?.qualityFirst && sorted.length > 1) {
+    const known = sorted.filter((x) => !x.row.unknown), unknownRows = sorted.filter((x) => x.row.unknown);
+    const ordered = steerSort(known, job, config, now, eng ? (a, b) => capOf(b.m) - capOf(a.m) : () => 0);
+    sorted.splice(0, sorted.length, ...ordered, ...unknownRows);
+    steerWhy = steerReason(ordered, job, config, now);
+  }
   // Preserve short-window capacity only among known, already eligible peers.
   if (sorted[0]?.row.valid && preferPeer(job.kind, job.size ?? job.lane, sorted[0].row.five, 0)) {
     const other = sorted.find(x => x.row.valid && x.row.five != null && x.row.five < .6 && x.m.tier >= sorted[0].m.tier && x.room > sorted[0].room);
@@ -219,7 +297,7 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0, 
     const x = sorted[0];
     const excluded = rows.filter((r) => r !== x.row && r.valid && r.pace?.state === 'out').map((r) => `${r.p.label} at its goal`).join(', ');
     const lead = eng?.qualityFirst ? 'quality first for ' + cls.category + ', selected tier ' + x.m.tier + '; ' : eng ? `${cls.heavy ? 'a big or critical job, so its strongest model; ' : ''}best fit with room (${capOf(x.m)} of 10 at ${cls.category} work, score ${score(x)}); ` : '';
-    return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}${brakeNote(x)}`, tier < needed.tier ? 3 : 1, { ...extra, ...(x.row.brake.stepDown && !critical ? { brake: 'stepDown' } : {}) });
+    return go(x, `${fallback}${lead}tier ${needed.tier} needed${tier < needed.tier ? `, stepped down to tier ${tier} (floor ${needed.floor})` : ''}${excluded ? `; ${excluded}` : ''}${brakeNote(x)}`, tier < needed.tier ? 3 : 1, { ...extra, ...(steerWhy && sorted[0] === x ? { steerWhy } : {}), ...(x.row.brake.stepDown && !critical ? { brake: 'stepDown' } : {}) });
   }
   const waiting = eligible.filter((x) => x.m.tier >= needed.floor);
   // Every provider that could take it has used today's allowance: it waits in its queue, with the reason first.

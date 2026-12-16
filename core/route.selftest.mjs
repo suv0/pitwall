@@ -207,8 +207,14 @@ r = R(job, plenty, cfg({ otherBuilder: ob() }));
 check("O4 metered room ranks before unknown at the same tier", r, r.builder === "claude");
 r = R(job, plenty, cfg({ otherBuilder: ob({ when: "always" }) }));
 check("O5 legacy always maps to a fixed pick", r, r.builder === "cli" && r.provider === "codex");
-r = R(job, { ...plenty, tools: { codex: { week: .05 } } }, cfg({ otherBuilder: ob() }));
+// Equal terms: the same reset time, so the one with more room per hour to its reset (Codex, 95% left) wins (core/steer.mjs).
+r = R(job, { ...plenty, tools: { codex: { week: .05, weekResets: NOW + 48 * HOUR } } }, cfg({ otherBuilder: ob() }));
 check("O6 measured CLI competes equally with healthy Claude", r, r.provider === "codex");
+// Steering: Claude 70% left that expires in 48 h beats Codex 95% left whose reset is a week away.
+r = R(job, { ...plenty, tools: { codex: { week: .05, weekResets: NOW + 168 * HOUR } } }, cfg({ otherBuilder: ob() }));
+check("O6b room that expires sooner goes first", r, r.builder === "claude" && r.account === "a");
+r = R(job, { ...plenty, tools: { codex: { week: .05, weekResets: NOW + 168 * HOUR } } }, cfg({ otherBuilder: ob(), steer: false }));
+check("O6c steer: false keeps the old order (most room)", r, r.provider === "codex");
 r = R(job, { ...plenty, tools: { codex: { week: .99 } } }, cfg({ otherBuilder: ob({ when: "always" }) }));
 check("O7 legacy always keeps its fallback when that tool is full", r, r.builder === "claude" && !r.hold);
 r = R(job, { ...full, tools: { codex: { at: new Date(NOW - 3 * HOUR).toISOString(), week: .1 } } }, cfg({ otherBuilder: ob() }));

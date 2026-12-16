@@ -10,7 +10,7 @@ import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, allowanceSettings
 export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
-import { peerRoute, peerState, providerRooms } from './peer-route.mjs';
+import { peerRoute, peerState, providerRooms, steerPlanState } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dataDir } from "./config.mjs";
@@ -139,7 +139,7 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
 // Read-only dashboard data: never probes a CLI and never includes executable configuration.
 export function routingState({ config = loadRouteConfig(), usage = readCache(), now = Date.now(), history = readHistory(30), recent } = {}) {
   const cfg = { ...DEFAULTS, ...config };
-  try { const st = peerState(cfg, readProviderUsage(cfg, usage), now, history, route); const decisions = cfg.engine ? decisionsState({ config: cfg, usage, now, history, recent }) : null; return decisions ? { ...st, decisions } : st; }
+  try { const pu = readProviderUsage(cfg, usage), st = peerState(cfg, pu, now, history, route); const decisions = cfg.engine ? decisionsState({ config: cfg, usage, now, history, recent }) : null; let plan = null; try { plan = steerPlanState(cfg, pu, now, history); } catch {} return { ...st, ...(decisions ? { decisions } : {}), ...(plan ? { plan } : {}) }; }
   catch (e) { return { providers: [], roles: {}, error: `Route config needs attention: ${e.message}` }; }
 }
 
