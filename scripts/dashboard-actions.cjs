@@ -34,6 +34,8 @@ async function check(browser, width) {
     location.hash = "#builder/prs";
     render();
   });
+  // A PR that waits on someone else is folded, and its blockers are in its Details: open both, then read the row.
+  await page.evaluate(() => document.querySelectorAll("#followRows details").forEach((d) => { d.open = true; }));
   const row = page.locator("#followRows .item").first();
   await row.waitFor();
   assert.match(await row.innerText(), /Working on feedback/);

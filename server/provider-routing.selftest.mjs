@@ -242,7 +242,7 @@ state.prs = [{ decision: "APPROVED" }, { decision: "APPROVED", base: "main", ci:
 openPrs();
 assert.doesNotMatch(element("prLine").innerHTML, /ready to merge/i);
 assert.match(element("prLine").innerHTML, /1 with green CI/);
-const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "" });
+const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "", priLabel: () => "", priMenu: (repo, n, row, extra = "") => extra });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
   ...ctx, plural: (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,

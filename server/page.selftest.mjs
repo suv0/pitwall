@@ -99,9 +99,10 @@ assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && pag
 assert.ok(page.includes('["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute"'), "Skipped is neutral");
 assert.ok(page.includes('"tomorrow" : "today"') && !page.includes("next automatic run"), "next run today or tomorrow");
 const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-accounts"'));
-assert.ok(bp.indexOf("Working on") < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
-// f3: follow-up rows grouped by repository; each row says only "PR n".
-assert.ok(page.includes('"PR " + (+p.n)') && page.includes("grouped by repository"), "follow-up grouped by repo");
+assert.ok(bp.indexOf('id="bldJob"') > 0 && bp.indexOf('id="bldJob"') < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
+// Your PRs: grouped by what they need (needs you, moving, waiting), two lines per PR, the rest in Details.
+const fu = page.slice(page.indexOf("function followUp()"), page.indexOf("function projectInfo("));
+assert.ok(/\[\[1, "Needs you"\], \[0, "Moving"\], \[2, "Waiting"\]\]/.test(fu) && fu.includes("<summary>Details</summary>") && fu.includes('refText("pr", p.n'), "Your PRs: needs you first, two lines, details folded");
 // x1: technical lines are recognised and common review lines are put in words; x2: repeats fold across other lines.
 const act = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ plainEvent, foldRepeats })", { dayKey: (t) => String(t).slice(0, 10) });
 assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("review started for docs 1271 in docs -> C:\\x\\run.log"))), { text: "Review of docs 1271 started.", tech: false });

@@ -211,12 +211,12 @@ details.hz[open] .chips{margin-top:8px}
 .prib .p-urgent,.prib .d-overdue,.prib .d-today{color:var(--bad);border-color:var(--bad)}
 .prib .p-high,.prib .d-tomorrow,.prib .d-soon{color:var(--warn);border-color:var(--warn)}
 .prib .p-normal,.prib .p-low,.prib .d-none{color:var(--dim)}
-.unrow .prib,.skrow .prib{margin-top:5px}
+.unrow .prib,.skrow .prib{margin-top:5px}.skmenu .prib{margin-top:0}.plab{font-size:12px;font-weight:600;padding:0 7px;border-radius:9px;border:1px solid currentColor;margin-left:4px;white-space:nowrap}.plab.p-urgent,.plab.d-overdue,.plab.d-today{color:var(--bad)}.plab.p-high,.plab.d-tomorrow,.plab.d-soon{color:var(--warn)}.plab.p-low,.plab.d-far,.plab.d-none{color:var(--dim)}
 #priForm{flex-wrap:wrap}#priIssue{flex:1 1 220px;min-width:0}#priForm select,#priForm input[type=date]{flex:0 1 auto;width:auto;min-width:130px}
 @media (max-width:820px){#priIssue{flex-basis:100%}#priForm select,#priForm input[type=date],#priForm button{flex:1 1 130px}}
 @media (max-width:820px){.prib select,.prib button,.prib input{min-height:44px;padding:6px 12px}}
 /* Next in line: the issues it won't build, grouped by what you do (2026-12-07) */
-details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}details.skips>summary{cursor:pointer;padding:6px 0}
+details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}.sh[hidden]~details.skips{margin-top:0;border-top:0;padding-top:0}details.skips>summary{cursor:pointer;padding:6px 0}
 .skcount{color:var(--dim);font-size:13px;margin-left:6px}
 .skg{margin-top:10px;border:1px solid var(--line2);border-radius:8px;background:var(--raise)}
 .skg>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;padding:9px 12px;list-style:none}
@@ -288,7 +288,7 @@ details.clip[open]>summary .cut{display:none}details.clip:not([open]) .full{disp
 .prog.over i{background:var(--warn)}
 .workMeter{margin-top:6px;max-width:520px;font-size:13px;color:var(--fg)}
 .workMeter .prog{height:7px;margin-top:4px}
-.revsec{margin-top:10px}.skwho .dim{text-transform:none;font-weight:400;letter-spacing:0}details.vr{margin-top:2px}details.vr>summary{padding:2px 0;font-size:12.5px}details.vr div{padding:2px 0}.revsec>.skwho{margin-bottom:2px}#revNowCard .addf{margin-bottom:4px}
+td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jone>details.inl>summary::before{content:" · "}td.jone>details.inl>summary{display:inline;list-style:none}td.jone>details.inl>summary::-webkit-details-marker{display:none}.item.prrow{padding:6px 0;gap:4px 12px}.prrow .sub{line-height:1.4}.title2.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.prnext{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}.prnext>.sub{min-width:0}.prnext>details.more{margin:0}.prnext>details.more>summary{padding:0}.prnext>details[open]{flex:1 0 100%}.prnext>details[open]>summary{padding:2px 0}.revsec{margin-top:10px}.skwho .dim{text-transform:none;font-weight:400;letter-spacing:0}details.vr{margin-top:2px}details.vr>summary{padding:2px 0;font-size:12.5px}details.vr div{padding:2px 0}.revsec>.skwho{margin-bottom:2px}#revNowCard .addf{margin-bottom:4px}
 .empty{color:var(--dim);font-size:13px;padding:4px 0}
 /* Team and review focus (2.27.0) */
 .focusbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--info-bg);margin:6px 0 10px}
@@ -677,17 +677,16 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-builder">
-      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
-      <div class="card"><div class="sh"><h2>Working on</h2></div><div class="list" id="bldJob"></div>
-        <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form>
-        <form class="row addf" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div></div>
+      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div><div class="list" id="bldJob"></div>
+        <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form></div>
       <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/your-prs" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
         <div class="list" id="followRows"></div></div>
-      <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div><div id="bldUp"></div></div>
-      <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap" open><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
-      <div class="card" id="priCard" hidden><div class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></div>
+      <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div>
+        <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><div id="bldUp"></div></div>
+      <div class="card"><div class="sh"><h2 id="bldNextH">Issues on hold</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div><details class="skips" id="bldSkipWrap"><summary id="bldSkipSum"></summary><div id="bldSkip"></div></details></div>
+      <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
-        <div id="priList"></div></div>
+        <div id="priList"></div></details>
       <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
       <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
       <details class="card fold" id="syncCard" hidden>
@@ -1699,31 +1698,30 @@ function followUp() {
   const newest = Math.max(...rows.map((r) => (typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? "")) || 0), 0);
   $("prsCard").hidden = !f.available && !rows.length;
   $("followSummary").textContent = !f.available ? "" : f.localOnly ? "from the builder's own records: GitHub was not checked" :
-    `${plural(rows.length, "open PR")}: ${moving} moving, ${needs} need someone, ${rows.length - moving - needs} waiting${newest ? " · GitHub " + checkedAgo({ checkedAt: newest }) : ""}${stale ? " · may be out of date" : ""}`;
+    `${plural(rows.length, "open PR")}: ${needs} need you, ${moving} moving, ${rows.length - moving - needs - sts.filter((x) => x.rank >= 3).length} waiting${newest ? " · GitHub " + checkedAgo({ checkedAt: newest }) : ""}${stale ? " · may be out of date" : ""}`;
   const repoOfRow = (p) => p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"";
-  // f3: grouped by repository (the main one first); a heading names the repository once, so each row says only "PR 3010".
-  const repos = [...new Set(rows.map(p => repoShort(repoOfRow(p)) || ""))].sort((a, b) => (otherRepo(a) - otherRepo(b)) || a.localeCompare(b));
-  // Inside a repository: work on it now first, then moving, then what needs someone; drafts fold at the end
-  // (queued jobs on these PRs are in the Build queue; each row says its place there).
-  const byRank = (a, b) => (prStatus(a).rank - prStatus(b).rank) || (prStatus(a).pos - prStatus(b).pos);
-  const live = rows.filter(p => prStatus(p).rank < 3), drafts = rows.filter(p => prStatus(p).rank >= 3);
-  const grouped = repos.flatMap(r => live.filter(p => (repoShort(repoOfRow(p)) || "") === r).sort(byRank));
-  let lastRepo = null;
-  const draftRow = (p) => '<div class="item"><span class="pill mute">Draft</span><div><div class="title2">' + lk(p.url ?? linkTo(UI.links?.pr, repoOfRow(p), p.n), esc(refText("pr", p.n, repoOfRow(p)))) + " " + esc(p.title ?? "") + '</div>' + noteFold(prStatus(p)) + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
-  V("followRows").html = (grouped.map(p => {
-    const st = prStatus(p), repo = repoOfRow(p), title = " "+(p.title??"")+(p.author && p.author !== S.authors?.me ? " · by "+p.author : "");
-    const rk = repoShort(repo) || "", head = (repos.length > 1 || otherRepo(rk)) && rk !== lastRepo ? '<div class="skwho">' + esc(rk || "Other") + '</div>' : ""; lastRepo = rk;
+  // Two lines per PR: its state and title, then what happens next or who must act. The rest is in Details.
+  // Order: what needs you, then what is moving, then what waits on someone else; drafts fold at the end.
+  const GROUPS = [[1, "Needs you"], [0, "Moving"], [2, "Waiting"]];
+  const byPos = (a, b) => (prStatus(a).pos - prStatus(b).pos) || (+b.n - +a.n);
+  const drafts = rows.filter(p => prStatus(p).rank >= 3);
+  const link = (p) => lk(p.url ?? linkTo(UI.links?.pr, repoOfRow(p), p.n), esc(refText("pr", p.n, repoOfRow(p))));
+  const draftRow = (p) => '<div class="item"><span class="pill mute">Draft</span><div><div class="title2">' + link(p) + " " + esc(p.title ?? "") + '</div>' + noteFold(prStatus(p)) + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
+  const row = (p) => {
+    const st = prStatus(p), title = " " + (p.title ?? "") + (p.author && p.author !== S.authors?.me ? " · by " + p.author : "");
     const reasons = followStatus(p) === "unknown" && (stale || p.state === "ready") ? ["Latest check is stale or not verified"] : [...(p.blockers ?? []), ...(p.unknowns ?? [])];
-    const unique = [...new Set(reasons)];
-    return head + '<div class="item"><span class="pill ' + st.tone + '">' + esc(st.label) +
-      '</span><div><div class="title2">' + lk(p.url ?? linkTo(UI.links?.pr, repo, p.n), "PR " + (+p.n)) + esc(title) + '</div>' +
-      '<div class="sub">' + esc(p.nextAction && !stale ? p.nextAction : st.next) + '</div>' + (st.label === "Held" && !p.progress ? noteFold(st) : '') +
-      (unique.length && !st.next.includes(unique[0]) ? '<div class="sub dim">Blocking: ' + esc(unique[0]) + '</div>' : '') +
-      (unique.length > 1 || p.base ? '<details><summary class="small dim">All checks and blockers</summary><div class="sub">' + esc([...(p.base ? ['Merges into ' + p.base] : []), ...unique.slice(1)].join(" · ")) + '</div></details>' : '') +
-      progressNote(p) + (!p.progress && st.label !== "Held" ? noteFold(st) : '') + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
-  }).join("") + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")) || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
+    const unique = [...new Set(reasons)], next = st.label === "Held" && st.note ? "Held until a person acts: " + clipText(tidy(st.note), 110).cut : (p.nextAction && !stale ? p.nextAction : st.next);
+    const more = [...(st.label === "Held" && st.note ? [`<div class="sub">${refsL(tidy(st.note))}</div>`] : []),
+      ...(unique.length ? [`<div class="sub">Blocking: ${esc(unique.join(" · "))}</div>`] : []), ...(p.base ? [`<div class="sub">Merges into ${esc(p.base)}</div>`] : []),
+      ...(st.note && st.label !== "Held" ? [`<div class="sub">Builder's note: ${refsL(tidy(st.note))}</div>`] : []), progressNote(p), `<div class="sub dim">${esc(checkedAgo(p))}</div>`].filter(Boolean);
+    return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + '</div>'
+      + '<div class="prnext"><span class="sub">' + esc(next) + '</span><details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
+  };
+  // What waits on someone else is not yours to act on: it folds to one line.
+  V("followRows").html = GROUPS.map(([k, t]) => { const g = rows.filter((p) => prStatus(p).rank === k).sort(byPos); return !g.length ? "" : k === 2 ? `<details class="more" data-review-key="prs:waiting"><summary>${plural(g.length, "PR")} waiting on someone else</summary>${g.map(row).join("")}</details>` : `<div class="skwho">${t} (${g.length})</div>` + g.map(row).join(""); }).join("")
+    + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")
+    || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
-// compact (Running now): the repository, its counts and what runs; the assigned issues are listed on Builder only.
 function projectInfo(p, compact = false){
   if(p.error)return '<div class="item">'+esc(p.repo??"Repositories")+' · '+esc(p.error)+'</div>';
   if(compact){ const w=p.work; return '<div class="item"><span class="pill info">'+esc(repoShort(p.repo))+'</span><div style="min-width:0;overflow-wrap:anywhere">'+(w?refLink(w.kind==="pr"?"pr":"issue",w.n,p.repo,"https://github.com/"+p.repo+(w.kind==="pr"?"/pull/":"/issues/")+Number(w.n))+' · '+esc(w.detail||w.stage):"")+'<div class="sub">'+plural((p.assigned??[]).length,"assigned issue")+' · '+plural((p.prs??[]).length,"PR")+' of yours · <a href="#builder">list on Builder</a></div></div><div class="meta stamp">'+esc(when(w?.at??p.checkedAt))+'</div></div>'; }
@@ -1839,14 +1837,16 @@ function builder(x) {
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
   V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "") + savedPatches();
-  $("bldNoteRow").hidden = !d.job;
-  V("bldJob").html = job ? jobRow(job) : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
+  if (!d.job) builder.noteOpen = false; // the note box belongs to one running job
+  $("bldNoteRow").hidden = !d.job || !builder.noteOpen;
+  V("bldJob").html = job ? jobRow(job) + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">Tell this job something</button></div>` : "") : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `from its check ${ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
   $("bldNext").hidden = !!S.buildQueue;
   $("bldNextH").textContent = S.buildQueue ? "Issues on hold" : "Next in line";
+  $("bldNextH").closest(".sh").hidden = !!S.buildQueue; // the summary line below says it, with its counts
   if (S.buildQueue) $("bldQNote").textContent = "";
   $("bldNext").closest(".card").hidden = !!S.buildQueue && !(d.skipped ?? []).length;
   V("bldNext").html = q.slice(0, 8).map((j, i) => `<div class="item"><span class="pill ${j.kind === "build" ? "mute" : "info"}">${i + 1}. ${esc(j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="sub">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div></div><span>${j.kind === "build" ? doNextBtn("build", { n: j.target }) : ""}</span></div>`).join("")
@@ -1855,17 +1855,17 @@ function builder(x) {
   skips(d.skipped ?? []);
   issueSync();
   upNext("build"); priorities();
-  // Today and yesterday show; older days open with one button (the choice survives the refresh).
-  let t = "", last = "", older = 0; const since = dayKey(Date.now() - 864e5);
+  // The last 6 jobs show; the older ones open with one button (the choice survives the refresh).
+  let t = "", last = "", older = 0, shown = 0;
   for (const r of (x.builds ?? []).filter(j => !isPrWork(j))) {
-    const k = dayKey(r.t); if (!recentAll && k < since) { older++; continue; }
+    const k = dayKey(r.t); if (!recentAll && shown >= 6) { older++; continue; } shown++;
     if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
     const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : ["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute" : "ok";
-    t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 140) : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
+    t += `<tr><td class="t">${hm(r.t)}</td><td class="jone">${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 90, "dim small inl") : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
-  V("bldRecent").html = t || `<tr><td colspan="4" class="empty">${older ? "No jobs today or yesterday." : "No jobs yet."}</td></tr>`;
-  V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only today and yesterday</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
+  V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
+  V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only the last 6</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
@@ -2643,8 +2643,8 @@ function buildQueueView() {
     const btns = r.status === "running" ? "" : i >= 0
       ? unPos("build", n, i, last + 1) + `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
-    return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${r.title ? " · " + esc(r.title) : ""}</div>`
-      + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why + (n != null && r.kind === "build" ? priCtl(r.repo, n, r) : "") + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}</div>`;
+    return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
+      + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why + `</div>${btns || (n != null && r.kind === "build" && S.issuePriority) ? `<div class="skact">${btns}${n != null && r.kind === "build" ? priMenu(r.repo, n, r) : ""}</div>` : ""}</div>`;
   }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
@@ -2773,6 +2773,18 @@ function priOf(key, row) {
   else if (s) for (const k of ["priority", "due"]) if (k in s) v[k] = s[k];
   return v;
 }
+// The priority and deadline of an issue show as a small label only when set (not Normal, or a date); the controls sit in
+// the row's More menu, so a long list does not repeat a select and a date button on every row.
+const dueTone = (v) => { const left = v.due ? dayLeft(v.due) : null; return left == null ? "none" : left < 0 ? "overdue" : left === 0 ? "today" : left === 1 ? "tomorrow" : left <= (S.issuePriority?.dueSoonDays ?? 3) ? "soon" : "far"; };
+function priLabel(repo, n, row) {
+  const full = S?.issuePriority && priRepo(repo); if (!full) return "";
+  const v = priOf(`${full}#${n}`, row);
+  return (v.priority !== "normal" ? ` <span class="plab p-${esc(v.priority)}">${esc(LEVEL_WORD[v.priority] ?? v.priority)}</span>` : "") + (v.due ? ` <span class="plab d-${dueTone(v)}">${esc(dayWords(v.due))}</span>` : "");
+}
+function priMenu(repo, n, row, extra = "") {
+  const ctl = S?.issuePriority ? priCtl(repo, n, row) : ""; if (!ctl && !extra) return "";
+  return `<details class="skmenu" data-review-key="pm:${esc(String(repo ?? ""))}#${n}"><summary aria-label="More for issue ${n}: priority, date${extra ? " and more" : ""}">More</summary><div>${extra}${ctl}</div></details>`;
+}
 function priCtl(repo, n, row) {
   const full = priRepo(repo); if (!full) return "";
   const key = `${full}#${n}`, v = priOf(key, row), off = notLive() ? " disabled" : "", left = v.due ? dayLeft(v.due) : null;
@@ -2785,10 +2797,11 @@ function priorities() {
   const p = S?.issuePriority, card = $("priCard"); card.hidden = !p;
   if (!p) return;
   const L = (p.items ?? []).filter((i) => i.priority === "urgent" || i.due || i.badDue);
-  $("priNote").textContent = p.error ? "GitHub could not be read; showing the last copy" : p.at ? `from GitHub, ${when(p.at)}` : "reading GitHub…";
+  const urg = L.filter((i) => i.priority === "urgent").length, dated = L.filter((i) => i.due).length;
+  $("priNote").textContent = (L.length ? [urg ? `${urg} urgent` : "", dated ? plural(dated, "deadline") : ""].filter(Boolean).join(" · ") + " · " : "none set · ") + (p.error ? "GitHub could not be read; showing the last copy" : p.at ? `from GitHub, ${when(p.at)}` : "reading GitHub…");
   $("priSave").disabled = notLive();
   if (priBusy($("priList"))) return;
-  put("priList", L.length ? L.map((i) => `<div class="skrow"><div class="skmain"><div class="t" title="${esc(i.title)}">${refLink("issue", i.n, i.repo, i.url)} · ${esc(i.title)}</div><div class="skline">${esc([i.working ? i.working + "." : i.held ? `Held: ${i.held}.` : i.queued ? i.queued + "." : i.mine ? "Nobody is working on it." : "No open PR yet.", !i.mine && i.who?.length ? `With ${i.who.join(" and ")}.` : "", i.badDue ? `The deadline line can't be read: ${i.badDue}` : ""].filter(Boolean).join(" "))}</div>${priCtl(i.repo, i.n, i)}</div></div>`).join("")
+  put("priList", L.length ? L.map((i) => `<div class="skrow"><div class="skmain"><div class="t" title="${esc(i.title)}">${refLink("issue", i.n, i.repo, i.url)}${priLabel(i.repo, i.n, i)} · ${esc(i.title)}</div><div class="skline">${esc([i.working ? i.working + "." : i.held ? `Held: ${i.held}.` : i.queued ? i.queued + "." : i.mine ? "Nobody is working on it." : "No open PR yet.", !i.mine && i.who?.length ? `With ${i.who.join(" and ")}.` : "", i.badDue ? `The deadline line can't be read: ${i.badDue}` : ""].filter(Boolean).join(" "))}</div></div><div class="skact">${priMenu(i.repo, i.n, i)}</div></div>`).join("")
     : `<div class="skempty">No urgent issue and no deadline. Set one here, or on the issue itself on GitHub.</div>`);
 }
 async function priSave(verb, key, value) {
@@ -2912,13 +2925,14 @@ document.addEventListener("click", async (ev) => {
 // line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
 // reason } still shows: every row lands in "Needs your call" with its reason and no buttons.
 const SKG = [
-  ["close", "Close it, nothing left to build", "Nothing is left on these. Close them one by one or all at once."],
   ["call", "Needs your call", "Only you can decide these."],
+  ["close", "Close it, nothing left to build", "Nothing is left on these. Close them one by one or all at once."],
   ["waiting", "Waiting on someone", "Someone else acts first. Leave it, or hide or close it."],
   ["notcode", "Not code work", "A run, a setting or a bot report. No code to write."],
   ["hidden", "Hidden", "You hid these from the builder. Unhide one to let it build."],
 ];
-const skOpen = { close: true, call: true, waiting: false, notcode: false, hidden: false };
+// The whole list is one closed line with its counts; opened, Needs your call comes first and open.
+const skOpen = { call: true, close: false, waiting: false, notcode: false, hidden: false };
 const skNoteOpen = new Set(), skWhyOpen = new Set(), skTellOpen = new Set(), skDraft = new Map();
 const skAll = new Set(); // b5: groups (or "waiting:<who>") showing every row, not just the first SK_TOP
 const SK_TOP = 5;
@@ -2954,11 +2968,11 @@ function skRow(s, shared = { line: "", reason: "" }) {
   // else Do next, Clear hold or Unhide. Close is never red on a row; the rest sit in the More menu.
   const main = s.group === "close" && acts.includes("close") ? "close" : ["build", "okay", "unhide"].find((a) => acts.includes(a)) ?? (acts.length === 1 && acts[0] !== "close" ? acts[0] : null);
   const rest = acts.filter((a) => a !== main);
-  const btns = (main ? btn(main, main === "close" ? "" : SK_BTN[main][1]) : "") + (rest.length ? `<details class="skmenu"><summary aria-label="More actions for issue ${n}">More</summary><div>${rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join("")}</div></details>` : "");
+  const btns = (main ? btn(main, main === "close" ? "" : SK_BTN[main][1]) : "") + priMenu(s.repo, n, null, rest.map((a) => btn(a, a === "close" ? "" : SK_BTN[a][1])).join(""));
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
-  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
-    + priCtl(s.repo, n) + skNote(s, n)
+  return `<div class="skrow" data-row="${n}"><div class="skmain"><div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div>${s.line || link ? `<div class="skline">${esc(s.line)}${link}</div>` : ""}`
+    + skNote(s, n)
     + (s.tell ? `<div class="sktell">Saved for its next build: “${esc(s.tell)}”</div>` : "")
     + (s.reason && s.reason !== s.line ? `<details class="skwhy" data-why="${n}"${skWhyOpen.has(n) ? " open" : ""}><summary>details</summary><div>${esc(s.reason)}</div></details>` : "")
     + `</div>${btns ? `<div class="skact">${btns}</div>` : ""}${tellForm}</div>`;
@@ -2974,7 +2988,7 @@ function skips(list) {
   wrap.hidden = !rows.length;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
-  V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span>`;
+  V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
   const sig = JSON.stringify([rows, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive()]);
   if (sig === skSig || priBusy(box) || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
@@ -3155,6 +3169,7 @@ setInterval(() => { if (!S) return; const was = document.body.classList.contains
 
 document.addEventListener("click", async (ev) => {
   const more = ev.target.closest("[data-recent],[data-hist]"); // "Show older" on Recent jobs and Review history
+  if (ev.target.closest("[data-noteopen]")) { builder.noteOpen = true; render(); return requestAnimationFrame(() => $("bldNote").focus()); }
   if (more) { if (more.dataset.recent) recentAll = more.dataset.recent === "1"; else histAll = more.dataset.hist === "1"; return render(); }
   const at = ev.target.closest("[data-acttech],[data-actday]");
   if (at) { if (at.dataset.acttech) actTech = !actTech; else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
@@ -3165,7 +3180,7 @@ document.addEventListener("click", async (ev) => {
     if (what === "cancel") { if (await act("run-anyway-cancel", [kind, target])) { anywayLocal.delete(target); render(); } return; }
     return runAnyway(kind, target, provider || null);
   }
-  if (t.dataset.go) { if (t.dataset.go === "builder" && t.dataset.gof === "priority") { location.hash = "builder"; render(); return void requestAnimationFrame(() => $("priCard").scrollIntoView({ block: "start" })); } if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
+  if (t.dataset.go) { if (t.dataset.go === "builder" && t.dataset.gof === "priority") { location.hash = "builder"; render(); $("priCard").open = true; return void requestAnimationFrame(() => $("priCard").scrollIntoView({ block: "start" })); } if (t.dataset.gof) filter = t.dataset.gof; location.hash = t.dataset.go; return render(); }
   if (t.dataset.days) {
     const days = Number(t.dataset.days);
     if (days > 2) {
