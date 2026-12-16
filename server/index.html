@@ -598,7 +598,7 @@ body.setupmode nav a:not([data-p=setup]),body.setupmode nav .sep,body.setupmode 
 a.qh{width:24px;height:24px}
 .progress-note{margin-top:8px;border-left:3px solid var(--info);padding:4px 12px;overflow-wrap:anywhere;font-size:14px;line-height:1.55}
 .progress-note .sub{margin-top:3px}
-#followRows .item{grid-template-columns:auto minmax(0,1fr);align-items:start}
+#followRows .item{grid-template-columns:136px minmax(0,1fr) auto;align-items:start}
 #followRows summary{cursor:pointer;min-height:28px;padding-top:4px}
 #followRows .title2{display:block;overflow-wrap:anywhere}
 @media(max-width:600px){
@@ -662,13 +662,13 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-reviews">
       <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
-      <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2><span class="note" id="revRunningCount"></span></div><div id="revRunning" class="list"></div></div>
       <div class="card"><div class="sh"><h2>Up next</h2><a class="qh" href="#help/auto-reviews" aria-label="How Up next works" title="How Up next works">?</a><span class="note">Do next changes the order only: checks and limits still apply</span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revUp"></div></div>
       <div class="card"><div class="sh"><h2>Review queue</h2></div><div class="list" id="revList"></div>
       </div>
-      <div class="card" id="scoreCard" hidden><div class="sh"><h2>Reviewer scorecard</h2><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="note" id="scoreNote"></span><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></div>
-      <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div></div>
+      <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
+      <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
+      <details class="card fold" id="scoreCard" hidden><summary class="sh"><h2>Reviewer scorecard</h2><span class="note" id="scoreNote"></span></summary><div class="row" style="margin-bottom:8px"><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></details>
     </section>
 
     <section class="page" id="p-builder">
@@ -683,7 +683,7 @@ a.qh{width:24px;height:24px}
       <div class="card" id="priCard" hidden><div class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></div>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
         <div id="priList"></div></div>
-      <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div></div>
+      <div class="card"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
       <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
       <details class="card fold" id="syncCard" hidden>
         <summary class="sh"><h2>Issue sync</h2><a class="qh" href="#help/issue-sync" aria-label="How Issue sync works" title="How Issue sync works">?</a><span class="note" id="syncFoldNote"></span></summary><div class="small dim" id="syncNote"></div>
@@ -1310,6 +1310,7 @@ function reviewMeta(p) {
     ' · <button type="button" class="lnk" data-review-activity="'+esc(p.target)+'">Activity</button>';
   return by+log;
 }
+const REVIEW_SIZE = { light: "small change", critical: "careful review", design: "design review" };
 function reviewRow(p) {
   if(S.reviewCatalog && p.target) {
     const active=p.status==="active";
@@ -1334,7 +1335,7 @@ function reviewRow(p) {
   const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused", hd = !act && !paused && holdFor(p);
   return `<div class="item"><span class="pill ${act ? "ok" : hd ? "warn" : "mute"}"${paused ? ` title="${esc(tr.why)}"` : ""}>${act ? (S.monitoring ? "CI running" : "reviewing") : paused ? "paused by focus" : hd ? "held" : esc(p.status)}</span><div><div class="title2" title="${esc(p.title ?? "")}">${prL(p.n, p.repo)} ${esc(p.title ?? "")}</div>${hd ? holdBlock(hd, { kind: "review", target: p.target ?? heldTarget({ ...p }), n: p.n }) : ""}${act ? (() => { const [who, m] = runWho(model, p.account), el = Number.isFinite(p.elapsed) ? p.elapsed * 60 : null, typ = Number.isFinite(p.typical) ? p.typical * 60 : null, step = realStep(p.step);
     return `<div class="sub">${esc(runLine("Review", who, m, el, typ))} · <button type="button" class="lnk" data-log="review:${+p.n}" data-who="${esc(w)}">log</button></div>${notLive() ? "" : workMeter(p.progress, el, typ, true)}${step ? `<div class="sub">${esc(step)}</div>` : ""}`; })()
-    : `<div class="sub">${esc(p.step ?? "")}${p.lane ? (p.step ? " · " : "") + esc(p.lane) + " size" : ""}</div>`}</div><div class="meta"><span class="stamp">${act && p.by ? "done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : "ghost"}" data-do="review-stop:${esc(p.target ?? +p.n)}" aria-label="${act ? "Stop the review of" : "Skip this version of"} ${esc(refText("pr", p.n, p.repo))}" title="${act ? "Stop this review now. A new push reviews it again." : "Reviews again after the next push"}">${act ? "Stop" : "Skip this version"}</button></div></div>`;
+    : `<div class="sub">${esc(p.step ?? "")}${REVIEW_SIZE[p.lane] ? (p.step ? " · " : "") + REVIEW_SIZE[p.lane] : ""}</div>`}</div><div class="meta"><span class="stamp">${act && p.by ? "done by ~" + esc(p.by) : ""}</span>${doNextBtn("review", p)}<button class="small ${act ? "stop ghost" : "ghost"}" data-do="review-stop:${esc(p.target ?? +p.n)}" aria-label="${act ? "Stop the review of" : "Skip this version of"} ${esc(refText("pr", p.n, p.repo))}" title="${act ? "Stop this review now. A new push reviews it again." : "Reviews again after the next push"}">${act ? "Stop" : "Skip this version"}</button></div></div>`;
 }
 function jobRow(j) {
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(isPrWork(j)?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(isPrWork(j)?"/pull/":"/issues/")+Number(j.target))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
@@ -1437,19 +1438,24 @@ function reviews(x) {
   const running = prs.filter(p=>p.status==="active");
   $("revRunningCount").textContent = running.length ? String(running.length) : "";
   V("revRunning").html = running.map(reviewRow).join("") || '<div class="empty">No review running.</div>';
-  V("revList").html = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority)).map(reviewRow).join("") || '<div class="empty">No other reviews waiting.</div>';
+  // A PR in Up next is listed there only (one home); the queue shows the rest.
+  const inUp = (p) => unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
+  V("revList").html = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p)).map(reviewRow).join("") || '<div class="empty">Nothing else waits for a review.</div>';
   upNext("review");
   // One verdict can arrive twice: once confirmed on GitHub and once as a local "not verified" record. Show it once.
   const all = x.verdicts ?? [], twin = (v) => v.publication === "unverified" && all.some((o) => o !== v && o.publication !== "unverified" && +o.n === +v.n && repoOf(o.repo) === repoOf(v.repo) && Math.abs(Date.parse(o.t) - Date.parse(v.t)) < 15 * 60_000);
-  V("verdicts").html = verdictRows(all.filter((v) => !twin(v))) || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
+  V("verdicts").html = verdictRows(all.filter((v) => !twin(v)), histAll ? Infinity : 15) || `<tr><td colspan="3" class="empty">No review history yet.</td></tr>`;
+  V("verdictsMore").html = histAll ? '<button class="small" data-hist="0">Show the last 15 PRs</button>' : verdictRows.more ? `<button class="small" data-hist="1">Show ${plural(verdictRows.more, "older PR")}</button>` : "";
 }
 // Review history, grouped by PR (the PR reviewed last comes first), each review with its round: "Round 4: changes
 // requested". The round is the brain's own number (verdicts[].round) or, without it, the count in the history shown.
 // Every row links to the review (verdicts[].url) or else to the PR. An author shows only when the brain sends one.
-function verdictRows(list) {
+function verdictRows(list, limit = Infinity) {
   const key = (v) => `${repoShort(v.repo)}#${+v.n}`, groups = new Map(), at = (v) => Date.parse(v.t) || 0;
   for (const v of [...list].sort((a, b) => at(a) - at(b))) { const k = key(v); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
-  return [...groups.values()].sort((a, b) => at(b.at(-1)) - at(a.at(-1))).map((g) => g.map((v, i) => {
+  const all = [...groups.values()].sort((a, b) => at(b.at(-1)) - at(a.at(-1)));
+  verdictRows.more = Math.max(0, all.length - limit);
+  return all.slice(0, limit).map((g) => g.map((v, i) => {
     const ev = String(v.event ?? "comment"), cls = ev === "APPROVE" ? "ok" : ev === "REQUEST_CHANGES" ? "warn" : "info";
     const status = v.publication === "unverified" ? "GitHub status not verified" : v.posted === false ? "saved locally" : v.posted === true && ev === "COMMENT" ? "comment posted" : null;
     const text = status ? [v.verdict?.toLowerCase().replaceAll("_", " "), status].filter(Boolean).join(" · ")
@@ -1459,6 +1465,9 @@ function verdictRows(list) {
     return `<tr${i > 0 ? ' class="vround"' : ""}><td class="t">${esc(when(v.t))}</td><td>${pr}${who}</td><td>${many ? `<span class="small dim">Round ${round}:</span> ` : ""}<span class="pill ${cls}">${esc(text)}</span></td></tr>`;
   }).reverse().join("")).join("");
 }
+// Review history: the last 15 PRs, the rest with one button.
+let histAll = false;
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (!b) return; histAll = b.dataset.hist === "1"; render(); });
 // Reviews the daily allowance holds (reviews.paceHeld): queued with the reason, never shown as failures.
 function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.paceHeld : []).filter((h) => h && h.why); }
 // A hold by the daily allowance (2.28.0; brains older than 2.28.0 said "pace brake").
@@ -1796,18 +1805,24 @@ function builder(x) {
   skips(d.skipped ?? []);
   issueSync();
   upNext("build"); priorities();
-  let t = "", last = "";
+  // Today and yesterday show; older days open with one button (the choice survives the refresh).
+  let t = "", last = "", older = 0; const since = dayKey(Date.now() - 864e5);
   for (const r of (x.builds ?? []).filter(j => !isPrWork(j))) {
-    const k = dayKey(r.t); if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
+    const k = dayKey(r.t); if (!recentAll && k < since) { older++; continue; }
+    if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
     const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : ["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute" : "ok";
     t += `<tr><td class="t">${hm(r.t)}</td><td>${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 140) : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
-  V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
+  V("bldRecent").html = t || `<tr><td colspan="4" class="empty">${older ? "No jobs today or yesterday." : "No jobs yet."}</td></tr>`;
+  V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only today and yesterday</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
 }
+// Recent jobs: older days open with one button.
+let recentAll = false;
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-recent]"); if (!b) return; recentAll = b.dataset.recent === "1"; render(); });
 // Seats (q2, 14 Dec): providers paid by time with no usage meter (core/seats.mjs). No bar is drawn, because a meter would
 // show a false 0%. The card says what is known: ready or resting (until when and why, and what happens meanwhile), the
 // roles that use it, and when the paid seat ends (amber inside the reminder window, red once it has ended).
