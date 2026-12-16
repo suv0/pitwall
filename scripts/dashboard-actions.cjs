@@ -406,6 +406,18 @@ async function check(browser, width) {
     });
     assert.equal(wide, null, `${p}${t ? "/" + t : ""} scrolls sideways at ${width}: ${JSON.stringify(wide)}`);
   }
+  // The account rows stay inside their card at every width between the two checked above (the side menu makes 820 to 1160 tight).
+  if (width > 1000) for (const w of [768, 840, 1000, 1150, 1170, 1280]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    for (const p of ["overview", "accounts"]) {
+      await page.evaluate((h) => { location.hash = h; }, "#" + p); await page.waitForTimeout(150);
+      const out = await page.evaluate(() => [...document.querySelectorAll(".wkrow")].filter((r) => r.offsetParent).flatMap((r) => {
+        const edge = r.closest(".card, .wk").getBoundingClientRect().right + 1;
+        return [...r.children].filter((x) => x.getBoundingClientRect().right > edge).map((x) => x.className + ": " + x.textContent.slice(0, 40));
+      }));
+      assert.deepEqual(out, [], `an account row leaves its card on ${p} at ${w}`);
+    }
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Dashboard action checks passed at", width);
