@@ -73,7 +73,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | A running review | Reviews, Running now | Overview, Running now (with Stop and Log, because it is question 2) |
 | The running build or fix | Builder, under its switch | Overview, Running now |
 | Latest work on a PR | Builder, Your PRs (on its row) | Overview: up to three lines under Running now |
-| Each open PR's state | Builder, Your PRs | Overview: "Your open PRs: …" |
+| Each open PR's state, and whose move it is (yours, the builder's, or a named person's) | Builder, Your PRs | Overview: "Your open PRs: …" |
 | Jobs queued on PRs | Builder, Build queue | The PR row says "Fix queued, number 3 in line" |
 | Account use, reset, landing at reset | Accounts, This week | Overview, This week (the same rows, compact) |
 | Account steering, caps and sign-in | Accounts, that account's row (opened) | none |
