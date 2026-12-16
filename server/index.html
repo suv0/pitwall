@@ -372,7 +372,7 @@ details.wkd .wkn::before{content:"\25B8";display:inline-block;width:14px;color:v
 .wkrule{padding:10px 0 2px;border-top:1px solid var(--line2)}
 /* the rows stack before the two fixed columns would leave the card (the side menu takes 216px) */
 @media (max-width:1160px){.wkrow,.wkrow.c{grid-template-columns:50px minmax(0,1fr) auto;grid-template-areas:"n n n" "l b u" ". r r" "s s s";gap:4px 10px}.wkrow.two,.wkrow.c.two{grid-template-areas:"n n n" "l5 b5 u5" ". r5 r5" "l b u" ". r r" "s s s"}.wkres{color:var(--dim)}.wkrow.c .wksay{white-space:normal}}
-@media (max-width:820px){.wkbody{padding-left:0}}
+@media (max-width:1160px){.wkbody{padding-left:0}}
 .lbt{grid-column:2;font-size:13px;color:var(--dim)}
 .step{display:flex;align-items:center;gap:6px}.step b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px var(--mono);white-space:pre-wrap;word-break:break-all;margin:4px 0}
@@ -2084,8 +2084,10 @@ function weekRow(r, compact = false) {
   // One sentence: the brain's plan when it sends one, else the account's own state, else the page's pace verdict.
   const said = (s && !r.off && r.plan?.text ? s[1] + " " : "") + (r.plan?.text || s?.[1] || v.text); // the state first, once
   const doing = r.doing?.length ? `Running ${r.doing.join(", ")}.` : "";
+  // Switched off by you: the way back on is on the row itself.
+  const turnOn = r.off && r.acct && !hidesLimits() ? ` <button type="button" class="small" data-set2="route.${esc(r.id)}.mode:auto" aria-label="Turn ${esc(r.name)} on for jobs">Turn on</button>` : "";
   return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow${two}"><b class="wkn">${esc(r.name)}</b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
-    <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc(doing)}</span></div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
+    <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc(doing)}</span>${turnOn}</div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
 }
 // The answer to "will work keep going?", worked out from the rows: a gap, an account that would lose a lot, or all fine.
 function weekHeadline(rows, now = Date.now()) {
@@ -2120,9 +2122,9 @@ function weekView(x, full = false) {
   return rows.length ? rows.map((w) => weekRow(w, !full)).join("") + (full && typeof r === "string" && r ? `<div class="wksay dim wkrule"><b>How work is shared:</b> ${esc(r)}</div>` : "") : '<div class="empty">No account has reported usage yet.</div>';
 }
 // Steering for one account (mode and caps). Role picks in Settings come first when the brain has them.
-const ACCT_HELP = { auto: "Pitwall chooses automatically.", prefer: "Prefer this account when available.", avoid: "Use only if other accounts are unavailable.", off: "Never used." };
+const ACCT_HELP = { auto: "Gets jobs when it is its turn.", prefer: "Gets jobs first while it has room.", avoid: "Gets jobs only when no other account can take them.", off: "Gets no jobs. Your own chats still work." };
 const capStep = (key, val, lo, hi, label) => `<div class="step"><span class="small dim" style="width:86px">${label}</span><button data-set2="${key}:${Math.max(lo, val - 5)}" ${val <= lo ? "disabled" : ""} aria-label="Lower ${label} by 5">−</button><b>${val}%</b><button data-set2="${key}:${Math.min(hi, val + 5)}" ${val >= hi ? "disabled" : ""} aria-label="Raise ${label} by 5">+</button></div>`;
-const steerCtl = (a, p) => `<div class="row" style="margin-top:10px"><div class="seg cap" role="group" aria-label="${esc(acctName(a.key))} mode">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${ACCT_HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${ACCT_HELP[p.mode]}</span></div>
+const steerCtl = (a, p) => `<div class="row"><b class="small">Use for jobs</b><div class="seg cap" role="group" aria-label="Use ${esc(acctName(a.key))} for jobs">${["auto", "prefer", "avoid", "off"].map((m) => `<button class="${m === p.mode ? "sel" : ""}" data-set2="route.${esc(a.key)}.mode:${m}" aria-pressed="${m === p.mode}" title="${ACCT_HELP[m]}">${m}</button>`).join("")}</div><span class="small dim">${ACCT_HELP[p.mode]}</span></div>
       <div class="row" style="gap:8px 18px">${capStep(`route.${a.key}.weekCap`, p.weekCap, 50, 100, "Weekly cap")}${capStep(`route.${a.key}.fiveCap`, p.fiveCap, 50, 100, "5 h cap")}</div>`;
 // Pace facts from the brain's ladder (weekly goal, spend per day, the 5 h forecast), filled in by loadLadderView.
 let paceNotes = {};
@@ -2132,8 +2134,9 @@ function acctBody(r) {
     const a = r.acct, bad = r.login, p = S.routing?.prefs?.[a.key] ?? { mode: "auto", weekCap: 100, fiveCap: 100 };
     const hint = UI.tokenHint ? String(UI.tokenHint).replace(/\{(dir|email|key)\}/g, (_, k) => (k === "email" ? a.email ?? "that account" : a[k]) ?? "") : null;
     const fix = bad ? `<div class="small" style="color:var(--bad);margin-top:6px">Login expired.${hint || a.signIn ? " Fix it with:" : " Sign in again for this account."}</div>${a.signIn ? `<pre class="cmd">${esc(a.signIn)}</pre>` : ""}${hint ? `<pre class="cmd">${esc(hint)}</pre>` : ""}` : "";
-    return `<div class="small dim">${dot(bad ? "r" : "g")} ${bad ? "login expired" : "signed in"}${a.email ? " · " + esc(a.email) : ""}${a.role ? " · default role: " + esc(a.role) : ""}${readAge(a.readAt ?? S.usage?.at)}</div>${notes}
-      ${hidesLimits() ? '<div class="small dim" style="margin-top:8px">Choose its roles in <a href="#settings/who">Who does the work</a>.</div>' : peerControl() ? `<details class="more"><summary>Steering for Auto</summary><div class="small dim" style="margin-top:6px">${STEER_NOTE}</div>${steerCtl(a, p)}</details>` : steerCtl(a, p)}
+    // The switch comes first: it is what a person opens this row for.
+    const sw = hidesLimits() ? '<div class="small dim">Choose its roles in <a href="#settings/who">Who does the work</a>.</div>' : steerCtl(a, p) + (peerControl() ? `<details class="more"><summary>How this works with your picks</summary><div class="small dim" style="margin-top:6px">${STEER_NOTE}</div></details>` : "");
+    return `${sw}<div class="small dim">${dot(bad ? "r" : "g")} ${bad ? "login expired" : "signed in"}${a.email ? " · " + esc(a.email) : ""}${a.role ? " · default role: " + esc(a.role) : ""}${readAge(a.readAt ?? S.usage?.at)}</div>${notes}
       ${a.loginExpires ? `<div class="small dim" style="margin-top:6px">${a.signIn ? "Signed in until" : "Token valid until"} ${esc(a.loginExpires)}</div>` : ""}${!bad && a.signIn ? signInLine(a) : ""}${fix}`;
   }
   if (r.codexRow) { const cxCap = r.cap;
