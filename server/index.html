@@ -308,7 +308,8 @@ th{text-align:left;font-weight:600;font-size:13px;color:var(--dim);padding:6px 1
 td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line2);vertical-align:top;overflow-wrap:anywhere}
 td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
-tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}
+tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
+tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
 #actTable{table-layout:fixed}#actTable col.c1{width:56px}#actTable col.c2{width:100px}
@@ -724,7 +725,7 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-activity">
-      <div class="filters" id="filters"></div><p class="dim small">Past events, newest first. See Overview for live progress.</p>
+      <div class="filters" id="filters"></div><p class="dim small">What got done and what went wrong, newest first. Routine lines fold into one line per day.</p>
       <div class="card" id="actDecisions" hidden></div>
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
@@ -2121,15 +2122,40 @@ function activityLinks(text, src, links = UI.links, repos = S.reviewCatalog?.rep
 // timings, raw commit lines, spawn errors): technical lines hide behind "Show technical lines". A brain may mark a row
 // itself with `tech: true` (docs/state-schema.md, Activity). Common review lines are put in words.
 const FAIL_RE = /\bfail(?:ed|ure|s)?\b|\berror\b|\btimed out\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|\bcode [1-9]\d*\b|\bstopped\b/i;
-const TECH_RE = /[A-Za-z]:[\\/][^\s]*|\b(?:pid|PID)\s*\d+|\bwith code \d+\b|^timings for\b|^guard:|\bspawnSync\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|^[\w.-]+ \d+: [\w.-]+ [0-9a-f]{7,40}$/;
+const TECH_RE = /[A-Za-z]:[\\/][^\s]*|\b(?:pid|PID)\s*\d+|\bwith code \d+\b|^timings for\b|^guard:|\bspawnSync\b|\bE(?:TIMEDOUT|NOENT|PIPE|CONNRESET)\b|^[\w.-]+ \d+(?: shadow)?: [\w.-]+ [0-9a-f]{7,40}$/;
 function plainEvent(text) {
   const t = String(text ?? "").trim();
-  let m = /^review started for (.+?) in [\w.-]+ -> .*$/i.exec(t); if (m) return { text: `Review of ${m[1]} started.`, tech: false };
+  let m = /^review started for (.+?) shadow in [\w.-]+ -> .*$/i.exec(t); if (m) return { text: `Second review of ${m[1]} started.`, tech: false };
+  m = /^full shadow of (.+?) started in [\w.-]+(?: \((.+)\))?$/i.exec(t); if (m) return { text: `Second review of ${m[1]} started${m[2] ? ` (${m[2]})` : ""}.`, tech: false };
+  m = /^full shadow of (.+?) finished with code 0: (\w+), (\d+) findings?$/i.exec(t); if (m) return { text: `Second review of ${m[1]}: ${{ APPROVE: "approved", REQUEST_CHANGES: "changes requested", COMMENT: "comments" }[m[2].toUpperCase()] ?? m[2].toLowerCase()}, ${m[3]} finding${m[3] === "1" ? "" : "s"}.`, tech: false };
+  m = /^review started for (.+?) in [\w.-]+ -> .*$/i.exec(t); if (m) return { text: `Review of ${m[1]} started.`, tech: false };
+  m = /^ALERT [\w.:-]+(?: \d\d:\d\d)?: (.+)$/.exec(t); if (m) return { text: m[1], tech: false, alert: true }; // the alert's own id says nothing to a person
   m = /^review finished for (.+?) with code (\d+)(?:,\s*(.+))?$/i.exec(t); if (m) return { text: m[2] === "0" ? `Review of ${m[1]} finished.` : m[3] ? `Review of ${m[1]} ended with an error: ${m[3].replace(/[.\s]+$/, "")}.` : `Review of ${m[1]} stopped with an error.`, tech: false };
   // A failure is never hidden: its file paths are cut down to the file name and the line stays.
   if (FAIL_RE.test(t)) return { text: t.replace(/[A-Za-z]:[\\/][^\s"')]*[\\/]([^\\/\s"')]+)/g, "$1"), tech: false };
   return { text: t, tech: TECH_RE.test(t) };
 }
+// Activity leads with what got done and what went wrong. Routine lines (a job starting, the panel reloading, the review
+// base, PRs waiting for checks) fold into one line per day with counts. A line no rule knows always shows.
+const ACT_ROUTINE = [
+  [/^(?:second )?review of .+ started\b/i, "reviews started"],
+  [/^started (?:build|fix|merge|finish|review)\b/i, "jobs started"],
+  [/^watcher started\b|^new code found, reloading|^guard: core reloading|^woken by\b|^focus ended\b/i, "restarts and wake-ups"],
+  [/^base: /i, "review base updates"],
+  [/^pc: \d+ /i, "process counts"],
+  [/^watching PR \d+ too\b|^(?:docs )?PR #?\d+: (?:no CI|CI triggered|setup added|waiting for|PR changed or held)/i, "PR checks"],
+];
+function actKind(e) {
+  if (e.src === "actions") return ["done"];
+  if (e.alert || FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
+  const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["done"];
+}
+// The autopilot repeats a part's own line as "<part>: <line>"; the part's line already says it.
+function dropEchoes(rows) {
+  const have = new Set(rows.filter((e) => e.src !== "autopilot").map((e) => dayKey(e.t) + "\u0000" + e.src + ": " + e.text));
+  return rows.filter((e) => e.src !== "autopilot" || !have.has(dayKey(e.t) + "\u0000" + e.text));
+}
+const actRoutineOpen = new Set(); // days whose routine lines you opened
 let actTech = false; // "Show technical lines"
 const actOpenDays = new Set(); // x2: older days you opened
 // x2: the same line from the same source on the same day becomes one row, even with other lines between (a check
@@ -2147,19 +2173,49 @@ function activity(x) {
   V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-acttech="1" aria-pressed="${actTech}">${actTech ? "Hide technical lines" : "Show technical lines"}</button><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Review log</button>`;
   let t = "", last = "", hiddenTech = 0;
   const today = dayKey(Date.now());
-  const rows = foldRepeats(((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter)
-    .map((e) => { const p = plainEvent(e.text); return { ...e, raw: String(e.text ?? ""), text: p.text, tech: e.tech === true || p.tech }; }))
-    .filter((e) => { if (e.tech && !actTech) { hiddenTech++; return false; } return true; });
-  const perDay = rows.reduce((m, e) => (m[dayKey(e.t)] = (m[dayKey(e.t)] ?? 0) + 1, m), {});
+  const all = ((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter);
+  let rows = foldRepeats((filter === "all" ? dropEchoes(all) : all)
+    .map((e) => { const p = plainEvent(e.text); return { ...e, raw: String(e.text ?? ""), text: p.text, alert: p.alert, tech: e.tech === true || p.tech }; }))
+    .filter((e) => { if (e.tech && !actTech) { hiddenTech++; return false; } return true; })
+    .map((e) => { const [kind, group] = actKind(e); return { ...e, kind, group }; });
+  // A PR's review and its second review on the same day are one row; what went wrong leads each day.
+  const rev = new Map();
   for (const e of rows) {
-    const k = dayKey(e.t), open = k === today || actOpenDays.has(k);
-    if (k !== last) { t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : `Show ${plural(perDay[k], "event")}`}</button>`}</td></tr>`; last = k; }
-    if (!open) continue;
+    const m = /^(Second review|Review) of (.+?)(?: finished\.|: (.+)\.)$/.exec(e.text); if (!m || e.kind !== "done") continue;
+    const k = dayKey(e.t) + "\u0000" + m[2], o = rev.get(k);
+    if (!o) { rev.set(k, e); continue; }
+    if (o.merged) continue;
+    const second = m[1] === "Second review" ? m[3] : /^Second review of .+?: (.+)\.$/.exec(o.text)?.[1];
+    if (!second || (m[1] === "Second review") === /^Second/.test(o.text)) continue;
+    o.text = `Review of ${m[2]} finished · second review: ${second}.`; o.merged = true; e.gone = true;
+  }
+  // Settings you changed within a few minutes of each other are one row.
+  let set = null;
+  for (const e of rows) {
+    if (e.src !== "actions" || !/^(?:router|rules|settings?): /i.test(e.text)) { set = null; continue; }
+    if (set && dayKey(set.first) === dayKey(e.t) && Date.parse(set.first) - Date.parse(e.t) <= 10 * 6e4) { set.changes.push(e.text); set.first = e.t; e.gone = true; set.text = `Settings changed: ${set.changes.slice().reverse().join(" · ")}`; }
+    else { set = e; e.changes = [e.text]; }
+  }
+  const RANK = { wrong: 0, done: 1, routine: 1 };
+  rows = rows.filter((e) => !e.gone).sort((a, b) => dayKey(b.t).localeCompare(dayKey(a.t)) || RANK[a.kind] - RANK[b.kind]);
+  // Per day: what got done, what went wrong, and the routine lines by kind (a repeated line counts each time).
+  const day = {};
+  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
+  for (const e of rows) {
+    const k = dayKey(e.t), open = k === today || actOpenDays.has(k), d = day[k];
+    if (k !== last) {
+      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
+      t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${sum ? ` <span class="dim small">· ${sum}</span>` : ""}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : "Show"}</button>`}</td></tr>`;
+      const ro = actRoutineOpen.has(k), groups = Object.entries(d.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(" · ");
+      if (open && d.routine) t += `<tr class="rtrow"><td colspan="3"><button type="button" class="lnk small" data-actrt="${k}" aria-expanded="${ro}">${ro ? "Hide the routine lines" : `${plural(d.routine, "routine line")}`}</button>${ro ? "" : ` <span class="dim small">${esc(groups)}</span>`}</td></tr>`;
+      last = k;
+    }
+    if (!open || e.kind === "routine" && !actRoutineOpen.has(k)) continue;
     const full = e.raw;
     const oldWait=/^review of (.+?) waits until .*?\(ladder rung \d+\): (.*)$/i.exec(full);
     const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
-    t += `<tr><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
+    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
   // s1: the routing decision log lives here, folded, not on Settings
@@ -3171,8 +3227,8 @@ document.addEventListener("click", async (ev) => {
   const more = ev.target.closest("[data-recent],[data-hist]"); // "Show older" on Recent jobs and Review history
   if (ev.target.closest("[data-noteopen]")) { builder.noteOpen = true; render(); return requestAnimationFrame(() => $("bldNote").focus()); }
   if (more) { if (more.dataset.recent) recentAll = more.dataset.recent === "1"; else histAll = more.dataset.hist === "1"; return render(); }
-  const at = ev.target.closest("[data-acttech],[data-actday]");
-  if (at) { if (at.dataset.acttech) actTech = !actTech; else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
+  const at = ev.target.closest("[data-acttech],[data-actday],[data-actrt]");
+  if (at) { if (at.dataset.acttech) actTech = !actTech; else if (at.dataset.actrt) { const k = at.dataset.actrt; actRoutineOpen.has(k) ? actRoutineOpen.delete(k) : actRoutineOpen.add(k); } else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
   const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra]");
   if (!t) return;
   if (t.dataset.ra) { // Run anyway / Cancel on a held job

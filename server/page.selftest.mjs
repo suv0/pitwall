@@ -114,6 +114,17 @@ for (const t of ["check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT", "GitHub 
 assert.equal(act.plainEvent("check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT").text, "check failed: spawnSync node.exe ETIMEDOUT");
 assert.equal(act.plainEvent("review finished for monorepo 3013 with code 1, stopped (no longer needs a review)").text, "Review of monorepo 3013 ended with an error: stopped (no longer needs a review).");
 for (const t of ["PR 2992: PR changed or held, recheck next scan", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
+// Activity: no internal words, no alert ids; the second review in words; routine lines fold, failures lead.
+assert.equal(act.plainEvent("full shadow of monorepo 3097 finished with code 0: APPROVE, 1 findings").text, "Second review of monorepo 3097: approved, 1 finding.");
+assert.equal(act.plainEvent("review started for docs 12 shadow in auto1 -> C:\\x").text, "Second review of docs 12 started.");
+assert.equal(act.plainEvent("monorepo 3094 shadow: docs a64f63f").tech, true);
+assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("ALERT manual-3098-today 02:02: Issue 3098 is yours to build by hand."))), { text: "Issue 3098 is yours to build by hand.", tech: false, alert: true });
+const ak = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ actKind, dropEchoes })", { dayKey: (t) => String(t).slice(0, 10) });
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "Review of docs 1 started." })], ["routine", "reviews started"]);
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "check failed: node.exe ETIMEDOUT" })], ["wrong"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["done"]);
+assert.equal(ak.dropEchoes([{ t: "2026-12-14T10", src: "autopilot", text: "reviews: check failed" }, { t: "2026-12-14T10", src: "reviews", text: "check failed" }]).length, 1);
+assert.ok(page.includes('data-actrt="${k}"') && page.includes("routine line"), "routine lines fold into one line per day");
 const folded = act.foldRepeats([{ t: "2026-12-14T10", src: "b", text: "x" }, { t: "2026-12-14T09", src: "b", text: "y" }, { t: "2026-12-14T08", src: "b", text: "x" }]);
 assert.equal(folded.length, 2); assert.equal(folded[0].count, 2); assert.equal(folded[0].first, "2026-12-14T08");
 // s13: a plain-sentence confirm on a switch means "ask when it is turned on".
