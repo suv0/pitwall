@@ -39,7 +39,7 @@ try {
   fi`);
   const jobs = join(root,"jobs");
   writeFileSync(join(DATA,"config.json"),JSON.stringify({primaryRepo:"owner/primary"}));
-  for(const action of ["enable","disable","watch","clone","save","dry","unwatch"])assert.equal((await setup.handle(action,form)).code,409);
+  for(const action of ["enable","disable","watch","clone","save","dry","unwatch","quick"])assert.equal((await setup.handle(action,form)).code,409);
   rmSync(join(DATA,"config.json"));
   writeFileSync(jobs,"# other jobs\n");
   writeFileSync(join(root,"repo","builder","tick.mjs"),'if(process.argv.includes("--dry")) console.log(JSON.stringify({wouldStart:{kind:"build",target:7},route:{hold:true,why:"waiting for room"}}))');
@@ -48,6 +48,16 @@ try {
   assert.equal(cfg().brain[2],"owner/repo");
   assert.equal((await step("watch",form)).ok,false);
   assert.equal((await step("unwatch")).ok,true);
+  // Quick start: a bad repository or mode is refused; Watch only sets the monitor; Build never turns anything on.
+  const badRepo = await step("quick",{repo:"not a repo",mode:"watch"});
+  assert.equal(badRepo.ok,false); assert.ok(badRepo.errors.repo);
+  assert.equal((await step("quick",{repo:"owner/repo",mode:"run"})).ok,false);
+  assert.equal((await step("quick",{repo:"owner/repo",mode:"watch"})).ok,true);
+  assert.equal(cfg().brain[2],"owner/repo");
+  assert.equal((await step("unwatch")).ok,true);
+  const noAgent = await step("quick",{repo:"owner/repo",mode:"build"});
+  assert.equal(noAgent.ok,false); assert.match(noAgent.output,/coding agent|missing/i);
+  assert.ok(!readFileSync(jobs,"utf8").includes("pitwall-builder") && !cfg().brain, "quick start never schedules or turns on a builder");
   assert.equal(cfg().brain,undefined);
   mock("codex","exit 0");
   const result=await step("save",form);
