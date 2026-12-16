@@ -2432,7 +2432,8 @@ function providerRoutingView() {
 function settings() {
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#whoLimits")) return;
   // With role routing the limits sit under each role (providerRoutingView); an older brain gets them here, by role.
-  V("whoLimits").html = S.providerRouting?.roles ? "" : Object.entries(ROLE_LIMITS).map(([role, list]) => `<div class="ssec">${PROVIDER_ROLES[role][0]}</div>` + list.filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("")).join("");
+  V("whoLimits").html = S.providerRouting?.roles ? "" : Object.entries(ROLE_LIMITS).map(([role, list]) => `<div class="ssec">${PROVIDER_ROLES[role][0]}</div>` + list.filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("")).join("")
+    + (!S.providerRouting?.roles && routingExamples ? `<details class="more" data-review-key="who:examples"><summary>Which model each task gets</summary>${routingExamples}</details>` : "");
   const ph = S.phone ?? {};
   V("where").html = (isLocal() && !S.demo ? `<div class="set"><div>Setup<div class="sub">Change repositories, preview a build or manage automation.</div></div><a class="btn" href="#setup">Open setup</a></div>` : "") + `<div class="set"><div>On this PC<div class="sub">http://127.0.0.1:${esc(S.extra?.port ?? 47800)}</div></div><span class="pill ok">on</span></div>`
     + `<div class="set"><div>On your phone (Tailscale, your devices only)<div class="sub">${esc(ph.url ?? "not listening")}${ph.why ? " · " + esc(ph.why) : ""}</div></div><span class="pill ${ph.state === "ok" ? "ok" : ph.state === "fallback" ? "warn" : "bad"}">${esc(ph.state ?? "?")}</span></div>`;
