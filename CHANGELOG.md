@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Builder: code an agent saved but has not pushed shows as **Started, not finished**, one row per issue: being finished now, queued, or what it waits on. It used to be said twice, without the issue or the reason, and hid after a day.
+
 - Accounts and Overview: an account with a 5 hour limit and a weekly limit shows a bar for each, with its own reset time. Before, the 5 hour limit was only words.
 
 - **Tabs inside long pages.** Reviews (Now, Team, History), Builder (Now, Your PRs, Issues, History, Upkeep), Settings (You changed, Who does the work, one tab per group, This panel) and How it works (Start here, Each part, Full guide) show one screen of what you came for instead of a long page. Overview, Accounts and Activity stay one page.

@@ -57,7 +57,7 @@ assert.ok(cut.more && cut.cut.endsWith("…") && cut.cut.length <= 61 && !cut.cu
 assert.equal(clip.firstSentence("Waits for a teammate's review. Sam asked for more."), "Waits for a teammate's review.");
 // b2/b3: prepared patches are full-width rows that say who checks before a push; b5: one main action, the rest in More.
 // Saved patches (2.31): when it was saved, what its check found and when, what happens next; never "offline" or live work.
-assert.ok(page.includes('class="item wide"') && !page.includes("wrote this patch offline") && page.includes("before anything is pushed"), "saved patch rows");
+assert.ok(page.includes("Started, not finished") && !page.includes("wrote this patch offline") && page.includes("before anything is pushed"), "saved patch rows");
 const H = 3600e3, isoAgo = (h) => new Date(Date.now() - h * H).toISOString();
 const pctx = (S) => ({ S, UI: { links: {} }, esc: String, isL: (n) => "Issue " + n, refsL: String, tidy: String, plural: (n, w) => n + " " + w + (n === 1 ? "" : "s"),
   when: (x) => "WHEN(" + (typeof x === "number" ? new Date(x).toISOString() : x) + ")", ago: (m) => m + " min ago", isPrWork: (j) => ["merge", "fix", "finish", "held"].includes(j?.kind),
@@ -67,15 +67,18 @@ const patch = { n: "421", by: "codex gpt-x", checker: "codex gpt-y", status: "Ch
 const outS = { usage: { codex: { week: 1, weekResets: "2099-01-01T00:00:00Z" } }, builderDetail: { skipped: [{ issue: 421, line: "Waits on PR 9 to merge, then build." }] } };
 const pf = patchFns(outS), oldRow = pf.checkRow({ ...patch, at: isoAgo(72), checkedAt: isoAgo(50) });
 assert.ok(/saved WHEN\(.+\)/.test(oldRow) && /Checked WHEN/.test(oldRow) && oldRow.includes("Not run in that check: tests, typecheck"), "a saved patch says when it was saved and checked: " + oldRow);
-assert.ok(oldRow.includes("The issue is on hold: Waits on PR 9 to merge, then build") && oldRow.includes("Codex is out of limit until WHEN(2099"), "a saved patch says what happens next and that its provider is out of limit");
+assert.ok(oldRow.includes("Waits on PR 9 to merge, then build. After that the builder goes on from this code.") && oldRow.includes("Codex is used up until WHEN(2099"), "a saved patch says what it waits on, what happens next and that its provider is used up");
+assert.ok(patchFns({ builderDetail: { job: { kind: "build", target: "421" } } }).checkRow(patch).includes("finishing it now"), "a saved patch the builder works on says so");
+assert.ok(patchFns({ buildQueue: [{ kind: "build", n: 421, status: "queued" }] }).checkRow(patch).includes("In the build queue"), "a queued one says so");
 assert.ok(!/offline|is writing|working on/i.test(oldRow), "a saved patch never reads as live work");
-assert.equal(pf.patchOld({ ...patch, at: isoAgo(72) }), true); assert.equal(pf.patchOld({ ...patch, at: isoAgo(2) }), false);
+assert.equal(pf.patchOld({ ...patch, at: isoAgo(72) }), false, "age alone never hides unfinished work");
 assert.equal(pf.patchOld({ ...patch, at: isoAgo(2), state: "superseded" }), true, "replaced patches fold away");
 const roomy = patchFns({ usage: { codex: { week: 0.4 } }, builderChecks: [{ ...patch, at: isoAgo(72) }, { n: "433", by: "codex gpt-x", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: isoAgo(1) }] });
 const noAge = roomy.checkRow({ n: "433", by: "codex gpt-x", writtenOffline: true, missing: ["tests"], pushedBy: "Claude" });
-assert.ok(noAge.includes("Waiting for its check (tests not run yet).") && !noAge.includes("out of limit") && !/ago/.test(noAge), "no age and no limit line without the facts: " + noAge);
+assert.ok(noAge.includes("Waiting for its check (tests not run yet).") && !noAge.includes("used up") && !/ago/.test(noAge), "no age and no limit line without the facts: " + noAge);
 const both = roomy.savedPatches();
-assert.ok(both.indexOf("Issue 433") < both.indexOf("Older saved patches (1)"), "older patches fold under the fresh ones");
+assert.ok(both.includes("Issue 433") && both.includes("Issue 421") && !both.includes("no longer used"), "every unfinished patch stays in view");
+assert.ok(patchFns({ builderChecks: [{ ...patch, state: "dropped" }] }).savedPatches().includes("1 saved patch no longer used"), "a dropped patch folds");
 // My PRs (2.31): the short state comes from fields; a job or the queue says what happens next.
 const now = new Date().toISOString(), base = { repo: "o/r", author: "me", checkedAt: now };
 const prS = { authors: { me: "me" }, prs: [{ n: 1, decision: "APPROVED", ci: "green", mergeable: "MERGEABLE" }, { n: 2, decision: "APPROVED", ci: "green" }, { n: 3, draft: true }, { n: 4, ci: "red", decision: "REVIEW_REQUIRED" },

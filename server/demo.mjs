@@ -322,7 +322,7 @@ function baseState() {
     },
     // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
     builderChecks: [
-      // at: when it was saved; checkedAt: when its own check finished (both optional). A patch older than a day folds away.
+      // at: when it was saved; checkedAt: when its own check finished (both optional). Rows stay in view until they become a PR; dropped and superseded ones fold.
       { n: "421", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude", at: iso(now - 50 * MIN) },
       { n: "433", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: iso(now - 2 * D - 3 * H), checkedAt: iso(now - 2 * D - 2 * H) },
     ],

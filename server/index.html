@@ -1801,8 +1801,7 @@ function resumePreview() {
 // Saved patches (2.31): a patch a coding agent wrote on this PC and has not pushed. The row says when it was written,
 // what its check found and when, and what happens to it next, from the brain's builderChecks (n, by, checker, phase,
 // missing, pushedBy, status, and the optional at, checkedAt, state). It is past work, never shown as running: when the
-// writer's provider is out of limit the row says so, and a patch older than a day folds under "Older saved patches".
-const PATCH_OLD_MS = 24 * 3600e3;
+// writer's provider is used up its Details say so. Rows stay in view until they become a PR (2026-12-16).
 // Is a provider out of limit right now? Codex from its meter, a seat from its rest or end. Null when it has room or is unknown.
 function providerOut(id) {
   const k = String(id ?? "").toLowerCase(); if (!k) return null;
@@ -1814,30 +1813,31 @@ function providerOut(id) {
   return null;
 }
 const sinceText = (at) => { const ms = typeof at === "number" ? at : Date.parse(at ?? ""); return Number.isFinite(ms) ? `${when(ms)} (${ago(Math.max(0, Math.round((Date.now() - ms) / 60000)))})` : ""; };
-const patchOld = (x) => ["dropped", "superseded"].includes(x.state) || (Date.now() - Date.parse(x.at ?? "")) > PATCH_OLD_MS;
+// Only work that will never be used folds away. Anything else stays in view until it is a PR, however old it is.
+const patchOld = (x) => ["dropped", "superseded"].includes(x.state);
 function checkRow(x) {
   const id = String(x.by ?? "").trim().split(/\s+/)[0], prov = id ? id[0].toUpperCase() + id.slice(1) : "A coding agent";
-  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [];
-  const n = +x.n, hold = (S?.builderDetail?.skipped ?? []).find((r) => +r.issue === n), queued = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build" && r.status !== "stuck");
-  const written = x.at ? `saved ${sinceText(x.at)}` : "saved";
-  const head = `<strong>${isL(x.n)}</strong> <span class="dim small">· patch by ${esc(prov)}, ${written}, not pushed</span>`;
-  const status = String(x.status ?? x.phase ?? "").trim().replace(/\.$/, "");
-  const found = x.state === "dropped" ? "Dropped: it will not be used." : x.state === "superseded" ? "Replaced by newer work: it will not be used." :
-    x.checkedAt || x.state === "checked" || (!x.writtenOffline && status) ? `Checked${x.checkedAt ? " " + sinceText(x.checkedAt) : ""}${status ? ": " + status.toLowerCase() : ""}.${missing.length ? " Not run in that check: " + missing.join(", ") + "." : ""}` :
-    x.state === "waiting" || x.writtenOffline ? `Waiting for its check${missing.length ? " (" + missing.join(", ") + " not run yet)" : ""}.` : "";
-  const pusher = x.pushedBy ? `${x.pushedBy} checks it again` : "It is checked again";
-  const next = ["dropped", "superseded"].includes(x.state) ? "" : hold ? `The issue is on hold: ${String(hold.line || hold.reason || "").replace(/\.$/, "")}. When it is built again, the builder starts from this patch. ${pusher} before anything is pushed.` :
-    queued ? `The issue is in the build queue: the builder starts from this patch. ${pusher} before anything is pushed.` : `${pusher} before anything is pushed.`;
-  const out = providerOut(id);
-  const rest = out ? `${esc(prov)} is out of limit${out.until ? " until " + esc(when(out.until)) : ""}, so nothing is running on it now.` : "";
-  const det = [x.by ? `Written by ${esc(x.by)}${x.checker ? ", checked by " + esc(x.checker) : ""}.` : "", x.phase && x.phase !== x.status ? "Check said: " + esc(x.phase) : ""].filter(Boolean).join(" ");
-  return `<div class="item wide"><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${head}</div>${found ? `<div class="sub">${esc(found)}</div>` : ""}${next ? `<div class="sub">${refsL(next)}</div>` : ""}${rest ? `<div class="sub" style="color:var(--dim)">${rest}</div>` : ""}${det ? `<details class="more"><summary>Details</summary><div class="sub">${det}</div></details>` : ""}</div><span></span></div>`;
+  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [], n = +x.n, job = S?.builderDetail?.job ?? S?.builder?.job;
+  const hold = (S?.builderDetail?.skipped ?? []).find((r) => +r.issue === n), queued = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build" && r.status !== "stuck");
+  const now = job?.kind === "build" && +job.target === n, title = x.title ?? hold?.title ?? queued?.title ?? (now ? job.title : "") ?? "";
+  // One pill and one sentence: what happens to it. The dates, the check and who wrote it are in Details.
+  const [cls, pill, say] = x.state === "dropped" ? ["mute", "Not used", "Dropped: it will not be used."] : x.state === "superseded" ? ["mute", "Replaced", "Replaced by newer work: it will not be used."]
+    : now ? ["info", "Finishing", "The builder is finishing it now, from this code."]
+    : hold ? ["warn", "Waiting", `${String(hold.line || hold.reason || "The issue is on hold").replace(/\.$/, "")}. After that the builder goes on from this code.`]
+    : queued ? ["info", "Queued", "In the build queue. The builder goes on from this code, then opens the PR."]
+    : ["mute", "Saved", "The builder goes on from this code at one of its next checks."];
+  const status = String(x.status ?? x.phase ?? "").trim().replace(/\.$/, ""), out = providerOut(id);
+  const found = x.checkedAt || x.state === "checked" || (!x.writtenOffline && status) ? `Checked${x.checkedAt ? " " + sinceText(x.checkedAt) : ""}${status ? ": " + status.toLowerCase() : ""}.${missing.length ? " Not run in that check: " + missing.join(", ") + "." : ""}`
+    : `Waiting for its check${missing.length ? " (" + missing.join(", ") + " not run yet)" : ""}.`;
+  const det = [`Written by ${x.by || prov}${x.at ? ", saved " + sinceText(x.at) : ""}.`, patchOld(x) ? "" : found, x.checker ? `Checked by ${x.checker}.` : "", patchOld(x) ? "" : `${x.pushedBy ? x.pushedBy + " checks it again" : "It is checked again"} before anything is pushed.`,
+    out ? `${prov} is used up${out.until ? " until " + when(out.until) : ""}.` : ""].filter(Boolean);
+  return `<div class="item"><span class="pill ${cls}">${pill}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${isL(x.n)} ${esc(title)}</div><div class="sub">${refsL(say)}</div><details class="more" data-review-key="patch:${esc(x.n)}"><summary>Details</summary><div class="sub">${det.map(esc).join(" ")}</div></details></div><span></span></div>`;
 }
 function savedPatches() {
   const list = S?.builderChecks ?? []; if (!list.length) return "";
-  const fresh = list.filter((x) => !patchOld(x)), old = list.filter(patchOld);
-  const oldBlock = old.length ? `<details class="more"><summary>${fresh.length ? `Older saved patches (${old.length})` : `${plural(old.length, "older patch", "older patches")} saved on this PC, not pushed`}: more than a day old or no longer used</summary><div class="list">${old.map(checkRow).join("")}</div></details>` : "";
-  return fresh.length ? `<h3>Patches saved on this PC, not pushed</h3><div class="list" aria-label="Saved patches">${fresh.map(checkRow).join("")}${oldBlock}</div>` : `<div style="margin-top:8px">${oldBlock}</div>`;
+  const live = list.filter((x) => !patchOld(x)), old = list.filter(patchOld);
+  const oldBlock = old.length ? `<details class="more" data-review-key="patches-old"><summary>${plural(old.length, "saved patch", "saved patches")} no longer used</summary><div class="list">${old.map(checkRow).join("")}</div></details>` : "";
+  return (live.length ? `<h3 style="margin:16px 0 2px;font-size:14px">Started, not finished</h3><div class="small dim" style="margin-bottom:4px">Code saved on this PC. Each one becomes a PR when it is finished and checked.</div><div class="list" aria-label="Started, not finished">${live.map(checkRow).join("")}</div>` : "") + oldBlock;
 }
 // ---- My PRs (2.31): one plain status per open PR, shown in Builder > Your PRs ---------------------------------------
 // From the GitHub snapshot (prs, prFollowUp.rows) joined by PR with what the builder knows (builderDetail.openPrs wait and
@@ -1902,7 +1902,7 @@ function builder(x) {
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
   if (!d.job) builder.noteOpen = false; // the note box belongs to one running job
   $("bldNoteRow").hidden = !d.job || !builder.noteOpen;
-  V("bldJob").html = job ? jobRow(job) + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">Tell this job something</button></div>` : "") : local ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
+  V("bldJob").html = job ? jobRow(job) + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">Tell this job something</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
