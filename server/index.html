@@ -1754,7 +1754,7 @@ function progressSummary() {
 function followUp() {
   const f = S.prFollowUp ?? {}, stale = notLive();
   const rows = f.rows ?? [];
-  const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank === 0).length, needs = sts.filter((x) => x.rank === 1).length;
+  const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank <= 0).length, needs = sts.filter((x) => x.rank === 1).length;
   const newest = Math.max(...rows.map((r) => (typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? "")) || 0), 0);
   $("prsCard").hidden = !f.available && !rows.length;
   tabNone("builder", "prs", !rows.length);
@@ -1765,7 +1765,7 @@ function followUp() {
   // Two lines per PR: its state and title, then what happens next or who must act. The rest is in Details.
   // Order: what needs you, then what is moving, then what waits on someone else; drafts fold at the end.
   const GROUPS = [[1, "Needs you"], [0, "Moving"], [2, "Waiting"]];
-  const byPos = (a, b) => (prStatus(a).pos - prStatus(b).pos) || (+b.n - +a.n);
+  const byPos = (a, b) => (Math.min(prStatus(a).rank, 0) - Math.min(prStatus(b).rank, 0)) || (prStatus(a).pos - prStatus(b).pos) || (+b.n - +a.n);
   const drafts = rows.filter(p => prStatus(p).rank >= 3);
   const link = (p) => lk(p.url ?? linkTo(UI.links?.pr, repoOfRow(p), p.n), esc(refText("pr", p.n, repoOfRow(p))));
   const draftRow = (p) => '<div class="item"><span class="pill mute">Draft</span><div><div class="title2">' + link(p) + " " + esc(p.title ?? "") + '</div>' + noteFold(prStatus(p)) + '</div><div class="meta stamp">' + esc(checkedAgo(p)) + '</div></div>';
@@ -1780,7 +1780,7 @@ function followUp() {
       + '<div class="prnext"><span class="sub">' + esc(next) + '</span><details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
   };
   // What waits on someone else is not yours to act on: it folds to one line.
-  V("followRows").html = GROUPS.map(([k, t]) => { const g = rows.filter((p) => prStatus(p).rank === k).sort(byPos); return !g.length ? "" : k === 2 ? `<details class="more" data-review-key="prs:waiting"><summary>${plural(g.length, "PR")} waiting on someone else</summary>${g.map(row).join("")}</details>` : `<div class="skwho">${t} (${g.length})</div>` + g.map(row).join(""); }).join("")
+  V("followRows").html = GROUPS.map(([k, t]) => { const g = rows.filter((p) => k === 0 ? prStatus(p).rank <= 0 : prStatus(p).rank === k).sort(byPos); return !g.length ? "" : k === 2 ? `<details class="more" data-review-key="prs:waiting"><summary>${plural(g.length, "PR")} waiting on someone else</summary><div class="list">${g.map(row).join("")}</div></details>` : `<div class="skwho">${t} (${g.length})</div>` + g.map(row).join(""); }).join("")
     + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")
     || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
@@ -1845,7 +1845,7 @@ function savedPatches() {
 // own note sits behind "Builder's note".
 const samePr = (a, b) => +a.n === +b.n && (!a.url || !b.url || a.url === b.url);
 const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held" };
-// rank: -1 = a job is on it now, 0 = moving, 1 = needs someone, 2 = waits for review, 3 = draft or parked.
+// rank: -1 = a job is on it now, 0 = moving, 1 = needs you, 2 = waits on someone else, 3 = draft or parked.
 function prStatus(r) {
   const snap = (S?.prs ?? []).find((x) => samePr(x, r)) ?? {}, p = { ...snap, ...r };
   const local = (S?.builderDetail?.openPrs ?? []).find((x) => samePr(x, r)) ?? {};
@@ -1857,11 +1857,20 @@ function prStatus(r) {
   const s = (tone, label, next, rank) => ({ tone, label, next, rank, note, pos: +q?.pos || 99 });
   if (job) return s("info", `${PR_KIND[job.kind] ?? "Working"} now`, `The builder is on it now${job.step ? ": " + job.step : ""}${job.elapsed != null ? `, ${job.elapsed} min in` : ""}.${job.kind === "fix" && approved ? " It merges after this if CI stays green." : ""}`, -1);
   if (local.held) return s("warn", "Held", "The builder leaves it alone until a person acts:", 1);
+  // Whose move it is (waitsOn, askedAgain): fields from the brain and GitHub. What another person or the builder does next is not yours.
+  const w = local.waitsOn && typeof local.waitsOn === "object" ? local.waitsOn : {}, whoOf = (x) => typeof x === "string" && x ? x : "";
+  const asked = (p.changesBy ?? []).length > 0 && p.changesBy.every((x) => (p.askedAgain ?? []).includes(x));
   if (q) return s("info", q.kind === "merge" ? "Merge queued" : "Fix queued", `${approved && q.kind !== "merge" ? "Approved. " : ""}A ${q.kind === "merge" ? "merge" : "fix"} job is queued for it${q.pos ? ` (number ${+q.pos} in the build queue)` : ""}${q.kind !== "merge" && approved ? ", then it merges" : ""}.`, 0);
   if (p.draft) return s("mute", "Draft", "Nothing merges while it is a draft.", 3);
+  if (w.kind === "blocker" || w.kind === "person") return s("mute", "Blocked", `Waits on ${[whoOf(w.who), whoOf(w.label)].filter(Boolean).join(", ") || "someone else"}. The builder goes on when that is done.`, 2);
+  if (w.kind === "pr") return s("mute", `Waits on PR ${+w.n}`, `PR ${+w.n} fixes its red checks. The builder takes the fix in when it merges.`, 2);
+  if (w.kind === "builder") return s("info", "Builder's next", "Something new came up on it. The builder takes it at a coming check.", 0);
   if (p.mergeable === "CONFLICTING") return s("bad", "Merge conflict", "Needs the base branch merged in or a fix before anything else.", 1);
   if (p.ci === "red") return s("bad", "CI red", "A check failed. It needs a fix before it can merge.", 1);
   if (p.ci === "waiting") return s("info", "Waiting for CI", "Checks are still running on the latest push.", 0);
+  if (w.kind === "ci" && p.ci === "none") return s("info", "Waiting for CI", "The builder took a fix in. The checks start next.", 0);
+  if (asked) return s("mute", "Asked again", `${p.changesBy.join(", ")} asked for changes and ${p.changesBy.length > 1 ? "are" : "is"} asked to look again.`, 2);
+  if (w.kind === "approval") return s("mute", "Needs approval", "Waits for a reviewer to approve the latest commit.", 2);
   if (p.decision === "CHANGES_REQUESTED") return s("warn", "Changes asked", `A reviewer asked for changes${(p.changesBy ?? []).length ? " (" + p.changesBy.join(", ") + ")" : ""}.`, 1);
   if (p.unresolvedThreads > 0) return s("warn", plural(p.unresolvedThreads, "open thread"), "Review threads must be answered and resolved before it can merge.", 1);
   if (r.state === "ready") return followStatus(r) === "ready" ? s("ok", "Ready to merge", "Approved, green and clean. The builder merges it at its next check.", 0)

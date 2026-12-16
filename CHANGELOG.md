@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Your PRs: "needs you" counts only PRs where the next move is yours. A PR blocked on someone, one whose reviewers are asked to look again, or one that needs a fresh approval now waits on that person by name, and a new red check the builder has not taken yet counts as moving. The PR a job is on right now leads Moving; it used to be missing from the list.
+
 - Accounts: an account you switched off has **Turn on** on its row, and opening a row shows **Use for jobs** (auto, prefer, avoid, off) first. It was two folds deep.
 
 - Builder: code an agent saved but has not pushed shows as **Started, not finished**, one row per issue: being finished now, queued, or what it waits on. It used to be said twice, without the issue or the reason, and hid after a day.

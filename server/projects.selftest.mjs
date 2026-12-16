@@ -1,4 +1,4 @@
-import {validRepo,projects,change,readRepo,reviewFile} from "./projects.mjs";
+import {validRepo,projects,change,readRepo,reviewFile,reviewFacts} from "./projects.mjs";
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -22,6 +22,11 @@ assert.equal(reviewFile([...rows,rows[1]],"run-stamp-b-7.log"),null);
 const data=await readRepo("org/b",async ([k])=>k==="issue"?[{number:7,labels:[{name:"Blocked"}]},{number:9,labels:[]},{number:10,labels:[],title:"[Design] frame"}]:k==="pr"?[{number:7,closingIssuesReferences:[{number:9}]}]:{nameWithOwner:"org/b",defaultBranchRef:{name:"stable"}});
 assert.equal(data.assigned[0].hold,"Blocked");assert.equal(data.assigned[1].hold,"Linked PR open");
 assert.equal(data.prs[0].url,"https://github.com/org/b/pull/7");assert.equal(data.branch,"stable");assert.equal(data.assigned[2].hold,"Design tools required");
+const answer={data:{viewer:{pullRequests:{nodes:[
+  {number:7,repository:{nameWithOwner:"Org/b"},reviewRequests:{nodes:[{requestedReviewer:{login:"sam"}},{requestedReviewer:{}}]},latestOpinionatedReviews:{nodes:[{state:"CHANGES_REQUESTED",author:{login:"sam"}},{state:"CHANGES_REQUESTED",author:{login:"lee"}},{state:"APPROVED",author:{login:"kim"}}]}},
+  {number:8,repository:{nameWithOwner:"org/other"}}]}}}};
+assert.deepEqual([...reviewFacts(answer,"org/b")],[[7,{changesBy:["sam","lee"],askedAgain:["sam"]}]]);
+assert.equal(reviewFacts(null,"org/b").size,0);
 console.log("Repository isolation checks passed");
 }finally{rmSync(dir,{recursive:true,force:true})}
 import {candidates,acceptable,prepare} from "../builder/project-worker.mjs";

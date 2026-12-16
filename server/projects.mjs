@@ -38,22 +38,36 @@ export function reviewFile(rows,id){
     validRepo(p.repo)&&/^[a-f0-9]{40}$/.test(p.head)&&id.endsWith("-"+p.n+".log"));
   return matches.length===1?id:null;
 }
+// Who asked for changes on your open PRs, and which of them you have asked to look again. One call for all repositories;
+// when it fails the PR keeps its plain "Changes asked".
+const MINE="query{viewer{pullRequests(states:OPEN,first:100){nodes{number repository{nameWithOwner} reviewRequests(first:50){nodes{requestedReviewer{...on User{login}}}} latestOpinionatedReviews(first:50){nodes{state author{login}}}}}}}";
+export function reviewFacts(answer,repo){
+  const out=new Map();
+  for(const p of answer?.data?.viewer?.pullRequests?.nodes??[]){
+    if(p?.repository?.nameWithOwner?.toLowerCase()!==repo.toLowerCase())continue;
+    const asked=new Set((p.reviewRequests?.nodes??[]).map(x=>x?.requestedReviewer?.login).filter(Boolean));
+    const changesBy=(p.latestOpinionatedReviews?.nodes??[]).filter(r=>r?.state==="CHANGES_REQUESTED").map(r=>r.author?.login).filter(Boolean);
+    out.set(p.number,{changesBy,askedAgain:changesBy.filter(x=>asked.has(x))});
+  }
+  return out;
+}
 export async function readRepo(repo,query=async args=>JSON.parse((await run("gh",args,{timeout:35000,windowsHide:true,maxBuffer:16<<20})).stdout)){
   if(!validRepo(repo))throw Error("Invalid project");
-  const [issues,pulls,meta]=await Promise.all([
+  const [issues,pulls,meta,mine]=await Promise.all([
     query(["issue","list","-R",repo,"--assignee","@me","--state","open","--limit","200","--json","number,title,labels,author,updatedAt"]),
     query(["pr","list","-R",repo,"--state","open","--limit","200","--json","number,title,author,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences"]),
-    query(["repo","view",repo,"--json","defaultBranchRef,viewerPermission,nameWithOwner"])
+    query(["repo","view",repo,"--json","defaultBranchRef,viewerPermission,nameWithOwner"]),
+    Promise.resolve().then(()=>query(["api","graphql","-f","query="+MINE])).catch(()=>null)
   ]);
   if(meta.nameWithOwner.toLowerCase()!==repo.toLowerCase()||!meta.defaultBranchRef?.name)throw Error("Repository identity changed");
   const branch=meta.defaultBranchRef.name;
-  const checkedAt=new Date().toISOString();
+  const checkedAt=new Date().toISOString(), facts=reviewFacts(mine,repo);
   const prs=pulls.map(p=>{
     const checks=(p.statusCheckRollup??[]).map(c=>c.conclusion||c.state||c.status);
     const ci=!checks.length?"none":checks.some(x=>["FAILURE","ERROR","TIMED_OUT","CANCELLED"].includes(x))?"red":checks.every(x=>x==="SUCCESS")?"green":"waiting";
     return {repo,n:p.number,title:p.title,author:p.author?.login,head:p.headRefOid,base:p.baseRefName,defaultBranch:branch,
       url:"https://github.com/"+repo+"/pull/"+p.number,checkedHead:p.headRefOid,checkedAt,checkedBase:p.baseRefName,
-      ci,decision:p.reviewDecision,draft:p.isDraft,mergeable:p.mergeable,expectedBase:branch};
+      ci,decision:p.reviewDecision,draft:p.isDraft,mergeable:p.mergeable,expectedBase:branch,...(facts.get(p.number)??{})};
   });
   const assigned=issues.map(i=>{
     const blocked=i.labels.some(l=>/blocked|needs review|on hold|wontfix|do not build|needs decision/i.test(l.name));

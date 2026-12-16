@@ -96,6 +96,16 @@ assert.equal(st(5, { state: "ready", checkedAt: isoAgo(1) }).label, "Approved an
 assert.equal(st(6).label, "Needs approval");
 assert.equal(st(7).label, "Held"); assert.equal(st(7).note, "Held: waits for a second look.");
 assert.equal(st(8).label, "2 open threads");
+// Whose move: what waits on another person or the builder never counts as yours.
+const who = patchFns({ builderDetail: { openPrs: [{ n: 1, waitsOn: { kind: "blocker", label: "issue 9", who: "Sam" } }, { n: 2, waitsOn: { kind: "pr", n: 5 } }, { n: 3, waitsOn: { kind: "builder" } }, { n: 4, waitsOn: { kind: "ci" } }, { n: 5, waitsOn: { kind: "approval" } }, { n: 6, waitsOn: { kind: "you" } }, { n: 7, held: "x", waitsOn: { kind: "builder" } }] } }).prStatus;
+const wh = (n, extra) => { const x = who({ ...base, n, ...extra }); return [x.label, x.rank]; };
+assert.deepEqual(wh(1, { ci: "green", unresolvedThreads: 1 }), ["Blocked", 2]); assert.equal(who({ ...base, n: 1 }).next, "Waits on Sam, issue 9. The builder goes on when that is done.");
+assert.deepEqual(wh(2, { ci: "red" }), ["Waits on PR 5", 2]); assert.deepEqual(wh(3, { ci: "red" }), ["Builder's next", 0]);
+assert.deepEqual(wh(4, { ci: "none", decision: "APPROVED" }), ["Waiting for CI", 0]); assert.deepEqual(wh(5, { ci: "green", decision: "", unresolvedThreads: 2 }), ["Needs approval", 2]);
+assert.deepEqual(wh(6, { ci: "red" }), ["CI red", 1]); assert.deepEqual(wh(7, {}), ["Held", 1]);
+assert.deepEqual(wh(8, { ci: "none", decision: "CHANGES_REQUESTED", changesBy: ["sam", "lee"], askedAgain: ["sam", "lee"] }), ["Asked again", 2]);
+assert.deepEqual(wh(8, { ci: "none", decision: "CHANGES_REQUESTED", changesBy: ["sam", "lee"], askedAgain: ["sam"] }), ["Changes asked", 1], "one reviewer not asked again is still yours");
+assert.deepEqual(wh(8, { mergeable: "CONFLICTING", decision: "CHANGES_REQUESTED", changesBy: ["sam"], askedAgain: ["sam"] }), ["Merge conflict", 1], "a conflict is yours even while a reviewer looks");
 assert.ok(!/step \d|R\d\b/.test(page.slice(page.indexOf("function prStatus"), page.indexOf("const checkedAgo"))), "no internal codes in PR states");
 assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && page.includes("SK_TOP = 5"), "hold rows: one action and a More menu, top 5");
 // b4: Skipped is grey; b6: next run says today or tomorrow; b8: the queue comes before the folded repositories and sync.
@@ -105,6 +115,7 @@ const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-accoun
 assert.ok(bp.indexOf('id="bldJob"') > 0 && bp.indexOf('id="bldJob"') < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
 // Your PRs: grouped by what they need (needs you, moving, waiting), two lines per PR, the rest in Details.
 const fu = page.slice(page.indexOf("function followUp()"), page.indexOf("function projectInfo("));
+assert.ok(fu.includes("k === 0 ? prStatus(p).rank <= 0"), "the PR a job is on now is listed under Moving");
 assert.ok(/\[\[1, "Needs you"\], \[0, "Moving"\], \[2, "Waiting"\]\]/.test(fu) && fu.includes("<summary>Details</summary>") && fu.includes('refText("pr", p.n'), "Your PRs: needs you first, two lines, details folded");
 // x1: technical lines are recognised and common review lines are put in words; x2: repeats fold across other lines.
 const act = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ plainEvent, foldRepeats })", { dayKey: (t) => String(t).slice(0, 10) });
