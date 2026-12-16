@@ -182,6 +182,7 @@ export function steerPlan(accounts, { now = Date.now(), settings = {}, timeZone,
     if (a.off) next = 'Switched off for jobs.';
     else if (j.no && (a.onlyLowRisk || /low-risk/.test(j.no))) next =l.leaves > 0.05 ? `Takes low-risk reviews first: about ${pc(l.leaves)} of its credits would be left at the reset.` : 'Takes low-risk reviews while it keeps pace with its credits.';
     else if (j.no && Array.isArray(a.kinds) && !a.kinds.includes(probe.kind)) next = `Takes only ${a.kinds.join(', ')} jobs${l.leaves > 0.05 ? `: about ${pc(l.leaves)} would be left at the reset at this pace` : ''}.`;
+    else if (l.used != null && l.used >= (a.week?.cap ?? 1) - 0.005) next = `Used up${l.resetsAt ? `. Takes work again after its reset, ${day(l.resetsAt, timeZone)}` : ''}.`;
     else if (j.no) next = `Takes no new work now: ${j.no}.`;
     else if (l.runsOutAt) next = `Gets less new work: at this pace it runs out ${day(l.runsOutAt, timeZone)}, before its reset.`;
     else if (rank === 0) next = `First in line for new work: ${pc(1 - (l.used ?? 0))} left${l.resetsAt ? ` until ${day(l.resetsAt, timeZone)}` : ''}${l.leaves > 0.02 ? `, about ${pc(l.leaves)} would be lost at this pace` : ''}.`;

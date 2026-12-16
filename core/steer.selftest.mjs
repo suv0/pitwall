@@ -86,7 +86,7 @@ assert.deepEqual(plan.map((p) => p.id), ['P', 'R', 'codex', 'Q']);
 const R = plan.find((p) => p.id === 'R');
 assert.equal(R.rank, 1); assert.match(R.next, /^First in line for new work: 78% left until/);
 assert.match(plan.find((p) => p.id === 'P').next, /Keeps \d+% for your own chats\./);
-assert.match(plan.find((p) => p.id === 'codex').next, /^Takes no new work now: week used \(100%\)\./);
+assert.match(plan.find((p) => p.id === 'codex').next, /^Used up\. Takes work again after its reset/);
 assert.equal(plan.find((p) => p.id === 'Q').next, 'Switched off for jobs.');
 // an account that takes only some kinds of work says what it takes, not "takes no new work"
 const narrowPlan = steerPlan([acct('A', 0.3, 100), { ...acct('S', 0.1, 400, { rate: 0.0005 }), kinds: ['review'], onlyLowRisk: true }, { ...acct('D', 0.1, 100), kinds: ['review'] }], { now: NOW, timeZone: 'UTC' });
