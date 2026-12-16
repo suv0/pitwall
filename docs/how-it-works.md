@@ -149,7 +149,7 @@ The page has these parts:
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
 - **Working on**: the running job, with its log. **Send note** gives the running job an instruction, which it reads between steps. It works only while a job runs.
 - **Build next**: type an issue number to put that issue first.
-- **My PRs** (at the top): one row per open PR of yours, with its state in a few words (Fixing now, Fix queued, Ready to merge, Waiting for CI, CI red, Merge conflict, Changes asked, open threads, Held, Needs approval), what happens next and when GitHub was last checked. A PR the builder is working on comes first; drafts fold into one line.
+- **Your PRs** (under Working on): one row per open PR of yours, with its state in a few words, what happens next and when GitHub was last checked. See [Your PRs](#your-prs).
 - **Patches saved on this PC, not pushed**: a patch a coding agent wrote earlier and nothing has pushed. Each row says when it was saved, what its own check found and when, and what happens next: usually the issue is on hold, and when it is built again the builder starts from the patch and checks it before anything is pushed. If the agent's provider is out of limit, the row says so: nothing is running on it. Patches older than a day fold away.
 - **Recent jobs**: finished jobs with their result and how long they took. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
@@ -277,9 +277,9 @@ With no brain set, the panel opens on **Setup**: check the tools, save your proj
 
 On the Builder page, under Working on. Every open PR the brain reports gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge (with its place in the Build queue), held by the builder (with its reason), merge conflict, CI red, waiting for CI, changes asked, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. The first thing that blocks a PR shows on its row, the rest under "All checks and blockers". PRs are grouped by repository, the ones with work on them first; drafts fold at the end. This list used to be a page of its own, PR follow-up; old links to it open here.
 
-**Latest PR work** shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
+**Latest PR work** (on the Overview, under Running now) shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
 
-**Provider limits** means a provider has limited capacity while the switch remains on. Depending on your controller, another provider can still inspect feedback or prepare local fixes. Required checks still apply before publication. Accounts shows the latest available usage. An unavailable reading does not mean zero usage.
+**Some accounts full** (a note next to a switch) means some accounts have no room while the switch stays on. Depending on your controller, another provider can still inspect feedback or prepare local fixes. Required checks still apply before publication. Accounts shows the latest available usage. An unavailable reading does not mean zero usage.
 
 - **Reviews** looks at other people's eligible pull requests and shows review work in progress.
 - **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in Your PRs instead of starting the same issue again.
