@@ -112,4 +112,14 @@ assert.deepEqual((await run({...base,...C},{},{job:{key:"org/z#9",repo:"org/z"}}
 // The owner hears about the same business point once, whatever happens to the commit or the checks.
 const k1=go({...paid,reviews:[asks]},{},money).key;
 assert.equal(go({...paid,...red,head:OLD,reviews:[asks]},{},money).key,k1);
+// What a job leaves to the owner holds the PR until the owner speaks: no review request, no merge, no second job.
+r=await run({...base,reviews:[asks]});
+assert.deepEqual(finish(r.st,{outcome:"fixed",decisions:[{point:"Which name do we use?"},"Keep the limit?"," "]},T).decisions,["Which name do we use?","Keep the limit?"]);
+const open1=r.st.prs["org/any#1"];
+let dd=decide({...base,reviews:[asks],comments:[{by:"me",at:ago(1),body:"Typos fixed"}]},open1,o);
+assert.equal(dd.do,"wait");assert.equal(dd.on,"you");assert.equal(dd.request,undefined);assert.match(dd.why,/2\).*Which name/);
+assert.equal(decide(base,open1,o).on,"you");
+assert.equal(decide({...base,...C},open1,o).do,"update");
+assert.equal(decide({...base,comments:[{by:"ann",at:ago(-1),body:"And a typo here"}]},open1,{...o,now:T+2*3600000}).do,"fix");
+assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first name"}]},open1,o).do,"merge");
 console.log("Repository PR lane checks passed");

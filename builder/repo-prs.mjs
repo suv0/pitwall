@@ -60,6 +60,9 @@ export function decide(pr,s={},options={}){
     const spoken=Math.max(newest,0,...left.map(t=>at(t.comments.at(-1))));
     return {do:"fix",why,key,conflict,mergeOnly:business,spoken,onlyRed};
   }
+  // Decisions a job left for the owner: nobody is asked to look again and nothing merges until the owner has spoken.
+  if(s.decisions?.length&&![...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)].some(x=>x.by===o.me&&at(x)>Date.parse(s.decisionsAt)))
+    return wait("Your decision"+(s.decisions.length>1?"s ("+s.decisions.length+")":"")+": "+s.decisions.join(" | "),"you");
   if(asked.length)return wait("Answered; waits for "+names(asked)+" to look again","person",
     {request:asked.map(x=>x.by).filter(x=>!(pr.requested??[]).includes(x))});
   if(open.length)return wait(open.length+" answered thread"+(open.length>1?"s":"")+" not resolved yet","person");
@@ -156,7 +159,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
   return report;
 }
 // Ends a fix job that is over. result: what it wrote, or null when it died.
-export function finish(state,result){
+export function finish(state,result,now=Date.now()){
   const job=state.job;if(!job)return null;
   const s=state.prs[job.key]??={};
   const ok=["fixed","nothing to do"].includes(result?.outcome);
@@ -164,6 +167,8 @@ export function finish(state,result){
   s.waitsOn=result?.alert?"you":ok?"person":"you";
   if(ok&&job.spoken)s.handled=Math.max(s.handled??0,job.spoken);
   s.retry=ok||result?.alert?null:job.try;
+  const open=(Array.isArray(result?.decisions)?result.decisions:[]).map(d=>String(d?.point??d).replace(/\s+/g," ").trim().slice(0,300)).filter(Boolean).slice(0,20);
+  if(open.length){s.decisions=open;s.decisionsAt=new Date(now).toISOString()}
   delete state.job;
-  return {key:job.key,ok,note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
+  return {key:job.key,ok,decisions:open,note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
 }
