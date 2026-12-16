@@ -31,7 +31,7 @@ async function check(browser, width) {
     S.prFollowUp = {available:true, rows:[{n:8,repo:"example/project",title:"Menu",state:"unknown",
       url:"https://github.com/example/project/pull/8", unknowns:["Branch protections not verified"],
       nextAction:"Working on feedback now. <img src=x>"}]};
-    location.hash = "#follow-up";
+    location.hash = "#builder/prs";
     render();
   });
   const row = page.locator("#followRows .item").first();

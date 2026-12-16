@@ -98,7 +98,7 @@ assert.ok(page.includes('class="skmenu"') && page.includes("data-skall=") && pag
 // b4: Skipped is grey; b6: next run says today or tomorrow; b8: the queue comes before the folded repositories and sync.
 assert.ok(page.includes('["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute"'), "Skipped is neutral");
 assert.ok(page.includes('"tomorrow" : "today"') && !page.includes("next automatic run"), "next run today or tomorrow");
-const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-follow-up"'));
+const bp = page.slice(page.indexOf('id="p-builder"'), page.indexOf('id="p-accounts"'));
 assert.ok(bp.indexOf("Working on") < bp.indexOf('id="bldUpH"') && bp.indexOf('id="bldUpH"') < bp.indexOf('id="bldRecent"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="syncCard"') && bp.indexOf('id="bldRecent"') < bp.indexOf('id="projectCard"'), "builder order: running, queue, holds, recent, then folds");
 // f3: follow-up rows grouped by repository; each row says only "PR n".
 assert.ok(page.includes('"PR " + (+p.n)') && page.includes("grouped by repository"), "follow-up grouped by repo");
