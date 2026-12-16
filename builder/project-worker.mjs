@@ -7,7 +7,7 @@ const hash=s=>createHash("sha256").update(s).digest("hex");
 export function candidates(row,login,mode="draft"){
   if(row.partial)return [];
   return [
-    ...row.prs.filter(p=>p.author===login&&!p.draft&&p.base===row.branch&&
+    ...(mode==="build"?[]:row.prs).filter(p=>p.author===login&&!p.draft&&p.base===row.branch&&
       (p.decision==="CHANGES_REQUESTED"||p.ci==="red"||p.mergeable==="CONFLICTING")&&/^[a-f0-9]{40}$/.test(p.head))
       .map(p=>({kind:"pr",n:p.n,version:p.head})),
     ...row.assigned.filter(i=>!i.hold&&(i.author===login||mode==="build")&&Number.isFinite(Date.parse(i.updated)))
@@ -40,7 +40,7 @@ export async function prepare({dir,login,enabled,claim,release,build,publish,ins
     const state=existsSync(file)?JSON.parse(readFileSync(file,"utf8")):{};
     const queue=[];
     const active=(repo,mode,base)=>enabled()&&projects(dir).some(p=>p.repo===repo&&p.mode===mode&&p.base===base)&&(mode==="draft"||typeof publish==="function");
-    const list=projects(dir).filter(x=>x.mode!=="monitor").sort((a,b)=>(state[a.repo]?.at||"").localeCompare(state[b.repo]?.at||""));
+    const list=projects(dir).filter(x=>["draft","build"].includes(x.mode)).sort((a,b)=>(state[a.repo]?.at||"").localeCompare(state[b.repo]?.at||""));
     for(const {repo,mode,base} of list){
       if(!active(repo,mode,base))continue;
       let row;

@@ -29,7 +29,7 @@ jobs:
       - name: Review timing and log privacy
         run: node core/review-progress.selftest.mjs
       - name: Repository isolation
-        run: node server/projects.selftest.mjs
+        run: node server/projects.selftest.mjs && node builder/repo-prs.selftest.mjs
       - name: Page wording and time rules
         run: node server/page.selftest.mjs
       - name: Project routing and discussion completeness

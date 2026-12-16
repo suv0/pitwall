@@ -433,7 +433,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
         return {ok:true,output:"Repository list updated."};
       }catch(e){return {ok:false,output:e.message}}
     }
-    const steps = { quick: () => quick(body), buildProject:()=>projectAction("build"),addProject:()=>projectAction("add"),removeProject:()=>projectAction("remove"),monitorProject:()=>projectAction("monitor"),draftProject:()=>projectAction("draft"),unwatch, watch: () => watch(body), check: () => status(true), save: () => save(body), clone: () => clone(body), dry, enable, disable };
+    const steps = { quick: () => quick(body), buildProject:()=>projectAction("build"),addProject:()=>projectAction("add"),removeProject:()=>projectAction("remove"),monitorProject:()=>projectAction("monitor"),draftProject:()=>projectAction("draft"),followProject:()=>projectAction("follow"),unwatch, watch: () => watch(body), check: () => status(true), save: () => save(body), clone: () => clone(body), dry, enable, disable };
     if (!Object.hasOwn(steps,step)) return { code: 400, body: { ok: false, output: "unknown setup step" } };
     if(readConfig().primaryRepo&&["enable","disable","watch","unwatch","save","clone","dry","quick"].includes(step))return {code:409,body:{ok:false,output:"Primary repository managed by the existing controller."}};
     if (busy) return { code: 409, body: { ok: false, output: `Still busy with "${busy}". Wait for it to finish.` } };
