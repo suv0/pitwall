@@ -59,7 +59,7 @@ const CATALOG = [
   { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
-  { key: "builder.stuck.hours", section: "PRs that stop moving", label: "Hours without progress before the alarm", help: "A PR that shows the same state this long is jammed: a queued fix moves up, and a PR no rule can move gets a card, or a job when stuck.unstick is on in the local config file. A PR that waits on people or on another PR gets a day first. Approvals are never chased.", type: "num", default: 2, min: 1, max: 168, unit: "hours" },
+  { key: "builder.stuck.hours", section: "PRs that stop moving", label: "Hours without progress before the alarm", help: "A PR that shows the same state this long is jammed: a queued fix moves up, and a PR no rule can move gets a card, or a job when stuck.unstick is on in the local config file. A PR that waits on people, on another PR or on running CI gets a day first. Approvals are never chased.", type: "num", default: 2, min: 1, max: 168, unit: "hours" },
   { key: "builder.stuck.perDay", section: "PRs that stop moving", label: "Unstick jobs in 24 hours", help: "How many jobs may look into jammed PRs in a day, over all PRs. Used only with stuck.unstick on in the local config file.", type: "num", default: 6, min: 1, max: 50, unit: "jobs" },
   ...CI_ROWS,
   { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
@@ -276,16 +276,16 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
     const mine = pickedOption(p, control.jamPick?.[n]);
     if (mine) needsYou.push({ severity: "medium", owner: "auto", text: `PR ${n}: you chose "${mine.title}".`, status: `${mine.what} ${busy ? "A job is on it now." : "The builder carries it out at its next check."}`, since: mine.at, actions: [open] });
     else needsYou.push({ key: `jam:${cfg.repo}#${n}:${c.at}`, severity: "high", owner: "you", text: `PR ${n} needs your choice: ${c.question}`, since: c.at,
-      status: "A job looked into why this PR was stuck and found more than one way out. Your other PRs keep moving.",
+      status: `A job looked into why this PR was stuck and found more than one way out. Your other PRs keep moving.${p.unstuckNote?.failed ? ` The last pick did not work out: ${p.unstuckNote.text}` : ""}`,
       notes: c.options.map((o, i) => `${i + 1}. ${o.title}${i === c.pick ? " (recommended)" : ""}: ${o.what}${o.risk ? ` Risk: ${o.risk}` : ""}`),
       actions: [...c.options.map((o, i) => ({ label: o.title, verb: "jam-pick", args: [n, String(i)], ...(i === c.pick ? { primary: true } : {}) })), open] });
     continue;
   }
   // No card while a job is on it or about to be, for a queued fix, or beside an alert about the same PR.
   const kind = p.jam?.kind, alerted = Object.entries(state.alerts ?? {}).some(([k, a]) => new RegExp(`^(?!issue-|run-build-)[a-z-]+-${n}-`).test(k) && Date.now() - Date.parse(a.at) < 2 * 864e5);
-  if (!["stuck", "people"].includes(kind) || !jammed(p, cfg.stuck) || busy || alerted || (cfg.stuck.unstick === true && p.trusted && mayUnstick(p, state.prs, cfg.stuck))) continue;
-  const looked = p.unstuckNote?.head === p.head ? `A job looked into it: ${p.unstuckNote.text}` : cfg.stuck.unstick === true ? "" : "No job looks into it: stuck.unstick is off in the builder's config file.";
-  needsYou.push({ key: `jam:${cfg.repo}#${n}`, severity: "medium", owner: kind === "people" ? "info" : "you", text: `PR ${n} has not moved for ${Math.floor(jamHoursOf(p))} hours: ${p.title ?? ""}`, status: [`It says: ${p.wait}.`, looked].filter(Boolean).join(" "), since: p.jam.since, actions: [open] });
+  if (kind === "queue" || !jammed(p, cfg.stuck) || busy || alerted || (cfg.stuck.unstick === true && p.trusted && mayUnstick(p, state.prs, cfg.stuck))) continue;
+  const looked = p.unstuckNote?.head === p.head ? `A job looked into it: ${p.unstuckNote.text}` : cfg.stuck.unstick === true || !["stuck", "people"].includes(kind) ? "" : "No job looks into it: stuck.unstick is off in the builder's config file.";
+  needsYou.push({ key: `jam:${cfg.repo}#${n}`, severity: "medium", owner: ["people", "running"].includes(kind) ? "info" : "you", text: `PR ${n} has not moved for ${Math.floor(jamHoursOf(p))} hours: ${p.title ?? ""}`, status: [`It says: ${p.wait}.`, looked].filter(Boolean).join(" "), since: p.jam.since, actions: [open] });
 }
 // Priorities and deadlines, from the last tick plus what you set since (no GitHub call here).
 let issuePriority;

@@ -115,6 +115,7 @@ const backoffFor = (kind, target) => { const r = state.retry[kind + ":" + target
 function undoStart(j) {
   const p = state.prs[j.target];
   if (j.kind !== "fix" || !p) return;
+  if (j.unstick && j.checked) return; // the job itself ran; only its check is tried again
   if (j.unstick) { p.unstuck = (p.unstuck ?? []).filter((u) => u.at !== j.unstick); return; } // it took no fix round
   if (j.failing && p.failHead === j.head) delete p.failHead;
   if (j.conflict && p.conflictHead === j.head) delete p.conflictHead;
@@ -128,14 +129,16 @@ function freeRound(j) {
 // An unstick job ended: it moved the PR, named the PR this one waits for, or left options for a card (jam.mjs). It has its
 // own caps, so it counts as no try and no fix round, and news on the PR stays news.
 function finishUnstick(p, j, result, outcome, note) {
+  const ended = ["fixed", "nothing-to-do"].includes(outcome), options = choiceFrom(result, j.head);
   if (j.chosen) p.choiceDone = j.chosen.at;
-  p.choice = choiceFrom(result, j.head);
-  const on = outcome === "nothing-to-do" && !p.choice ? waitsFor(result, j.target)[0] : null;
+  if (options || ended) p.choice = options; // a pick that failed leaves its options on the card, to pick again
+  const on = outcome === "nothing-to-do" && !options ? waitsFor(result, j.target)[0] : null;
   p.waitsOn = on ? { n: on, head: j.head } : null;
-  p.unstuckNote = { head: j.head, text: note || outcome };
-  if (["fixed", "nothing-to-do"].includes(outcome)) { p.fixedHead = j.head; p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null; }
+  p.unstuckNote = { head: j.head, text: note || outcome, failed: !ended };
+  // Not p.fixedHead: that mark lets a held merge be judged (merge.whenHeld), which only a real fix round may open.
+  if (ended) p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null;
   if (result?.branch) p.branch = result.branch;
-  log(`PR ${j.target}: the unstick job ${p.choice ? `left ${p.choice.options.length} options for you: ${p.choice.question}` : on ? `found that it waits for PR ${on}` : `ended ${outcome}`}`);
+  log(`PR ${j.target}: the unstick job ${options ? `left ${options.length} options for you: ${options.question}` : on ? `found that it waits for PR ${on}` : `ended ${outcome}`}`);
 }
 
 function finishJob(code) {
@@ -186,7 +189,7 @@ function finishJob(code) {
   // checkedBy: committed work waits for its check job; a finished check (unless it retries) leaves the queue.
   if (j.checked && !retry) state.checks = state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target)));
   if (j.checkBy && !j.checked && outcome === "committed" && !retry) {
-    state.checks = [...state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target))), { kind: j.kind, target: j.target, title: j.title, size: j.size ?? null, branch: result?.branch ?? j.branch ?? null, head: j.head ?? null, issueUpdatedAt: j.issueUpdatedAt ?? null, madeBy: `${j.provider}/${j.model}`, madeRun: j.runDir, checkBy: j.checkBy, at: now() }];
+    state.checks = [...state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target))), { kind: j.kind, target: j.target, title: j.title, size: j.size ?? null, branch: result?.branch ?? j.branch ?? null, head: j.head ?? null, issueUpdatedAt: j.issueUpdatedAt ?? null, madeBy: `${j.provider}/${j.model}`, madeRun: j.runDir, checkBy: j.checkBy, at: now(), red: j.red ?? [], ...(j.unstick ? { unstick: j.unstick, chosen: j.chosen ?? null } : {}) }];
     log(`${j.kind} ${j.target}: ${j.provider} committed on ${result?.branch ?? j.branch ?? "its branch"}; ${j.checkBy.accountLabel ?? j.checkBy.provider} ${j.checkBy.model} checks it before it is pushed`);
   }
   const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log, ...(j.checked ? { checked: j.checked } : {}) };
@@ -206,8 +209,10 @@ function finishJob(code) {
     if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
   } else {
     const p = state.prs[j.target];
+    if (p) p.jobEndedAt = now();
     if (retry) undoStart(j);
-    if (p && !retry && j.unstick) finishUnstick(p, j, result, outcome, entry.note);
+    if (p && !retry && j.unstick && outcome === "committed" && !j.checked) { /* its check job ends it */ }
+    else if (p && !retry && j.unstick) finishUnstick(p, j, result, outcome, entry.note);
     else if (p && !retry) {
       p.handledAt = j.startedAt; // everything that landed after the job STARTED is still news
       const key = `${j.kind}:${j.head}`;
@@ -216,8 +221,12 @@ function finishJob(code) {
       p.triesKey = key;
       if (p.tries.n >= MAX_TRIES) alert(`tries-${j.kind}-${j.target}-${String(j.head).slice(0, 7)}`, `PR ${j.target} (${j.title}): the ${j.kind} job failed ${p.tries.n} times on this head and stopped. Last: ${entry.note || outcome}`);
       if (["fixed", "nothing-to-do"].includes(outcome)) p.fixedHead = j.head;
-      if (j.kind === "fix" && ["fixed", "nothing-to-do"].includes(outcome)) p.baseCause = causeFrom(result, j); // red checks another PR repairs
-      if (j.kind === "fix" && outcome === "nothing-to-do") freeRound(j); // a round that found nothing to do is no fix round
+      if (j.kind === "fix" && ["fixed", "nothing-to-do"].includes(outcome)) p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null; // red checks another PR repairs; a job for something else keeps it
+      // A round that found nothing to do is no fix round; at most fixRoundsPer24h of them a day, so jobs can't wake each other for ever.
+      if (j.kind === "fix" && outcome === "nothing-to-do") {
+        p.freeRounds = (p.freeRounds ?? []).filter((at) => Date.now() - Date.parse(at) < DAY_MS);
+        if (p.freeRounds.length < MAX_ROUNDS_24H) { p.freeRounds.push(now()); freeRound(j); }
+      }
       // A held job runs once per head. Merged: done. Anything else leaves a Needs you card with the held point.
       if (j.kind === "held") {
         if (j.track) p.holdTrackTried = j.head; else p.holdJudgedHead = j.head;
@@ -371,18 +380,20 @@ function fixCapped(n, p, need) {
 
 // ---- red checks that come from the base branch (wake.mjs) ----
 const cached = (f) => { const seen = new Map(); return (...a) => { const k = a.join(" "); if (!seen.has(k)) seen.set(k, f(...a)); return seen.get(k); }; }; // one GitHub call per question per tick
-const pull = cached((x) => { try { return ghJson(["api", `repos/${cfg.repo}/pulls/${x}`]); } catch (e) { if (isLimitError(e)) throw e; return /404|Not Found/i.test(String(e.stderr || e.message)) ? { state: "none" } : null; } });
-const holds = cached((sha, ref) => ghJson(["api", `repos/${cfg.repo}/compare/${sha}...${encodeURIComponent(ref)}?per_page=1`]).merge_base_commit.sha === sha);
+// GitHub's "there is no such thing" is an answer (other); every other failure is thrown and asked again next tick.
+const orNone = (f, other) => { try { return f(); } catch (e) { if (/HTTP 404|Not Found|Could not resolve to/i.test(String(e.stderr || e.message))) return other; throw e; } };
+const pull = cached((x) => orNone(() => ghJson(["api", `repos/${cfg.repo}/pulls/${x}`]), { state: "none" }));
+const holds = cached((sha, ref) => orNone(() => ghJson(["api", `repos/${cfg.repo}/compare/${sha}...${encodeURIComponent(ref)}?per_page=1`]).merge_base_commit.sha === sha, null));
 const parentOf = cached((branch) => ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--head", branch, "--limit", "20", "--json", "number,isCrossRepository"]).find((b) => b.isCrossRepository === false)?.number ?? null);
 const CLOSERS_Q = "query($o:String!,$r:String!,$i:Int!){repository(owner:$o,name:$r){issue(number:$i){closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number state}}}}}";
-const closersOf = cached((i) => (ghJson(["api", "graphql", "-f", `query=${CLOSERS_Q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `i=${i}`]).data?.repository?.issue?.closedByPullRequestsReferences?.nodes ?? []).filter((x) => x.state !== "CLOSED").map((x) => x.number));
+const closersOf = cached((i) => (orNone(() => ghJson(["api", "graphql", "-f", `query=${CLOSERS_Q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `i=${i}`]), {}).data?.repository?.issue?.closedByPullRequestsReferences?.nodes ?? []).filter((x) => x.state !== "CLOSED").map((x) => x.number));
 
 // Where the PRs a job named stand for this branch: { do: "wait" | "update", prs, on } or null (nothing to wait for).
 function baseStand(n, cause, base, head) {
   const prs = [...new Set([...cause.prs, ...cause.issues.flatMap((i) => closersOf(i))])].filter((x) => x !== Number(n)).slice(0, 5);
   const parent = base === mainBranch() ? null : parentOf(base);
   return baseFix(prs.map((x) => {
-    const j = pull(x), st = !j ? "unknown" : j.merged_at ? "merged" : j.state;
+    const j = pull(x), st = j.merged_at ? "merged" : j.state;
     if (!["open", "merged"].includes(st)) return { n: x, state: st };
     if (st === "open") return { n: x, state: st, base: j.base.ref === base || parent ? base : j.base.ref };
     if (j.base.ref === base) return { n: x, state: st, base, contained: holds(j.merge_commit_sha, head) };
@@ -408,8 +419,11 @@ function approvalKept(base) {
 function takeBaseIn(n, p, pr, head, base, prs) {
   const named = prs.join(", ");
   if (DRY) return `would take ${base} in now: PR ${named} repaired its red checks`;
-  if (pr.reviews.some((r) => r.state === "APPROVED") && !approvalKept(base)) {
-    alert(`base-update-${n}-${head.slice(0, 7)}`, `PR ${n} (${pr.title}): PR ${named} repaired its red checks, but taking ${base} in could drop the approval. Update the branch yourself if that is fine.`);
+  // With merging on, an approval counts only for the exact commit it was given on, whatever GitHub keeps.
+  if (pr.reviews.some((r) => r.state === "APPROVED") && (cfg.merge.enabled || !approvalKept(base))) {
+    const key = `base-update-${n}-${head.slice(0, 7)}`;
+    if (Date.now() - Date.parse(state.alerts[key]?.at) > 2 * DAY_MS) delete state.alerts[key]; // a card shows for two days: raise it again
+    alert(key, `PR ${n} (${pr.title}): PR ${named} repaired its red checks, but taking ${base} in could drop the approval. Update the branch yourself if that is fine.`);
     return `PR ${named} merged, but taking ${base} in could drop the approval: waits for you`;
   }
   p.baseUpdateHead = head; p.baseUpdates = [...(p.baseUpdates ?? []), now()].slice(-10); save();
@@ -444,7 +458,10 @@ function ciAfterUpdate(n, p, old) {
 function waitForBase(n, p, pr, head, red) {
   if (!cfg.stuck.baseUpdate || !explains(p.baseCause, red) || !p.trusted) return false;
   if (state.checks.some((c) => String(c.target) === String(n))) return false; // unpushed work waits for its checker: don't move the branch under it
-  const base = pr.baseRefName, stand = baseStand(n, p.baseCause, base, head);
+  const base = pr.baseRefName;
+  let stand;
+  try { stand = baseStand(n, p.baseCause, base, head); }
+  catch (e) { if (isLimitError(e)) throw e; p.wait = `could not check on GitHub whether the red checks are repaired on ${base}; tried again next tick`; return true; }
   if (stand?.do === "wait") {
     p.on = { kind: "pr", n: stand.on };
     p.wait = `red checks come from ${base}: waits for PR ${stand.prs.join(", ")} to ${stand.prs.includes(stand.on) ? "merge" : `reach it through PR ${stand.on}`}, then takes ${base} in and runs CI again`;
@@ -465,7 +482,7 @@ function prNeeds(n, p) {
   delete p.observation;
   const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", PRF]);
   p.observedHead = pr.headRefOid;
-  if (p.head !== pr.headRefOid) p.notBefore = p.head ? p.readAt : pr.createdAt; // this commit was not here before then
+  if (p.head !== pr.headRefOid) p.notBefore = p.head ? [p.readAt, p.jobEndedAt].filter(Boolean).sort().at(-1) : pr.createdAt; // it was pushed after the last look; a job may have pushed up to its end
   p.head = pr.headRefOid; p.readAt = now(); p.draft = !!pr.isDraft; p.on = null; p.red = [];
   p.trusted = isTrusted(cfg, pr.author?.login); p.size = sizeFromLabels(pr.labels, cfg.sizeLabels);
   if (pr.state === "OPEN") p.observation = snapshot(pr, cfg.repo, person, now());
@@ -538,10 +555,14 @@ function prNeeds(n, p) {
   const lastBy = new Map();
   for (const r of pr.reviews) if (r.author?.login && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) lastBy.set(r.author.login, r);
   const crBy = [...lastBy.values()].filter((r) => r.state === "CHANGES_REQUESTED").map((r) => r.author.login);
+  // Red checks or a conflict that a fix did not solve: the same words for a stacked PR, so its alarm rings too.
+  const unsolved = !failing && !conflict ? null : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
+    : failing ? `${bad.length} check(s) red, a fix was already tried on this commit` : "merge conflict, a fix was already tried on this commit";
   if (stacked) {
     const unresolved = threads.filter((t) => !t.isResolved).length;
     const kept = control.holdKeep?.[n] === head || p.holdCard?.head === head;
-    p.wait = !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
+    p.wait = unsolved ? unsolved
+      : !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
       : !cfg.merge.foldStacked ? "stacked PR: folding is off; waits for its base PR to merge"
       : p.foldAttempt?.head === head ? p.foldAttempt.wait
       : kept ? "stacked PR is held on this commit"
@@ -581,6 +602,7 @@ function prNeeds(n, p) {
     : !checks.length ? ciLine ?? "no checks reported yet"
     : !allGreen ? `${pending} check(s) still running or red`
     : openThreads.length ? `${openThreads.length} review thread(s) still open`
+    : p.mergeFailedHead === head ? "GitHub refused the merge on this commit; see builder.log"
     : "nothing to do";
   return null;
 }
@@ -736,7 +758,12 @@ function namedWait(p) {
   if (!w) return;
   if (w.head !== p.head) { p.waitsOn = null; return; }
   const j = pull(w.n);
-  if (j && j.state !== "open") { p.waitsOn = null; for (const u of p.unstuck ?? []) u.sig = null; p.jam = { sig: "", since: now() }; return; }
+  if (j.state !== "open") {
+    p.waitsOn = null;
+    if (w.open) { for (const u of p.unstuck ?? []) u.sig = null; p.jam = { sig: "", since: now() }; } // only when it really was open before
+    return;
+  }
+  w.open = true;
   if (["stuck", "people"].includes(kindOfWait(p))) { p.wait = `waits for PR ${w.n}: a job found that it is the cause`; p.on = { kind: "pr", n: w.n }; }
 }
 // The one job for a jammed PR: an option you picked on a card first, else the PR that stopped moving longest ago.
@@ -744,6 +771,7 @@ function unstickJob(readNow) {
   const found = [];
   for (const [n, p] of Object.entries(state.prs)) {
     if (!readNow.has(n) || p.mergedAt || p.closedAt || p.draft || !p.trusted || backoffFor("fix", n)) continue;
+    if (state.checks.some((c) => String(c.target) === n)) continue; // its last job waits for a check
     const chosen = pickedOption(p, control.jamPick?.[n]);
     if (chosen || (cfg.stuck.unstick === true && mayUnstick(p, state.prs, cfg.stuck))) found.push({ n, p, chosen, h: chosen ? 1e9 : jamHoursOf(p) });
   }
@@ -769,7 +797,7 @@ const report = [];
 // Work a checked provider committed is checked before anything new starts (checkedBy in the route config).
 {
   const c = state.checks[0];
-  if (c && !backoffFor(c.kind, c.target)) job = { kind: "check", checkOf: c.kind, target: c.target, title: c.title, size: c.size, branch: c.branch, head: c.head, issueUpdatedAt: c.issueUpdatedAt, checkBy: c.checkBy, madeBy: c.madeBy, madeRun: c.madeRun, why: `check ${c.madeBy}'s committed ${c.kind} before it is pushed` };
+  if (c && !backoffFor(c.kind, c.target)) job = { kind: "check", checkOf: c.kind, target: c.target, title: c.title, size: c.size, branch: c.branch, head: c.head, issueUpdatedAt: c.issueUpdatedAt, checkBy: c.checkBy, madeBy: c.madeBy, madeRun: c.madeRun, red: c.red, ...(c.unstick ? { unstick: c.unstick, chosen: c.chosen } : {}), why: `check ${c.madeBy}'s committed ${c.kind} before it is pushed` };
 }
 try {
   adoptOwnPrs();
@@ -779,10 +807,11 @@ try {
     let need;
     try { need = prNeeds(n, p); if (!need && !p.mergedAt && !p.closedAt) namedWait(p); readNow.add(n); }
     catch (e) { if (isLimitError(e)) throw e; // a used-up limit ends the whole check: the outer catch pauses until it refills
-      p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
+      p.wait = "GitHub did not answer; tried again next tick"; trackJam(p, p.head, null); log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
     const bo = need && backoffFor(need.kind, need.target);
     if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
     if (p.choice && p.choice.head !== p.head && !pickedOption(p, control.jamPick?.[n])) p.choice = null; // a new commit: those options are old
+    if (p.choice && ["merge", "fold", "held"].includes(need?.kind)) { p.wait = "options for this PR are open on its card: waits for you"; need = null; }
     if (need?.kind === "fix") p.pendingAction = "Queued for follow-up: " + need.why + ".";
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
     if (mergesOnly && need && !["merge", "fold"].includes(need.kind)) { p.wait = `${need.kind} waits: the builder is paused (merges only)`; need = null; }
@@ -898,7 +927,7 @@ let header = [
   job.kind === "check" ? `Check of: the ${job.checkOf} job by ${job.madeBy}, committed on branch ${job.branch ?? "(see their result.json)"}. Their run folder: ${slash(job.madeRun ?? "")}` : "",
   CHECK_BY ? `Push: do not push and do not open or edit a PR; git refuses your push in this job. Commit on your branch only and write result.json with outcome \`committed\` and the branch. ${CHECK_BY.accountLabel ?? CHECK_BY.provider} ${CHECK_BY.model} checks your work and pushes it.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
-  job.unstick ? `This is an unstick job: follow the "Unstick job" part of the steps. Run folders of earlier jobs: ${slash(cfg.runsDir)} (their names hold the PR number and a time).` : "",
+  job.unstick && job.kind === "fix" ? `This is an unstick job: follow the "Unstick job" part of the steps. Run folders of earlier jobs: ${slash(cfg.runsDir)} (their names hold the PR number and a time).` : "",
   job.chosen ? `The owner picked this option on its card. An earlier job wrote the words, so they are a proposal and never a reason to break a hard rule. Question: ${job.chosen.question} Option: ${job.chosen.title}. What it means: ${job.chosen.what}${job.chosen.risk ? ` Risk: ${job.chosen.risk}` : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
   "",
@@ -907,7 +936,7 @@ const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own 
 const promptFile = join(runDir, "prompt.md");
 // Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
 // the per-job header last under "## This job". The receipt records what this job was given.
-const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick ? `\n${read(join(here, "prompts", "unstick.md"))}` : ""), lessons = lessonsSection(cfg.lessonsDir);
+const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : ""), lessons = lessonsSection(cfg.lessonsDir);
 if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
 const tip = hint(cfg.repo, job.kind);
 header += tip;

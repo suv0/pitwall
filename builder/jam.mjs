@@ -5,14 +5,17 @@ const H = 3600_000, DAY = 24 * H;
 // What each wait line of tick.mjs means for the alarm. First match wins. The selftest reads every wait line out of
 // tick.mjs and fails on one that is not listed here, so a new line can't be chased (or forgotten) by accident.
 //   none     nothing to wait for, or a draft        owner    an approval, or your own decision: never chased
-//   machine  CI, GitHub or the schedule             people   a reviewer, a label or another PR
-//   stuck    no rule of the scheduler moves it
+//   machine  the schedule: soon over by itself      people   a reviewer, a label or another PR
+//   broken   CI or GitHub does not work: a card, but no job, because an agent can't repair it from a PR
+//   running  CI works on it: a card after a day     stuck    no rule of the scheduler moves it
 const KINDS = [
   ["none", /^nothing to do|^draft|^folded into PR/],
   ["owner", /^waits for an approval|waits for a fresh approval|waits for you\b|^stacked PR: merging is off|^stacked PR is held on this commit/],
-  ["machine", /^no checks|^the CI trigger|^CI triggered|^would |^stuck checks |^stuck CI |check\(s\) pending since|check\(s\) still running|check\(s\) failed within seconds|^stacked PR: waits for every check|^GitHub did not answer|^retry back-off|the builder is paused|^fold submitted|^took /],
+  ["broken", /^the CI trigger|CI server may be down|^stuck CI re-trigger failed|check\(s\) failed within seconds|^no checks reported|^GitHub did not answer|^could not check on GitHub|^fold submitted/],
+  ["running", /check\(s\) still running|^stacked PR: waits for every check|^no checks yet|^CI triggered|^stuck checks /],
+  ["machine", /^would |^retry back-off|the builder is paused|^took /],
   ["people", /^a reviewer asked for changes|^stacked PR: a reviewer asked|^Blocked label|^held: |^stacked PR: folding is off|^red checks come from|^waits for PR \d/],
-  ["stuck", /^fix tried|already tried on this commit|fix rounds in 24 h|review threads |review thread\(s\)|^GitHub has not cleared|^stacked PR: base branch|^stacked PR: merge conflict|^fold refused|^taking /],
+  ["stuck", /^fix tried|already tried on this commit|fix rounds in 24 h|review threads |review thread\(s\)|^GitHub has not cleared|^GitHub refused the merge|^stacked PR: base branch|^stacked PR: merge conflict|^fold refused|^taking /],
 ];
 export function kindOfWait(p, need) {
   if (need) return "queue"; // a job is due and waits its turn
@@ -32,11 +35,12 @@ export function trackJam(p, head, need, now = Date.now()) {
 export const jamHoursOf = (p, now = Date.now()) => (p.jam ? (now - Date.parse(p.jam.since)) / H : 0);
 export function jammed(p, { hours = 2, peopleHours = 24, now = Date.now() } = {}) {
   const h = jamHoursOf(p, now), k = p.jam?.kind;
-  return k === "queue" || k === "stuck" ? h >= hours : k === "people" ? h >= Math.max(peopleHours, hours) : false;
+  return ["queue", "stuck", "broken"].includes(k) ? h >= hours : ["people", "running"].includes(k) ? h >= Math.max(peopleHours, hours) : false;
 }
-// May an unstick job start: once per jam, perPr a day on one PR, perDay a day in all.
+// May an unstick job start: once per jam, perPr a day on one PR, perDay a day in all, and not while it waits for a PR that
+// the last one named (that PR has its own alarm).
 export function mayUnstick(p, prs, { hours = 2, peopleHours = 24, perPr = 2, perDay = 6, now = Date.now() } = {}) {
-  if (!["stuck", "people"].includes(p.jam?.kind) || !jammed(p, { hours, peopleHours, now })) return false;
+  if (p.waitsOn || !["stuck", "people"].includes(p.jam?.kind) || !jammed(p, { hours, peopleHours, now })) return false;
   const recent = (x) => (x.unstuck ?? []).filter((u) => now - Date.parse(u.at) < DAY).length;
   if ((p.unstuck ?? []).some((u) => u.sig === p.jam.sig) || recent(p) >= perPr) return false;
   return Object.values(prs).reduce((n, x) => n + recent(x), 0) < perDay;

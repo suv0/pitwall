@@ -45,8 +45,10 @@ test("only a PR no rule moves is stuck; CI, approvals and your own decisions are
   const k = (wait, more = {}, need) => kindOfWait({ wait, ...more }, need);
   assert.equal(k("1 check(s) red, a fix was already tried on this commit"), "stuck");
   assert.equal(k("3 fix rounds in 24 h, waiting for a person"), "stuck");
-  assert.equal(k("2 check(s) still running or red"), "machine");
-  assert.equal(k("no checks yet; CI is triggered in 4 min if none start"), "machine");
+  assert.equal(k("2 check(s) still running or red"), "running");
+  assert.equal(k("no checks yet; CI is triggered in 4 min if none start"), "running");
+  assert.equal(k("CI triggered (comment) at 14:05 but still not started: the CI server may be down"), "broken");
+  assert.equal(k("retry back-off after a retryable end (network, try 1); waits until x"), "machine");
   assert.equal(k("waits for an approval on this commit"), "owner");
   assert.equal(k("approved: merging is off (merge.enabled), waits for you"), "owner");
   assert.equal(k("held: waits on the design; waits for you (Needs you)"), "owner");
@@ -69,6 +71,8 @@ test("the alarm: hours for stuck, a day for people, never for approvals; a new c
   trackJam(q, "a", null, T); assert.ok(!jammed(q, { now: T }));
   const r = { wait: "a reviewer asked for changes: waits for that reviewer", handledAt: iso(T - 20 * H) };
   trackJam(r, "a", null, T); assert.ok(!jammed(r, { now: T })); assert.ok(jammed(r, { now: T + 5 * H }));
+  const c = { wait: "1 check(s) failed within seconds: the CI did not really run them", handledAt: iso(T - 3 * H) };
+  trackJam(c, "a", null, T); assert.ok(jammed(c, { now: T })); assert.ok(!mayUnstick(c, { 1: c }, { now: T }), "broken CI gets a card, not a job");
 });
 test("unstick caps: once per jam, per PR and per day", () => {
   const jam = (unstuck = []) => { const p = { wait: "fix tried 2 times on this commit (a failing check); waits for something new", handledAt: iso(T - 9 * H), unstuck }; trackJam(p, "a", null, T); return p; };
@@ -199,6 +203,17 @@ test("an approval that the update could drop, or that can't be checked, stops it
   assert.equal(puts(hidden.calls).length, 0, "a protection only an admin may read is not 'no protection'");
   assert.equal(puts(go({ "api repos/o/r/branches/main": { protected: false } }).calls).length, 1);
 });
+test("with merging on, an approved PR is never updated: the approval counts for its own commit only", () => {
+  const approved = prView(4, { reviews: [{ author: { login: "rev" }, state: "APPROVED", commit: { oid: A }, submittedAt: ago(60) }] });
+  const r = tick({ cfg: { merge: { enabled: true } }, more: { ...merged(false), "api repos/o/r/rules/branches/main": [], "api repos/o/r/branches/main": { protected: false }, "api --method PUT": {} }, views: [approved], prs: { 4: tried({ baseCause: CAUSE }) } });
+  assert.equal(puts(r.calls).length, 0); assert.match(r.state.prs[4].wait, /waits for you/);
+});
+test("a wrong number is an answer, a broken GitHub is not: no PR freezes and no job starts on a hiccup", () => {
+  const go = (fail, more = {}) => tick({ dry: true, spec: { fail }, more, views: [prView(4)], prs: { 4: tried({ head: B, failHead: B, fixedHead: B, baseCause: CAUSE }) } });
+  assert.equal(go({ "api repos/o/r/pulls/5": "gh: Not Found (HTTP 404)" }).wouldStart?.kind, "fix");
+  assert.equal(go({ [`api repos/o/r/compare/${FIX}`]: "gh: Not Found (HTTP 404)" }, { "api repos/o/r/pulls/5": merged(false)["api repos/o/r/pulls/5"] }).wouldStart?.kind, "fix");
+  const hiccup = go({ "api repos/o/r/pulls/5": "gh: HTTP 502" }); assert.equal(hiccup.wouldStart, null); assert.match(hiccup.report[0].need, /could not check on GitHub/);
+});
 test("a stacked PR gets the fix through its parent branch", () => {
   const view = prView(4, { baseRefName: "parent" }), parent = { "pr list -R o/r --state open --head parent": [{ number: 7, isCrossRepository: false }] };
   const at = (inParent) => ({ ...parent, ...merged(false), [`api repos/o/r/compare/${FIX}...parent`]: { merge_base_commit: { sha: inParent ? FIX : B } }, "api --method PUT repos/o/r/pulls/4/update-branch": {} });
@@ -224,6 +239,12 @@ test("a fix round that found nothing to do is free, and its named cause is kept;
   const r = finish({}, { outcome: "nothing-to-do", note: "not ours", baseRed: ["unit tests"], waitsFor: [5] }, tried());
   assert.equal(r.state.rounds[4].length, 0); assert.deepEqual(r.state.prs[4].baseCause, CAUSE); assert.match(r.state.prs[4].wait, /waits for PR 5 to merge/);
   assert.equal(finish({}, { outcome: "fixed" }, tried()).state.rounds[4].length, 1);
+  assert.deepEqual(finish({}, { outcome: "fixed", note: "answered a comment" }, tried({ baseCause: CAUSE })).state.prs[4].baseCause, CAUSE, "a job for something else keeps the cause");
+  assert.equal(finish({}, { outcome: "nothing-to-do" }, tried({ freeRounds: [ago(1), ago(2), ago(3)] })).state.rounds[4].length, 1, "free rounds have a daily limit too");
+});
+test("a commit that a long job pushed at its end does not start CI at once", () => {
+  const r = tick({ checks: "", cfg: { ci: { trigger: { method: "comment" } } }, more: { [`api repos/o/r/commits/${A}/status`]: "", [`api repos/o/r/commits/${A}`]: { commit: { committer: { date: ago(0.7) } } }, "pr comment": "" }, views: [prView(4)], prs: { 4: rec({ head: B, readAt: ago(0.9), jobEndedAt: ago(0.01) }) } });
+  assert.ok(!r.calls.some((c) => c.startsWith("pr comment")));
 });
 const STUCK = { stuck: { unstick: true } };
 test("the unstick job is off by default, and starts only for a trusted, jammed PR", () => {
@@ -234,11 +255,26 @@ test("the unstick job is off by default, and starts only for a trusted, jammed P
   assert.equal(go(STUCK, {}, { handledAt: ago(1) }), null); assert.equal(go(STUCK, { isDraft: true }), null);
   assert.equal(tick({ dry: true, cfg: STUCK, checks: `${run1("lint", "success")}\n`, views: [prView(4)], prs: { 4: tried() } }).wouldStart, null, "an approval is never chased");
 });
+test("a stacked PR whose red checks a fix did not solve rings the alarm too", () => {
+  const view = prView(4, { baseRefName: "piece-5" });
+  for (const merge of [{ enabled: false }, { enabled: true }]) assert.ok(tick({ dry: true, cfg: { ...STUCK, merge }, views: [view], prs: { 4: tried() } }).wouldStart?.unstick, JSON.stringify(merge));
+});
+test("an unstick job never opens the way to a held merge", () => {
+  const held = (p) => tick({ dry: true, cfg: { ...STUCK, merge: { enabled: true, whenHeld: "ai" } }, checks: `${run1("lint", "success")}\n`, prs: { 4: p }, views: [prView(4, { reviewDecision: "CHANGES_REQUESTED",
+    reviews: [{ author: { login: "r1" }, state: "CHANGES_REQUESTED", submittedAt: ago(70), commit: { oid: A } }, { author: { login: "r2" }, state: "APPROVED", submittedAt: ago(60), commit: { oid: A } }] })] }).wouldStart;
+  const p = tried({ fixedHead: null, unstuck: [{ at: ago(0.2), sig: "s" }] });
+  const r = finish({ unstick: p.unstuck[0].at }, { outcome: "nothing-to-do", note: "Cause: the reviewer waits." }, p);
+  assert.notEqual(held({ ...r.state.prs[4], jam: null })?.kind, "held"); assert.equal(held(tried())?.kind, "held", "a real fix round does");
+});
 test("an unstick job that names another PR: that one goes first, and once it merged the PR may be looked at again", () => {
   const p = tried({ jam: { sig: "s", kind: "stuck", since: ago(9) }, unstuck: [{ at: ago(0.2), sig: "s" }] });
   let r = finish({ unstick: p.unstuck[0].at }, { outcome: "nothing-to-do", note: "Cause: PR 5.", waitsFor: [5] }, p);
-  assert.deepEqual(r.state.prs[4].waitsOn, { n: 5, head: A }); assert.match(r.state.prs[4].wait, /^waits for PR 5/); assert.equal(r.state.prs[4].on.n, 5);
+  assert.deepEqual(r.state.prs[4].waitsOn, { n: 5, head: A, open: true }); assert.match(r.state.prs[4].wait, /^waits for PR 5/); assert.equal(r.state.prs[4].on.n, 5);
   assert.equal(r.state.rounds[4].length, 1, "it never touches the fix rounds"); assert.equal(r.state.prs[4].handledAt, p.handledAt);
+  const later = { ...r.state.prs[4], jam: { ...r.state.prs[4].jam, since: ago(30) } };
+  assert.equal(tick({ dry: true, cfg: STUCK, more: openFix, views: [prView(4)], prs: { 4: later } }).wouldStart, null, "no second look while the named PR is open");
+  const never = tick({ more: merged(true), views: [prView(4)], prs: { 4: { ...r.state.prs[4], waitsOn: { n: 5, head: A } } } });
+  assert.equal(never.state.prs[4].unstuck[0].sig, "s", "a PR that was never open when looked at does not buy a second look");
   r = tick({ more: merged(true), views: [prView(4)], prs: r.state.prs });
   assert.equal(r.state.prs[4].waitsOn, null); assert.equal(r.state.prs[4].unstuck[0].sig, null); assert.ok(Date.now() - Date.parse(r.state.prs[4].jam.since) < H);
 });
@@ -259,6 +295,25 @@ test("options become one card with a button each; a pick is checked, carried out
   assert.equal(plan(r.state.prs, { jamPick: { 4: { ...control.jamPick[4], of: "older" } } }), null);
   r = finish({ unstick: ago(0), chosen: job.chosen }, { outcome: "fixed", note: "done" }, r.state.prs[4], { control });
   assert.equal(r.state.prs[4].choice, null); assert.equal(plan(r.state.prs), null); assert.equal(brain("jam-pick", "4", "0").code, 1);
+});
+test("a pick that failed keeps its options on the card and does not run again by itself", () => {
+  const choice = choiceFrom(OPTIONS, A), pick = { i: 0, of: choice.at, at: ago(0.1) };
+  const r = finish({ unstick: ago(0), chosen: { at: pick.at, ...choice.options[0] } }, { outcome: "failed", note: "The tests broke." }, tried({ choice }), { control: { jamPick: { 4: pick } } });
+  assert.equal(r.state.prs[4].choice.options.length, 2); assert.equal(r.state.job, null);
+  assert.match(cards().find((c) => /needs your choice/.test(c.text)).status, /did not work out: The tests broke/);
+});
+test("a checked provider's unstick job is finished by its check, with its pick and its red checks", () => {
+  const choice = choiceFrom(OPTIONS, A), chosen = { at: ago(0.1), ...choice.options[0] }, checkBy = { provider: "main", model: "opus" };
+  let r = finish({ unstick: "u1", chosen, checkBy }, { outcome: "committed", branch: "piece-4" }, tried({ choice }), { control: { jamPick: { 4: { i: 0, of: choice.at, at: chosen.at } } } });
+  const queued = r.state.checks[0]; assert.equal(queued.unstick, "u1"); assert.equal(queued.chosen.at, chosen.at); assert.deepEqual(queued.red, ["unit tests"]); assert.ok(!r.state.prs[4].choiceDone);
+  r = finish({ kind: "check", checkOf: "fix", madeBy: "peer/m", unstick: "u1", chosen }, { outcome: "fixed" }, r.state.prs[4]);
+  assert.equal(r.state.prs[4].choiceDone, chosen.at); assert.equal(r.state.prs[4].choice, null);
+});
+test("open options hold a merge back; a refused merge rings the alarm", () => {
+  const ready = prView(4, { reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviews: [{ author: { login: "rev" }, state: "APPROVED", commit: { oid: A }, submittedAt: ago(60) }] });
+  const go = (p) => tick({ dry: true, cfg: { ...STUCK, merge: { enabled: true } }, checks: `${run1("lint", "success")}\n`, views: [ready], prs: { 4: tried(p) } });
+  assert.equal(go({}).wouldStart.kind, "merge"); assert.equal(go({ choice: choiceFrom(OPTIONS, A) }).wouldStart, null);
+  assert.ok(go({ mergeFailedHead: A }).wouldStart.unstick);
 });
 test("a new commit takes old options off the card", () => {
   const r = tick({ views: [prView(4)], prs: { 4: tried({ choice: { ...choiceFrom(OPTIONS, B) } }) } });
