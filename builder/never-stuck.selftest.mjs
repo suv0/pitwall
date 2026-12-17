@@ -74,6 +74,18 @@ test("the alarm: hours for stuck, a day for people, never for approvals; a new c
   const c = { wait: "1 check(s) failed within seconds: the CI did not really run them", handledAt: iso(T - 3 * H) };
   trackJam(c, "a", null, T); assert.ok(jammed(c, { now: T })); assert.ok(!mayUnstick(c, { 1: c }, { now: T }), "broken CI gets a card, not a job");
 });
+test("one failed GitHub read does not start the clock again; a real change does", () => {
+  const p = { wait: "merge conflict, a fix was already tried on this commit", handledAt: iso(T - H) }, at = (wait, t) => { p.wait = wait; return trackJam(p, "a", null, t); };
+  const stuck = p.wait; at(stuck, T); at("GitHub did not answer; tried again next tick", T + H); assert.equal(p.jam.kind, "broken");
+  assert.equal(at(stuck, T + 1.1 * H).since, iso(T - H)); assert.ok(jammed(p, { now: T + 1.1 * H }));
+  at("GitHub did not answer; tried again next tick", T + 2 * H); assert.equal(at("1 check(s) red, a fix was already tried on this commit", T + 3 * H).since, iso(T + 3 * H));
+});
+test("broken CI is said before the missing approval, also on a stacked PR", () => {
+  for (const base of ["main", "parent"]) {
+    const r = tick({ checks: "", cfg: { ci: { trigger: { method: "comment" } } }, views: [prView(4, { baseRefName: base })], prs: { 4: tried({ ciSeen: { head: A, at: ago(40) }, ciTrigger: { head: A, at: ago(40), word: "comment", error: "no" } }) } });
+    assert.match(r.state.prs[4].wait, /^the CI trigger \(comment\) failed/); assert.equal(r.state.prs[4].jam.kind, "broken");
+  }
+});
 test("unstick caps: once per jam, per PR and per day", () => {
   const jam = (unstuck = []) => { const p = { wait: "fix tried 2 times on this commit (a failing check); waits for something new", handledAt: iso(T - 9 * H), unstuck }; trackJam(p, "a", null, T); return p; };
   const p = jam(), one = (sig) => ({ at: iso(T), sig });
@@ -207,6 +219,8 @@ test("with merging on, an approved PR is never updated: the approval counts for 
   const approved = prView(4, { reviews: [{ author: { login: "rev" }, state: "APPROVED", commit: { oid: A }, submittedAt: ago(60) }] });
   const r = tick({ cfg: { merge: { enabled: true } }, more: { ...merged(false), "api repos/o/r/rules/branches/main": [], "api repos/o/r/branches/main": { protected: false }, "api --method PUT": {} }, views: [approved], prs: { 4: tried({ baseCause: CAUSE }) } });
   assert.equal(puts(r.calls).length, 0); assert.match(r.state.prs[4].wait, /waits for you/);
+  const old = tick({ cfg: { merge: { enabled: true } }, more: { ...merged(false), "api --method PUT": {} }, views: [{ ...approved, reviews: [{ ...approved.reviews[0], commit: { oid: B } }] }], prs: { 4: tried({ baseCause: CAUSE }) } });
+  assert.equal(puts(old.calls).length, 1, "an approval of an older commit is gone already");
 });
 test("a wrong number is an answer, a broken GitHub is not: no PR freezes and no job starts on a hiccup", () => {
   const go = (fail, more = {}) => tick({ dry: true, spec: { fail }, more, views: [prView(4)], prs: { 4: tried({ head: B, failHead: B, fixedHead: B, baseCause: CAUSE }) } });

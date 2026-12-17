@@ -28,8 +28,9 @@ export function trackJam(p, head, need, now = Date.now()) {
   const kind = kindOfWait(p, need), words = ["stuck", "people"].includes(kind) ? String(p.wait).replace(/\d+/g, "N").slice(0, 80) : "";
   const sig = [head ?? "", kind, words].join("|");
   if (p.jam?.sig === sig) return p.jam;
-  const last = Date.parse(p.handledAt ?? p.openedAt ?? "") || now;
-  p.jam = { sig, kind, since: new Date(p.jam ? now : Math.min(last, now)).toISOString() };
+  if (p.jam?.before?.sig === sig) return (p.jam = p.jam.before); // GitHub answers again and nothing changed: the clock went on
+  const last = Date.parse(p.handledAt ?? p.openedAt ?? "") || now, unread = /^GitHub did not answer|^could not check on GitHub/.test(String(p.wait)) && !need;
+  p.jam = { sig, kind, since: new Date(p.jam ? now : Math.min(last, now)).toISOString(), ...(unread && p.jam ? { before: p.jam } : {}) };
   return p.jam;
 }
 export const jamHoursOf = (p, now = Date.now()) => (p.jam ? (now - Date.parse(p.jam.since)) / H : 0);

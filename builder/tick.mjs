@@ -420,7 +420,8 @@ function takeBaseIn(n, p, pr, head, base, prs) {
   const named = prs.join(", ");
   if (DRY) return `would take ${base} in now: PR ${named} repaired its red checks`;
   // With merging on, an approval counts only for the exact commit it was given on, whatever GitHub keeps.
-  if (pr.reviews.some((r) => r.state === "APPROVED") && (cfg.merge.enabled || !approvalKept(base))) {
+  const approved = pr.reviews.filter((r) => r.state === "APPROVED");
+  if (cfg.merge.enabled ? approved.some((r) => r.commit?.oid === head) : approved.length && !approvalKept(base)) {
     const key = `base-update-${n}-${head.slice(0, 7)}`;
     if (Date.now() - Date.parse(state.alerts[key]?.at) > 2 * DAY_MS) delete state.alerts[key]; // a card shows for two days: raise it again
     alert(key, `PR ${n} (${pr.title}): PR ${named} repaired its red checks, but taking ${base} in could drop the approval. Update the branch yourself if that is fine.`);
@@ -558,10 +559,12 @@ function prNeeds(n, p) {
   // Red checks or a conflict that a fix did not solve: the same words for a stacked PR, so its alarm rings too.
   const unsolved = !failing && !conflict ? null : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
     : failing ? `${bad.length} check(s) red, a fix was already tried on this commit` : "merge conflict, a fix was already tried on this commit";
+  const neverRan = instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them` : null;
+  const brokenCi = neverRan ?? (ciLine && kindOfWait({ wait: ciLine }) === "broken" ? ciLine : null); // said before "waits for an approval", or nobody hears of it
   if (stacked) {
     const unresolved = threads.filter((t) => !t.isResolved).length;
     const kept = control.holdKeep?.[n] === head || p.holdCard?.head === head;
-    p.wait = unsolved ? unsolved
+    p.wait = unsolved ?? brokenCi ? unsolved ?? brokenCi
       : !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
       : !cfg.merge.foldStacked ? "stacked PR: folding is off; waits for its base PR to merge"
       : p.foldAttempt?.head === head ? p.foldAttempt.wait
@@ -593,8 +596,9 @@ function prNeeds(n, p) {
   p.wait = held && mode !== "hold" ? (p.holdCard ? `held: ${p.holdCard.point}; waits for you (Needs you)` : `held: ${point}`)
     : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
     : failing ? `${bad.length} check(s) red, a fix was already tried on this commit`
-    : instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them`
+    : neverRan ? neverRan
     : conflict ? "merge conflict, a fix was already tried on this commit"
+    : brokenCi ? brokenCi
     : p.lastFoldAt && !freshApproval ? "a stacked PR was folded in: waits for a fresh approval of the new commits"
     : pr.reviewDecision === "CHANGES_REQUESTED" ? "a reviewer asked for changes: waits for that reviewer"
     : !approved ? "waits for an approval on this commit"
