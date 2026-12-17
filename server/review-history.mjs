@@ -1,3 +1,5 @@
+// Runs and receipts may carry "acme-docs" or just "docs". A link template that already holds the prefix wants the short one.
+export const shortRepo = (repo, prefix) => prefix && String(repo).startsWith(prefix) ? String(repo).slice(prefix.length) : String(repo ?? "");
 // Only server-side receipts count as published. A saved request is not proof.
 export function reviewHistory(saved, lines, link) {
   const events = {APPROVED:"APPROVE", CHANGES_REQUESTED:"REQUEST_CHANGES", COMMENTED:"COMMENT"};

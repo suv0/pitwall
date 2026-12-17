@@ -983,7 +983,11 @@ const au = (kind, n, repo) => { const l = !otherRepo(repo) ? S?.authors?.[kind]?
 const prL = (n, repo, url) => refLink("pr", n, repo, url) + au("pr", n, repo);
 const isL = (n, repo, url) => refLink("issue", n, repo, url) + au("issue", n, repo);
 // "PR 2338" or "issue 2677" inside a reason line becomes a link too, so a waiting row opens what it waits on (2026-12-10).
-const refsL = (t, repo) => esc(t ?? "").replace(/\b(PR|issue) #?(\d+)\b/gi, (m, k, n) => { const kind = k.toLowerCase() === "pr" ? "pr" : "issue"; return lk(linkTo(kind === "pr" ? UI.links?.pr : UI.links?.issue, repo, n), refText(kind, n)); });
+const refsL = (t, repo) => esc(t ?? "").replace(/(?:\b([\w.\/-]+)\s+)?\b(PR|issue) #?(\d+)\b/gi, (m, w, k, n) => {
+  const kind = k.toLowerCase() === "pr" ? "pr" : "issue", tpl = kind === "pr" ? UI.links?.pr : UI.links?.issue;
+  const named = w && (S?.reviewCatalog?.repos ?? []).find((r) => [r, r.split("/").pop(), repoShort(r.split("/").pop())].some((x) => x.toLowerCase() === w.toLowerCase()));
+  return (w ? m.slice(0, m.length - m.trimStart().length) + w + " " : "") + lk(linkTo(tpl, named ? named.split("/").pop() : repo, n), refText(kind, n));
+});
 // A toast says what happened; a pause or resume can be undone from it.
 function toast(t, kind = "", undo = null) {
   const e = $("toast");
@@ -2210,7 +2214,9 @@ function activityLinks(text, src, links = UI.links, repos = S.reviewCatalog?.rep
     const bare = !alias && !pr && !issue && m[0].includes("#");
     if (!alias && !pr && !issue && !bare) continue;
     if (bare && m[1] && !m[0].includes(" ")) continue;
-    const repo = alias || links.defaultRepo;
+    // "docs PR 1334": the word before PR or issue names the repository.
+    const named = key === "pr" || key === "issue" ? aliases.get(/([\w.\/-]+)\s+$/.exec(text.slice(0,m.index))?.[1]?.toLowerCase()) : null;
+    const repo = alias || named || links.defaultRepo;
     if (!repo && (links.pr || links.issue || "").includes("{repo}")) continue;
     const tpl = pr ? links.pr : links.issue;
     if (!tpl || (bare && !/^https:\/\/github\.com\//i.test(tpl))) continue;

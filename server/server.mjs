@@ -5,7 +5,7 @@ import {portfolio,reviewFile} from "./projects.mjs";
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
 import http from "node:http";
-import { reviewHistory } from "./review-history.mjs";
+import { reviewHistory, shortRepo } from "./review-history.mjs";
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, utimesSync, unlinkSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
 import { join, basename, dirname, isAbsolute } from "node:path";
@@ -184,6 +184,7 @@ function activity(days = 2, max = 250) {
 // ---- v2 extras: daily stats, usage history, first-seen times for Needs you --------------------
 const HIST = join(DATA, "usage-history.jsonl");
 const localDay = (ms) => new Date(ms + UI.tzOffsetHours * 3600e3).toISOString().slice(0, 10); // a day in the panel's time zone
+const prUrl = (repo, n) => fill(UI.links.pr, { repo: shortRepo(repo, UI.links.stripPrefix), n });
 let verdictCache = { at: 0, v: [] };
 function allVerdicts() {
   if (Date.now() - verdictCache.at < 60_000) return verdictCache.v;
@@ -196,11 +197,11 @@ function allVerdicts() {
       if (!existsSync(f)) continue;
       // A send payload is written before the GitHub request; it is not a posting receipt.
       const request = readJson(f, {}) ?? {};
-      out.push({ repo: m[1], n: Number(m[2]), head: request.commit_id, event: "SAVED", verdict: request.event ?? "?", posted: false, publication: "unverified", t: new Date(statSync(f).mtimeMs).toISOString(), url: fill(UI.links.pr, { repo: m[1], n: m[2] }) });
+      out.push({ repo: m[1], n: Number(m[2]), head: request.commit_id, event: "SAVED", verdict: request.event ?? "?", posted: false, publication: "unverified", t: new Date(statSync(f).mtimeMs).toISOString(), url: prUrl(m[1], m[2]) });
     }
   } catch {}
   const receipts = tailLines(join(WATCHER, "review-receipts.jsonl"), 10000, 3000000);
-  verdictCache = { at: Date.now(), v: reviewHistory(out, receipts, (repo,n)=>fill(UI.links.pr,{repo,n})) };
+  verdictCache = { at: Date.now(), v: reviewHistory(out, receipts, prUrl) };
   return verdictCache.v;
 }
 function builds() {
