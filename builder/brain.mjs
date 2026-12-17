@@ -8,6 +8,7 @@
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
 //   node builder/brain.mjs hold-merge|hold-keep <PR>           the buttons of a held-merge card (Merge and track / Hold)
+//   node builder/brain.mjs jam-pick <PR> <option>              a button of a jammed PR's card (options count from 0)
 //   node builder/brain.mjs defaults                           every cap back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
@@ -24,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
+import { jamHoursOf, jammed, mayUnstick, pickedOption } from "./jam.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -57,6 +59,8 @@ const CATALOG = [
   { key: "builder.caps.fixRoundsPer24h", section: "Builder caps", label: "Fix rounds per PR in 24 hours", help: "After this many fix rounds on one PR in a day, it waits for a person.", type: "num", default: 3, min: 1, max: 20, unit: "rounds" },
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
+  { key: "builder.stuck.hours", section: "PRs that stop moving", label: "Hours without progress before the alarm", help: "A PR that shows the same state this long is jammed: a queued fix moves up, and a PR no rule can move gets a card, or a job when stuck.unstick is on in the local config file. A PR that waits on people or on another PR gets a day first. Approvals are never chased.", type: "num", default: 2, min: 1, max: 168, unit: "hours" },
+  { key: "builder.stuck.perDay", section: "PRs that stop moving", label: "Unstick jobs in 24 hours", help: "How many jobs may look into jammed PRs in a day, over all PRs. Used only with stuck.unstick on in the local config file.", type: "num", default: 6, min: 1, max: 50, unit: "jobs" },
   ...CI_ROWS,
   { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
   { key: "builder.merge.whilePaused", section: "Merging", label: "Keep merging while paused", help: "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges (and folds) PRs that are approved, green and clean; no model job runs. With it off, a pause stops merges too. Requires merge.enabled in the local config file.", type: "bool", default: false },
@@ -172,6 +176,16 @@ ${text}
     appendLog(cfg, `panel: PR ${arg} ${verb === "hold-merge" ? "merge and track" : "keep holding"} (${head.slice(0, 7)})`);
     say(true, verb === "hold-merge" ? `PR ${arg}: the builder tracks the held point in an issue and merges on its next tick.` : `PR ${arg} keeps waiting for its reviewer. The card comes back only on a new commit.`);
   }
+  // A button of a jammed PR's card. Only the option's number and the card it was on are kept; the words stay in state.json.
+  if (verb === "jam-pick") {
+    if (!/^\d{1,6}$/.test(arg ?? "") || !/^[0-3]$/.test(arg2 ?? "")) say(false, "jam-pick needs a PR number and an option number");
+    const p = state.prs?.[arg], o = p && !p.mergedAt && !p.closedAt ? p.choice?.options?.[Number(arg2)] : null;
+    if (!o) say(false, `PR ${arg} has no such option right now.`);
+    if (state.job?.chosen && String(state.job.target) === arg && state.job.pid && pidUp(state.job.pid)) say(false, `PR ${arg}: "${state.job.chosen.title}" is being carried out now.`);
+    saveControl({ ...control, jamPick: { ...Object.fromEntries(Object.entries(control.jamPick ?? {}).filter(([, v]) => Date.now() - Date.parse(v.at) < 30 * 864e5)), [arg]: { i: Number(arg2), of: p.choice.at, at: now() } } });
+    appendLog(cfg, `panel: PR ${arg} chose "${o.title}"`);
+    say(true, `PR ${arg}: "${o.title}". The builder carries it out at its next check${control.state && control.state !== "on" ? " once it is back on" : ""}.`);
+  }
   // Priority and deadline: one click writes the issue on GitHub (core/issue-priority-gh.mjs). Only this config's
   // repository, and only an open issue assigned to you or opened by you. No job ever calls these.
   if (verb === "priority" || verb === "due") {
@@ -253,6 +267,25 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
   else needsYou.push({ severity: "high", owner: "you", text: `PR ${n} ${lead}: ${hc.point}`, since: hc.at,
     status: `Approved, every check green, no open thread. ${hc.level === "major" ? "The selected model judged the held point major, so it did not merge." : hc.level === "ask" ? "When a merge is held is set to Always ask." : "The builder log says what stopped it."} Merge and track opens a tracking issue, tells the reviewer, dismisses the change request and merges. Hold leaves it for the reviewer.`,
     actions: [{ label: "Merge and track", verb: "hold-merge", args: [String(n)] }, { label: "Hold", verb: "hold-keep", args: [String(n)] }, { label: "Open PR", url: prUrl(n) }] });
+}
+// Jammed PRs (jam.mjs): the options a job left, one button each, or the alarm itself when no job looks into it.
+for (const [n, p] of Object.entries(state.prs ?? {})) {
+  if (p.mergedAt || p.closedAt) continue;
+  const open = { label: "Open PR", url: prUrl(n) }, c = p.choice, busy = running && String(running.target) === n && running.kind !== "build";
+  if (c?.options?.length) {
+    const mine = pickedOption(p, control.jamPick?.[n]);
+    if (mine) needsYou.push({ severity: "medium", owner: "auto", text: `PR ${n}: you chose "${mine.title}".`, status: `${mine.what} ${busy ? "A job is on it now." : "The builder carries it out at its next check."}`, since: mine.at, actions: [open] });
+    else needsYou.push({ key: `jam:${cfg.repo}#${n}:${c.at}`, severity: "high", owner: "you", text: `PR ${n} needs your choice: ${c.question}`, since: c.at,
+      status: "A job looked into why this PR was stuck and found more than one way out. Your other PRs keep moving.",
+      notes: c.options.map((o, i) => `${i + 1}. ${o.title}${i === c.pick ? " (recommended)" : ""}: ${o.what}${o.risk ? ` Risk: ${o.risk}` : ""}`),
+      actions: [...c.options.map((o, i) => ({ label: o.title, verb: "jam-pick", args: [n, String(i)], ...(i === c.pick ? { primary: true } : {}) })), open] });
+    continue;
+  }
+  // No card while a job is on it or about to be, for a queued fix, or beside an alert about the same PR.
+  const kind = p.jam?.kind, alerted = Object.entries(state.alerts ?? {}).some(([k, a]) => new RegExp(`^(?!issue-|run-build-)[a-z-]+-${n}-`).test(k) && Date.now() - Date.parse(a.at) < 2 * 864e5);
+  if (!["stuck", "people"].includes(kind) || !jammed(p, cfg.stuck) || busy || alerted || (cfg.stuck.unstick === true && p.trusted && mayUnstick(p, state.prs, cfg.stuck))) continue;
+  const looked = p.unstuckNote?.head === p.head ? `A job looked into it: ${p.unstuckNote.text}` : cfg.stuck.unstick === true ? "" : "No job looks into it: stuck.unstick is off in the builder's config file.";
+  needsYou.push({ key: `jam:${cfg.repo}#${n}`, severity: "medium", owner: kind === "people" ? "info" : "you", text: `PR ${n} has not moved for ${Math.floor(jamHoursOf(p))} hours: ${p.title ?? ""}`, status: [`It says: ${p.wait}.`, looked].filter(Boolean).join(" "), since: p.jam.since, actions: [open] });
 }
 // Priorities and deadlines, from the last tick plus what you set since (no GitHub call here).
 let issuePriority;

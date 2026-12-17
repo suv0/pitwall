@@ -26,6 +26,8 @@ const DEFAULTS = {
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
   fix: { adoptOwnPrs: false },
+  // stuck (jam.mjs, wake.mjs; README "PRs that stop moving"). unstick starts an unattended job, so it is off until this file says so.
+  stuck: { blockersFirst: true, baseUpdate: true, hours: 2, peopleHours: 24, unstick: false, perPr: 2, perDay: 6 },
   // PR setup (pr-setup.mjs): assignee, labels and reviewers added to your PRs when missing. Off until you switch it on.
   prSetup: { on: false, assignee: "", reviewers: "", reviewersOnDrafts: false, skipHeads: "", areaLabels: "", moduleLabels: "", kindLabels: "fix=bug; feat=enhancement" },
   sizeLabels: { "size:words": "words", "size:light": "light", "size:screens": "screens", "size:critical": "critical" },
@@ -47,7 +49,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, stuck: { ...DEFAULTS.stuck, ...raw.stuck }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -74,6 +76,8 @@ export function loadConfig() {
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
+  // The panel may change when the alarm rings and the daily cap; stuck.unstick itself is switched on in the config file.
+  for (const k of ["hours", "perDay"]) if (Number.isInteger(saved.stuck?.[k])) c.stuck[k] = saved.stuck[k];
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

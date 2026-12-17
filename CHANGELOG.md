@@ -26,6 +26,8 @@ What changed in each release. Installers for every version are on the [Releases]
   - On a phone, Team rows are a tidy grid with Focus on the right, and "No jobs yet" is one line.
   - The reasons, and the sources they come from, are in [docs/panel-design.md](docs/panel-design.md), "Sections inside a page".
 
+- **Starter builder: PRs don't stay stuck.** A PR that other PRs wait on is fixed first. A PR whose red checks come from the base branch waits for the PR that repairs it, then takes the base branch in and starts CI again, with no model job. The wait for CI counts from the commit, and a fix round that found nothing to do is free. A PR that has not moved for 2 hours gets a card. With `stuck.unstick` on in the builder's config file (off by default), a job looks into it, and fixes it or leaves options to pick from.
+
 ## 2.31.0
 
 - Accounts: If limits run low is folded, with the usage mode on its closed line, and no longer repeats the run-out warning that Needs you shows.

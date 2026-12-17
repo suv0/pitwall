@@ -17,6 +17,7 @@ The builder runs a coding provider with shell and file-editing access, unattende
 What the builder does about it:
 
 - **Trusted authors only.** It builds only issues opened by you (the `assignee`) or by a login in `trustedAuthors`, and it reacts only to review comments and reviews from you or those logins. Everyone else's text is ignored by the tick and the job is told not to follow it. `trustedAuthors` is empty by default: only you. If teammates review your PRs, add their logins, or fix jobs will never wake up for their comments.
+- **Unstick jobs are off by default.** With `stuck.unstick` on, the builder also starts jobs nobody asked for: on your PRs (or a trusted author's) that stopped moving, with the same shell access as a fix job, at most 6 a day. Such a job reads the whole PR, other people's text included. It can be switched on only in the config file, never from the panel. See [PRs that stop moving](#prs-that-stop-moving).
 - It never merges unless `merge.enabled` is on, never uses `--admin`, and never pushes to the default branch (the prompt says so; your branch protection should enforce it).
 
 What you should do:
@@ -101,6 +102,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 
 The six `caps` can also be changed on the panel's Settings page (`set rule.builder.caps.<name> <number>`). The panel saves them in `<dataDir>/settings.json`, which wins over the config file from the next tick. Nothing else is read from that file.
 | `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
+| `stuck` | PRs that wait on each other, red checks from the base branch, the alarm and the unstick job; see [PRs that stop moving](#prs-that-stop-moving). |
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
@@ -117,7 +119,7 @@ Every "not starting" decision gets a reason in `state.json` (`lastReport`, `wait
 
 ## CI that didn't run
 
-Sometimes a PR commit gets no CI check at all: a webhook was lost, the CI server was down, or the CI only starts when asked. With `ci.trigger` the builder starts CI itself, once per commit, after the commit sat `waitMinutes` with no check. If CI still has not started `waitMinutes` later, the wait line says the CI server may be down. Settings shows the same choice under **CI that didn't run**, with only the picked method's own box under it.
+Sometimes a PR commit gets no CI check at all: a webhook was lost, the CI server was down, or the CI only starts when asked. With `ci.trigger` the builder starts CI itself, once per commit, after the commit sat `waitMinutes` with no check. The wait counts from the commit's own time (or from the last look before it was pushed, when that is later), not from the tick that first saw it. If CI still has not started `waitMinutes` later, the wait line says the CI server may be down. Settings shows the same choice under **CI that didn't run**, with only the picked method's own box under it.
 
 ```json
 "ci": { "trigger": { "method": "comment", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10 } }
@@ -136,6 +138,20 @@ Sometimes a PR commit gets no CI check at all: a webhook was lost, the CI server
 `rerun` from 2.8 still works and means `actions`.
 
 **Run a command, safely.** `command` is an argument list, such as `["node", "C:/ci/start-ci.mjs", "{pr}"]`, and it is read **only from this config file**: the panel shows it but can never set it (the brain refuses, the panel server refuses, and `settings.json` can't hold it). It runs with no shell, so `|`, `&&` and quotes mean nothing. `"{pr}"`, `"{sha}"`, `"{branch}"` or `"{repo}"` is filled in only when it is a whole argument, never inside a longer one, because a branch name may hold `;` or `$( )`; the same values are in `PITWALL_PR`, `PITWALL_SHA`, `PITWALL_BRANCH`, `PITWALL_REPO` and `PITWALL_PR_URL`. It is stopped after `commandTimeoutSec` (120 by default), and its last 20 output lines go to the builder log. On Windows, run `node`, `powershell -File` or an `.exe`: a `.cmd` or `.bat` needs a shell, so it is refused.
+
+## PRs that stop moving
+
+```json
+"stuck": { "blockersFirst": true, "baseUpdate": true, "hours": 2, "peopleHours": 24, "unstick": false, "perPr": 2, "perDay": 6 }
+```
+
+- **The PR others wait on goes first** (`blockersFirst`). Its fix starts after Do next and urgent work and before every other fix, the one with the most waiting PRs first. A fix that sat in the queue for `hours` moves up right behind those.
+- **Red checks from the base branch** (`baseUpdate`). A fix job that proves a red check is not this PR's fault names the check and the PR (or issue) that repairs it in `result.json`: `"baseRed": ["unit tests"], "waitsFor": [12]`. The PR then waits for PR 12, and a new commit with the same red checks starts no job. Once PR 12 is merged, the builder takes the base branch in through GitHub (a merge commit, never a rebase) and, when `ci.trigger` is `comment`, `url` or `command`, starts CI at once. The other methods need nothing: the update is a push. A stacked PR gets the fix once its parent's branch has it. This runs no model, at most once per commit and twice a day per PR, only on PRs by you or a trusted author, and never when the update could drop an approval: then you get a card.
+- **A fix round that found nothing to do** is not counted against `caps.fixRoundsPer24h`.
+- **The alarm.** A PR that shows the same state for `hours` although no rule can move it, or for `peopleHours` while it waits on a reviewer, a label or another PR, is jammed. You get a card that says what it waits on. CI that is still running, approvals and your own decisions never ring it.
+- **The unstick job** (`unstick`, **off by default**). With it on, a jammed PR gets a job instead of only a card (`prompts/unstick.md` after the fix steps). It finds the cause and either fixes it, names the PR it waits for, asks one person one question, or leaves 2 to 4 options. Options become a Needs you card with one button each (`brain.mjs jam-pick <PR> <option>`), and your pick starts a job that carries it out. It is told never to merge, dismiss a review or weaken a test; a prompt is not a lock, so keep branch protection on.
+
+Why it is off: it starts work nobody asked for, spends your provider's usage and reads other people's text with shell access. It runs once per jam, `perPr` times a day on one PR and `perDay` times a day in all; a pick of yours always runs. `hours` and `perDay` can be changed in Settings, the rest only in the config file.
 
 ## GitHub limits
 
@@ -219,7 +235,8 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build, note, set). |
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
-| `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |
+| `wake.mjs`, `jam.mjs` | PRs that stop moving: red checks from the base branch, who waits on whom, the alarm and the options. Tests: `never-stuck.selftest.mjs`. |
+| `prompts/` | `common.md`, `build.md`, `fix.md` and `unstick.md`. Edit them to taste. |
 
 
 ## Open a verified PR for review automatically
