@@ -38,6 +38,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
 | `review-unskip` | a PR number (or the same target `review-stop` took) | Take back a skip: the PR is queued again at its current commit. The page sends it from the Undo button after **Skip this version**. A brain without it refuses, and the page says so. |
 | `build` | an issue number | Build this issue next. |
+| `jam-pick` | a PR number, an option number from 0 | The buttons of a jammed PR card: an agent looked into why the PR was stuck and left options. The brain starts the job that carries out the chosen one, and refuses an option that is no longer on the card. |
 | `hold-merge` / `hold-keep` | a PR number | The buttons of a held-merge card: track the held point in an issue and merge (Merge and track), or leave the PR for its reviewer (Hold). The brain acts only on the commit the card was raised for. |
 | `order` | `build` or `review`, then `none` or up to 50 numbers separated by commas, for example `build 409,418` | Put the queued builds or reviews in this order (`none` empties the list). The brain refuses a number that isn't queued. |
 | `priority` | `owner/repo#n`, then `urgent`, `high`, `normal` or `low` | Set the issue's priority on GitHub. The brain checks that it watches the repository and that the issue is open and yours (assigned to you or opened by you). |
