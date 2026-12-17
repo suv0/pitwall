@@ -265,7 +265,11 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .dopt input{margin:3px 0 0;flex:none;width:16px;height:16px;accent-color:var(--accent)}.dopt>span{min-width:0;flex:1}.dopt .ot{font-size:14px;font-weight:600}.dopt .od{display:block;font-size:13.5px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}.dopt .or{display:block;font-size:13px;color:var(--dim);margin-top:2px;overflow-wrap:anywhere}
 .dtag{font-size:12px;font-weight:600;padding:0 7px;border-radius:9px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}.dtag.best{color:var(--ok)}.dtag.act{color:var(--dim);font-weight:400}
 .dgo{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dsrc{margin-top:8px;font-size:13px;max-width:760px}.dsrc>summary{cursor:pointer;color:var(--dim);width:max-content;max-width:100%}.dsrc div{margin-top:5px;line-height:1.45;overflow-wrap:anywhere;color:var(--dim)}.dsrc q{color:var(--fg)}
-@media (max-width:820px){.dsrc>summary{padding:10px 0}.drow .skact{justify-content:flex-start;flex-basis:100%}.drow button{min-height:44px}}
+.dsent{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:0 12px 8px;background:var(--raise)}.dbar{height:4px;border-radius:2px;background:var(--line2);margin:8px 0 4px;overflow:hidden}.dbar i{display:block;height:100%;background:var(--ok);transition:width .4s var(--ease)}
+.dsr{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:13.5px;flex-wrap:wrap}.dsm{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.dss{color:var(--dim);margin-top:2px}.dsr.bad .dss{color:var(--bad)}
+.dsi{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}.dsr.ok .dsi{color:var(--ok);border:1.5px solid var(--ok)}.dsr.bad .dsi{color:var(--bad);border:1.5px solid var(--bad)}
+.dsr.busy .dsi{border:2px solid var(--line);border-top-color:var(--accent);animation:dspin .8s linear infinite}@keyframes dspin{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.dsr.busy .dsi{animation:none}}
+@media (max-width:820px){.dsr button{min-height:44px}.dsrc>summary{padding:10px 0}.drow .skact{justify-content:flex-start;flex-basis:100%}.drow button{min-height:44px}}
 .sktell{font-size:13px;color:var(--info);margin-top:4px}
 .skwhy{margin-top:4px;font-size:13px}.skwhy>summary{cursor:pointer;color:var(--dim);width:max-content}.skwhy div{color:var(--dim);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
@@ -3275,7 +3279,8 @@ const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept o
 let skSig = "";
 const SK_BTN = { build: ["Do next", "go"], okay: ["Clear hold and queue", "go"], tell: ["Add instructions…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
 function skRows(list) {
-  return list.map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
+  const gone = new Map(dSentList().map((d) => [+d.issue, d.id]));
+  return list.filter((s) => !s.decision || gone.get(+s.issue) !== s.decision.id).map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
     .map((s) => { const d = skDone.get(s.issue); if (!d) return s;
       if (Date.now() - d.at > 20 * 60_000 || d.group !== s.group) { skDone.delete(s.issue); return s; }
       return d.verb === "hide" ? { ...s, group: "hidden", line: "You hid this from the builder.", actions: ["unhide", "close"] } : null; })
@@ -3315,6 +3320,26 @@ function decisionRow(s) {
   if (!open) return `<div class="skrow drow" data-row="${n}"><div class="skmain">${head}${best ? `<div class="dbest"><b>Best: ${esc(best.title)}.</b> ${esc(d.why || best.what)}</div>` : `<div class="dw">${esc(d.what)}</div>`}${note}</div><div class="skact">${best ? `<button class="small go" data-dgo="${n}:${d.pick}" aria-label="${esc(dBtn(best))}, issue ${n}: ${esc(best.title)}"${dOff(d)}>${esc(dBtn(best))}</button>` : ""}<button class="small${best ? "" : " go"}" data-dopen="${n}" aria-expanded="false" aria-label="See the options for issue ${n}">${best ? "See options" : "Choose"}</button>${menu}</div></div>`;
   return `<div class="skrow drow" data-row="${n}"><div class="skmain">${head}<div class="dw">${esc(d.what)}</div>${note}<fieldset class="dopts"><legend>${esc(d.question)}</legend>${d.options.map(opt).join("")}</fieldset>${d.why ? `<div class="dbest"><b>Why the best one:</b> ${esc(d.why)}</div>` : ""}<div class="dgo"><button class="primary" data-dgo="${n}:${sel ?? ""}"${sel == null ? " disabled" : dOff(d)}>${sel == null ? "Pick one above" : esc(dBtn(d.options[sel]))}</button>${acts.includes("tell") ? `<button data-sk="tell:${n}" aria-expanded="${skTellOpen.has(n)}">Something else…</button>` : ""}</div>${src}</div><div class="skact"><button class="small ghost" data-dopen="${n}" aria-expanded="true" aria-label="Close the options of issue ${n}">Less</button>${menu}</div>${tell}</div>`;
 }
+// Your decisions: what you chose, saved here first (dLocal), then as the brain reports it. Newest first.
+const dLocal = new Map(), dBack = new Map(); let dServer = null;
+function dSentList() {
+  const by = new Map(), brain = S?.builderDetail?.decisions ?? [], poll = dServer ?? [];
+  const newer = (a, b) => ({ saving: 0, waiting: 1, sending: 2, failed: 3, done: 3 }[a.status] ?? 0) >= ({ saving: 0, waiting: 1, sending: 2, failed: 3, done: 3 }[b.status] ?? 0);
+  for (const d of [...brain, ...poll, ...dLocal.values()]) { const n = +d.issue, was = by.get(n); if ((dBack.get(n) ?? 0) > Date.parse(d.at)) continue; if (!was || Date.parse(d.at) > Date.parse(was.at) + 5000 || (Math.abs(Date.parse(d.at) - Date.parse(was.at)) <= 5000 || d.id === was.id) && newer(d, was)) by.set(n, d); }
+  return [...by.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+function dSentRow(d) {
+  const n = +d.issue, q = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build"), bad = d.status === "failed", busy = !bad && d.status !== "done";
+  const say = d.status === "saving" ? d.text || "Saving…" : d.status === "waiting" ? (d.text ? `${d.text} Trying again by itself.` : "Saved. Waiting for its turn to be sent.") : d.status === "sending" ? "Sending to GitHub…"
+    : bad ? d.text || "It did not go through." : d.act === "build" ? (q?.status === "running" ? "The builder is on it now." : q?.pos ? `In the build queue, number ${q.pos}.` : d.text || "Queued for the builder.") : d.text || "Done.";
+  return `<div class="dsr ${bad ? "bad" : busy ? "busy" : "ok"}"><span class="dsi" aria-hidden="true">${bad ? "!" : busy ? "" : "✓"}</span><div class="dsm"><div><b>${esc(d.choice)}</b> · ${isL(n)} <span class="dim">${esc(d.title ?? "")}</span></div><div class="dss">${esc(say)}</div></div>${bad ? `<div class="skact"><button class="small go" data-dback="${n}" data-again="1">Try again</button><button class="small" data-dback="${n}">Put back</button></div>` : ""}</div>`;
+}
+function dSentBox() {
+  const l = dSentList(); if (!l.length) return "";
+  const done = l.filter((d) => d.status === "done").length, bad = l.filter((d) => d.status === "failed").length, go = l.length - done - bad;
+  const order = [...l.filter((d) => d.status === "failed"), ...l.filter((d) => !["failed", "done"].includes(d.status)), ...l.filter((d) => d.status === "done")], all = skAll.has("sent") || order.length <= 8;
+  return `<section class="dsent" id="dSentBox" aria-label="Your decisions"><div class="dsub" role="status"><b>Your decisions</b><span>${go ? `${done} of ${done + go} sent. You can leave this page.` : bad ? `${done} sent.` : `All ${done} sent.`}${bad ? ` ${bad} did not go through.` : ""}</span></div>${go ? `<div class="dbar"><i style="width:${Math.max(4, Math.round((done / (done + go)) * 100))}%"></i></div>` : ""}${(all ? order : order.slice(0, 6)).map(dSentRow).join("")}${all ? "" : `<div class="skmore"><button type="button" class="small ghost" data-skall="sent">Show all ${order.length}</button></div>`}</section>`;
+}
 // Needs your call in three parts: one click, a real choice, and what has no brief yet.
 function callBody(rows) {
   const clear = rows.filter(dClear), pick = rows.filter((r) => dOf(r) && !dClear(r)), rest = rows.filter((r) => !dOf(r)), can = clear.filter((r) => dOf(r).options[dOf(r).pick].act === "build");
@@ -3351,16 +3376,18 @@ function skTop(rs, key, sh) {
 function skips(list) {
   const wrap = $("bldSkipWrap"), box = $("bldSkip");
   const rows = skRows(list);
-  wrap.hidden = $("bldSkipCard").hidden = !rows.length;
+  const sent = dSentBox();
+  if (!dPoll && dSentList().some((d) => ["waiting", "sending"].includes(d.status))) dWatch();
+  wrap.hidden = $("bldSkipCard").hidden = !rows.length && !sent;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
   tabMark("builder", "issues", by.call.length || "", "warn", by.call.length ? `${by.call.length} ${by.call.length === 1 ? "is" : "are"} your call` : "");
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
   V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
-  const sig = JSON.stringify([rows, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive()]);
+  const sig = JSON.stringify([rows, sent, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive()]);
   if (sig === skSig || priBusy(box) || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
   skSig = sig;
-  put(box, SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
+  put(box, sent + SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
     let body = "";
     const sharedNote = (sh) => (sh.line || sh.reason ? `<div class="skshared">${esc(sh.line || sh.reason)}${sh.line && sh.reason && sh.reason !== sh.line ? `<span class="sksub">${esc(sh.reason)}</span>` : ""}</div>` : "");
     if (g === "waiting") { // listed by whom they wait on, the longest list first
@@ -3501,23 +3528,51 @@ document.addEventListener("toggle", (ev) => {
   if (e.dataset?.note) e.open ? skNoteOpen.add(+e.dataset.note) : skNoteOpen.delete(+e.dataset.note);
   if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
 }, true);
-async function decide(s, i, quiet = false) {
+// A decision is saved at once and sent in the background, so the page never waits: the row moves into Your decisions with its
+// own state, and a failure stays there with its reason and what you can do. Works while the page data is old too: the brain
+// checks the brief's id itself.
+let dPoll = null, dPollEnd = 0;
+function dDraw() { skSig = ""; skips(S?.builderDetail?.skipped ?? []); }
+async function dSend(picks) {
+  for (const { s, i } of picks) { const d = dOf(s), o = d.options[i]; dLocal.set(+s.issue, { issue: +s.issue, title: s.title, choice: o.title, act: o.act, whoName: o.whoName, id: d.id, i, status: "saving", text: "", at: new Date().toISOString() }); dOpen.delete(+s.issue); }
+  dDraw(); $("dSentBox")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const ids = picks.map(({ s, i }) => `${+s.issue}:${i}:${dLocal.get(+s.issue).id}`), one = picks.length === 1;
+  const key = "decide:" + ids.join(); issueRequests.add(key);
+  let r; try { r = one ? await callDo("decide", ids[0].split(":")) : await callDo("decide-all", [ids.join(",")]); } catch (e) { r = { ok: false, late: !!e.timeout, output: e.timeout ? "" : "The panel did not answer. Check that it is running." }; } finally { issueRequests.delete(key); }
+  const bad = new Set(r.ok ? [...String(r.output ?? "").matchAll(/changed since[^:]*: look at (.*) again/g)].flatMap((m) => m[1].match(/\d+/g) ?? []).map(Number) : []);
+  for (const { s } of picks) { const d = dLocal.get(+s.issue); if (!d) continue;
+    if (r.late) d.text = "This PC is busy. Still saving."; else if (!r.ok || bad.has(+s.issue)) { d.status = "failed"; d.text = r.ok ? "The answer changed since you opened the page. Put it back and look again." : tidy(r.output || "It was not saved."); } else d.status = "waiting"; }
+  dDraw(); dWatch();
+}
+// While something is on its way, ask for just these states every few seconds: the whole page can take a minute on a busy PC.
+function dWatch() {
+  dPollEnd = Date.now() + 15 * 60_000; if (dPoll) return;
+  const step = async () => {
+    try { const r = await callDo("decide-list", []), l = r.ok ? JSON.parse(r.output) : null; if (Array.isArray(l)) { dServer = l; for (const x of l) if (dLocal.get(+x.issue)?.id === x.id) dLocal.delete(+x.issue); dDraw(); } } catch {}
+    dPoll = dSentList().some((d) => ["saving", "waiting", "sending"].includes(d.status)) && Date.now() < dPollEnd ? setTimeout(step, 4000) : null;
+  };
+  dPoll = setTimeout(step, 1500);
+}
+async function decide(s, i) {
   const n = +s.issue, d = dOf(s), o = d?.options[i]; if (!o || d.stale) return false;
-  if (!quiet && ["ask", "close"].includes(o.act) && !(await ask({ title: o.act === "ask" ? `Ask ${o.whoName ?? o.who} on issue ${n}?` : `Close issue ${n}?`, body: `This is posted on GitHub under your name: "${o.text}"`, yes: o.act === "ask" ? "Post the question" : "Post and close", danger: o.act === "close" }))) return false;
-  const now = dOf(skFind(n)); if (notLive() || now?.id !== d.id) { toast("The brief changed. Check it again.", "bad"); return false; }
-  const a = await skAct("decide", [String(n), String(i), d.id], quiet);
-  if (a.ok) { dOpen.delete(n); skMark(n, "decide"); }
-  return a.ok;
+  if (["ask", "close"].includes(o.act) && !(await ask({ title: o.act === "ask" ? `Ask ${o.whoName ?? o.who} on issue ${n}?` : `Close issue ${n}?`, body: `This is posted on GitHub under your name: "${o.text}"`, yes: o.act === "ask" ? "Post the question" : "Post and close", danger: o.act === "close" }))) return false;
+  await dSend([{ s, i }]);
+  return true;
 }
 document.addEventListener("click", async (ev) => {
-  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
+  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); dDraw(); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
   const g = ev.target.closest("[data-dgo]"); if (g) { const [n, i] = g.dataset.dgo.split(":"), s = skFind(n); if (!s || i === "") return; g.disabled = true; if (!(await decide(s, +i))) g.disabled = false; return; }
+  const back = ev.target.closest("[data-dback]"); if (back) { const n = +back.dataset.dback, again = back.dataset.again === "1", d = dSentList().find((x) => +x.issue === n); if (!d) return;
+    back.disabled = true; const local = dLocal.has(n); dLocal.delete(n);
+    if (!local) { const r = await callDo("decide-drop", [String(n)]).catch(() => ({ ok: false })); if (!r.ok) { back.disabled = false; return toast("The panel did not answer. Try again in a moment.", "bad"); } dServer = (dServer ?? []).filter((x) => +x.issue !== n); }
+    dBack.set(n, Date.now()); dDraw();
+    const s = skFind(n), i = s && dOf(s)?.id === d.id ? dOf(s).options.findIndex((x) => x.title === d.choice) : -1;
+    if (again) i >= 0 ? await dSend([{ s, i }]) : toast("The answer changed. It is back in your list to look at again.", "bad");
+    return; }
   const all = ev.target.closest("[data-dall]"); if (!all) return;
   const rows = skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "call" && dClear(r) && dOf(r).options[dOf(r).pick].act === "build");
   if (!rows.length || !(await ask({ title: `Build these ${rows.length}, each the best way?`, body: "Each hold comes off on GitHub and the builder takes them one by one.", yes: `Build all ${rows.length}`, list: rows.map((r) => `<li>${isL(r.issue)} · <b>${esc(dOf(r).options[dOf(r).pick].title)}</b><div class="small dim">${esc(dOf(r).question)}</div></li>`).join("") }))) return;
-  all.disabled = true; let ok = 0;
-  for (const r of rows) { if (!(await decide(r, dOf(r).pick, true))) break; toast(`Queued ${++ok} of ${rows.length}…`); }
-  toast(ok === rows.length ? `All ${ok} are queued for the builder.` : `Queued ${ok} of ${rows.length}. Check the next one.`, ok === rows.length ? "ok" : "bad");
+  await dSend(rows.map((s) => ({ s, i: dOf(s).pick })));
 });
 document.addEventListener("change", (ev) => { const r = ev.target.closest("[data-dp]"); if (!r) return; const n = +r.dataset.dp, d = dOf(skFind(n)); if (!d) return; dPick.set(n, { id: d.id, i: +r.value }); r.blur(); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dp="${n}"]:checked`)?.focus(); });
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
