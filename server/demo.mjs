@@ -75,9 +75,18 @@ const ISSUES = { 409: "Orders table: add CSV export", 418: "Emails: plain-text f
 // docs/state-schema.md builderDetail.skipped). Made-up storefront issues covering every group and button.
 const DOCS = "https://github.com/octo-org/specs/issues/", PRS = "https://github.com/octo-org/storefront/pull/";
 const sk = (issue, title, group, line, reason, extra = {}) => ({ issue, title, reason, code: extra.code ?? null, group, who: extra.who ?? null, line, link: extra.link ?? null,
-  actions: extra.actions ?? ["build", "tell", "close", "hide"], tell: extra.tell ?? null,
+  actions: extra.actions ?? ["build", "tell", "close", "hide"], tell: extra.tell ?? null, decision: extra.decision ?? null,
   closeText: { close: "Nothing is left to do here, so I'm closing this.", notcode: "No code change is left here, so I'm closing this." }[group] ?? "Closing this, it's no longer needed." });
+const opt = (title, what, risk, act, text = "", who = null) => ({ title, what, risk, act, text, who, whoName: who });
+const brief = (id, o) => ({ id: String(id), by: "demo", stale: false, seen: "", sources: [], ...o });
+const HELD_ROW = { code: "needsReview", actions: ["okay", "tell", "close", "hide"] };
 const SKIPPED = [
+  sk(414, "Saved items: the heart stays red after you remove an item", "call", "Held for your okay.", "", { ...HELD_ROW, decision: brief(1001, { what: "A shopper removes a saved item, but its heart stays red until the page reloads.", seen: "The heart reads the list once, when the page opens.", question: "Should the heart change at once, or after the server answers?", why: "The frontend guide says small toggles change at once and go back if saving fails.", sure: "high", pick: 0,
+    options: [opt("Change it at once", "The heart turns grey on the click. If saving fails it turns red again with a short message.", "A short flicker when saving fails.", "build", "Update the heart on click and roll back with a message when the request fails. Add one test for each."), opt("Wait for the server", "The heart changes about half a second later, only when the server confirms.", "Feels slow on a phone.", "build", "Change the heart only after the request succeeds. Show a busy state while it runs.")],
+    sources: [{ quote: "A toggle shows its new state on the click and returns to the old one when the save fails.", file: "guides/frontend.md" }] }) }),
+  sk(416, "Orders: the date shows 24-hour time in the list and 12-hour in the mail", "call", "Held for your okay.", "", { ...HELD_ROW, decision: brief(1002, { what: "A buyer sees 18:40 in the order list and 6:40 PM in the mail about the same order.", seen: "Two formatters, one in the shop and one in the mail service.", question: "Which time format should every page and mail use?", why: "The style guide names the 24-hour form and the list already follows it.", sure: "high", pick: 0,
+    options: [opt("Use 24-hour everywhere", "The mail changes to 18:40, like the list.", "", "build", "Use the shared 24-hour formatter in the mail service."), opt("Follow the buyer's region", "US buyers see 6:40 PM, others 18:40.", "More work and more to test.", "build", "Format the time by the buyer's region in both places.")],
+    sources: [{ quote: "Times are written in the 24-hour form.", file: "guides/style.md" }] }) }),
   sk(377, "Checkout: remove the old coupon field", "close", "Already done on main; nothing left to build.", "skipped: Nothing left to build on 377: the old coupon field was removed in PR 1102 (merged 2 Dec) and no test or page still uses it.", { code: "skipped" }),
   sk(384, "Footer: update the copyright year", "close", "Another PR already changed it; nothing left.", "skipped: PR 1150 (merged) changed the footer year; the issue's one box is done.", { code: "skipped" }),
   sk(395, "Payments: refund webhook retries", "waiting", "Blocked: waits on Maya to answer Spec 88.", "labelled Blocked", { code: "blocked", who: "Maya", link: { label: "Spec 88", url: DOCS + 88 }, actions: ["close", "hide"] }),
@@ -85,7 +94,9 @@ const SKIPPED = [
   sk(402, "Invoices: show the tax line per country", "waiting", "Built as PR 1188; waits for review and merge.", "built as PR 1188", { code: "built", who: "PRs already open", link: { label: "PR 1188", url: PRS + 1188 }, actions: ["hide"] }),
   sk(407, "Shipping: label printer settings", "waiting", "Blocked, but the issue doesn't say on what. Open it to check.", "labelled Blocked", { code: "blocked", who: "Not named on the issue", actions: ["close", "hide"] }),
   sk(409, ISSUES[409], "call", "Failed a few times. Tell it what to change, or build again.", "failed 3 times; waits for an issue update", { code: "failed", tell: "Use the existing csv helper in lib/export, don't add a library." }),
-  sk(412, "Search: synonyms for watch brands", "call", "Held for your okay. Okay it and the builder picks it up.", "labelled Needs review: waits for you to okay it (take the label off)", { code: "needsReview", actions: ["okay", "close", "hide"] }),
+  sk(412, "Search: synonyms for watch brands", "call", "Held for your okay. Okay it and the builder picks it up.", "labelled Needs review: waits for you to okay it (take the label off)", { ...HELD_ROW, decision: brief(1003, { what: "Shoppers who type a nickname for a brand find nothing, although the shop sells it.", seen: "Search matches the exact brand name only.", question: "Who should keep the list of brand nicknames?", why: "A short list in the code ships this week and the shop team can take it over later.", sure: "medium", pick: 0,
+    options: [opt("Start with a list in code", "About 40 common nicknames work from the next release.", "A new nickname needs a release.", "build", "Add a nickname list for the 40 most searched brands and use it before the search runs."), opt("Give the shop team a page", "They add nicknames themselves in the back office.", "About two weeks of work.", "build", "Build a small back office page to add and remove nicknames."), opt("Ask Maya for the list first", "Nothing is built until she sends the names she wants.", "Waits on her.", "ask", "@maya which brand nicknames do shoppers use most? A short list is enough to start.", "Maya"), opt("Keep it for later", "Search stays as it is.", "Shoppers keep finding nothing.", "later")] }) }),
+  sk(417, "Product page: the gallery jumps on a slow connection", "call", "Held for your okay. Its brief is being written.", "", HELD_ROW),
   sk(415, "Release: rotate the payment provider keys", "notcode", "Only a key change on prod is left; no code to write.", "skipped: Not code work: the code reads the new key already; only the key itself has to be set on production.", { code: "skipped" }),
   sk(419, "[BOT] Weekly dependency audit", "notcode", "A bot's daily report sent to every developer, not a task.", "a bot's report (platform, every developer assigned)", { code: "bot", actions: ["hide"] }),
   sk(366, "Tracking list: page audit", "hidden", "A tracking list, not one buildable change.", "on the skip list (skip.json)", { code: "skiplist", actions: ["unhide", "close"] }),
@@ -448,6 +459,14 @@ export function act(verb, args) {
   if (verb === "unhide") { const o = SKIPPED.find((r) => r.issue === Number(a)); if (row && o && o.group !== "hidden") Object.assign(row, { ...o }); else drop(); note(`unhide ${a}`); return { ok: true, output: `Issue ${a} is back on the builder's list. (demo)` }; }
   if (verb === "tell") { if (row) row.tell = b; note(`tell ${a}`); }
   if (verb === "okay") note(`okay ${a}`);
+  if (verb === "decide") {
+    const d = row?.decision, o = d?.options[+b]; if (!o || args[2] !== d.id) return { ok: false, output: `The brief of issue ${a} changed. Check it again. (demo)` };
+    note(`decide ${a}: ${o.title}`);
+    if (o.act === "build") { const r = act("build", [a]); return { ...r, output: `Issue ${a}: ${o.title}. ${r.output}` }; }
+    if (o.act === "close") { drop(); return { ok: true, output: `Closed issue ${a} with the comment. (demo)` }; }
+    Object.assign(row, { group: "waiting", who: o.act === "ask" ? o.whoName : "You, later", line: o.act === "ask" ? `You asked ${o.whoName} just now.` : "You kept this for later.", decision: null, actions: ["tell", "close", "hide"] });
+    return { ok: true, output: o.act === "ask" ? `Asked ${o.whoName} on issue ${a}. (demo)` : `Issue ${a} is kept for later. (demo)` };
+  }
   if (verb === "tell" || verb === "okay") {
     const said = verb === "tell" ? `Saved for the next build of issue ${a}. ` : `Took Needs review off issue ${a}. `;
     const r = act("build", [a]); return { ...r, output: said + r.output };

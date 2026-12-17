@@ -136,6 +136,26 @@ async function check(browser, width) {
     assert.deepEqual(posts.slice(count), [{ step }]);
     assert.equal(await page.evaluate(() => suMsg.ok), false);
   }
+  // A decision brief: building is one click; a choice that posts on GitHub shows the exact words and asks; an old brief is off.
+  await page.evaluate(() => {
+    const o = (title, act, text = "") => ({ title, what: "w", risk: "", act, text, who: act === "ask" ? "maya" : null, whoName: act === "ask" ? "Maya" : null });
+    const row = (issue, sure, stale, pick = 0) => ({ issue, title: "Example", group: "call", actions: ["okay", "tell", "close", "hide"], decision: { id: "77", what: "w", question: "Which one " + issue + "?", why: "y", sure, pick, stale, options: [o("First", "build", "do it"), o("Second", "ask", "@maya which one?")], sources: [] } });
+    S.builderDetail.skipped = [row(31, "high", false), row(32, "medium", false), row(33, "medium", true), row(34, "low", false, null)];
+    location.hash = "#builder/issues"; render();
+  });
+  reply = () => ({ json: { ok: true, output: "ok" } });
+  let sent = posts.length;
+  assert.equal(await page.locator('[data-dgo^="33:"]').isDisabled(), true);
+  assert.equal(await page.locator('[data-dgo^="34:"]').count(), 0);
+  await page.click('[data-dgo="31:0"]'); await idle();
+  assert.deepEqual(posts.slice(sent), [{ verb: "decide", args: ["31", "0", "77"] }]);
+  await page.click('[data-dopen="32"]'); await page.click('[data-dp="32"][value="1"]');
+  sent = posts.length;
+  await page.click('[data-dgo="32:1"]');
+  assert.match(await page.innerText("#cfmText"), /@maya which one\?/);
+  await page.click("#cfmNo"); assert.equal(posts.length, sent);
+  await page.click('[data-dgo="32:1"]'); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(sent), [{ verb: "decide", args: ["32", "1", "77"] }]);
   await page.evaluate(() => {
     S.builderDetail.skipped = [21,22,23].map(issue => ({ issue, title: "Example", group: "close", actions: ["close"] }));
   });

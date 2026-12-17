@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Held issues are decisions now, not a list to study.** Builder, Issues shows one plain question per issue with the best answer and one button. See options opens 2 to 4 choices with what happens and what it costs, why one is best, and the lines it was checked against. Clear answers come first and can be built all at once. A choice that posts on GitHub shows the exact words first. Your controller sends the briefs (`decision`, verb `decide`).
+
 - A jammed PR can offer choices. When your controller finds a PR that stopped moving and more than one way out is valid, the card shows each option with its risk and one button per option (`jam-pick`).
 
 - Links to finished reviews open again. When the link setting already held the first part of a repository name, the page added it twice and GitHub answered "not found". A sentence that says "docs PR 12" or "docs issue 12" now opens that repository, not the main one.
