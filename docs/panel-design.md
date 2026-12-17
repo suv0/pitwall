@@ -122,6 +122,7 @@ The owner has not read the issue. So the row asks one question in everyday words
 - **The button says what happens** ("Build it", "Ask Maya", "Close it"), never "OK". Building starts on one click because the hold can be put back; anything posted on GitHub shows its exact words and asks first.
 - **No pick, no default:** when the agent is not sure enough to pick, nothing is preselected and the button waits for a choice.
 - **Own words** stay one click away (Something else…).
+- **A click is never lost and never silent.** The choice is saved first and shown at once in Your decisions, with its own state. Sending happens behind it and retries. A failure says why in words and offers Try again and Put back. Never report a group of actions as only a count.
 - **An old brief can't be used:** when the issue changed, its buttons are off until the new brief is there.
 
 ## Activity: what happened, not a log

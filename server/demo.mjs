@@ -329,7 +329,7 @@ function baseState() {
         ...W.queue.map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: "assigned to you, no open PR" })),
         ...[421, 433].filter((n) => !W.queue.includes(n)).map((n) => ({ kind: "build", target: String(n), title: ISSUES[n] ?? "", why: "assigned to you, no open PR" })),
       ],
-      skipped: W.skipped,
+      decisions: decisions(), skipped: W.skipped,
     },
     // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
     builderChecks: [
@@ -429,6 +429,19 @@ function demoTeam() {
   ];
   return teamView({ rows, focus: W.focus, extraPeople: TEAM });
 }
+// What you decided on held issues: each goes out 5 seconds after the one before; 416 fails once, to show that state.
+function decisions() {
+  for (const d of W.decided ?? []) {
+    if (d.status === "done" || d.status === "failed") continue;
+    if (Date.now() < d.due) { d.status = Date.now() > d.due - 5000 ? "sending" : "waiting"; continue; }
+    if (d.fail) { Object.assign(d, { status: "failed", text: "GitHub refused: you are not signed in." }); continue; }
+    Object.assign(d, { status: "done", doneAt: iso(Date.now()), text: d.act === "build" ? "The hold is off and the builder has your instruction." : d.act === "ask" ? `Asked ${d.whoName} on GitHub. It comes back here when they answer.` : d.act === "close" ? "Closed on GitHub with the comment." : "Kept for later." });
+    const row = W.skipped.find((r) => r.issue === d.issue);
+    if (d.act === "build") act("build", [String(d.issue)]); else if (d.act === "close") W.skipped = W.skipped.filter((r) => r !== row);
+    else if (row) Object.assign(row, { group: "waiting", who: d.act === "ask" ? d.whoName : "You, later", line: d.act === "ask" ? `You asked ${d.whoName}.` : "You kept this for later.", decision: null, actions: ["tell", "close", "hide"] });
+  }
+  return (W.decided ?? []).map(({ due, fail, ...d }) => d);
+}
 export function act(verb, args) {
   const [a, b] = args;
   if (verb === "priority" || verb === "due") {
@@ -459,14 +472,19 @@ export function act(verb, args) {
   if (verb === "unhide") { const o = SKIPPED.find((r) => r.issue === Number(a)); if (row && o && o.group !== "hidden") Object.assign(row, { ...o }); else drop(); note(`unhide ${a}`); return { ok: true, output: `Issue ${a} is back on the builder's list. (demo)` }; }
   if (verb === "tell") { if (row) row.tell = b; note(`tell ${a}`); }
   if (verb === "okay") note(`okay ${a}`);
-  if (verb === "decide") {
-    const d = row?.decision, o = d?.options[+b]; if (!o || args[2] !== d.id) return { ok: false, output: `The brief of issue ${a} changed. Check it again. (demo)` };
-    note(`decide ${a}: ${o.title}`);
-    if (o.act === "build") { const r = act("build", [a]); return { ...r, output: `Issue ${a}: ${o.title}. ${r.output}` }; }
-    if (o.act === "close") { drop(); return { ok: true, output: `Closed issue ${a} with the comment. (demo)` }; }
-    Object.assign(row, { group: "waiting", who: o.act === "ask" ? o.whoName : "You, later", line: o.act === "ask" ? `You asked ${o.whoName} just now.` : "You kept this for later.", decision: null, actions: ["tell", "close", "hide"] });
-    return { ok: true, output: o.act === "ask" ? `Asked ${o.whoName} on issue ${a}. (demo)` : `Issue ${a} is kept for later. (demo)` };
+  if (verb === "decide" || verb === "decide-all") {
+    const picks = verb === "decide" ? [args] : a.split(",").map((x) => x.split(":")), bad = [];
+    W.decided ??= []; let k = W.decided.filter((d) => d.status !== "done").length;
+    for (const [n, i, id] of picks) {
+      const r = W.skipped.find((x) => x.issue === Number(n)), o = r?.decision?.id === id ? r.decision.options[+i] : null; if (!o) { bad.push(n); continue; }
+      W.decided = [{ issue: +n, title: r.title, choice: o.title, act: o.act, whoName: o.whoName, id, status: "waiting", text: "", at: iso(Date.now()), due: Date.now() + 5000 * ++k, fail: +n === 416 && !W.failedOnce }, ...W.decided.filter((d) => d.issue !== +n)];
+      if (+n === 416) W.failedOnce = true; note(`decide ${n}: ${o.title}`);
+    }
+    if (bad.length === picks.length) return { ok: false, output: `The answer for issue ${bad.join(", ")} changed since you opened the page. Look at it again. (demo)` };
+    return { ok: true, output: `Saved ${picks.length - bad.length}. Sending now. (demo)` };
   }
+  if (verb === "decide-list") return { ok: true, output: JSON.stringify(decisions()) };
+  if (verb === "decide-drop") { W.decided = (W.decided ?? []).filter((d) => d.issue !== Number(a)); return { ok: true, output: `Issue ${a} is back in your list. (demo)` }; }
   if (verb === "tell" || verb === "okay") {
     const said = verb === "tell" ? `Saved for the next build of issue ${a}. ` : `Took Needs review off issue ${a}. `;
     const r = act("build", [a]); return { ...r, output: said + r.output };

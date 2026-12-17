@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **You see what happened to every decision.** A click on a held issue is saved at once and sent in the background, also when the PC is busy. Your decisions shows each one: waiting, sending, in the build queue, or why it failed, with Try again and Put back. Build all used to stop at the first slow answer and only said "0 of 7".
+
 - **Held issues are decisions now, not a list to study.** Builder, Issues shows one plain question per issue with the best answer and one button. See options opens 2 to 4 choices with what happens and what it costs, why one is best, and the lines it was checked against. Clear answers come first and can be built all at once. A choice that posts on GitHub shows the exact words first. Your controller sends the briefs (`decision`, verb `decide`).
 
 - A jammed PR can offer choices. When your controller finds a PR that stopped moving and more than one way out is valid, the card shows each option with its risk and one button per option (`jam-pick`).
