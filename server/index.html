@@ -3324,25 +3324,6 @@ function callBody(rows) {
     + part("pick", "Your pick", "More than one way is fine. The best one is marked.", pick)
     + (rest.length ? `<div class="dsub"><b>${clear.length + pick.length ? "Others" : "Waiting for you"} (${rest.length})</b><span>${esc(sh.line || sh.reason)}</span></div>${skTop(rest, "call:rest", sh)}` : "");
 }
-async function decide(s, i, quiet = false) {
-  const n = +s.issue, d = dOf(s), o = d?.options[i]; if (!o || d.stale) return false;
-  if (!quiet && ["ask", "close"].includes(o.act) && !(await ask({ title: o.act === "ask" ? `Ask ${o.whoName ?? o.who} on issue ${n}?` : `Close issue ${n}?`, body: `This is posted on GitHub under your name: "${o.text}"`, yes: o.act === "ask" ? "Post the question" : "Post and close", danger: o.act === "close" }))) return false;
-  const now = dOf(skFind(n)); if (notLive() || now?.id !== d.id) { toast("The brief changed. Check it again.", "bad"); return false; }
-  const a = await skAct("decide", [String(n), String(i), d.id], quiet);
-  if (a.ok) { dOpen.delete(n); skMark(n, "decide"); }
-  return a.ok;
-}
-document.addEventListener("click", async (ev) => {
-  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
-  const g = ev.target.closest("[data-dgo]"); if (g) { const [n, i] = g.dataset.dgo.split(":"), s = skFind(n); if (!s || i === "") return; g.disabled = true; if (!(await decide(s, +i))) g.disabled = false; return; }
-  const all = ev.target.closest("[data-dall]"); if (!all) return;
-  const rows = skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "call" && dClear(r) && dOf(r).options[dOf(r).pick].act === "build");
-  if (!rows.length || !(await ask({ title: `Build these ${rows.length}, each the best way?`, body: "Each hold comes off on GitHub and the builder takes them one by one.", yes: `Build all ${rows.length}`, list: rows.map((r) => `<li>${isL(r.issue)} · <b>${esc(dOf(r).options[dOf(r).pick].title)}</b><div class="small dim">${esc(dOf(r).question)}</div></li>`).join("") }))) return;
-  all.disabled = true; let ok = 0;
-  for (const r of rows) { if (!(await decide(r, dOf(r).pick, true))) break; toast(`Queued ${++ok} of ${rows.length}…`); }
-  toast(ok === rows.length ? `All ${ok} are queued for the builder.` : `Queued ${ok} of ${rows.length}. Check the next one.`, ok === rows.length ? "ok" : "bad");
-});
-document.addEventListener("change", (ev) => { const r = ev.target.closest("[data-dp]"); if (!r) return; const n = +r.dataset.dp, d = dOf(skFind(n)); if (!d) return; dPick.set(n, { id: d.id, i: +r.value }); r.blur(); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dp="${n}"]:checked`)?.focus(); });
 function skRow(s, shared = { line: "", reason: "" }) {
   if (dOf(s) && s.group === "call") return decisionRow(s);
   if (shared.line) s = { ...s, line: "" };
@@ -3520,6 +3501,25 @@ document.addEventListener("toggle", (ev) => {
   if (e.dataset?.note) e.open ? skNoteOpen.add(+e.dataset.note) : skNoteOpen.delete(+e.dataset.note);
   if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
 }, true);
+async function decide(s, i, quiet = false) {
+  const n = +s.issue, d = dOf(s), o = d?.options[i]; if (!o || d.stale) return false;
+  if (!quiet && ["ask", "close"].includes(o.act) && !(await ask({ title: o.act === "ask" ? `Ask ${o.whoName ?? o.who} on issue ${n}?` : `Close issue ${n}?`, body: `This is posted on GitHub under your name: "${o.text}"`, yes: o.act === "ask" ? "Post the question" : "Post and close", danger: o.act === "close" }))) return false;
+  const now = dOf(skFind(n)); if (notLive() || now?.id !== d.id) { toast("The brief changed. Check it again.", "bad"); return false; }
+  const a = await skAct("decide", [String(n), String(i), d.id], quiet);
+  if (a.ok) { dOpen.delete(n); skMark(n, "decide"); }
+  return a.ok;
+}
+document.addEventListener("click", async (ev) => {
+  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
+  const g = ev.target.closest("[data-dgo]"); if (g) { const [n, i] = g.dataset.dgo.split(":"), s = skFind(n); if (!s || i === "") return; g.disabled = true; if (!(await decide(s, +i))) g.disabled = false; return; }
+  const all = ev.target.closest("[data-dall]"); if (!all) return;
+  const rows = skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "call" && dClear(r) && dOf(r).options[dOf(r).pick].act === "build");
+  if (!rows.length || !(await ask({ title: `Build these ${rows.length}, each the best way?`, body: "Each hold comes off on GitHub and the builder takes them one by one.", yes: `Build all ${rows.length}`, list: rows.map((r) => `<li>${isL(r.issue)} · <b>${esc(dOf(r).options[dOf(r).pick].title)}</b><div class="small dim">${esc(dOf(r).question)}</div></li>`).join("") }))) return;
+  all.disabled = true; let ok = 0;
+  for (const r of rows) { if (!(await decide(r, dOf(r).pick, true))) break; toast(`Queued ${++ok} of ${rows.length}…`); }
+  toast(ok === rows.length ? `All ${ok} are queued for the builder.` : `Queued ${ok} of ${rows.length}. Check the next one.`, ok === rows.length ? "ok" : "bad");
+});
+document.addEventListener("change", (ev) => { const r = ev.target.closest("[data-dp]"); if (!r) return; const n = +r.dataset.dp, d = dOf(skFind(n)); if (!d) return; dPick.set(n, { id: d.id, i: +r.value }); r.blur(); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dp="${n}"]:checked`)?.focus(); });
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
   body: `This ends what is running now (${runningNow(part).join(", ")}). It counts as a failed try and the work in progress is lost. Pause is the gentle option: it lets the job finish first.` });
 // Review and build logs are Claude's stream-json; turn each event into one plain line.
