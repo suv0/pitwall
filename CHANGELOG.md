@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Links to finished reviews open again. When the link setting already held the first part of a repository name, the page added it twice and GitHub answered "not found". A sentence that says "docs PR 12" or "docs issue 12" now opens that repository, not the main one.
+
 - **Every added repository keeps your PRs moving.** A repository in the new mode **Keep my PRs moving** (the default when you add one and your controller supports it) or in Build gets the same treatment: when a PR of yours conflicts, the base branch is taken in and the change is checked to be the same as before; each new review point gets one fix job; the reviewer is asked to look again; and an approved, green PR with no open thread merges. A repository where only a person may merge is set to stop at Ready. Points about business or money can be set to come to you first, and a fix job can leave any point as your decision: the PR then waits for you, and nobody is asked to look again before you answer. Each PR's next step shows under Additional repositories. At most 3 updates and 3 fix rounds a day per PR.
 
 - Your PRs: "needs you" counts only PRs where the next move is yours. A PR blocked on someone, one whose reviewers are asked to look again, or one that needs a fresh approval now waits on that person by name, and a new red check the builder has not taken yet counts as moving. The PR a job is on right now leads Moving; it used to be missing from the list.

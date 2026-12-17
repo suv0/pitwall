@@ -334,6 +334,21 @@ const linked=(t,src)=>activityLink(t,src,urls,["demo/docs","demo/app"]);
 assert.match(linked("review of docs 73 in docs","reviews"),/docs\/pull\/73/);
 assert.match(linked("PR 82: tracked in #91","builder"),/app\/pull\/82.*app\/issues\/91/);
 assert.match(linked("started build 51","builder"),/app\/issues\/51/);
+assert.match(linked("closed by docs PR 1334, see docs issue 1348","builder"),/docs\/pull\/1334.*docs\/issues\/1348/);
+assert.match(linked("merged PR 12 and issue 13","builder"),/app\/pull\/12.*app\/issues\/13/);
+{
+  const { shortRepo } = await import("./review-history.mjs");
+  assert.equal(shortRepo("acme-docs","acme-"),"docs");
+  assert.equal(shortRepo("docs","acme-"),"docs");
+  assert.equal(shortRepo("acme-docs",undefined),"acme-docs");
+  const from=page.indexOf("const refsL = "), refs=runInNewContext(page.slice(from,page.indexOf("\n});",from)+4)+"\nrefsL",{
+    esc:ctx.esc, S:{reviewCatalog:{repos:["demo/acme-docs","demo/acme-app"]}}, UI:{links:urls},
+    repoShort:r=>shortRepo(r,"acme-"), refText:(k,n)=>k+" "+n,
+    lk:(u,t)=>"["+t+"]("+u+")", linkTo:(tpl,repo,n)=>tpl.replace("{repo}",shortRepo(repo??"app","acme-")).replace("{n}",n)
+  });
+  assert.equal(refs("waits on docs PR 7"),"waits on docs [pr 7](https://github.com/demo/docs/pull/7)");
+  assert.equal(refs("waits on PR 8"),"waits on [pr 8](https://github.com/demo/app/pull/8)");
+}
 assert.match(linked("issue #9","actions"),/issues\/9/);
 assert.doesNotMatch(linked("run 15 min, 2026-12-13, #123abc <img>","builder"),/https:|<img>/);
 
