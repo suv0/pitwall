@@ -151,6 +151,10 @@ Every page on a phone (demo mode, made-up data):
 
 The phone door is plain HTTP over Tailscale's encrypted tunnel. For `https://<your-pc>.<tailnet>.ts.net` (needed for some home-screen features), a tailnet admin first turns on **HTTPS Certificates** in the Tailscale admin console (DNS page, Enable HTTPS). Then run `node scripts/phone-https.mjs`: it checks the tailnet has a certificate domain and runs `tailscale serve --bg --https=443` to the panel. Without certificates it changes nothing and says what to enable. The server lets a request that comes through `tailscale serve` in only when its `Tailscale-User-Login` header equals `phone.ownerLogin`; anyone else gets 403. `node scripts/phone-https.mjs --off` turns it off.
 
+## Optional Windows desktop checks
+
+On Windows x64, open **Setup → Every setting → Background desktop checks**. The local command downloads a pinned Freefall preview, verifies its SHA-256 and extracts it into Pitwall's data folder. It tests background input in an isolated window without a hosted model. The starter builder can choose the check once Setup shows **Verified**. The first release verifies the test window only. See [the builder guide](builder/README.md#background-desktop-checks).
+
 ## Desktop app (Windows, macOS, Linux)
 
 Download the installer for your system from the [latest release](https://github.com/suv0/pitwall/releases/latest). They are built by GitHub Actions on every `v*` tag: Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.

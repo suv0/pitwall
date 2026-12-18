@@ -36,6 +36,8 @@ jobs:
         run: node core/project-routing.selftest.mjs
       - name: Issue sync policy
         run: node core/sync-policy.selftest.mjs
+      - name: Optional desktop tools tests
+        run: node --test core/desktop-tools.selftest.mjs
       - name: Router selftest
         run: node core/route.selftest.mjs
       - name: Steering rule and its simulator (one rule for every job, the plan for the panel)

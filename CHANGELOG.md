@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Optional Freefall background checks on Windows x64.** Setup gives you a local command to try an offline test window. After verification, the starter builder can choose that check for desktop troubleshooting.
 - **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
 
 - **The starter builder writes decision briefs.** With `decisions.on` in the builder config, each issue held by a label gets a brief from a read-only agent you choose, checked before it shows: quotes must stand in your files, only listed people can be asked, and anything live or about money is never a clear answer. The decide buttons, Build all and Your decisions now work with the starter builder; choices are sent in the background. Off by default.
