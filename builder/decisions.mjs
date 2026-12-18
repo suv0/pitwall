@@ -7,7 +7,7 @@
 // build; ask: one comment; close: closed with a comment; later: out of your list until the issue changes).
 //   node builder/decisions.mjs run [--config f]    write the missing briefs (started by tick.mjs, detached)
 //   node builder/decisions.mjs send [--config f]   send what was decided (started by brain.mjs, detached)
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,11 +148,11 @@ export function kickBriefs(cfg, rows, { start = true } = {}) {
 const sentFile = (cfg, n) => join(dirsOf(cfg).sent, `${n}.json`);
 const sentAll = (cfg) => { try { return readdirSync(dirsOf(cfg).sent).filter((f) => /^\d+\.json$/.test(f)).map((f) => readJson(join(dirsOf(cfg).sent, f), null)).filter(Boolean); } catch { return []; } };
 // picks: [{ n, i, id }]. A pick for a brief that changed, or is stale, is refused; a second click is not a second send.
-export function enqueue(cfg, picks, titleOf = () => "") {
+export function enqueue(cfg, picks, titleOf = () => "", updatedOf = () => undefined) {
   mkdirSync(dirsOf(cfg).sent, { recursive: true });
   const ok = [], bad = [];
   for (const { n, i, id } of picks) {
-    const b = briefFor(cfg, n), was = readJson(sentFile(cfg, n), null);
+    const b = briefFor(cfg, n, updatedOf(n)), was = readJson(sentFile(cfg, n), null);
     if (["waiting", "sending", "done"].includes(was?.status) && was.id === String(id)) { ok.push(n); continue; }
     const o = b && !b.stale && b.id === String(id) ? b.options[i] : null;
     if (!o) { bad.push(n); continue; }
@@ -175,7 +175,8 @@ export const noteFor = (cfg, n) => { try { return readFileSync(join(dirsOf(cfg).
 const markDecided = (cfg, n, d) => { mkdirSync(dirsOf(cfg).dir, { recursive: true }); put(join(dirsOf(cfg).dir, `${n}.done.json`), d); };
 
 // One decision carried out; safe to run again after a try that ended half way. Returns { ok, again, text }.
-export function sendOne(cfg, d, { read = (a) => JSON.parse(gh(a)), write = (a) => gh(a), control } = {}) {
+const once = (a) => execFileSync("gh", a, { encoding: "utf8", timeout: 90_000, windowsHide: true, stdio: "pipe" });
+export function sendOne(cfg, d, { read = (a) => JSON.parse(gh(a)), write = once, control } = {}) {
   const o = d.option, n = String(d.issue), held = (live) => (live.labels ?? []).map((l) => l.name).filter((x) => cfg.blockedLabels.some((b) => b.toLowerCase() === x.toLowerCase()));
   const live = read(["issue", "view", n, "-R", cfg.repo, "--json", "state,labels,updatedAt,comments"]);
   if (live.state !== "OPEN") return { ok: o.act === "close", text: o.act === "close" ? "Closed on GitHub." : "The issue is already closed, so nothing was sent." };

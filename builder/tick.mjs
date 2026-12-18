@@ -94,7 +94,7 @@ const tokenOf = (s) => String(s || "failed").trim().replace(/\s+/g, "-").replace
 const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
 const promptText = (kind) => { try { return readFileSync(join(HERE, "prompts", `${kind}.md`), "utf8"); } catch { return ""; } };
 // The merge rules in force: a hold judged under other rules is judged again once (merge-check.mjs judgeAgain).
-const RULES_SIG = rulesSig([promptText("held"), promptText("later"), cfg.merge.method, cfg.merge.whenHeld, laterMode(cfg.merge.laterCommits)]);
+const RULES_SIG = { held: rulesSig([promptText("held"), cfg.merge.method, cfg.merge.whenHeld]), later: rulesSig([promptText("later"), cfg.merge.method, laterMode(cfg.merge.laterCommits)]) };
 
 // ---- one tick at a time --------------------------------------------------------------------------------------------
 if (!DRY) {
@@ -456,7 +456,7 @@ function prNeeds(n, p) {
       : p.laterJudgedHead === head || outOfTries(p, `later:${head}`) ? "the check of the commits since the approval was already tried on this commit; waits for something new"
       : null;
     if (p.wait) return null;
-    return { kind: "later", target: String(n), title: pr.title, head, branch: pr.headRefName, approved: lc.approved, approver: lc.by, folded: lc.folded, rules: RULES_SIG, why: `approved on ${lc.approved.slice(0, 7)}${lc.folded ? ", before a stacked PR was folded in" : ""}: check the commits since, then merge` };
+    return { kind: "later", target: String(n), title: pr.title, head, branch: pr.headRefName, approved: lc.approved, approver: lc.by, folded: lc.folded, rules: RULES_SIG.later, why: `approved on ${lc.approved.slice(0, 7)}${lc.folded ? ", before a stacked PR was folded in" : ""}: check the commits since, then merge` };
   }
   if (stacked) {
     const unresolved = threads.filter((t) => !t.isResolved).length;
@@ -481,7 +481,7 @@ function prNeeds(n, p) {
   const mode = cfg.merge.whenHeld, ctl = held ? readControl() : {}, heldKey = `held:${head}`;
   const point = `changes requested by ${crBy.join(", ")}`;
   if (held && mode !== "hold" && ctl.holdKeep?.[n] !== head) {
-    const job = { kind: "held", target: String(n), title: pr.title, head, branch: pr.headRefName, reviewers: crBy, rules: RULES_SIG };
+    const job = { kind: "held", target: String(n), title: pr.title, head, branch: pr.headRefName, reviewers: crBy, rules: RULES_SIG.held };
     if (ctl.holdGo?.[n] === head && p.holdTrackTried !== head && !outOfTries(p, heldKey)) return { ...job, track: true, why: `held merge, you chose Merge and track (${point})` };
     if (mode === "ai" && p.holdJudgedHead !== head && !outOfTries(p, heldKey)) return { ...job, why: `held merge: judge the held point, small or major (${point})` };
     if (mode === "ask" && p.holdCard?.head !== head) p.holdCard = { head, level: "ask", point, at: now() };
@@ -826,6 +826,7 @@ let header = [
   job.kind === "check" ? `Check of: the ${job.checkOf} job by ${job.madeBy}, committed on branch ${job.branch ?? "(see their result.json)"}. Their run folder: ${slash(job.madeRun ?? "")}` : "",
   CHECK_BY ? `Push: do not push and do not open or edit a PR; git refuses your push in this job. Commit on your branch only and write result.json with outcome \`committed\` and the branch. ${CHECK_BY.accountLabel ?? CHECK_BY.provider} ${CHECK_BY.model} checks your work and pushes it.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
+  job.kind === "fix" && laterMode(cfg.merge.laterCommits) === "check" ? "Commits after an approval: the builder checks them before it merges, so an approval stays valid after your commits." : "",
   job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
   (job.kind === "build" || job.checkOf === "build") && noteFor(cfg, job.target) ? `The owner's instruction for this issue, picked on the decision page (follow it unless it breaks a rule above; say in result.json note how you used it): ${noteFor(cfg, job.target).replace(/\s+/g, " ").slice(0, 600)}` : "",

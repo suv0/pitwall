@@ -29,10 +29,12 @@ check("P8 a fresh approval after the fold is an ordinary merge again", laterChec
 const s1 = rulesSig(["prompt", "squash"]), s2 = rulesSig(["prompt changed", "squash"]);
 check("P9 the rules signature changes with the rules", s1 !== s2 && s1 === rulesSig(["prompt", "squash"]));
 const p1 = { holdJudgedHead: head, holdRules: s1, holdCard: { head, level: "major" }, triesKey: `held:${head}`, tries: { n: 1 } };
-check("P10 a hold under older rules is judged again once", judgeAgain(p1, head, s2, false) && !p1.holdJudgedHead && !p1.holdCard && p1.tries.n === 0 && !judgeAgain({ ...p1, holdJudgedHead: head, holdRules: s1 }, head, s2, false), p1);
-check("P11 never when you chose to keep holding that commit, or when the rules are the same", !judgeAgain({ holdJudgedHead: head, holdRules: s1 }, head, s2, true) && !judgeAgain({ holdJudgedHead: head, holdRules: s2 }, head, s2, false));
+const S2 = { held: s2, later: s1 };
+check("P10 a hold under older rules is judged again once", judgeAgain(p1, head, S2, false) && !p1.holdJudgedHead && !p1.holdCard && p1.tries.n === 0 && !judgeAgain({ ...p1, holdJudgedHead: head, holdRules: s1 }, head, S2, false), p1);
+check("P11 never when you chose to keep holding that commit, or when the rules are the same", !judgeAgain({ holdJudgedHead: head, holdRules: s1 }, head, S2, true) && !judgeAgain({ holdJudgedHead: head, holdRules: s2 }, head, S2, false));
+check("P11b each kind has its own rules: a change to the later rules leaves a held-merge judgement alone", !judgeAgain({ holdJudgedHead: head, holdRules: s1, holdCard: { head, level: "major" } }, head, { held: s1, later: s2 }, false));
 const p2 = { laterJudgedHead: head, laterRules: s1, laterHold: "x" };
-check("P12 a later-commits hold is judged again the same way", judgeAgain(p2, head, s2, false) && !p2.laterJudgedHead && !p2.laterHold);
+check("P12 a later-commits hold is judged again the same way", judgeAgain(p2, head, { held: s1, later: s2 }, false) && !p2.laterJudgedHead && !p2.laterHold);
 
 // ---- the real tick, dry run, fake GitHub ----
 const root = tempDir("merge-check-selftest"), data = join(root, "data"), cfgFile = join(root, "builder.config.json");
@@ -77,16 +79,32 @@ check("T8 default mode keeps asking for a fresh approval after a fold", !d.plan.
 
 check("T12 the later job is routed as builder work, never as a quick job", roleFor({ kind: "later" }) === "builder" && REQUIREMENTS.later === REQUIREMENTS.build);
 
+// A later job that ended: its judgement, the commit and the rules it was made under are kept, and the PR waits.
+{
+  const runDir = join(root, "run-later");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "run.log"), '{"type":"runner_exit","code":0}\n');
+  writeFileSync(join(runDir, "result.json"), JSON.stringify({ outcome: "held", holdPoint: "a new screen nobody reviewed" }));
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: ["ann"], dataDir: data, checkout: join(root, "missing"), merge: { enabled: true, laterCommits: "check" } }));
+  const sig = rulesSig([readFileSync(join(HERE, "prompts", "later.md"), "utf8"), "squash", "check"]);
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: { kind: "later", target: "9", title: "pr 9", head, rules: sig, runDir, log: join(runDir, "run.log"), pid: 2 ** 22 + 7, startedAt: new Date().toISOString() }, prs: { 9: { openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" } } }));
+  writeFileSync(join(data, "control.json"), "{}");
+  gh.setReply({ reply: replies() });
+  run(join(HERE, "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+  const p = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).prs[9];
+  check("T13 a finished later job keeps its judgement, commit and rules, and the PR says why it waits", p.laterJudgedHead === head && p.laterRules === sig && p.laterHold === "a new screen nobody reviewed" && /^held: a new screen/.test(p.wait ?? ""), { p, st: JSON.parse(readFileSync(join(data, "state.json"), "utf8")).waiting });
+}
+
 // ---- prompts and the brain ----
 const later = readFileSync(join(HERE, "prompts", "later.md"), "utf8"), fix = readFileSync(join(HERE, "prompts", "fix.md"), "utf8");
 check("T9 the later prompt merges pinned to the head and never with --admin", /match-head-commit/.test(later) && /Never `--admin`/.test(later));
-check("T10 a fix job never re-asks an approver just because it pushed", /never re-request someone who approved just because you pushed/.test(fix));
+check("T10 in check mode a fix job never re-asks an approver just because it pushed", /never re-request someone who approved just because you pushed/.test(fix));
 const bEnv = { ...process.env, BUILDER_CONFIG: cfgFile, PITWALL_DATA: join(root, "pitwall-brain") };
 const row = JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], bEnv).out).rules.catalog.find((r) => r.key === "builder.merge.laterCommits");
 const okSet = run(join(HERE, "brain.mjs"), ["set", "rule.builder.merge.laterCommits", "check"], bEnv), badSet = run(join(HERE, "brain.mjs"), ["set", "rule.builder.merge.laterCommits", "always"], bEnv);
 check("T11 Settings: Wait for a new approval by default, Check needs a confirm, bad values refused", row?.default === "approval" && row.confirm?.values?.includes("check") && okSet.code === 0 && badSet.code === 1, { row, okSet, badSet });
 
-rmDir(root);
+try { rmDir(root); } catch {}
 const failed = checks.filter((c) => !c.ok);
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `\n     got: ${JSON.stringify(c.got)?.slice(0, 800)}`}`);
 console.log(`\n${checks.length - failed.length}/${checks.length} passed`);

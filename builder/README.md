@@ -197,7 +197,7 @@ A PR approved on an older commit waits for someone to approve the newest one, an
 | Value | What the builder does |
 | --- | --- |
 | `approval` (default) | Waits for a new approval, as before. |
-| `check` | Starts one `later` job per commit (`prompts/later.md`) when someone else's approval stands, nobody's change request stands, every check is green, there is no conflict or open thread, and GitHub reports the merge as clean. The job reads `git diff <approved>..<head>`. Fixes for review points, CI fixes, base updates, tests and folded stacked PRs that pass its own check: it merges pinned to the head and tells the approver which commits it checked. New behaviour nobody reviewed: it holds, says why on the PR and asks the approver to look. A fold then comments on the base PR without re-requesting its reviewers. |
+| `check` | Starts one `later` job per commit (`prompts/later.md`) when an approval by a login in `trustedAuthors` stands (with an empty list nothing starts), nobody's change request stands, every check is green, there is no conflict or open thread, and GitHub reports the merge as clean. The job reads `git diff <approved>..<head>`. Fixes for review points, CI fixes, base updates, tests and folded stacked PRs that pass its own check: it merges pinned to the head and tells the approver which commits it checked. New behaviour nobody reviewed: it holds, says why on the PR and asks the approver to look. A fold then comments on the base PR without re-requesting its reviewers. |
 
 GitHub's branch rules still decide: with "dismiss stale approvals" on, or more approvals required, GitHub reports the PR as blocked and the builder waits. The job never uses `--admin`. Its time cap is `caps.jobMinutes.later` (30 minutes).
 

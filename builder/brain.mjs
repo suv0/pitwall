@@ -71,7 +71,7 @@ const CATALOG = [
       ai: "Claude reads the held point once per commit. Small (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges. Major (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong): it changes nothing and you get the card.",
     } },
   // Approved on an older commit (merge.laterCommits): wait for a new approval, or let a job check the commits since.
-  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR someone approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Only with merge.enabled on in the config file. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
+  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR that a login in trustedAuthors approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Only with merge.enabled on in the config file. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
     choices: ["approval", "check"], choiceLabels: { approval: "Wait for a new approval", check: "Check them and merge" },
     choiceHelp: {
       approval: "The PR waits until someone approves its newest commit. Folded stacked PRs ask the base PR's reviewers to look again.",
@@ -205,7 +205,8 @@ ${text}
     const raw = verb === "decide" ? [[arg, arg2, REST[3]]] : String(arg ?? "").split(",").map((x) => x.split(":"));
     if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
     const titleOf = (n) => [...(state.heldRows ?? []), ...(state.lastReport ?? [])].find((x) => Number(x.issue) === n)?.title ?? "";
-    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf);
+    const updatedOf = (n) => (state.heldRows ?? []).find((x) => Number(x.issue) === n)?.updatedAt;
+    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf, updatedOf);
     for (const n of r.ok) appendLog(cfg, `panel: decision saved for issue ${n}`);
     if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.`);
     kickSender(cfg);

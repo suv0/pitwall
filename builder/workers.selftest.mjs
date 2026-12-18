@@ -29,7 +29,7 @@ const live = (over = {}) => {
   return { kind: "fix", target: "9", title: "pr 9", pid: process.pid, startedAt: new Date().toISOString(), runDir, log: join(runDir, "run.log"), slot: 0, checkout: main, ...over };
 };
 const tick = ({ parallel, state = {} }) => {
-  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel }));
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, claudeCommand: "pitwall-no-such-cli", parallel }));
   writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: live(), prs: { 9: { issue: 1, branch: "fix/x", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" } }, ...state }));
   writeFileSync(join(data, "control.json"), "{}");
   gh.clearCalls();
@@ -52,6 +52,9 @@ check("T4 a checkout holding work that waits for its check gets no other job", /
 
 x = tick({ state: { job: null, checks: [{ kind: "fix", target: "9", checkout: main, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }], retry: { "fix:9": { n: 1, until: "2099-01-01T00:00:00Z", reason: "x" } } } });
 check("T5 a PR whose committed fix waits for its check gets no other job", x.st.lastReport?.some((r) => r.pr === 9 && /works on it now/.test(r.need)) && !x.calls.some((c) => c.startsWith("pr view 9")), { report: x.st.lastReport, err: x.r.err.slice(0, 300) });
+
+x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 }, state: { job: null, checks: [{ kind: "build", target: "7", checkout: second, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }] } });
+check("T6 a check runs in the clone that holds its commits, even when the first one is free", /parallel\.checkouts\[0\]/.test(x.st.waiting ?? "") && !x.st.job, { waiting: x.st.waiting, job: x.st.job });
 
 // ---- the brain ----
 writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel: { checkouts: [second] } }));

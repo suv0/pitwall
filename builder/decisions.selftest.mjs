@@ -80,7 +80,7 @@ check("D21 close on an issue already closed is done, with no second close", r.ok
 
 // ---- the brain ----
 const cfgFile = cfg.configFile;
-const writeCfg = (decisions) => writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: ["ann"], dataDir: data, checkout: docs, blockedLabels: ["blocked", "needs-okay"], decisions }));
+const writeCfg = (decisions) => writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: ["ann"], dataDir: data, checkout: docs, claudeCommand: "pitwall-no-such-cli", blockedLabels: ["blocked", "needs-okay"], decisions }));
 writeCfg({ ...cfg.decisions, on: false });
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", lastReport: [{ issue: 5, title: "Total on phones", pick: false, reason: "labelled as blocked", held: true, updatedAt: "2026-01-05T00:00:00Z" }] }));
 const gh = fakeGh(root);
@@ -115,6 +115,21 @@ st2.lastReport = [{ pr: 3, need: "fix: a failing check" }];
 writeFileSync(join(data, "state.json"), JSON.stringify(st2));
 const rows2 = JSON.parse(brain("--json").out).builderDetail.skipped;
 check("T2 held rows are kept between ticks, so a tick that only looked at PRs does not empty your decisions", st2.heldRows?.some((r) => r.issue === 5) && rows2?.some((r) => r.issue === 5), { held: st2.heldRows, rows2 });
+
+// The real tick with briefs on: the held issue's brief is asked for, and a build gets your saved instruction.
+mkdirSync(join(data, "notes"), { recursive: true });
+writeFileSync(join(data, "notes", "6.md"), "Use the shorter label on phones.\n");
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
+gh.setReply({ reply: { "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [
+  { number: 5, title: "Total on phones", updatedAt: "2026-01-06T00:00:00Z", author: { login: "me" }, labels: { nodes: [{ name: "needs-okay" }] } },
+  { number: 6, title: "Label", updatedAt: "2026-01-01T00:00:00Z", author: { login: "me" }, labels: { nodes: [] } }] } } } },
+  "pr list": [], "repo view": { defaultBranchRef: { name: "main" } }, "issue view": { state: "CLOSED", labels: [], updatedAt: "2026-01-06T00:00:00Z", comments: [] } } });
+run(join(HERE, "tick.mjs"), ["--config", cfgFile], bEnv);
+let todo = []; try { todo = JSON.parse(readFileSync(join(data, "decisions", "todo.json"), "utf8")); } catch {}
+check("T3 the tick asks for a brief for the held issue that changed", todo.some((x) => x.issue === 5 && x.updatedAt === "2026-01-06T00:00:00Z"), todo);
+const started = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).job;
+let prompt = ""; try { prompt = readFileSync(join(started.runDir, "prompt.md"), "utf8"); } catch {}
+check("T4 the build of that issue gets your saved instruction", started?.target === "6" && prompt.includes("Use the shorter label on phones."), { started, prompt: prompt.slice(-400) });
 
 try { rmDir(root); } catch {}
 const failed = checks.filter((c) => !c.ok);

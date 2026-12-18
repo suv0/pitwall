@@ -28,10 +28,11 @@ export const rulesSig = (parts) => createHash("sha1").update(parts.map((x) => (t
 
 // A hold judged under older rules is judged again, once per commit, unless you chose to keep holding that commit.
 // Returns true when it cleared the judgement (the caller logs it).
+// sig: { held, later }, the rules each kind of judgement is made under now.
 export function judgeAgain(p, head, sig, kept) {
   if (!p || !head || kept || p.rejudgedHead === head) return false;
-  const old = (judged, rules) => judged === head && !!rules && rules !== sig;
-  const held = old(p.holdJudgedHead, p.holdRules), later = old(p.laterJudgedHead, p.laterRules);
+  const old = (judged, rules, now) => judged === head && !!rules && !!now && rules !== now;
+  const held = old(p.holdJudgedHead, p.holdRules, sig.held), later = old(p.laterJudgedHead, p.laterRules, sig.later);
   if (!held && !later) return false;
   if (held) { delete p.holdJudgedHead; if (p.holdCard?.head === head && p.holdCard.level !== "ask") p.holdCard = null; }
   if (later) { delete p.laterJudgedHead; delete p.laterHold; }
