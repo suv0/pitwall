@@ -38,6 +38,8 @@ const DEFAULTS = {
   // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
   // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.
   holds: { liftOnAnswer: [] },
+  // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
+  decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
 };
 
@@ -50,7 +52,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, decisions: { ...DEFAULTS.decisions, ...raw.decisions }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -79,6 +81,8 @@ export function loadConfig() {
   if (["approval", "check"].includes(saved.merge?.laterCommits)) c.merge.laterCommits = saved.merge.laterCommits;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
   c.checkout = home(c.checkout, base);
+  c.decisions.readDirs = (Array.isArray(c.decisions.readDirs) ? c.decisions.readDirs : []).map((d) => home(d, base)).filter(Boolean);
+  c.decisions.askable = c.decisions.askable && typeof c.decisions.askable === "object" && !Array.isArray(c.decisions.askable) ? c.decisions.askable : {};
   c.holds.liftOnAnswer = (Array.isArray(c.holds.liftOnAnswer) ? c.holds.liftOnAnswer : []).map((x) => String(x).trim()).filter(Boolean);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

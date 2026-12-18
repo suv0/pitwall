@@ -92,6 +92,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
+| `decisions` | Briefs that turn held issues into decisions on the panel. Off by default; see [Decision briefs](#decision-briefs-for-held-issues). |
 | `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
 | `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
@@ -212,6 +213,22 @@ Sometimes a PR has an approval and green checks, a fix was already tried on it, 
 | `ai` | Starts one `held` job per commit (`prompts/held.md`). The selected provider reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
 
 Merge and track (`brain.mjs hold-merge <PR>`) runs the small path without judging. Hold (`hold-keep <PR>`) hides the card until a new commit. Both act only on the commit the card was raised for, and the tick checks approval, green checks and open threads again before it starts the job. It only works with `merge.enabled` on, and it never uses `--admin`: if branch protection still refuses, the job stops and the card says so. The `held` job has its own time cap, `caps.jobMinutes.held` (30 minutes).
+
+## Decision briefs for held issues
+
+An issue with a `blockedLabels` label waits for you. With `decisions.on`, each one becomes a decision on the panel (Builder, Issues): one plain question, the best answer with one button, and See options for 2 to 4 choices. After each tick, a detached worker (`decisions.mjs run`) gives every held issue without a current brief to `decisions.command`, a read-only agent of your choice, and checks its answer:
+
+- Only your words and `trustedAuthors`' reach the agent; other people's comments are counted, never shown. Posts with the builder's mark are left out.
+- Every quote must stand in a file under `decisions.readDirs` (default: the checkout), or it is dropped. "Clear answer" (`sure: high`, the rows Build all takes) needs such a quote.
+- `ask` may only tag a login in `decisions.askable`. A pick that touches anything live, money or stored data is never a clear answer.
+
+A click saves your choice at once and a background sender (`decisions.mjs send`) carries it out, trying again up to 5 times: **build** takes the hold label off and gives the next build your instruction, **ask** posts one comment (with the mark, so it never counts as your answer), **close** closes with the comment, **later** hides it until the issue changes. The sender checks first that the issue is still open, still held and unchanged since the brief.
+
+```json
+"decisions": { "on": true, "command": ["claude", "-p", "--model", "sonnet", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--add-dir", "/path/to/docs", "--output-format", "json"], "timeoutSec": 600, "readDirs": ["/path/to/docs", "/path/to/checkout"], "askable": { "teammate": "Sam (design)" } }
+```
+
+`command` is any CLI that reads the prompt on stdin and prints the JSON answer (bare, or Claude's `--output-format json` wrapper). It runs with no shell and a timeout; give it read-only tools. `command`, `readDirs` and `askable` come from this config file only: the panel can't set them and `settings.json` is never read for them. Off by default.
 
 ## Lessons
 

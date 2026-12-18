@@ -76,6 +76,8 @@ jobs:
         run: node builder/evidence.selftest.mjs
       - name: Your answer lifts a hold
         run: node builder/holds.selftest.mjs
+      - name: Decision briefs and the decide verbs
+        run: node builder/decisions.selftest.mjs
       - name: Guided setup and schedule checks
         run: node server/setup.selftest.mjs
       - name: Combined brain selftest

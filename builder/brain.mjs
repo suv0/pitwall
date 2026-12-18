@@ -8,6 +8,7 @@
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
 //   node builder/brain.mjs hold-merge|hold-keep <PR>           the buttons of a held-merge card (Merge and track / Hold)
+//   node builder/brain.mjs decide <issue> <option> <brief id>   a decision brief's button (decide-all n:i:id,..., decide-list, decide-drop <issue>)
 //   node builder/brain.mjs defaults                           every cap back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
@@ -24,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
+import { briefFor, decidedFor, decisionsOn, dropSent, enqueue, kickSender, sentView } from "./decisions.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -193,6 +195,21 @@ ${text}
       say(true, `Issue ${q.n} ${verb === "priority" ? `is ${q.value === "normal" ? "normal priority" : q.value}` : q.value ? `has the deadline ${q.value}` : "has no deadline"}${r.changed ? ` now (saved in ${r.where} on GitHub)` : " already; nothing changed"}.`);
     } catch (e) { say(false, `Not changed: ${String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 300)}`); }
   }
+  // Decision briefs: the choice is saved at once and sent in the background (decisions.mjs). The words come from the
+  // saved brief, never from the panel; a pick for a brief that changed or went stale is refused.
+  if (verb === "decide-list") say(true, JSON.stringify(sentView(cfg)));
+  if (verb === "decide-drop") { if (!/^\d{1,6}$/.test(arg ?? "")) say(false, "decide-drop needs an issue number"); dropSent(cfg, Number(arg)); appendLog(cfg, `panel: decision on issue ${arg} taken back`); say(true, `Issue ${arg} is back in your list.`); }
+  if (verb === "decide" || verb === "decide-all") {
+    if (!decisionsOn(cfg)) say(false, "Decision briefs are off in the builder's config file (decisions.on).");
+    const raw = verb === "decide" ? [[arg, arg2, REST[3]]] : String(arg ?? "").split(",").map((x) => x.split(":"));
+    if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
+    const titleOf = (n) => (state.lastReport ?? []).find((x) => Number(x.issue) === n)?.title ?? "";
+    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf);
+    for (const n of r.ok) appendLog(cfg, `panel: decision saved for issue ${n}`);
+    if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.`);
+    kickSender(cfg);
+    say(true, `Saved ${r.ok.length === 1 ? `your decision on issue ${r.ok[0]}` : `${r.ok.length} decisions`}. Sending now.${r.bad.length ? ` ${r.bad.length} changed since you opened the page: look at ${r.bad.map((n) => `issue ${n}`).join(", ")} again.` : ""}`);
+  }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
   if (verb === "meter") say(true, "This brain has no usage meters.");
@@ -277,6 +294,13 @@ if (cfg.priority.source !== "off" && state.issuePriority) {
   issuePriority = { at: state.issuePriority.at, today, dueSoonDays: soon, repo: cfg.repo, repos: [cfg.repo], items };
   needsYou.push(...warningCards(items, { today, soon, builder: ctl }));
 }
+// Held issues as decisions (decisions.on): one row each, with the brief once the worker wrote it.
+const skipped = !decisionsOn(cfg) ? null : report.filter((r) => r.held && r.issue).map((r) => {
+  const done = decidedFor(cfg, r.issue, r.updatedAt), decision = done ? null : briefFor(cfg, r.issue, r.updatedAt);
+  const base = { issue: r.issue, title: r.title ?? `issue ${r.issue}`, reason: r.reason, link: issueUrl(r.issue) };
+  if (done) return { ...base, group: "waiting", who: done.act === "ask" ? cfg.decisions.askable?.[done.who] ?? done.who : "You, later", line: done.act === "ask" ? "You asked. It comes back when the issue changes." : "You kept this for later. It comes back when the issue changes." };
+  return { ...base, group: "call", line: decision ? decision.question : "Held by a label. A brief with options is being prepared.", ...(decision ? { decision } : {}) };
+});
 const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
@@ -323,6 +347,7 @@ const out = {
   builderDetail: {
     job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", provider: running.provider ?? running.account ?? null, model: running.model ?? null, account: running.account ?? null, tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
     openPrs,
+    ...(skipped ? { skipped, decisions: sentView(cfg) } : {}),
   },
   health: [
     { name: "Builder tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },

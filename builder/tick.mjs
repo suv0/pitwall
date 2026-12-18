@@ -12,7 +12,7 @@
 import { hint } from "../core/efficiency.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { HERE, appendLog, gh, ghJson, isTrusted, jobState, killTree, loadConfig, now, paths, pidUp, readJson, slash, tailText, trustedLogins, writeJsonAtomic } from "./common.mjs";
@@ -31,6 +31,7 @@ import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
+import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -188,6 +189,7 @@ function finishJob(code) {
       ? { ...rec, status: "retry", at: now(), note: entry.note || reason, pr: result?.pr ?? rec.pr ?? null }
       : { ...rec, status: outcome, at: now(), seenUpdate, note: entry.note, tries: ok ? 0 : (same ? rec.tries ?? 0 : 0) + 1, pr: result?.pr ?? rec.pr ?? null };
     if (!retry && state.issues[j.target].tries >= MAX_TRIES) alert(`issue-${j.target}-${seenUpdate}`, `Issue ${j.target} (${j.title}) failed ${state.issues[j.target].tries} builds; it waits for an update on the issue. Last: ${entry.note || outcome}`);
+    if (!retry) try { rmSync(join(dirsOf(cfg).notes, `${Number(j.target)}.md`), { force: true }); } catch {}
     if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
   } else {
     const p = state.prs[j.target];
@@ -561,7 +563,8 @@ function nextIssue(report) {
       : (rec.tries ?? 0) >= MAX_TRIES && unchanged ? `failed ${rec.tries} times; waits for an issue update`
       : null;
     const said = saidOf(i), tier = tierOf(said, prioCtx);
-    report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible", ...(prioOn ? { priority: said.priority, due: said.due, whyNext: whyNext(said, prioCtx) } : {}) });
+    const heldBy = !reason || reason !== "labelled as blocked" ? null : i.updatedAt;
+    report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible", ...(heldBy ? { held: true, updatedAt: heldBy } : {}), ...(prioOn ? { priority: said.priority, due: said.due, whyNext: whyNext(said, prioCtx) } : {}) });
     if (reason) Object.assign(state.issuePriority.items.find((x) => x.n === n), { held: reason, ...(mention ? { pr: mention.number } : rec.pr && builtPr && !builtPr.closedAt && !builtPr.mergedAt ? { pr: rec.pr } : {}) });
     if (!reason) picks.push({ kind: "build", target: String(n), tier, title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
   }
@@ -710,6 +713,8 @@ if (!DRY) {
 }
 state.checkedAt = now();
 state.lastReport = report;
+// Decision briefs for held issues (decisions.on): a detached worker writes the missing ones; decided picks are sent.
+if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, report); if (sentView(cfg).some((d) => ["waiting", "sending"].includes(d.status))) kickSender(cfg); }
 if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
 if (!DRY && state.pausedUntil && Date.parse(state.pausedUntil) > Date.now()) { state.waiting = `paused until ${state.pausedUntil} (Claude usage limit)`; save(); process.exit(0); }
 state.waiting = job ? null : "nothing to start";
@@ -787,6 +792,7 @@ let header = [
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
   job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
+  job.kind === "build" && noteFor(cfg, job.target) ? `The owner's instruction for this issue, picked on the decision page (follow it unless it breaks a rule above; say in result.json note how you used it): ${noteFor(cfg, job.target).replace(/\s+/g, " ").slice(0, 600)}` : "",
   "",
 ].join("\n");
 const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";

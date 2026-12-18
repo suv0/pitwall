@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **The starter builder writes decision briefs.** With `decisions.on` in the builder config, each issue held by a label gets a brief from a read-only agent you choose, checked before it shows: quotes must stand in your files, only listed people can be asked, and anything live or about money is never a clear answer. The decide buttons, Build all and Your decisions now work with the starter builder; choices are sent in the background. Off by default.
+
 - Your answer can lift a hold. Labels listed in `holds.liftOnAnswer` come off by themselves when your own comment is the newest one on the issue, written after the label went on; then the issue builds. Off until you list a label.
 
 - A fix job asked for screenshots attaches them itself: it pushes them to an orphan `assets/pr-<n>` branch, shows them in the PR body and answers the thread. It used to leave them for a person with an alert.
