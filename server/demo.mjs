@@ -318,6 +318,8 @@ function baseState() {
     builder: { state: W.control.builder, since: iso(T0 - 3 * H), enabled: W.control.builder === "on", mergeWhilePaused: W.rules["builder.mergeWhilePaused"] === true, readyToMerge: [1160], readyCheckedAt: iso(now - 9 * MIN), job, pausedUntil: null, eligible: 2 + W.queue.length, checkedMin: 2, buildFirst: W.queue },
     builderDetail: {
       job,
+      // A second slot: a fix on a PR runs beside the build (brains with several job slots send jobs).
+      jobs: job && W.control.builder !== "stopped" ? [job, { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", elapsed: 9, quietMin: 1, step: "answering the reviewer's two threads", model: "codex", account: "codex", why: "a reviewer asked for changes", runDir: "run-fix-1188" }] : [],
       localWork: { state: "review-patch-ready", providerLabel: "Codex", target: "421", readyCount: 2, unsubmitted: true },
       openPrs: [
         { n: 1188, issue: 402, url: "https://github.com/example/storefront/pull/1188", title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "Waits for a teammate's review. Sam asked to keep the tax line hidden for countries without VAT, and the fix is pushed; the open thread about rounding stays until Sam answers whether totals round per line or per invoice." },
