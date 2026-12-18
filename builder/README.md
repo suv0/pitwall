@@ -2,7 +2,7 @@
 
 A small, config-driven issue builder you can run with your own repository, plus a Pitwall brain that shows it on the panel. Plain Node 20 or newer, no packages. It uses `gh` and a locally configured coding provider. The default runner is Claude; with routing enabled, any eligible provider can do the job.
 
-Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time:
+Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time (more with [parallel jobs](#parallel-jobs)):
 
 - **build**: an issue assigned to you (with your label) that no open PR mentions. The selected provider implements it and opens a PR.
 - **fix**: one of your open PRs has unresolved review threads, new comments, a merge conflict or failing checks. The selected provider answers them and pushes.
@@ -92,6 +92,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
+| `parallel.maxJobs`, `parallel.checkouts`, `parallel.cpuPct` | Jobs at once (default 1), one extra clone per extra job, and the CPU limit for a job beside running ones. See [Parallel jobs](#parallel-jobs). |
 | `decisions` | Briefs that turn held issues into decisions on the panel. Off by default; see [Decision briefs](#decision-briefs-for-held-issues). |
 | `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
@@ -213,6 +214,16 @@ Sometimes a PR has an approval and green checks, a fix was already tried on it, 
 | `ai` | Starts one `held` job per commit (`prompts/held.md`). The selected provider reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
 
 Merge and track (`brain.mjs hold-merge <PR>`) runs the small path without judging. Hold (`hold-keep <PR>`) hides the card until a new commit. Both act only on the commit the card was raised for, and the tick checks approval, green checks and open threads again before it starts the job. It only works with `merge.enabled` on, and it never uses `--admin`: if branch protection still refuses, the job stops and the card says so. The `held` job has its own time cap, `caps.jobMinutes.held` (30 minutes).
+
+## Parallel jobs
+
+One job at a time is the default. To run more, make one extra clone of the repository per extra job (each a throwaway clone like `checkout`) and list them in the config file:
+
+```json
+"parallel": { "maxJobs": 2, "checkouts": ["~/work/your-repo-builder-2"], "cpuPct": 80 }
+```
+
+Each job gets its own clone, so two jobs never share a working tree, and its prompt names the clones the others use. A job beside running ones starts only while a clone is free, the PC's CPU is at or under `cpuPct`, and the router has room for it (a hold waits, as for any job). Two jobs never work on the same PR, and a running build owns its issue and the PR it opens. A check of committed-only work (`checkedBy`) runs in the clone that holds those commits, and no other job takes that clone until it ran. `maxJobs` and `cpuPct` can also be changed in Settings > Builder caps; `checkouts` comes from the config file only, and `maxJobs` never goes past the number of clones. Stop ends every running job.
 
 ## Decision briefs for held issues
 

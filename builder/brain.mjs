@@ -77,6 +77,8 @@ const CATALOG = [
       approval: "The PR waits until someone approves its newest commit. Folded stacked PRs ask the base PR's reviewers to look again.",
       check: "Once per commit, the selected model reads the commits since the approval. Fixes for review points, CI fixes, base updates, tests and folded PRs that pass its check: it merges, pinned to the head. New behaviour nobody reviewed: it holds, says why on the PR, and asks the approver to look.",
     } },
+  { key: "builder.parallel.maxJobs", section: "Builder caps", label: "Jobs at once", help: "How many builder jobs may run at the same time. Each job past the first needs its own clone, listed in parallel.checkouts of the builder's config file; without them this stays 1.", type: "num", default: 1, min: 1, max: 6, unit: "jobs" },
+  { key: "builder.parallel.cpuPct", section: "Builder caps", label: "CPU limit for another job", help: "A job beside a running one starts only while the PC's CPU is at or under this.", type: "num", default: 80, min: 10, max: 100, unit: "%" },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
@@ -136,8 +138,7 @@ if (verb && verb !== "--json") {
     const c = { ...control, state: next, since: now() };
     if (verb === "stop") {
       c.stoppedAt = now();
-      const j = state.job;
-      if (j?.pid && pidUp(j.pid)) killTree(j.pid);
+      for (const j of [state.job, ...(state.more ?? [])]) if (j?.pid && pidUp(j.pid)) killTree(j.pid);
     }
     saveControl(c);
     appendLog(cfg, `panel: ${verb} builder`);
@@ -148,7 +149,7 @@ if (verb && verb !== "--json") {
   if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
     const n = Number(verb === "build" ? arg : arg2);
     if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
-    if (state.job && Number(state.job.target) === n && state.job.pid && pidUp(state.job.pid)) say(true, `Issue ${n} is being built now.`);
+    if ([state.job, ...(state.more ?? [])].some((j) => j?.kind === "build" && Number(j.target) === n && j.pid && pidUp(j.pid))) say(true, `Issue ${n} is being built now.`);
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
     appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
     say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the daily allowance; usage limits still apply.`);
@@ -158,8 +159,8 @@ if (verb && verb !== "--json") {
     const text = REST.slice(1).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     if (!text) say(false, "note needs some text");
     if (text.length > 500) say(false, `the note is ${text.length} characters; the limit is 500`);
-    const j = state.job;
-    if (!j?.runDir || !j.pid || !pidUp(j.pid)) say(false, "No job is running, so there is nobody to read a note. Try again while one runs.");
+    const j = [state.job, ...(state.more ?? [])].find((x) => x?.runDir && x.pid && pidUp(x.pid));
+    if (!j) say(false, "No job is running, so there is nobody to read a note. Try again while one runs.");
     appendFileSync(`${j.runDir}/steer.md`, `## ${now()} (note from the owner)
 
 ${text}
@@ -256,8 +257,8 @@ for (const l of logLines) {
 builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 activity.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 
-const running = state.job?.pid && existsSync(state.job.log ?? "") && pidUp(state.job.pid) ? state.job : null;
-const heartbeat = running ? readJson(`${running.runDir}/heartbeat.json`, null) : null;
+const runningAll = [state.job, ...(state.more ?? [])].filter((j) => j?.pid && existsSync(j.log ?? "") && pidUp(j.pid));
+const running = runningAll[0] ?? null;
 const ctl = control.state ?? "on";
 const report = state.lastReport ?? [];
 const eligible = report.filter((r) => r.pick).length;
@@ -288,7 +289,7 @@ if (cfg.priority.source !== "off" && state.issuePriority) {
   const items = order.filter(worthSending).map((i) => {
     const mine = (i.assignees ?? []).some((a) => a.toLowerCase() === me), pr = i.pr ?? i.prs?.[0] ?? null, at = line.indexOf(i.n);
     return { repo: cfg.repo, n: i.n, title: i.title, url: i.url ?? issueUrl(i.n), priority: i.priority, due: i.due ?? null, ...(i.badDue ? { badDue: i.badDue } : {}), stage: stageOf(i.due, today, soon), from: i.from, mine, who: (i.assignees ?? []).map((a) => (a.toLowerCase() === me ? "you" : a)),
-      held: pr ? null : i.held ?? null, working: running && Number(running.target) === i.n && running.kind === "build" ? "The builder is working on it now" : pr ? `PR ${pr} is open` : null,
+      held: pr ? null : i.held ?? null, working: runningAll.some((j) => Number(j.target) === i.n && j.kind === "build") ? "The builder is working on it now" : pr ? `PR ${pr} is open` : null,
       queued: at >= 0 ? `Number ${at + 1} of the issues to build` : null, canQueue: mine && !pins.includes(i.n), tier: tierOf(i, ctx), why: whyNext(i, ctx) };
   });
   issuePriority = { at: state.issuePriority.at, today, dueSoonDays: soon, repo: cfg.repo, repos: [cfg.repo], items };
@@ -325,7 +326,7 @@ const meterAccounts = () => {
   const u = readCache();
   if (!cfg.router || !u?.accounts) return undefined;
   const list = Object.entries(u.accounts).map(([key, a]) => ({
-    key, dir: a.configDir, role: "builder", doingNow: running?.account === key ? [`${running.kind} ${running.target}`] : [],
+    key, dir: a.configDir, role: "builder", doingNow: runningAll.filter((j) => j.account === key).map((j) => `${j.kind} ${j.target}`),
     fiveHour: a.error ? null : a.fiveHour ?? null, week: a.error ? null : a.week ?? null, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null,
     readAt: a.readAt ?? u.at, ...(a.error ? { usageError: a.error, ...(a.loginExpired ? { login: "expired" } : {}) } : {}),
   }));
@@ -333,6 +334,10 @@ const meterAccounts = () => {
 };
 const accounts = meterAccounts();
 
+function jobRow(j) {
+  const hb = readJson(`${j.runDir}/heartbeat.json`, null);
+  return { kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
+}
 const observations = openPrs.map(({n}) => {
   const row = state.prs[n].observation;
   if (!row) return null;
@@ -345,7 +350,8 @@ const out = {
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {
-    job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", provider: running.provider ?? running.account ?? null, model: running.model ?? null, account: running.account ?? null, tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
+    job: running ? jobRow(running) : null,
+    ...(runningAll.length > 1 ? { jobs: runningAll.map(jobRow) } : {}),
     openPrs,
     ...(skipped ? { skipped, decisions: sentView(cfg) } : {}),
   },

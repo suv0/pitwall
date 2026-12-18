@@ -1,0 +1,65 @@
+// node builder/workers.selftest.mjs: parallel builder jobs (parallel.maxJobs). Pure checks, then the real tick against a
+// fake gh with a "running" job that is this test process. No job is ever spawned: the second checkout does not exist.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
+import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const checks = [];
+const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
+
+check("W1 one job by default, and never more jobs than checkouts", capOf({ checkout: "a" }) === 1 && capOf({ checkout: "a", parallel: { maxJobs: 3 } }) === 1 && capOf({ checkout: "a", parallel: { maxJobs: 3, checkouts: ["b"] } }) === 2 && capOf({ checkout: "a", parallel: { maxJobs: 0, checkouts: ["b"] } }) === 1);
+check("W2 slot 0 is the checkout, then the extra clones", JSON.stringify(slotsOf({ checkout: "a", parallel: { checkouts: ["b", "c"] } })) === '["a","b","c"]');
+check("W3 the lowest free slot, none at the cap, none that a pending check reserves", freeSlot(new Set([0]), new Set(), 2, 3) === 1 && freeSlot(new Set([0, 1]), new Set(), 2, 3) === null && freeSlot(new Set([0]), new Set([1]), 3, 3) === 2 && freeSlot(new Set([0]), new Set([1]), 2, 2) === null);
+check("W4 an unreadable CPU is no room; at or under the limit is room", !cpuRoom(null, 80).ok && cpuRoom(80, 80).ok && !cpuRoom(81, 80).ok);
+let t = 0;
+const fake = () => { t += 1; return [{ times: { user: 100 * t, nice: 0, sys: 0, idle: 300 * t, irq: 0 } }]; };
+check("W5 the CPU is the busy share of the sampled window", cpuPct(1, fake) === 25 && cpuPct(1, () => { throw Error("no"); }) === null);
+check("W6 a running build owns its issue and the PR it opens", ownedByBuild([{ target: 5 }], 9, { issue: 5 }) && ownedByBuild([{ target: 5 }], 9, { branch: "feat/issue-5" }) && !ownedByBuild([{ target: 5 }], 9, { branch: "feat/issue-55" }));
+
+// ---- the real tick ----
+const root = tempDir("workers-selftest"), data = join(root, "data"), cfgFile = join(root, "builder.config.json"), main = join(root, "main"), runDir = join(root, "run1");
+mkdirSync(data, { recursive: true }); mkdirSync(main, { recursive: true }); mkdirSync(runDir, { recursive: true });
+const gh = fakeGh(root);
+const env = gh.env({ PITWALL_DATA: join(root, "pitwall"), BUILDER_CONFIG: cfgFile });
+const live = (over = {}) => {
+  writeFileSync(join(runDir, "run.log"), "{}\n"); writeFileSync(join(runDir, "heartbeat.json"), JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+  return { kind: "fix", target: "9", title: "pr 9", pid: process.pid, startedAt: new Date().toISOString(), runDir, log: join(runDir, "run.log"), slot: 0, checkout: main, ...over };
+};
+const tick = ({ parallel, state = {} }) => {
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: live(), prs: { 9: { issue: 1, branch: "fix/x", openedAt: "2026-01-01T00:00:00Z", handledAt: "2026-01-01T00:00:00Z" } }, ...state }));
+  writeFileSync(join(data, "control.json"), "{}");
+  gh.clearCalls();
+  gh.setReply({ reply: {
+    "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [{ number: 5, title: "issue 5", updatedAt: "2026-01-01T00:00:00Z", author: { login: "me" }, labels: { nodes: [] } }] } } } },
+    "pr list": [], "repo view": { defaultBranchRef: { name: "main" } }, "issue view": { updatedAt: "2026-01-01T00:00:00Z" },
+  } });
+  const r = run(join(HERE, "tick.mjs"), ["--config", cfgFile], env);
+  return { r, calls: gh.calls(), st: JSON.parse(readFileSync(join(data, "state.json"), "utf8")) };
+};
+let x = tick({});
+check("T1 default (one job): a running job ends the tick before any GitHub call, as before", x.r.code === 0 && x.calls.length === 0 && x.st.job?.pid === process.pid, { calls: x.calls, err: x.r.err });
+const second = join(root, "second-missing");
+x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 } });
+check("T2 two jobs: the tick goes on, skips the PR the running job works on, and gives the next job the second checkout", x.calls.some((c) => c.startsWith("api graphql")) && !x.calls.some((c) => c.startsWith("pr view 9")) && x.st.lastReport?.some((r) => r.pr === 9 && /works on it now/.test(r.need)) && /parallel\.checkouts\[0\]/.test(x.st.waiting ?? ""), { waiting: x.st.waiting, calls: x.calls, err: x.r.err.slice(0, 400) });
+x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 }, state: { job: live({ kind: "build", target: "5" }), prs: {} } });
+check("T3 the issue a running build works on is not built twice", x.st.lastReport?.some((r) => r.issue === 5 && r.reason === "being built now") && /nothing to start/.test(x.st.waiting ?? ""), { report: x.st.lastReport, waiting: x.st.waiting });
+x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 }, state: { checks: [{ kind: "build", target: "7", checkout: second, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }], retry: { "build:7": { n: 1, until: "2099-01-01T00:00:00Z", reason: "x" } } } });
+check("T4 a checkout holding work that waits for its check gets no other job", /waits for its check/.test(x.st.waiting ?? ""), x.st.waiting);
+
+// ---- the brain ----
+writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel: { checkouts: [second] } }));
+writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: live(), more: [live({ kind: "build", target: "5", slot: 1, checkout: second })] }));
+const out = JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], env).out);
+check("B1 the brain sends every running job, the first stays the job", out.builderDetail.jobs?.length === 2 && out.builderDetail.job?.target === "9" && out.builderDetail.jobs[1].target === "5", out.builderDetail);
+const vals = () => JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], env).out).rules.values;
+check("B2 Jobs at once is 1 by default; the panel can change it and the CPU limit, never the checkouts", vals()["builder.parallel.maxJobs"] === 1 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.maxJobs", "3"], env).code === 0 && vals()["builder.parallel.maxJobs"] === 3 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.checkouts", "/tmp/x"], env).code === 1 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.cpuPct", "0"], env).code === 1);
+
+try { rmDir(root); } catch {}
+const failed = checks.filter((c) => !c.ok);
+for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `\n     got: ${JSON.stringify(c.got)?.slice(0, 900)}`}`);
+console.log(`\n${checks.length - failed.length}/${checks.length} passed`);
+process.exit(failed.length ? 1 : 0);
