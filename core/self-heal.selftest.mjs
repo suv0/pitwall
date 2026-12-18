@@ -148,6 +148,19 @@ await t("job: a secret file is fingerprinted, never copied, and a change to it f
   const man = snapshot(pit, snapDir);
   assert.ok(man[".env"]); assert.equal(existsSync(join(snapDir, ".env")), false);
 });
+await t("job: a commit made during the job (HEAD moved) does not keep the job's other changes", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { undoAgainstHead } = await import("./self-heal.mjs");
+  const g = (...a) => spawnSync("git", ["-C", pit, ...a], { encoding: "utf8" });
+  reset();
+  g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "add", "core"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+  writeFileSync(join(pit, "core", "shoot.mjs"), "export const lanes = ['agent'];\n");
+  writeFileSync(join(pit, "core", "new.mjs"), "export const x = 1;\n");
+  assert.deepEqual(undoAgainstHead(pit, ["core/shoot.mjs", "core/shoot.selftest.mjs", "core/new.mjs"]).sort(), ["core/new.mjs", "core/shoot.mjs"]);
+  assert.equal(readFileSync(join(pit, "core", "shoot.mjs"), "utf8"), "export const lanes = ['a'];\n");
+  assert.equal(existsSync(join(pit, "core", "new.mjs")), false);
+  const { rmSync } = await import("node:fs"); rmSync(join(pit, ".git"), { recursive: true, force: true });
+});
 await t("job: no report means not fixed; a not-code answer changes nothing", async () => {
   assert.equal((await jobWith("silent")).r.summary, "The job wrote no report.");
   const { r } = await jobWith("nothing");

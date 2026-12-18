@@ -252,9 +252,27 @@ export function verify(dir, snap, changed, checks = []) {
 export const gitHead = (dir) => { const r = spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20_000, windowsHide: true }); return r.status === 0 ? r.stdout.trim() : null; };
 // Did the folder move to another commit during the job (an update or a git pull)? Then its changes are not only the job's.
 export const headMoved = (dir, job) => { let was = ""; try { was = readFileSync(join(job, "head.txt"), "utf8").trim(); } catch {} return !!was && gitHead(dir) !== was; };
+// After HEAD moved (an update, or the agent's own commit or checkout): a changed file that equals the new HEAD's copy came
+// from git; any other change is undone to the new HEAD's copy (a file git does not track is removed). Returns what was undone.
+export function undoAgainstHead(dir, changed) {
+  const back = [];
+  for (const rel of changed) {
+    if (SECRET.test(rel.split("/").pop())) continue;
+    const g = spawnSync("git", ["-C", dir, "show", `HEAD:${rel}`], { timeout: 20_000, windowsHide: true, maxBuffer: 64 << 20 });
+    const cur = existsSync(join(dir, rel)) ? readFileSync(join(dir, rel)) : null;
+    if (g.status === 0 && cur && Buffer.compare(g.stdout, cur) === 0) continue;
+    try {
+      if (cur) copyFileSync(join(dir, rel), join(dir, rel) + ".selfheal-rejected");
+      if (g.status === 0) writeFileSync(join(dir, rel), g.stdout); else if (cur) unlinkSync(join(dir, rel));
+    } catch {}
+    back.push(rel);
+  }
+  return back;
+}
 export function putBackDead(dir, job, skip = []) {
   const man = readJson(join(job, "manifest.json"), null);
-  if (!man || headMoved(dir, job)) return [];
+  if (!man) return [];
+  if (headMoved(dir, job)) return undoAgainstHead(dir, changedFiles(dir, man, skip));
   const changed = changedFiles(dir, man, skip);
   restore(dir, join(job, "snap"), changed);
   return changed;
@@ -306,7 +324,7 @@ export async function runJob(cfg, id, { spawnAgent } = {}) {
   let { state: verdict, summary } = parseResult(existsSync(report) ? readFileSync(report, "utf8") : "");
   if (!existsSync(report) && code !== 0) summary = `The agent command ended with code ${code} and wrote no report.`;
   let changed = changedFiles(s.dir, man, skip);
-  if (headMoved(s.dir, dir)) { const r = done({ state: "not-fixed", summary: `${summary} The Pitwall folder was updated while the job ran, so nothing was checked or put back automatically; look at: ${changed.join(", ") || "no file"}.`.trim(), changed: [] }); return r; }
+  if (headMoved(s.dir, dir)) { const back = undoAgainstHead(s.dir, changed); return done({ state: "not-fixed", summary: `${summary} The Pitwall folder moved to another commit while the job ran (an update, or a commit or checkout the job must not make), so its changes were not kept${back.length ? `: ${back.join(", ")} back to the new commit` : ""}.`.trim(), changed: [] }); }
   const secrets = changed.filter((rel) => SECRET.test(rel.split("/").pop()));
   if (secrets.length) { verdict = "not-fixed"; summary = `${summary} A secret file changed during the job and was left as it is: ${secrets.join(", ")}.`.trim(); changed = changed.filter((r) => !secrets.includes(r)); }
   const forbidden = changed.filter((rel) => OFF_LIMITS.some((re) => re.test(rel)));
