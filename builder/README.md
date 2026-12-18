@@ -261,7 +261,9 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `brain.mjs` | The Pitwall brain (`--json`, pause, resume, stop, build, note, set). |
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
-| `prompts/` | `common.md`, `build.md` and `fix.md`. Edit them to taste. |
+| `merge-check.mjs`, `holds.mjs`, `workers.mjs` | Commits after an approval and holds judged again; your answer lifting a hold; parallel jobs. |
+| `decisions.mjs` | Decision briefs for held issues: the brief worker (`run`) and the sender (`send`). |
+| `prompts/` | `common.md`, `build.md`, `fix.md`, `held.md` and `later.md`. Edit them to taste. |
 
 
 ## Open a verified PR for review automatically
