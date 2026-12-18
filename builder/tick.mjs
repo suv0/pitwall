@@ -110,6 +110,10 @@ if (!DRY) {
   process.on("exit", () => { try { if (readJson(P.lock, {}).pid === process.pid) writeFileSync(P.lock, "{}"); } catch {} });
 }
 
+// Self-heal (core/self-heal.mjs, off unless the config file sets it up): a failure in Pitwall's own scripts gets one
+// background fix job. It never blocks this tick.
+if (!DRY) try { const { tickBuilder } = await import("../core/self-heal.mjs"); tickBuilder(cfg, state.alerts, { log }); } catch (e) { log(`self-heal: ${oneLine(e.message)}`); }
+
 // ---- 1. the running job: still going, over its cap, or done ---------------------------------------------------------
 // Retry back-off per job target: a retryable end (a limit, Docker or the network down, a runner that died silently, a time cap
 // with a draft pushed, or a job that set "retry" in result.json) uses no try and waits 15, 30, 60 minutes.

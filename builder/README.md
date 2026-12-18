@@ -109,6 +109,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
 | `priority.source`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.timeZone` | Which issue goes first. `source`: `auto` uses the organization's Priority and date fields and falls back to labels and a `Deadline: YYYY-MM-DD` line, `labels` uses only those, `off` goes by age with every PR fix first. Also `priority.labels` (your own label names per level), `priority.priorityField` and `priority.dateFields`. `timeZone` is an IANA name such as `Asia/Dhaka` (default: this PC's) and decides when a deadline day ends. See "Priority and deadlines" in docs/how-it-works.md. |
 | `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked`, `merge.laterCommits` | See below. |
+| `selfHeal` | Off by default. A failure in Pitwall's own scripts gets one background fix job; see [Self-heal](#self-heal). |
 | `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
@@ -240,6 +241,36 @@ A click saves your choice at once and a background sender (`decisions.mjs send`)
 ```
 
 `command` is any CLI that reads the prompt on stdin and prints the JSON answer (bare, or Claude's `--output-format json` wrapper). It runs with no shell and a timeout; give it read-only tools. `command`, `readDirs` and `askable` come from this config file only: the panel can't set them and `settings.json` is never read for them. Off by default.
+
+## Self-heal
+
+When the builder stops on a failure in Pitwall's own scripts (a script that does not know a lane, or crashes on a missing file), it normally raises a card and waits for you. With self-heal set up, it starts one background fix job instead, and the card says what happened.
+
+```json
+"selfHeal": {
+  "on": true,
+  "command": ["claude", "-p", "--allowedTools", "Read,Edit,Write,Grep,Glob,Bash(node *)"],
+  "timeoutSec": 1800,
+  "dailyCap": 3,
+  "coolDownHours": 6,
+  "checks": [["node", "builder/selftest.mjs"]]
+}
+```
+
+- **Which cards.** Only the builder's own alerts, and only when the text names one of Pitwall's own scripts (a file name that exists in the Pitwall folder, such as `tick.mjs`). A failure that quotes your repository's files (`ENOENT in scripts/seed.mjs`) stays a card, and so do error words alone (`ETIMEDOUT`, a port). Words that mean a person's decision win over everything: a review or re-review, an approval, a nudge, design, docs, money, billing, production, a release, a sign-in or a secret, a held or blocked PR, fix rounds. Those cards stay yours. Text with neither stays a card too. The PR or issue title is ignored. Alerts older than 12 hours never start a job.
+- **One job per problem.** A problem is its machinery words, so a broken script seen on five PRs starts one job. One job runs at a time, none while the builder is paused or stopped, at most `dailyCap` a day (1 to 20, default 3). A try that did not fix it gets one more after `coolDownHours` (1 to 72, default 6); never a third.
+- **The agent.** `command` is an argument list, run with no shell, in the Pitwall folder (`dir`, default the folder this repository is in), with a timeout (`timeoutSec`, 60 to 7200). `{brief}`, `{report}` and `{dir}` are filled in per argument, and the brief also goes to its standard input. Any coding agent with a headless mode works: Claude Code (`claude -p`), Codex (`codex exec`), Aider or your own script. On Windows, name a real program (an `.exe`, or `node` with the script), not a `.cmd` shim, since nothing runs through a shell. Give it the narrowest tools it accepts. The brief tells it to change only Pitwall's code, stop or kill nothing, post nothing, and end its report with one `RESULT:` line (`fixed`, `already fixed`, `not-fixed`, `not-code` or `owner`).
+- **The wrapper checks, not the agent.** Before the job, every code file in the Pitwall folder is copied into the job's run folder (`<runsDir>/selfheal-<id>/snap`). After it: a change to a file a job may never touch (any `*config*.json`, `settings.json`, `.env`, keys, `.github/`, git's config and hooks, `package.json`, every `*.selftest.mjs`, and the guards: the self-heal files, `builder/common.mjs`, `builder/brain.mjs`, `server/server.mjs`, `core/testkit.mjs`) is put back; every changed script gets `node --check`; the changed module's own `<name>.selftest.mjs` and your `checks` run. When one fails, and it passed on the old files, every change is put back and the job's version is kept beside it as `<file>.selfheal-rejected`. A secret file (`.env`, `*.pem`, `*.key`) is only fingerprinted, never copied; if it changes, the try fails and the file is left as it is. A job that dies (a crash, a reboot) has its changes put back by the next tick. If the Pitwall folder moved to another commit during the job (an update, a `git pull`, or a commit the job must not make), a file that equals the new commit's copy is left alone, any other change goes back to the new commit's copy, and the try does not count as fixed. The report and the wrapper's summary are in the job's `run.log`, which the card links to.
+- **The card.** While the job runs and after a fix, the card is Pitwall's ("Fixing itself", then "Pitwall fixed this itself" with the changed files). A try that did not fix it stays yours with the reason and when it tries again.
+- **Switching it on and off.** Only this config file switches it on and sets the command. Settings, Self-heal, can pause and resume it; it can never switch it on, and the panel server refuses any `command` value.
+
+What it cannot promise, so you can decide:
+
+- The agent runs with your account's rights. The wrapper checks and undoes changes **inside the Pitwall folder only**. Limit the agent itself to that folder where it can (Claude Code permissions, Codex's workspace-write sandbox).
+- A kept fix is a local edit in your clone. The panel's one-click update puts local edits aside and restores them after the update; when one clashes with the update, it stays in the git stash and the update says so. Send a fix that works upstream as a pull request, or drop it with `git checkout -- <file>` after updating.
+- The agent edits the live folder, so a builder tick that starts while the job is halfway can load a half-edited script; the job's checks or the dead-job rule put it right afterwards. Pause the builder if that matters more to you than speed.
+- A file name counts as Pitwall's own when a file of that name exists in the Pitwall folder, so a common name (`server.mjs`) in your repository's failure can still start a job; the job then answers `not-code`.
+- The checks are only as good as the tests: a change with no selftest beside it is checked for syntax only. A check program that cannot start is named in the report, not counted as passed or failed.
 
 ## Lessons
 
