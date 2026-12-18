@@ -72,6 +72,8 @@ jobs:
         run: node builder/selftest.mjs
       - name: Commits after an approval and holds judged again
         run: node builder/merge-check.selftest.mjs
+      - name: Fix jobs attach the evidence they were asked for
+        run: node builder/evidence.selftest.mjs
       - name: Guided setup and schedule checks
         run: node server/setup.selftest.mjs
       - name: Combined brain selftest
