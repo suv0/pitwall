@@ -3806,6 +3806,17 @@ function setupPage() {
   const fails = S?.setup?.reason === "fails" ? `<div class="need bad" role="alert"><span></span><div><b>The agents' controller did not start</b><p>${esc(S.setup.detail || "no output")}</p><p>Fix the controller command ("brain") in config.json, or set up the starter builder below. Turning it on sets that command for you.</p></div></div>` : "";
   const toolsBody = `<div class="sutools">${T.list.map((t) => `<div class="sutool"><div class="suname"><b>${esc(t.label)}</b><span class="dim small">${esc(t.detail)}</span>${t.fix ? `<div class="sufix"><span class="small dim">Run this in a terminal${t.fixNote ? `, ${esc(t.fixNote)}` : ""}:</span><div class="row"><code class="cmd">${esc(t.fix)}</code><button class="small" data-copy="${esc(t.fix)}">Copy</button></div></div>` : ""}</div>${suPill(t.state)}</div>`).join("")}</div>
     <div class="row suact"><button data-su="check" ${dis}>${busy("check") ? "Checking…" : "Check again"}</button><span class="small dim">${T.ok ? "Tool check finished. Review the agent status above." : "Install what is missing, then check again. Pitwall never signs in for you."}</span></div>`;
+  const desktop = SU.desktopTools;
+  const desktopCard = !desktop || desktop.state === "unsupported" ? "" : `<section class="card" aria-labelledby="sudesktop-h">
+    <h2 id="sudesktop-h">Background desktop checks</h2>
+    ${desktop.state === "verified"
+      ? '<p><span class="pill ok">Verified</span> The starter builder can choose the offline Freefall check.</p>'
+      : '<p class="dim">Optional on Windows x64. The local setup downloads the Freefall preview and checks that it can act in a test window while you keep working. The check uses no hosted model.</p>'}
+    ${desktop.checks?.length ? `<ul>${desktop.checks.map((check) => `<li>${esc(check.name)}</li>`).join("")}</ul>` : ""}
+    ${desktop.setup && desktop.state !== "verified" ? `<div class="sufix"><span class="small dim">Run in PowerShell on this PC, then check again.</span>
+      <div class="row"><code class="cmd">${esc(desktop.setup)}</code><button class="small" data-copy="${esc(desktop.setup)}">Copy</button><button class="small" data-su="check" ${dis}>Check again</button></div></div>` : ""}
+    ${desktop.disable ? `<div class="row"><button class="small" data-copy="${esc(desktop.setup)}">Copy setup command</button><button class="small ghost" data-copy="${esc(desktop.disable)}">Copy disable command</button></div>` : ""}
+  </section>`;
   const projBody = `<p class="dim small">Choose Monitor only for read-only GitHub activity. Enabling Builder lets the selected agents edit a separate checkout, run tools and open pull requests.</p>
     <div class="sugrid">
       ${field("repo", "Repository", "owner/name, as in the GitHub address.", inp("repo", "octocat/hello-world"))}
@@ -3870,6 +3881,7 @@ function setupPage() {
     <div class="row suact"><label for="newProject">Additional repository</label><input id="newProject" placeholder="owner/name" autocomplete="off"><button data-su="addProject" ${dis}>Add repository</button></div>
     ${["add","remove","draft","monitor","follow","build"].map(k=>msg(k+"Project")).join("")}</section>`;
   const steps = `${step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody)}
+    ${desktopCard}
     ${SU.managedPrimary ? '<p class="sub">Your controller manages the primary repository. Use Builder to pause or resume work.</p>' : step(2, "Your project", projState, projBody)}
     ${SU.managedPrimary?"":step(3, "Dry run", dryState, dryBody)}
     ${SU.managedPrimary?"":step(4, "Enable builder", onState, onBody)}`;

@@ -4,6 +4,7 @@ import {validRepo,projects,change} from "./projects.mjs";
 // 127.0.0.1, never over the phone door. Every command runs with an argument array; no shell string is ever built
 // from what the page sends, and every value is checked first.
 import { createHash } from "node:crypto";
+import { desktopStatus } from "../core/desktop-tools.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { execFile, spawn } from "node:child_process";
@@ -411,7 +412,7 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     const dryState = !d ? "need" : d.revision !== digest() || d.configAt !== mtime(BCFG) ? "old" : d.ok ? "ok" : "fail";
     const s = await schedule();
     return { buildTargets:readConfig().projectBuildTargets??{},managedPrimary:!!readConfig().primaryRepo,projects:projects(DATA),primary:readConfig().primaryRepo||p.values.repo,adapter:readConfig().projectDrafts===true,tools: t, watching:watching(), project: p, dry: d && { ...d, state: dryState }, schedule: s, brainOn: brainOn(), on: brainOn() && s.exists,
-      platform: process.platform, data: DATA, models: MODELS };
+      platform: process.platform, data: DATA, models: MODELS, desktopTools: await desktopStatus(dirname(BCFG)) };
   }
 
   let busy = null;
