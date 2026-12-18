@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Update the installed desktop app from its tray menu.** Pitwall checks published releases, verifies the signed installer, and asks before restarting. Settings still handles Git checkout updates.
+
 - **Optional Freefall background checks on Windows x64.** Setup gives you a local command to try an offline test window. After verification, the starter builder can choose that check for desktop troubleshooting.
 - **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
 

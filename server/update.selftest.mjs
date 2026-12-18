@@ -54,7 +54,7 @@ s = await applyUpdate({ root: e, git });
 check("8 on another branch: refused", !s.ok && /not main/.test(s.why), s);
 const f = join(T, "not-a-checkout"); mkdirSync(f);
 s = await updateStatus({ root: f, git });
-check("9 not a git checkout (an installed app): refused", !s.can && /not a git checkout/.test(s.why), s);
+check("9 not a git checkout (an installed app): refused", !s.can && s.installed === true && /Check for app updates/.test(s.why), s);
 s = await updateStatus({ root: a, git, cfg: { update: { enabled: false } } });
 check("10 turned off in config.json", !s.can && /turned off/.test(s.why));
 const h = clone("h");

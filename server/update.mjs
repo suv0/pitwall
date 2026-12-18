@@ -36,7 +36,7 @@ export async function updateStatus({ root, cfg = {}, git = realGit, fetch = fals
   if (!u.enabled) return { ...base, why: "Updates are turned off in config.json (update.enabled)." };
   const top = await git(["rev-parse", "--show-toplevel"], root);
   if (top.code !== 0 || top.out.replace(/\\/g, "/").toLowerCase() !== String(root).replace(/\\/g, "/").replace(/\/$/, "").toLowerCase())
-    return { ...base, why: "This copy of Pitwall is not a git checkout (an installed app updates with its installer)." };
+    return { ...base, installed: true, why: "For the installed app, use Check for app updates in the Pitwall tray menu. Older versions can install the latest published release." };
   try { base.current = versionAt(readFileSync(join(root, "app", "package.json"), "utf8")); } catch {}
   const origin = await git(["config", "--get", "remote.origin.url"], root);
   if (repoOf(origin.out) !== u.repo.toLowerCase()) return { ...base, why: `This checkout's origin is not ${u.repo}, so it is not updated from here.` };
