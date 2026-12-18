@@ -741,7 +741,7 @@ if (!DRY) {
 state.checkedAt = now();
 state.lastReport = report;
 // Project board (board.on in the config file): a detached pass keeps your rows current (builder/board.mjs).
-if (!DRY && boardDue(cfg, state)) { state.boardAt = now(); try { spawn(process.execPath, [join(HERE, "board.mjs"), "--config", cfg.configFile], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch {} }
+if (!DRY && boardDue(cfg, state)) { state.boardAt = now(); try { spawn(process.execPath, [join(HERE, "board.mjs"), "--config", cfg.configFile], { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref(); } catch {} }
 // Decision briefs for held issues (decisions.on): a detached worker writes the missing ones; decided picks are sent.
 if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, state.heldRows ?? []); if (sentView(cfg).some((d) => ["waiting", "sending"].includes(d.status))) kickSender(cfg); }
 if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }

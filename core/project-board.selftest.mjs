@@ -1,7 +1,7 @@
 // node --test core/project-board.selftest.mjs: the board sync's plan, its refusals and the GitHub calls (fake gh, no network).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardSettings, boardValues, changeLine, configured, nextText, planBoard, planRow, readBoard, releaseDay, remember, withBoard, writeChanges } from "./project-board.mjs";
+import { boardSettings, boardValues, changeLine, configured, nextText, planBoard, planRow, prStates, readBoard, releaseDay, remember, usableChanges, withBoard, writeChanges } from "./project-board.mjs";
 
 const s = boardSettings({ on: true, owner: "acme", number: 3, me: "maya", ownerName: "Maya" });
 const R = (n, more = {}) => ({ item: `I${n}`, type: "issue", repo: "acme/shop", n, state: "open", draft: false, assignees: ["Maya"], labels: [], values: {}, ...more });
@@ -40,6 +40,11 @@ test("a move back happens only from Pitwall's own value, and only when two passe
   assert.deepEqual(st(r, facts, { status: "In progress", back: "In progress" }), [], "In review was set by a person");
   assert.deepEqual(st(r, { prs: [{ n: 9 }] }, { status: "In review", back: "In progress" }), [], "a forward fact clears the pending move");
   assert.equal(planRow(r, { prs: [{ n: 9 }] }, { status: "In review", back: "In progress" }, s).led.back, undefined);
+});
+test("a person's change to Pitwall's value stays until the work points somewhere new", () => {
+  const r = R(1, { values: { status: "In progress", blocked: "No" } }), led = { status: "In review", blocked: "Yes" };
+  assert.deepEqual(planRow(r, { prs: [{ n: 9 }], blocked: { ref: "PR 4" } }, led, s).changes.filter((c) => c.field !== "next"), [], "same target as before: left alone");
+  assert.deepEqual(st({ ...r, state: "closed" }, {}, led), ["Done"], "the issue closed: a new target");
 });
 test("a merged PR on a still-open issue does not move the status: closing it is a person's call", () => {
   assert.deepEqual(st(R(1, { values: { status: "In review" } }), { wait: { kind: "mergedOpen", pr: 9 } }, { status: "In review", back: "Backlog" }), []);
@@ -100,6 +105,13 @@ test("release days and the board's values behind the issue's own fields", () => 
   assert.deepEqual(boardValues([R(1, { values: { due: "2027-01-05" } }), R(2)]), { "acme/shop#1": { priority: null, due: "2027-01-05", target: null } });
 });
 
+test("usableChanges: a board without Blocked or Next action, or without a status option, still gets the rest", () => {
+  const project = { fields: { status: { name: "Status", options: [{ id: "a", name: "In review" }] }, blocked: null, next: null } };
+  const u = usableChanges(project, [{ field: "status", to: "In review" }, { field: "status", to: "Done" }, { field: "blocked", to: "Yes" }, { field: "next", to: "x" }]);
+  assert.deepEqual(u.ok, [{ field: "status", to: "In review" }]);
+  assert.deepEqual(u.dropped, ["Status has no option Done", "no blocked field", "no next field"]);
+});
+
 // ---- GitHub, with a fake gh ----
 const FIELDS = [{ id: "F1", name: "Status", dataType: "SINGLE_SELECT", options: ["Backlog", "Ready", "In progress", "In review", "Ready for QA", "Done"].map((n, i) => ({ id: `s${i}`, name: n })) },
   { id: "F2", name: "Blocked", dataType: "SINGLE_SELECT", options: [{ id: "y", name: "Yes" }, { id: "n", name: "No" }] }, { id: "F3", name: "Next action", dataType: "TEXT" },
@@ -150,6 +162,19 @@ test("writeChanges: three fields only, real options only, batched, values as var
   assert.match(first.query, /m2:clearProjectV2ItemFieldValue/); assert.match(first.query, /m0:updateProjectV2ItemFieldValue/);
   assert.deepEqual(first.variables.v0, { singleSelectOptionId: "s3" }); assert.deepEqual(first.variables.v1, { singleSelectOptionId: "y" });
   assert.deepEqual(h.calls[1].variables.v0, { text: 'Say "5"' }); assert.ok(!/Say/.test(h.calls[1].query), "text never inside the query");
+});
+test("writeChanges: the mutations that went through inside a failing request are kept", () => {
+  const { project } = readBoard(hub().gh, s);
+  const gh = () => { const e = Error("gh failed"); e.stdout = JSON.stringify({ data: { m0: { clientMutationId: null }, m1: null }, errors: [{ message: "Something went wrong" }] }); throw e; };
+  try { writeChanges(gh, project, [1, 2].map((k) => ({ item: `I${k}`, field: "status", to: "Done" }))); assert.fail("should throw"); }
+  catch (e) { assert.deepEqual(e.written.map((c) => c.item), ["I1"]); }
+});
+test("prStates: open and draft by number; a number GitHub does not know counts as not open", () => {
+  const ok = () => JSON.stringify({ data: { repository: { p5: { state: "OPEN", isDraft: true }, p6: { state: "MERGED", isDraft: false } } } });
+  assert.deepEqual(prStates(ok, "acme/shop", [5, 6]), { 5: { open: true, draft: true }, 6: { open: false, draft: false } });
+  const gone = () => { const e = Error("gh failed"); e.stdout = JSON.stringify({ data: { repository: { p5: { state: "OPEN", isDraft: false }, p7: null } }, errors: [{ message: "Could not resolve to a PullRequest with the number of 7." }] }); throw e; };
+  assert.deepEqual(prStates(gone, "acme/shop", [5, 7]), { 5: { open: true, draft: false }, 7: { open: false, draft: false } });
+  assert.deepEqual(prStates(() => assert.fail("no call"), "acme/shop", []), {});
 });
 test("writeChanges: an error keeps what got through", () => {
   const { project } = readBoard(hub().gh, s); let n = 0;

@@ -24,6 +24,15 @@ test("facts: a running build, a tracked PR looked up on GitHub, the queue, a PR 
   assert.deepEqual(f({ type: "pr", repo: "acme/shop", n: 41, state: "open" }), { wait: { kind: "merging", pr: 41 } });
   assert.deepEqual(f({ type: "issue", repo: "acme/other", n: 7, prs: [] }), {});
 });
+test("a merged PR on a still-open issue keeps Pitwall's status and says the issue waits to be closed", async () => {
+  const { planRow } = await import("../core/project-board.mjs");
+  const st2 = { repo: "acme/shop", prs: { 42: { issue: 11, mergedAt: "2026-12-18T00:00:00Z" } } };
+  const f = factsFrom(st2, cfg, {})({ type: "issue", repo: "acme/shop", n: 11, prs: [] });
+  assert.deepEqual(f, { prs: [], wait: { kind: "mergedOpen", pr: 42 } });
+  const row = { item: "X", type: "issue", repo: "acme/shop", n: 11, state: "open", assignees: ["maya"], labels: [], values: { status: "In review", next: "PR 42 is in review." } };
+  const led = { status: "In review", next: "PR 42 is in review.", back: "Backlog" };
+  assert.deepEqual(planRow(row, f, led, (await import("../core/project-board.mjs")).boardSettings(cfg.board)).changes.map((c) => [c.field, c.to]), [["next", "PR 42 merged; the issue waits to be closed."]]);
+});
 test("due: on, configured and past the pace; never while off or unnamed", () => {
   const t = Date.parse("2026-12-18T10:00:00Z");
   assert.equal(boardDue(cfg, {}, t), true);

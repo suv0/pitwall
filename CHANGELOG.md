@@ -4,7 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
-- **Your rows on a GitHub Projects board stay current.** Set up `board` in the builder config file and the builder writes Status, Blocked and Next action on the board rows assigned to you, from what it already knows: a draft PR is In progress, a PR ready for review is In review, a merged PR or a closed issue is Done, a hold label sets Blocked, and Next action says in one sentence what happens next. It never writes over a value a person set, never touches Done or Ready for QA, and writes no other field. The board's Priority, Due date and Target release now count in the build order. Off by default and a dry run first; see builder/README.md, Project board.
+- **Your rows on a GitHub Projects board stay current.** Set up `board` in the builder config file and the builder writes Status, Blocked and Next action on the board rows assigned to you, from what it already knows: a draft PR is In progress, a PR ready for review is In review, a merged PR or a closed issue is Done, a hold label sets Blocked, and Next action says in one sentence what happens next. It never undoes a person's change, never touches Done or Ready for QA, and writes no other field. The board's Priority, Due date and Target release now count in the build order. Off by default and a dry run first; see builder/README.md, Project board.
 
 - **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
 

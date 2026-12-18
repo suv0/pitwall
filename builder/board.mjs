@@ -10,7 +10,7 @@ import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendLog, loadConfig, loadState, now, pidUp, readJson, writeJsonAtomic } from "./common.mjs";
-import { boardSettings, boardValues, changeLine, configured, planBoard, readBoard, remember, writeChanges } from "../core/project-board.mjs";
+import { boardSettings, boardValues, changeLine, configured, planBoard, prStates, readBoard, remember, usableChanges, writeChanges } from "../core/project-board.mjs";
 import { activeLimit, clearLimit, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 
 export const boardPaths = (cfg) => ({ state: join(cfg.dataDir, "board-state.json"), cache: join(cfg.dataDir, "board-cache.json"), plan: join(cfg.dataDir, "board-plan.json"), lock: join(cfg.dataDir, "board.lock") });
@@ -41,17 +41,14 @@ export function factsFrom(state, cfg, info = null) {
     if (jobs.some((j) => j.kind === "build" && Number(j.target) === row.n)) return { prs, working: true, wait: { kind: "building" } };
     const open = prs.find((p) => !p.draft) ?? prs[0];
     if (open) return { prs, ...prWait(open.n, open.draft) };
+    // Its PR merged but the issue is still open (merged into another branch, or not linked to close it): closing is a person's call.
+    const merged = Object.entries(state.prs ?? {}).find(([, p]) => Number(p.issue) === row.n && p.mergedAt);
+    if (merged) return { prs, wait: { kind: "mergedOpen", pr: Number(merged[0]) } };
     return byIssue.get(row.n)?.pick ? { prs, wait: { kind: "queued" } } : { prs };
   };
 }
 
 const ghIn = (args, input) => execFileSync("gh", args, { encoding: "utf8", input, timeout: 90_000, maxBuffer: 64 << 20, windowsHide: true });
-function prInfo(gh, repo, ns) {
-  if (!ns.length) return {};
-  const [o, r] = repo.split("/"), query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){${ns.map((n) => `p${Number(n)}:pullRequest(number:${Number(n)}){state isDraft}`).join(" ")}}}`;
-  const d = JSON.parse(gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables: { o, r } }))).data?.repository ?? {};
-  return Object.fromEntries(ns.map((n) => [n, { open: d[`p${n}`]?.state === "OPEN", draft: !!d[`p${n}`]?.isDraft }]));
-}
 
 // One pass. dry: plan and print, write nothing.
 export function pass(cfg, { dry = false, print = false, gh = ghIn } = {}) {
@@ -61,31 +58,37 @@ export function pass(cfg, { dry = false, print = false, gh = ghIn } = {}) {
   if (lim) return `board: GitHub limit pause until ${lim.until}`;
   mkdirSync(cfg.dataDir, { recursive: true });
   const keep = readJson(P.state, { ledger: {} });
-  let board;
-  try { board = readBoard(gh, s); clearLimit(); }
-  catch (e) { if (isLimitError(e)) noteLimit(e, "board"); writeJsonAtomic(P.state, { ...keep, error: String(e.message).split("\n")[0].slice(0, 200), errorAt: now() }); throw e; }
-  writeJsonAtomic(P.cache, { at: Date.now(), items: boardValues(board.rows) });
+  let board, info;
   const state = loadState(cfg), first = factsFrom(state, cfg), unknown = new Set();
-  for (const r of board.rows) for (const p of first(r).prs ?? []) if (p.draft === null) unknown.add(p.n);
-  const plan = planBoard(board.rows, factsFrom(state, cfg, prInfo(gh, cfg.repo, [...unknown])), keep.ledger ?? {}, s);
+  try {
+    board = readBoard(gh, s);
+    for (const r of board.rows) for (const p of first(r).prs ?? []) if (p.draft === null) unknown.add(p.n);
+    info = prStates(gh, cfg.repo, [...unknown]);
+    clearLimit();
+  } catch (e) { if (isLimitError(e)) noteLimit(e, "board"); writeJsonAtomic(P.state, { ...keep, error: String(e.message).split("\n")[0].slice(0, 200), errorAt: now() }); throw e; }
+  writeJsonAtomic(P.cache, { at: Date.now(), items: boardValues(board.rows) });
+  const planned = planBoard(board.rows, factsFrom(state, cfg, info), keep.ledger ?? {}, s), use = usableChanges(board.project, planned.changes), plan = { ...planned, changes: use.ok };
+  if (use.dropped.length && keep.dropped !== use.dropped.join("; ")) appendLog(cfg, `Board: left out what the project can't take (${use.dropped.join("; ")})`);
+  keep.dropped = use.dropped.join("; ");
   const name = (c) => `${c.type === "pr" ? "PR" : "issue"} ${c.repo === cfg.repo ? "" : `${c.repo}#`}${c.n}`;
   const willWrite = !dry && !s.dryRun;
   writeJsonAtomic(P.plan, { at: now(), dryRun: !willWrite, rows: board.rows.length, changes: plan.changes.map((c) => ({ ...c, line: changeLine(c, name) })) });
   if (print) { for (const c of plan.changes) console.log(changeLine(c, name)); console.log(`${plan.changes.length} change(s) on ${board.rows.length} row(s).`); }
   if (!willWrite) {
     if (!dry && keep.lastDryCount !== plan.changes.length) appendLog(cfg, `Board dry run: ${plan.changes.length} change(s) would be written on ${board.rows.length} of your rows`);
-    writeJsonAtomic(P.state, { ...keep, ledger: dry ? keep.ledger : plan.ledger, lastDryCount: dry ? keep.lastDryCount : plan.changes.length, lastRun: now(), error: null });
+    if (!dry) writeJsonAtomic(P.state, { ...keep, ledger: plan.ledger, lastDryCount: plan.changes.length, lastRun: now(), error: null });
     return `board: ${plan.changes.length} change(s) planned, none written (dry run)`;
   }
   let ledger = plan.ledger, written = [], error = null;
   try { written = writeChanges(gh, board.project, plan.changes.slice(0, s.maxWrites), { batch: 10, pause: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500) }); }
   catch (e) { written = e.written ?? []; if (isLimitError(e)) noteLimit(e, "board"); error = String(e.message).split("\n")[0].slice(0, 200); }
   for (const c of written) { ledger = remember(ledger, c); appendLog(cfg, changeLine(c, name)); }
-  writeJsonAtomic(P.state, { ledger, lastRun: now(), lastWrites: written.length, left: plan.changes.length - written.length, error, lastDryCount: null });
+  writeJsonAtomic(P.state, { ledger, lastRun: now(), lastWrites: written.length, left: plan.changes.length - written.length, error, lastDryCount: null, dropped: keep.dropped });
   return `board: ${written.length} write(s), ${plan.changes.length - written.length} left for the next pass${error ? ` (stopped: ${error})` : ""}`;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const norm = (p) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+if (process.argv[1] && norm(process.argv[1]) === norm(fileURLToPath(import.meta.url))) {
   const cfg = loadConfig(), dry = process.argv.includes("--dry-run"), P = boardPaths(cfg);
   if (!dry && !cfg.board?.on) { console.log("board: off (board.on in the builder config file)"); process.exit(0); }
   mkdirSync(cfg.dataDir, { recursive: true });

@@ -2,14 +2,15 @@
 // and reads the board's priority, due date and target release for the build order.
 //
 // It writes three fields only: Status, Blocked and Next action. It writes them only on rows whose issue or pull request
-// is assigned to the owner, only when the value changes, and never over a value a person set:
+// is assigned to the owner, only when the value changes, and it never undoes a person's change:
 // - Status moves forward with the work (a draft PR or a running build = in progress, a PR ready for review = in review,
 //   a merged PR or a closed issue = done). It moves back only from a value Pitwall itself wrote, and only when two
 //   passes in a row agree. Done and the statuses named in `status.personal` (for example "Ready for QA") are never touched.
 // - Blocked is set to yes from a hold label or the builder's own wait facts, and cleared only when Pitwall set it.
 // - Next action is one plain sentence picked from a fixed list, written only when the field is empty or still holds
 //   Pitwall's last sentence.
-// Pitwall keeps a ledger of what it last wrote per row; a value that differs from the ledger belongs to a person.
+// Pitwall keeps a ledger of what it last wrote per row; a value that differs from the ledger belongs to a person, and
+// stays until the work itself moves on to a different value.
 //
 // The planning functions are pure. readBoard and writeChanges talk to GitHub through `gh`, the caller's function
 // (args: string[], input?: string) => stdout; it never runs a shell.
@@ -32,6 +33,15 @@ export const DEFAULTS = {
   okayLabels: ["Needs review"],
 };
 export const WRITABLE = ["status", "blocked", "next"];
+// Open and draft state of pull requests by number, one request: { [n]: { open, draft } }. A number GitHub does not know
+// counts as not open; any other error throws.
+export function prStates(gh, repo, ns) {
+  if (!ns.length) return {};
+  const [o, r] = String(repo).split("/"), query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){${ns.map((n) => `p${Number(n)}:pullRequest(number:${Number(n)}){state isDraft}`).join(" ")}}}`;
+  let d;
+  try { d = ask(gh, query, { o, r }).repository; } catch (e) { if (!e.partial?.repository || !/could not resolve|not found/i.test(e.message)) throw e; d = e.partial.repository; }
+  return Object.fromEntries(ns.map((n) => [n, { open: d?.[`p${Number(n)}`]?.state === "OPEN", draft: !!d?.[`p${Number(n)}`]?.isDraft }]));
+}
 const lc = (s) => String(s ?? "").trim().toLowerCase();
 const words = (v, d) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : d);
 const text = (v, d) => (typeof v === "string" && v.trim() ? v.trim() : d);
@@ -40,7 +50,7 @@ export function boardSettings(v) {
   const o = v && typeof v === "object" ? v : {}, d = DEFAULTS, num = (x, dflt, lo, hi) => (Number.isInteger(Number(x)) && Number(x) >= lo && Number(x) <= hi ? Number(x) : dflt);
   const f = o.fields ?? {}, st = o.status ?? {}, b = o.blocked ?? {};
   return {
-    on: o.on === true, dryRun: o.dryRun !== false, everyMin: num(o.everyMin, d.everyMin, 2, 1440), maxWrites: num(o.maxWrites, d.maxWrites, 1, 500),
+    on: o.on === true, dryRun: o.dryRun !== false, everyMin: num(o.everyMin, d.everyMin, 5, 120), maxWrites: num(o.maxWrites, d.maxWrites, 1, 200),
     owner: text(o.owner, ""), number: num(o.number, 0, 1, 1e9), me: text(o.me, ""), ownerName: text(o.ownerName, ""),
     fields: Object.fromEntries(Object.entries(d.fields).map(([k, x]) => [k, text(f[k], x)])),
     status: { backlog: text(st.backlog, d.status.backlog), progress: text(st.progress, d.status.progress), review: text(st.review, d.status.review), done: text(st.done, d.status.done), personal: words(st.personal, d.status.personal) },
@@ -100,7 +110,9 @@ export function planRow(row, facts = {}, led = {}, s = boardSettings()) {
     else if (!["mergedOpen", "noCode", "answered", "manual"].includes(facts.wait?.kind)) [want, why, weak] = [s.status.backlog, "no open PR and no job on it", true];
   } else if (row.state === "merged") [want, why] = [s.status.done, "the PR merged"];
   else if (row.state === "open") [want, why] = row.draft ? [s.status.progress, "the PR is a draft"] : [s.status.review, "the PR is ready for review"];
-  if (want && !frozen && lc(want) !== lc(cur)) {
+  // A person changed Pitwall's value: theirs stays until the work points somewhere new.
+  const overridden = (field, to) => led[field] != null && lc(v[field]) !== lc(led[field]) && lc(to) === lc(led[field]);
+  if (want && !frozen && lc(want) !== lc(cur) && !overridden("status", want)) {
     const rw = rank(want), rc = rank(cur), ours = !!cur && lc(cur) === lc(led.status);
     if (rw < 0 || (cur && rc < 0)) {} // a status this board does not list: leave it
     else if (!cur) { if (!weak) out.push({ field: "status", from: null, to: want, why }); }
@@ -110,7 +122,7 @@ export function planRow(row, facts = {}, led = {}, s = boardSettings()) {
   const done = row.state !== "open";
   // Blocked
   const held = !done && (!!facts.blocked || (row.labels ?? []).some((l) => s.holdLabels.some((h) => lc(h) === lc(l))));
-  if (held && lc(v.blocked) !== lc(s.blocked.yes)) out.push({ field: "blocked", from: v.blocked ?? null, to: s.blocked.yes, why: facts.blocked?.ref ? `waits for ${facts.blocked.ref}` : "it has a hold" });
+  if (held && lc(v.blocked) !== lc(s.blocked.yes) && !overridden("blocked", s.blocked.yes)) out.push({ field: "blocked", from: v.blocked ?? null, to: s.blocked.yes, why: facts.blocked?.ref ? `waits for ${facts.blocked.ref}` : "it has a hold" });
   else if (!held && lc(v.blocked) === lc(s.blocked.yes) && lc(led.blocked) === lc(s.blocked.yes)) out.push({ field: "blocked", from: v.blocked, to: s.blocked.no, why: done ? "the work is done" : "nothing holds it any more" });
   // Next action
   const say = done ? null : nextText(row, facts, s), had = v.next ?? "", mine = !had || had === (led.next ?? "");
@@ -179,7 +191,7 @@ export function boardValues(rows) {
 const ask = (gh, query, variables) => {
   let raw;
   try { raw = gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables })); }
-  catch (e) { const r = (() => { try { return JSON.parse(e?.stdout ?? ""); } catch { return null; } })(); if (r?.errors) { const x = Error(r.errors[0]?.message ?? "GitHub gave an error"); x.stderr = e?.stderr; throw x; } throw e; }
+  catch (e) { const r = (() => { try { return JSON.parse(e?.stdout ?? ""); } catch { return null; } })(); if (r?.errors) { const x = Error(r.errors[0]?.message ?? "GitHub gave an error"); x.stderr = e?.stderr; x.partial = r.data ?? null; throw x; } throw e; }
   const r = JSON.parse(raw);
   if (r.errors?.length && !r.data) throw Error(r.errors[0]?.message ?? "GitHub gave no answer");
   if (r.errors?.length) { const x = Error(r.errors[0]?.message ?? "GitHub gave an error"); x.partial = r.data; throw x; }
@@ -228,13 +240,27 @@ export function readBoard(gh, s) {
   }
   return { project, rows };
 }
+// The changes this project can take: a board without a Blocked or Next action field (or without a planned status
+// option) still gets the rest. dropped: the fields and values it lacks, once each, for one log line.
+export function usableChanges(project, changes) {
+  const ok = [], dropped = new Set();
+  for (const c of changes) {
+    const f = project.fields?.[c.field];
+    if (!f) { dropped.add(`no ${c.field} field`); continue; }
+    if (c.field !== "next" && !f.options.some((x) => lc(x.name) === lc(c.to))) { dropped.add(`${f.name} has no option ${c.to}`); continue; }
+    ok.push(c);
+  }
+  return { ok, dropped: [...dropped] };
+}
 // Writes the planned changes, `batch` at a time in one request each. Only Status, Blocked and Next action, only to an
 // option the field has. Returns the changes written; on an error, throws with `written` holding what got through.
 export function writeChanges(gh, project, changes, { batch = 10, pause = () => {} } = {}) {
   const written = [];
   for (const c of changes) {
     if (!WRITABLE.includes(c.field)) throw Error(`Pitwall never writes the ${c.field} field.`);
-    if (!project.fields[c.field]) throw Error(`The project has no usable ${c.field} field.`);
+    const f = project.fields[c.field];
+    if (!f) throw Error(`The project has no usable ${c.field} field.`);
+    if (c.field !== "next" && !f.options.some((x) => lc(x.name) === lc(c.to))) throw Error(`${f.name} has no option ${c.to}.`);
   }
   for (let i = 0; i < changes.length; i += batch) {
     const part = changes.slice(i, i + batch), vars = { p: project.id }, defs = ["$p:ID!"], ops = [];
@@ -243,12 +269,12 @@ export function writeChanges(gh, project, changes, { batch = 10, pause = () => {
       vars[`i${k}`] = c.item; vars[`f${k}`] = f.id; defs.push(`$i${k}:ID!`, `$f${k}:ID!`);
       if (c.field === "next" && c.to === "") { ops.push(`m${k}:clearProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i${k},fieldId:$f${k}}){clientMutationId}`); return; }
       if (c.field === "next") { vars[`v${k}`] = { text: String(c.to).slice(0, 250) }; }
-      else { const o = f.options.find((x) => lc(x.name) === lc(c.to)); if (!o) throw Error(`${f.name} has no option ${c.to}.`); vars[`v${k}`] = { singleSelectOptionId: o.id }; }
+      else vars[`v${k}`] = { singleSelectOptionId: f.options.find((x) => lc(x.name) === lc(c.to)).id };
       defs.push(`$v${k}:ProjectV2FieldValue!`);
       ops.push(`m${k}:updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i${k},fieldId:$f${k},value:$v${k}}){clientMutationId}`);
     });
     try { ask(gh, `mutation(${defs.join(",")}){${ops.join(" ")}}`, vars); }
-    catch (e) { e.written = written; throw e; }
+    catch (e) { e.written = [...written, ...part.filter((_, k) => e.partial?.[`m${k}`])]; throw e; }
     written.push(...part);
     if (i + batch < changes.length) pause();
   }
