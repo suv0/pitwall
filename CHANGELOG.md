@@ -4,6 +4,16 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
+
+- **The starter builder writes decision briefs.** With `decisions.on` in the builder config, each issue held by a label gets a brief from a read-only agent you choose, checked before it shows: quotes must stand in your files, only listed people can be asked, and anything live or about money is never a clear answer. The decide buttons, Build all and Your decisions now work with the starter builder; choices are sent in the background. Off by default.
+
+- Your answer can lift a hold. Labels listed in `holds.liftOnAnswer` come off by themselves when your own comment is the newest one on the issue, written after the label went on; then the issue builds. Off until you list a label.
+
+- A fix job asked for screenshots attaches them itself: it pushes them to an orphan `assets/pr-<n>` branch, shows them in the PR body and answers the thread. It used to leave them for a person with an alert.
+
+- **Approved PRs can merge after the builder checks the commits since.** Settings, Merging, "Commits after an approval": with **Check them and merge**, a PR that someone in `trustedAuthors` approved on an older commit (or before a stacked PR was folded in) gets one job per commit that reads the commits since the approval and merges, or holds and says why. The default, **Wait for a new approval**, keeps today's behaviour. A hold judged under older merge rules is judged again once when the rules change. In that mode fix jobs no longer re-ask an approver just because they pushed.
+
 - **The builder can fix its own scripts.** Set up `selfHeal` in the builder config file and a failure in Pitwall's own machinery (one of its own scripts named in a builder alert) gets one background fix job with your coding agent instead of a card for you. Cards about a person's decision (a review, design, money, docs, production, a sign-in) are never touched. Every code file is copied first; a change that breaks `node --check` or a selftest, or touches a config, secret, test or guard file, is put back, and so is the work of a job that dies. One job at a time, 3 a day by default, one more try after a cool-down. Off by default; Settings can pause it but never switch it on. See builder/README.md, Self-heal.
 
 - **Activity says "went wrong" only for real failures.** A job is judged by how it ended, not by words in its note. Slow answers that the controller retries by itself fold into the routine line. A card that waits for you counts as "needs you", in amber.

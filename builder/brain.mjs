@@ -8,6 +8,7 @@
 //   node builder/brain.mjs note <text>      steering note for the running job (it reads steer.md between steps)
 //   node builder/brain.mjs set rule.builder.<key> <value>     the caps on the Settings page (see CATALOG)
 //   node builder/brain.mjs hold-merge|hold-keep <PR>           the buttons of a held-merge card (Merge and track / Hold)
+//   node builder/brain.mjs decide <issue> <option> <brief id>   a decision brief's button (decide-all n:i:id,..., decide-list, decide-drop <issue>)
 //   node builder/brain.mjs defaults                           every cap back to its default (settings.json is copied first)
 //
 // Point Pitwall at it in config.json:  "brain": ["node", "/path/to/builder/brain.mjs"]
@@ -25,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
+import { briefFor, decidedFor, decisionsOn, dropSent, enqueue, kickSender, sentView } from "./decisions.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -70,6 +72,15 @@ const CATALOG = [
       ask: "A Needs you card shows the held point with Merge and track, Hold and Open PR. Nothing merges until you press one.",
       ai: "Claude reads the held point once per commit. Small (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges. Major (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong): it changes nothing and you get the card.",
     } },
+  // Approved on an older commit (merge.laterCommits): wait for a new approval, or let a job check the commits since.
+  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR that a login in trustedAuthors approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Only with merge.enabled on in the config file. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
+    choices: ["approval", "check"], choiceLabels: { approval: "Wait for a new approval", check: "Check them and merge" },
+    choiceHelp: {
+      approval: "The PR waits until someone approves its newest commit. Folded stacked PRs ask the base PR's reviewers to look again.",
+      check: "Once per commit, the selected model reads the commits since the approval. Fixes for review points, CI fixes, base updates, tests and folded PRs that pass its check: it merges, pinned to the head. New behaviour nobody reviewed: it holds, says why on the PR, and asks the approver to look.",
+    } },
+  { key: "builder.parallel.maxJobs", section: "Builder caps", label: "Jobs at once", help: "How many builder jobs may run at the same time. Each job past the first needs its own clone, listed in parallel.checkouts of the builder's config file; without them this stays 1.", type: "num", default: 1, min: 1, max: 6, unit: "jobs" },
+  { key: "builder.parallel.cpuPct", section: "Builder caps", label: "CPU limit for another job", help: "A job beside a running one starts only while the PC's CPU is at or under this.", type: "num", default: 80, min: 10, max: 100, unit: "%" },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
@@ -130,8 +141,7 @@ if (verb && verb !== "--json") {
     const c = { ...control, state: next, since: now() };
     if (verb === "stop") {
       c.stoppedAt = now();
-      const j = state.job;
-      if (j?.pid && pidUp(j.pid)) killTree(j.pid);
+      for (const j of [state.job, ...(state.more ?? [])]) if (j?.pid && pidUp(j.pid)) killTree(j.pid);
     }
     saveControl(c);
     appendLog(cfg, `panel: ${verb} builder`);
@@ -142,7 +152,7 @@ if (verb && verb !== "--json") {
   if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
     const n = Number(verb === "build" ? arg : arg2);
     if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
-    if (state.job && Number(state.job.target) === n && state.job.pid && pidUp(state.job.pid)) say(true, `Issue ${n} is being built now.`);
+    if ([state.job, ...(state.more ?? [])].some((j) => j?.kind === "build" && Number(j.target) === n && j.pid && pidUp(j.pid))) say(true, `Issue ${n} is being built now.`);
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
     appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
     say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the daily allowance; usage limits still apply.`);
@@ -152,8 +162,8 @@ if (verb && verb !== "--json") {
     const text = REST.slice(1).join(" ").split("").map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c)).join("").replace(/\s+/g, " ").trim();
     if (!text) say(false, "note needs some text");
     if (text.length > 500) say(false, `the note is ${text.length} characters; the limit is 500`);
-    const j = state.job;
-    if (!j?.runDir || !j.pid || !pidUp(j.pid)) say(false, "No job is running, so there is nobody to read a note. Try again while one runs.");
+    const j = [state.job, ...(state.more ?? [])].find((x) => x?.runDir && x.pid && pidUp(x.pid));
+    if (!j) say(false, "No job is running, so there is nobody to read a note. Try again while one runs.");
     appendFileSync(`${j.runDir}/steer.md`, `## ${now()} (note from the owner)
 
 ${text}
@@ -188,6 +198,22 @@ ${text}
       appendLog(cfg, `panel: ${verb} ${q.repo}#${q.n} ${q.value ?? "none"}`);
       say(true, `Issue ${q.n} ${verb === "priority" ? `is ${q.value === "normal" ? "normal priority" : q.value}` : q.value ? `has the deadline ${q.value}` : "has no deadline"}${r.changed ? ` now (saved in ${r.where} on GitHub)` : " already; nothing changed"}.`);
     } catch (e) { say(false, `Not changed: ${String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 300)}`); }
+  }
+  // Decision briefs: the choice is saved at once and sent in the background (decisions.mjs). The words come from the
+  // saved brief, never from the panel; a pick for a brief that changed or went stale is refused.
+  if (verb === "decide-list") say(true, JSON.stringify(sentView(cfg)));
+  if (verb === "decide-drop") { if (!/^\d{1,6}$/.test(arg ?? "")) say(false, "decide-drop needs an issue number"); dropSent(cfg, Number(arg)); appendLog(cfg, `panel: decision on issue ${arg} taken back`); say(true, `Issue ${arg} is back in your list.`); }
+  if (verb === "decide" || verb === "decide-all") {
+    if (!decisionsOn(cfg)) say(false, "Decision briefs are off in the builder's config file (decisions.on).");
+    const raw = verb === "decide" ? [[arg, arg2, REST[3]]] : String(arg ?? "").split(",").map((x) => x.split(":"));
+    if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
+    const titleOf = (n) => [...(state.heldRows ?? []), ...(state.lastReport ?? [])].find((x) => Number(x.issue) === n)?.title ?? "";
+    const updatedOf = (n) => (state.heldRows ?? []).find((x) => Number(x.issue) === n)?.updatedAt;
+    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf, updatedOf);
+    for (const n of r.ok) appendLog(cfg, `panel: decision saved for issue ${n}`);
+    if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.`);
+    kickSender(cfg);
+    say(true, `Saved ${r.ok.length === 1 ? `your decision on issue ${r.ok[0]}` : `${r.ok.length} decisions`}. Sending now.${r.bad.length ? ` ${r.bad.length} changed since you opened the page: look at ${r.bad.map((n) => `issue ${n}`).join(", ")} again.` : ""}`);
   }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
@@ -224,7 +250,7 @@ function step(j) {
 const logLines = tailLines(P.log, 256 * 1024); // about the last 2 000 lines
 const builds = [], activity = [];
 for (const l of logLines) {
-  const m = /^(\S+Z) (build|fix|merge|held) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+  const m = /^(\S+Z) (build|fix|merge|held|later) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
   if (m) {
     const pr = /^ \(PR (\d+)\)/.exec(m[5]);
     builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });
@@ -235,8 +261,8 @@ for (const l of logLines) {
 builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 activity.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 
-const running = state.job?.pid && existsSync(state.job.log ?? "") && pidUp(state.job.pid) ? state.job : null;
-const heartbeat = running ? readJson(`${running.runDir}/heartbeat.json`, null) : null;
+const runningAll = [state.job, ...(state.more ?? [])].filter((j) => j?.pid && existsSync(j.log ?? "") && pidUp(j.pid));
+const running = runningAll[0] ?? null;
 const ctl = control.state ?? "on";
 const report = state.lastReport ?? [];
 const eligible = report.filter((r) => r.pick).length;
@@ -267,12 +293,19 @@ if (cfg.priority.source !== "off" && state.issuePriority) {
   const items = order.filter(worthSending).map((i) => {
     const mine = (i.assignees ?? []).some((a) => a.toLowerCase() === me), pr = i.pr ?? i.prs?.[0] ?? null, at = line.indexOf(i.n);
     return { repo: cfg.repo, n: i.n, title: i.title, url: i.url ?? issueUrl(i.n), priority: i.priority, due: i.due ?? null, ...(i.badDue ? { badDue: i.badDue } : {}), stage: stageOf(i.due, today, soon), from: i.from, mine, who: (i.assignees ?? []).map((a) => (a.toLowerCase() === me ? "you" : a)),
-      held: pr ? null : i.held ?? null, working: running && Number(running.target) === i.n && running.kind === "build" ? "The builder is working on it now" : pr ? `PR ${pr} is open` : null,
+      held: pr ? null : i.held ?? null, working: runningAll.some((j) => Number(j.target) === i.n && j.kind === "build") ? "The builder is working on it now" : pr ? `PR ${pr} is open` : null,
       queued: at >= 0 ? `Number ${at + 1} of the issues to build` : null, canQueue: mine && !pins.includes(i.n), tier: tierOf(i, ctx), why: whyNext(i, ctx) };
   });
   issuePriority = { at: state.issuePriority.at, today, dueSoonDays: soon, repo: cfg.repo, repos: [cfg.repo], items };
   needsYou.push(...warningCards(items, { today, soon, builder: ctl }));
 }
+// Held issues as decisions (decisions.on): one row each, with the brief once the worker wrote it.
+const skipped = !decisionsOn(cfg) ? null : (state.heldRows ?? report.filter((r) => r.held)).filter((r) => r.issue).map((r) => {
+  const done = decidedFor(cfg, r.issue, r.updatedAt), decision = done ? null : briefFor(cfg, r.issue, r.updatedAt);
+  const base = { issue: r.issue, title: r.title ?? `issue ${r.issue}`, reason: r.reason, link: issueUrl(r.issue) };
+  if (done) return { ...base, group: "waiting", who: done.act === "ask" ? cfg.decisions.askable?.[done.who] ?? done.who : "You, later", line: done.act === "ask" ? "You asked. It comes back when the issue changes." : "You kept this for later. It comes back when the issue changes." };
+  return { ...base, group: "call", line: decision ? decision.question : "Held by a label. A brief with options is being prepared.", ...(decision ? { decision } : {}) };
+});
 const checkedMin = min(state.checkedAt);
 const configProblem = !cfg.repo || !cfg.assignee;
 if (configProblem) needsYou.unshift({ severity: "high", owner: "you", text: `Set "repo" and "assignee" in ${cfg.configFile}.`, status: "The builder has nothing to watch yet." });
@@ -298,7 +331,7 @@ const meterAccounts = () => {
   const u = readCache();
   if (!cfg.router || !u?.accounts) return undefined;
   const list = Object.entries(u.accounts).map(([key, a]) => ({
-    key, dir: a.configDir, role: "builder", doingNow: running?.account === key ? [`${running.kind} ${running.target}`] : [],
+    key, dir: a.configDir, role: "builder", doingNow: runningAll.filter((j) => j.account === key).map((j) => `${j.kind} ${j.target}`),
     fiveHour: a.error ? null : a.fiveHour ?? null, week: a.error ? null : a.week ?? null, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null,
     readAt: a.readAt ?? u.at, ...(a.error ? { usageError: a.error, ...(a.loginExpired ? { login: "expired" } : {}) } : {}),
   }));
@@ -306,6 +339,10 @@ const meterAccounts = () => {
 };
 const accounts = meterAccounts();
 
+function jobRow(j) {
+  const hb = readJson(`${j.runDir}/heartbeat.json`, null);
+  return { kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
+}
 const observations = openPrs.map(({n}) => {
   const row = state.prs[n].observation;
   if (!row) return null;
@@ -318,8 +355,10 @@ const out = {
   control: { builder: { state: ctl, since: control.since ?? null } },
   builder: { state: ctl, eligible, checkedMin, buildFirst: (control.buildFirst ?? []).map(Number), pausedUntil: state.pausedUntil && Date.parse(state.pausedUntil) > Date.now() ? state.pausedUntil : null, waiting: state.waiting ?? null },
   builderDetail: {
-    job: running ? { kind: running.kind, target: running.target, title: running.title, builder: running.builder ?? "claude", provider: running.provider ?? running.account ?? null, model: running.model ?? null, account: running.account ?? null, tool: running.tool ?? null, step: step(running), elapsed: min(running.startedAt), quietMin: Math.round(min(heartbeat?.at ?? running.startedAt) ?? 0), runDir: running.runDir, ...extras(running.runDir) } : null,
+    job: running ? jobRow(running) : null,
+    ...(runningAll.length > 1 ? { jobs: runningAll.map(jobRow) } : {}),
     openPrs,
+    ...(skipped ? { skipped, decisions: sentView(cfg) } : {}),
   },
   health: [
     { name: "Builder tick", color: checkedMin == null ? "a" : checkedMin > 30 ? "r" : "g", text: checkedMin == null ? "no tick yet" : `${checkedMin} min ago` },

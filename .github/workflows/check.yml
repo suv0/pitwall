@@ -70,6 +70,16 @@ jobs:
         run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs builder/pr-setup.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
+      - name: Commits after an approval and holds judged again
+        run: node builder/merge-check.selftest.mjs
+      - name: Fix jobs attach the evidence they were asked for
+        run: node builder/evidence.selftest.mjs
+      - name: Your answer lifts a hold
+        run: node builder/holds.selftest.mjs
+      - name: Decision briefs and the decide verbs
+        run: node builder/decisions.selftest.mjs
+      - name: Parallel builder jobs
+        run: node builder/workers.selftest.mjs
       - name: Self-heal (what it touches and never touches, limits, the wrapper's checks, panel refusals)
         run: node core/self-heal.selftest.mjs
       - name: Guided setup and schedule checks

@@ -12,12 +12,15 @@
   "lessonsDir": "~/.pitwall-builder/lessons",
   "rulesFile": "~/.pitwall-builder/my-rules.md",
   "blockedLabels": ["blocked"],
+  "holds": { "liftOnAnswer": [] },
+  "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80 },
+  "decisions": { "on": false, "command": [], "timeoutSec": 600, "readDirs": [], "askable": {} },
   "caps": {
     "triesPerHead": 2,
     "fixRoundsPer24h": 3,
     "startsPer24h": 20,
     "quietDeadMinutes": 10,
-    "jobMinutes": { "build": 90, "fix": 45, "held": 30 }
+    "jobMinutes": { "build": 90, "fix": 45, "held": 30, "later": 30 }
   },
   "fix": { "adoptOwnPrs": false },
   "prSetup": {
@@ -32,5 +35,5 @@
   },
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10, "stuckMinutes": 30 } },
   "priority": { "source": "auto", "dueSoonDays": 3, "urgentBeforeFixes": true, "timeZone": "" },
-  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true }
+  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true, "laterCommits": "approval" }
 }
