@@ -4239,8 +4239,12 @@ function updView(d) {
   V("updNote").html = d.repo ? `from ${esc(d.repo)} ${esc(d.branch)}` : "";
   V("updBody").html = `<div>This copy: ${ver(d.current)}${d.latest ? ` · latest on ${esc(d.branch)}: ${ver(d.latest)}` : ""}</div><div class="sub">${esc(d.why ?? "")}</div>`
     + (d.dirty?.length ? `<div class="sub">Local edits: ${esc(d.dirty.join(", "))}</div>` : "")
-    + `<div class="row" style="margin-top:8px"><button type="button" id="updCheck">Check for updates</button>${d.can ? '<button type="button" id="updGo">Update and restart</button>' : ""}</div>`;
-  $("updCheck").onclick = () => loadUpdate(true);
+    + (d.installed
+      ? (window.pitwallDesktop
+        ? '<div class="row" style="margin-top:8px"><a class="btn" href="/?pitwall=desktop-update">Check for app updates</a></div>'
+        : '<div class="row" style="margin-top:8px"><a class="btn" href="https://github.com/suv0/pitwall/releases/latest" target="_blank" rel="noopener">Open latest release</a></div>')
+      : `<div class="row" style="margin-top:8px"><button type="button" id="updCheck">Check for updates</button>${d.can ? '<button type="button" id="updGo">Update and restart</button>' : ""}</div>`);
+  if ($("updCheck")) $("updCheck").onclick = () => loadUpdate(true);
   if (d.can) $("updGo").onclick = async () => {
     if (!(await ask({ title: `Update to ${d.latest ? "Pitwall " + d.latest : "the latest version"}?`, body: `Pitwall will fast-forward this copy to ${d.repo} ${d.branch} (${d.behind} new commit${d.behind === 1 ? "" : "s"}), put your local edits aside and restore them, then restart the panel. It never merges or overwrites: if your edits clash, they stay in the git stash.`, yes: "Update and restart", no: "Cancel" }))) return;
     toast("Updating…");
