@@ -34,6 +34,8 @@ import { answerLifts, liftLabelsOf } from "./holds.mjs";
 import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
+import { boardCache, boardDue } from "./board.mjs";
+import { withBoard } from "../core/project-board.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
 if (process.platform !== "win32") {
@@ -532,7 +534,9 @@ const eligibleBuilds = [];
 // The order (core/issue-priority.mjs): Do next, urgent, overdue or due soon, high, normal, low; oldest first on a tie.
 const prioCtx = { pins: control.buildFirst ?? [], today: dayIn(new Date(), cfg.priority.timeZone), soon: cfg.priority.dueSoonDays };
 const prioOn = cfg.priority.source !== "off";
-const saidOf = (i) => ({ ...i.said, ...(prioOn ? {} : { priority: "normal", due: null, createdAt: null }), n: i.number });
+// The project board's Priority, Due date and Target release count behind the issue's own fields (board.on).
+const boardSaid = boardCache(cfg);
+const saidOf = (i) => ({ ...withBoard(i.said, boardSaid[`${cfg.repo}#${i.number}`]), ...(prioOn ? {} : { priority: "normal", due: null, createdAt: null }), n: i.number });
 // A PR counts as the issue it closes or was built for; a PR without one is normal.
 function tierOfJob(job, said) {
   if (job.kind === "build") return job.tier ?? 4;
@@ -736,6 +740,8 @@ if (!DRY) {
 }
 state.checkedAt = now();
 state.lastReport = report;
+// Project board (board.on in the config file): a detached pass keeps your rows current (builder/board.mjs).
+if (!DRY && boardDue(cfg, state)) { state.boardAt = now(); try { spawn(process.execPath, [join(HERE, "board.mjs"), "--config", cfg.configFile], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch {} }
 // Decision briefs for held issues (decisions.on): a detached worker writes the missing ones; decided picks are sent.
 if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, state.heldRows ?? []); if (sentView(cfg).some((d) => ["waiting", "sending"].includes(d.status))) kickSender(cfg); }
 if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
