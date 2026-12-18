@@ -23,6 +23,7 @@
     "jobMinutes": { "build": 90, "fix": 45, "held": 30, "later": 30 }
   },
   "fix": { "adoptOwnPrs": false },
+  "stuck": { "blockersFirst": true, "baseUpdate": true, "hours": 2, "peopleHours": 24, "unstick": false, "perPr": 2, "perDay": 6 },
   "prSetup": {
     "on": false,
     "assignee": "your-github-login",
