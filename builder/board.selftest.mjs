@@ -73,6 +73,24 @@ test("live: three fields on the owner's row, the person's Ready for QA left alon
   const led = JSON.parse(readFileSync(join(dir, "board-state.json"), "utf8"));
   assert.equal(led.ledger.A.status, "In review");
 });
+test("a board without Blocked, Next action or a Done option still gets its Status, and says once what it left out", () => {
+  const thin = mkdtempSync(join(tmpdir(), "pw-board-thin-"));
+  writeFileSync(join(thin, "state.json"), JSON.stringify({ repo: "acme/shop", prs: { 40: { issue: 8 } } }));
+  const c2 = { ...cfg, dataDir: thin, board: { ...cfg.board, dryRun: false, maxWrites: 40 } }, sentItems = [];
+  const only = [{ id: "F1", name: "Status", dataType: "SINGLE_SELECT", options: ["Backlog", "In progress", "In review"].map((n, i) => ({ id: `t${i}`, name: n })) }];
+  const g = (args, input) => {
+    const { query, variables } = JSON.parse(input);
+    if (/organization\(login/.test(query)) return JSON.stringify({ data: { organization: { projectV2: { id: "P", title: "Plan", fields: { nodes: only } } } } });
+    if (/^mutation/.test(query)) { sentItems.push(...Object.keys(variables).filter((k) => /^f\d/.test(k)).map((k) => variables[k])); return JSON.stringify({ data: {} }); }
+    return gh(args, input);
+  };
+  assert.match(pass(c2, { gh: g }), /1 write\(s\), 0 left/);
+  assert.deepEqual(sentItems, ["F1"]);
+  const log = readFileSync(join(thin, "builder.log"), "utf8");
+  assert.match(log, /left out what the project can't take \(no blocked field; no next field\)/);
+  pass(c2, { gh: g });
+  assert.equal(readFileSync(join(thin, "builder.log"), "utf8").match(/left out/g).length, 1, "once, not every pass");
+});
 test("the panel can pause the sync but never switch it on", () => {
   const conf = join(dir, "builder.config.json");
   writeFileSync(conf, JSON.stringify({ repo: "acme/shop", assignee: "maya", dataDir: dir }));

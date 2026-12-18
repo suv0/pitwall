@@ -12,6 +12,8 @@ test("settings: off and dry run by default, and nothing runs until the project a
   assert.equal(d.on, false); assert.equal(d.dryRun, true); assert.equal(configured(d), false);
   assert.equal(configured(s), true);
   assert.equal(boardSettings({ everyMin: 0 }).everyMin, 10, "out of range falls back");
+  assert.equal(boardSettings({ everyMin: 3 }).everyMin, 10); assert.equal(boardSettings({ everyMin: 121 }).everyMin, 10); assert.equal(boardSettings({ everyMin: 5 }).everyMin, 5);
+  assert.equal(boardSettings({ maxWrites: 300 }).maxWrites, 40); assert.equal(boardSettings({ maxWrites: 200 }).maxWrites, 200);
 });
 test("status follows the work forward", () => {
   assert.deepEqual(st(R(1, { values: { status: "Backlog" } }), { prs: [{ n: 9, draft: true }] }), ["In progress"]);
@@ -46,8 +48,23 @@ test("a person's change to Pitwall's value stays until the work points somewhere
   assert.deepEqual(planRow(r, { prs: [{ n: 9 }], blocked: { ref: "PR 4" } }, led, s).changes.filter((c) => c.field !== "next"), [], "same target as before: left alone");
   assert.deepEqual(st({ ...r, state: "closed" }, {}, led), ["Done"], "the issue closed: a new target");
 });
+test("once the work moves away from Pitwall's old value, a return to it is new again", () => {
+  // Blocked: Pitwall said Yes, a person said No, the hold went, then a new hold came.
+  const b1 = planRow(R(1, { values: { blocked: "No" } }), {}, { blocked: "Yes" }, s);
+  assert.equal(b1.led.blocked, undefined);
+  assert.deepEqual(planRow(R(1, { labels: ["Blocked"], values: { blocked: "No" } }), {}, b1.led, s).changes.filter((c) => c.field === "blocked").map((c) => c.to), ["Yes"]);
+  // Status: Pitwall wrote In review, a person moved it to In progress, the PR went to draft, then ready again.
+  const s1 = planRow(R(1, { values: { status: "In progress" } }), { prs: [{ n: 9, draft: true }] }, { status: "In review" }, s);
+  assert.equal(s1.led.status, undefined);
+  assert.deepEqual(st(R(1, { values: { status: "In progress" } }), { prs: [{ n: 9 }] }, s1.led), ["In review"]);
+  // Done, reopened by a person, closed again.
+  const d1 = planRow(R(1, { values: { status: "In progress" } }), {}, { status: "Done" }, s);
+  assert.deepEqual(st(R(1, { state: "closed", values: { status: "In progress" } }), {}, d1.led), ["Done"]);
+});
 test("a merged PR on a still-open issue does not move the status: closing it is a person's call", () => {
   assert.deepEqual(st(R(1, { values: { status: "In review" } }), { wait: { kind: "mergedOpen", pr: 9 } }, { status: "In review", back: "Backlog" }), []);
+  const fromBoard = R(1, { mergedPrs: [9], values: { status: "In review", next: "PR 9 is in review." } });
+  assert.deepEqual(planRow(fromBoard, {}, { status: "In review", next: "PR 9 is in review.", back: "Backlog" }, s).changes.map((c) => [c.field, c.to]), [["next", "PR 9 merged; the issue waits to be closed."]], "the board's own link, with no builder facts");
 });
 test("rows not assigned to the owner are refused", () => {
   const p = planRow(R(1, { assignees: ["sam"] }), { prs: [{ n: 9 }] }, {}, s);
@@ -118,7 +135,7 @@ const FIELDS = [{ id: "F1", name: "Status", dataType: "SINGLE_SELECT", options: 
   { id: "F4", name: "Scope", dataType: "SINGLE_SELECT", options: [{ id: "c", name: "Confirmed" }] }];
 const item = (id, n, { who = ["maya"], status = "Backlog", typename = "Issue", archived = false } = {}) => ({ id, type: "ISSUE", isArchived: archived,
   fieldValues: { nodes: [{ name: status, field: { name: "Status" } }, { text: "x", field: { name: "Title" } }] },
-  content: { __typename: typename, number: n, state: "OPEN", repository: { nameWithOwner: "acme/shop" }, assignees: { nodes: who.map((login) => ({ login })) }, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 50, state: "OPEN", isDraft: false }] } } });
+  content: { __typename: typename, number: n, state: "OPEN", repository: { nameWithOwner: "acme/shop" }, assignees: { nodes: who.map((login) => ({ login })) }, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 50, state: "OPEN", isDraft: false }, { number: 51, state: "MERGED", isDraft: false }, { number: 52, state: "CLOSED", isDraft: false }] } } });
 function hub({ org = true, filter = true } = {}) {
   const calls = [];
   const gh = (args, input) => {
@@ -140,7 +157,8 @@ function hub({ org = true, filter = true } = {}) {
 test("readBoard: the owner's rows that are not done, through the board's filter", () => {
   const h = hub(), b = readBoard(h.gh, s);
   assert.deepEqual(b.rows.map((r) => r.n), [1, 6]);
-  assert.deepEqual(b.rows[0].prs, [{ n: 50, draft: false }]);
+  assert.deepEqual(b.rows[0].prs, [{ n: 50, draft: false }]); assert.deepEqual(b.rows[0].mergedPrs, [51]);
+  assert.match(h.calls.find((c) => /items\(/.test(c.query)).query, /includeClosedPrs:true/);
   assert.equal(h.calls.filter((c) => /items\(/.test(c.query))[0].variables.q, 'assignee:maya -status:"Done"');
   assert.equal(b.project.fields.status.id, "F1"); assert.equal(b.project.fields.next.id, "F3");
 });

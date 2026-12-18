@@ -62,13 +62,13 @@ export function pass(cfg, { dry = false, print = false, gh = ghIn } = {}) {
   const state = loadState(cfg), first = factsFrom(state, cfg), unknown = new Set();
   try {
     board = readBoard(gh, s);
+    writeJsonAtomic(P.cache, { at: Date.now(), items: boardValues(board.rows) });
     for (const r of board.rows) for (const p of first(r).prs ?? []) if (p.draft === null) unknown.add(p.n);
     info = prStates(gh, cfg.repo, [...unknown]);
     clearLimit();
   } catch (e) { if (isLimitError(e)) noteLimit(e, "board"); writeJsonAtomic(P.state, { ...keep, error: String(e.message).split("\n")[0].slice(0, 200), errorAt: now() }); throw e; }
-  writeJsonAtomic(P.cache, { at: Date.now(), items: boardValues(board.rows) });
   const planned = planBoard(board.rows, factsFrom(state, cfg, info), keep.ledger ?? {}, s), use = usableChanges(board.project, planned.changes), plan = { ...planned, changes: use.ok };
-  if (use.dropped.length && keep.dropped !== use.dropped.join("; ")) appendLog(cfg, `Board: left out what the project can't take (${use.dropped.join("; ")})`);
+  if (!dry && use.dropped.length && keep.dropped !== use.dropped.join("; ")) appendLog(cfg, `Board: left out what the project can't take (${use.dropped.join("; ")})`);
   keep.dropped = use.dropped.join("; ");
   const name = (c) => `${c.type === "pr" ? "PR" : "issue"} ${c.repo === cfg.repo ? "" : `${c.repo}#`}${c.n}`;
   const willWrite = !dry && !s.dryRun;

@@ -97,6 +97,8 @@ export function planRow(row, facts = {}, led = {}, s = boardSettings()) {
   if (!(row.assignees ?? []).some((a) => lc(a) === lc(s.me)) || !s.me) return { skip: `not assigned to ${s.me || "the owner"}`, changes: [], led };
   const v = row.values ?? {}, out = [], next = { ...led };
   delete next.back;
+  // A PR that merged while the issue stays open: closing the issue is a person's call, so the status stays.
+  if (!facts.wait && row.type === "issue" && row.state === "open" && !(facts.prs ?? []).length && !facts.working && row.mergedPrs?.length) facts = { ...facts, wait: { kind: "mergedOpen", pr: row.mergedPrs[0] } };
   const rank = (name) => (name ? s.order.findIndex((o) => lc(o) === lc(name)) : -1);
   const cur = v.status ?? null, frozen = cur && (lc(cur) === lc(s.status.done) || s.status.personal.some((p) => lc(p) === lc(cur)));
   // Status
@@ -110,8 +112,12 @@ export function planRow(row, facts = {}, led = {}, s = boardSettings()) {
     else if (!["mergedOpen", "noCode", "answered", "manual"].includes(facts.wait?.kind)) [want, why, weak] = [s.status.backlog, "no open PR and no job on it", true];
   } else if (row.state === "merged") [want, why] = [s.status.done, "the PR merged"];
   else if (row.state === "open") [want, why] = row.draft ? [s.status.progress, "the PR is a draft"] : [s.status.review, "the PR is ready for review"];
-  // A person changed Pitwall's value: theirs stays until the work points somewhere new.
-  const overridden = (field, to) => led[field] != null && lc(v[field]) !== lc(led[field]) && lc(to) === lc(led[field]);
+  // A person changed a value Pitwall wrote: theirs stays while the work still points at Pitwall's old value. Once the work
+  // points elsewhere the ledger forgets that field, so a later return to the old value counts as new.
+  const person = (f) => led[f] != null && lc(v[f]) !== lc(led[f]);
+  const overridden = (f, to) => person(f) && lc(to) === lc(led[f]);
+  const forget = (f, to) => { if (person(f) && lc(to) !== lc(led[f])) delete next[f]; };
+  forget("status", want ?? "");
   if (want && !frozen && lc(want) !== lc(cur) && !overridden("status", want)) {
     const rw = rank(want), rc = rank(cur), ours = !!cur && lc(cur) === lc(led.status);
     if (rw < 0 || (cur && rc < 0)) {} // a status this board does not list: leave it
@@ -122,6 +128,7 @@ export function planRow(row, facts = {}, led = {}, s = boardSettings()) {
   const done = row.state !== "open";
   // Blocked
   const held = !done && (!!facts.blocked || (row.labels ?? []).some((l) => s.holdLabels.some((h) => lc(h) === lc(l))));
+  forget("blocked", held ? s.blocked.yes : s.blocked.no);
   if (held && lc(v.blocked) !== lc(s.blocked.yes) && !overridden("blocked", s.blocked.yes)) out.push({ field: "blocked", from: v.blocked ?? null, to: s.blocked.yes, why: facts.blocked?.ref ? `waits for ${facts.blocked.ref}` : "it has a hold" });
   else if (!held && lc(v.blocked) === lc(s.blocked.yes) && lc(led.blocked) === lc(s.blocked.yes)) out.push({ field: "blocked", from: v.blocked, to: s.blocked.no, why: done ? "the work is done" : "nothing holds it any more" });
   // Next action
@@ -199,7 +206,7 @@ const ask = (gh, query, variables) => {
 };
 const FIELDS = "id title fields(first:60){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name}}}}";
 const VALUES = "fieldValues(first:60){nodes{__typename ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}}}}";
-const CONTENT = "content{__typename ... on Issue{number state url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}} closedByPullRequestsReferences(first:5,includeClosedPrs:false){nodes{number state isDraft}}} ... on PullRequest{number state isDraft merged url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}}}}";
+const CONTENT = "content{__typename ... on Issue{number state url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}} closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number state isDraft}}} ... on PullRequest{number state isDraft merged url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}}}}";
 
 export function projectOf(gh, s) {
   const q = (kind) => `query($o:String!,$n:Int!){${kind}(login:$o){projectV2(number:$n){${FIELDS}}}}`;
@@ -222,7 +229,8 @@ function shapeItem(n, s) {
   const state = type === "pr" ? (c.merged || c.state === "MERGED" ? "merged" : lc(c.state)) : lc(c.state);
   return { item: n.id, type, repo: c.repository?.nameWithOwner ?? null, n: c.number ?? null, url: c.url ?? null, state, draft: !!c.isDraft, archived: !!n.isArchived,
     assignees: (c.assignees?.nodes ?? []).map((a) => a.login), labels: (c.labels?.nodes ?? []).map((l) => l.name),
-    prs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "OPEN").map((p) => ({ n: p.number, draft: !!p.isDraft })), values: vals };
+    prs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "OPEN").map((p) => ({ n: p.number, draft: !!p.isDraft })),
+    mergedPrs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "MERGED").map((p) => p.number), values: vals };
 }
 // The owner's rows that are not done yet. Uses the board's own filter; an older server without it gets every row,
 // filtered here. Throws when the board can't be read.
