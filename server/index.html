@@ -1025,12 +1025,14 @@ const PART = { reviews: "Reviews", builder: "Builder", base: "Review base", dock
 // Extra words for a state that is not "on" (the switch itself shows which state it is).
 const statePill = (st) => st && st !== "on" ? `<span class="pill ${st === "paused" ? "warn" : st === "stopped" ? "bad" : "mute"}">${esc(st)}</span>` : "";
 // What is running right now for a part (Stop ends it; Pause lets it finish).
+// Every builder job that runs now (2026-12-18): a brain with several slots sends builderDetail.jobs; an older one sends job.
+const allJobs = () => { const l = S?.builderDetail?.jobs; return Array.isArray(l) && l.length ? l.filter((j) => j && typeof j === "object") : [S?.builderDetail?.job ?? S?.builder?.job].filter((j) => j && typeof j === "object"); };
 function runningNow(part) {
   if (!S) return [];
   if (part === "reviews") return (S.watcher?.prs ?? []).filter((p) => p.status === "active").map((p) => "PR " + p.n);
   if (part === "builder") {
-    const j = S.builderDetail?.job ?? S.builder?.job;
-    if (j) return [`${j.kind} ${j.target}`];
+    const js = allJobs();
+    if (js.length) return js.map((j) => `${j.kind} ${j.target}`);
     return S.builderDetail?.localWork?.state === "running" ? [localWork(S)] : [];
   }
   if (part === "base") return S.base?.status === "building" ? ["base refresh"] : [];
@@ -1306,8 +1308,8 @@ function overview(x) {
   // Work that runs gets its row; a part with nothing running shares one short line with the other idle parts.
   let r = ""; const idle = [];
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
-  const j = S.builderDetail?.job ?? S.builder?.job;
-  if (j) r += jobRow(j); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
+  const js = allJobs();
+  if (js.length) r += js.map((j) => jobRow(j)).join(""); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
   else if (S.builder?.capped) r += `<div class="item"><span class="pill warn">builder</span><div>Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: ${S.control?.builder?.state === "off" ? "off" : S.control?.builder?.state === "paused" ? "paused" : "idle"}${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${S.control?.reviews?.state === "off" ? "off" : S.control?.reviews?.state === "paused" ? "paused" : reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
@@ -1658,8 +1660,7 @@ function clickLine(kind) {
   if (c.refused) return `<b>${esc(name)} was not queued:</b> ${esc(tidy(c.refused))}`;
   const same = (p) => p && Number(p.n) === n && (!repo || !p.repo || p.repo === repo);
   if (kind === "build") {
-    const job = S.builderDetail?.job ?? S.builder?.job;
-    if (job && Number(job.target) === n) return `${esc(name)}: building now.`;
+    if (allJobs().some((j) => Number(j.target) === n)) return `${esc(name)}: building now.`;
     const q = (S.buildQueue ?? []).find((r) => Number(r.n) === n);
     if (q?.hold) return `${esc(name)}: ${holdBlock(q.hold, { kind: "build", n })}`;
     if (q) return `${esc(name)}: queued${q.pos ? `, number ${+q.pos} in line` : ""}. ${esc(tidy([q.when, q.what].filter(Boolean).join(" ")))}`;
@@ -1843,7 +1844,7 @@ const sinceText = (at) => { const ms = typeof at === "number" ? at : Date.parse(
 const patchOld = (x) => ["dropped", "superseded"].includes(x.state);
 function checkRow(x) {
   const id = String(x.by ?? "").trim().split(/\s+/)[0], prov = id ? id[0].toUpperCase() + id.slice(1) : "A coding agent";
-  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [], n = +x.n, job = S?.builderDetail?.job ?? S?.builder?.job;
+  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [], n = +x.n, job = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object").find((j) => j.kind === "build" && +j.target === n);
   const hold = (S?.builderDetail?.skipped ?? []).find((r) => +r.issue === n), queued = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build" && r.status !== "stuck");
   const now = job?.kind === "build" && +job.target === n, title = x.title ?? hold?.title ?? queued?.title ?? (now ? job.title : "") ?? "";
   // One pill and one sentence: what happens to it. The dates, the check and who wrote it are in Details.
@@ -1875,7 +1876,7 @@ const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "H
 function prStatus(r) {
   const snap = (S?.prs ?? []).find((x) => samePr(x, r)) ?? {}, p = { ...snap, ...r };
   const local = (S?.builderDetail?.openPrs ?? []).find((x) => samePr(x, r)) ?? {};
-  const job = [S?.builderDetail?.job, S?.builder?.job].find((j) => j && typeof j === "object" && isPrWork(j) && +j.target === +r.n);
+  const job = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object").find((j) => isPrWork(j) && +j.target === +r.n);
   const q = (S?.buildQueue ?? []).find((x) => isPrWork(x) && +(x.pr ?? x.target) === +r.n && x.status !== "running")
     ?? (S?.buildQueue ? null : (S?.builderDetail?.queue ?? []).find((x) => isPrWork(x) && +x.target === +r.n));
   const approved = p.decision === "APPROVED" || (p.approvedAtHead ?? []).length > 0;
@@ -1927,9 +1928,9 @@ function builder(x) {
   $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.
-  const job = d.job ?? b.job, local = localWork(S);
+  const jobs = allJobs(), job = jobs[0] ?? null, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
+  const work = jobs.length > 1 ? `Working on ${jobs.length} jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
@@ -1937,7 +1938,7 @@ function builder(x) {
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
   if (!d.job) builder.noteOpen = false; // the note box belongs to one running job
   $("bldNoteRow").hidden = !d.job || !builder.noteOpen;
-  V("bldJob").html = job ? jobRow(job) + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">Tell this job something</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
+  V("bldJob").html = job ? jobs.map(jobRow).join("") + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">${jobs.length > 1 ? `Tell the ${esc(d.job.kind)} of ${isPrWork(d.job) ? "PR" : "issue"} ${esc(d.job.target)} something` : "Tell this job something"}</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
@@ -2039,8 +2040,7 @@ const spanText = (ms) => { const h = ms / 3600e3; return h < 36 ? plural(Math.ma
 function doingOf(id) {
   const out = [], k = String(id).toLowerCase();
   for (const p of S.watcher?.prs ?? []) if (p.status === "active" && String(p.account ?? p.provider ?? "").toLowerCase() === k) out.push("review " + refText("pr", p.n, p.repo));
-  const j = S.builderDetail?.job ?? S.builder?.job;
-  if (j && String(j.account ?? "").toLowerCase() === k) out.push((j.kind ?? "job") + " " + (isPrWork(j) ? "PR " : "issue ") + j.target);
+  for (const j of allJobs()) if (String(j.account ?? "").toLowerCase() === k) out.push((j.kind ?? "job") + " " + (isPrWork(j) ? "PR " : "issue ") + j.target);
   return out;
 }
 // The brain's plan (providerRouting.plan, docs/state-schema.md): matched to a row by provider id or label.

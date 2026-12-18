@@ -159,4 +159,5 @@ assert.ok(!page.includes('id="limitDecisions"') && page.includes('<details class
 assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.includes("Disconnect…") && page.includes('"Check coding agents"'), "Setup repository modes");
 // s16: the builder's paused help mentions merges even for a brain that doesn't send mergeWhilePaused.
 assert.ok(/builder: \{ paused: "[^"]*Merges stop too/.test(page), "paused help mentions merges");
+assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? S\.builder\?\.job;\n\s+if \(j\)/.test(page), "every running builder job is drawn");
 console.log("page selftest ok");
