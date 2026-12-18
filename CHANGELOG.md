@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Activity says "went wrong" only for real failures.** A job is judged by how it ended, not by words in its note. Slow answers that the controller retries by itself fold into the routine line. A card that waits for you counts as "needs you", in amber.
+
 - **Every running builder job shows.** A controller that runs several builder jobs at once sends `builderDetail.jobs`; the Builder page, Running now, each PR's state and the account rows show all of them. It used to show only the first.
 
 - **You see what happened to every decision.** A click on a held issue is saved at once and sent in the background, also when the PC is busy. Your decisions shows each one: waiting, sending, in the build queue, or why it failed, with Try again and Put back. Build all used to stop at the first slow answer and only said "0 of 7".

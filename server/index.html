@@ -346,7 +346,7 @@ td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
 tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
 @media (max-width:600px){#bldRecent tr:has(>td.empty){display:block}table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
-tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
+tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.needs td:first-child{box-shadow:inset 3px 0 0 var(--warn);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
 #actTable{table-layout:fixed}#actTable col.c1{width:56px}#actTable col.c2{width:100px}
@@ -2269,9 +2269,19 @@ const ACT_ROUTINE = [
   [/^pc: \d+ /i, "process counts"],
   [/^watching PR \d+ too\b|^(?:docs )?PR #?\d+: (?:no CI|CI triggered|setup added|waiting for|PR changed or held)/i, "PR checks"],
 ];
+// 2026-12-18 (owner: "30 went wrong ... I don't understand this"): only a real failure is red. A job's end line is read by its
+// outcome, not by words inside its note ("after a failed logout" is a fixed bug). Something the machine retries by itself
+// (a slow GitHub answer, a run cut short and queued again) is routine. A card for a person is "needs you", not a failure.
+const END_RE = /^(?:build|fix|finish|merge) \S+ ended: ([a-z ]+?)(?: \(|:| after|$)/i;
+const RETRIED_RE = /\[retryable[:\]]|ETIMEDOUT|ECONNRESET|spawnSync \S+ ETIMEDOUT|follow-up deferred|read failed, skipped this tick|GitHub did not answer|tried again next/i;
 function actKind(e) {
   if (e.src === "actions") return ["done"];
-  if (e.alert || FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
+  if (e.alert) return ["needs"];
+  if (RETRIED_RE.test(e.text)) return ["routine", "slow answers retried by itself"];
+  if (/^lesson saved\b/i.test(e.text)) return ["routine", "lessons saved"];
+  const end = END_RE.exec(e.text);
+  if (end) return /^(failed|timed out|error|crashed)$/i.test(end[1].trim()) ? ["wrong"] : ["done"];
+  if (FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
   const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["done"];
 }
 // The autopilot repeats a part's own line as "<part>: <line>"; the part's line already says it.
@@ -2320,15 +2330,15 @@ function activity(x) {
     if (set && dayKey(set.first) === dayKey(e.t) && Date.parse(set.first) - Date.parse(e.t) <= 10 * 6e4) { set.changes.push(e.text); set.first = e.t; e.gone = true; set.text = `Settings changed: ${set.changes.slice().reverse().join(" · ")}`; }
     else { set = e; e.changes = [e.text]; }
   }
-  const RANK = { wrong: 0, done: 1, routine: 1 };
+  const RANK = { wrong: 0, needs: 0, done: 1, routine: 1 };
   rows = rows.filter((e) => !e.gone).sort((a, b) => dayKey(b.t).localeCompare(dayKey(a.t)) || RANK[a.kind] - RANK[b.kind]);
   // Per day: what got done, what went wrong, and the routine lines by kind (a repeated line counts each time).
   const day = {};
-  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
+  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, needs: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
   for (const e of rows) {
     const k = dayKey(e.t), open = k === today || actOpenDays.has(k), d = day[k];
     if (k !== last) {
-      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
+      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
       t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${sum ? ` <span class="dim small">· ${sum}</span>` : ""}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : "Show"}</button>`}</td></tr>`;
       const ro = actRoutineOpen.has(k), groups = Object.entries(d.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(" · ");
       if (open && d.routine) t += `<tr class="rtrow"><td colspan="3"><button type="button" class="lnk small" data-actrt="${k}" aria-expanded="${ro}">${ro ? "Hide the routine lines" : `${plural(d.routine, "routine line")}`}</button>${ro ? "" : ` <span class="dim small">${esc(groups)}</span>`}</td></tr>`;
@@ -2339,7 +2349,7 @@ function activity(x) {
     const oldWait=/^review of (.+?) waits until .*?\(ladder rung \d+\): (.*)$/i.exec(full);
     const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
-    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
+    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
   // s1: the routing decision log lives here, folded, not on Settings

@@ -135,7 +135,13 @@ assert.equal(act.plainEvent("monorepo 3094 shadow: docs a64f63f").tech, true);
 assert.deepEqual(JSON.parse(JSON.stringify(act.plainEvent("ALERT manual-3098-today 02:02: Issue 3098 is yours to build by hand."))), { text: "Issue 3098 is yours to build by hand.", tech: false, alert: true });
 const ak = vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ actKind, dropEchoes })", { dayKey: (t) => String(t).slice(0, 10) });
 assert.deepEqual([...ak.actKind({ src: "reviews", text: "Review of docs 1 started." })], ["routine", "reviews started"]);
-assert.deepEqual([...ak.actKind({ src: "reviews", text: "check failed: node.exe ETIMEDOUT" })], ["wrong"]);
+// 2026-12-18: a slow answer the machine retries is routine; a job end counts by its outcome; a card for a person is "needs".
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "check failed: node.exe ETIMEDOUT" })], ["routine", "slow answers retried by itself"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "fix 3240 ended: fixed (PR 3240): stops after a failed logout" })], ["done"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "build 9 ended: failed after 3 min" })], ["wrong"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "build 9 ended: timed out [retryable: time cap] after 100 min" })], ["routine", "slow answers retried by itself"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "x", alert: true })], ["needs"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "the GitHub check failed 3 times" })], ["wrong"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["done"]);
 assert.equal(ak.dropEchoes([{ t: "2026-12-14T10", src: "autopilot", text: "reviews: check failed" }, { t: "2026-12-14T10", src: "reviews", text: "check failed" }]).length, 1);
 assert.ok(page.includes('data-actrt="${k}"') && page.includes("routine line"), "routine lines fold into one line per day");
