@@ -70,6 +70,8 @@ jobs:
         run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs builder/pr-setup.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
+      - name: Commits after an approval and holds judged again
+        run: node builder/merge-check.selftest.mjs
       - name: Guided setup and schedule checks
         run: node server/setup.selftest.mjs
       - name: Combined brain selftest

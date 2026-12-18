@@ -105,7 +105,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
 | `priority.source`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.timeZone` | Which issue goes first. `source`: `auto` uses the organization's Priority and date fields and falls back to labels and a `Deadline: YYYY-MM-DD` line, `labels` uses only those, `off` goes by age with every PR fix first. Also `priority.labels` (your own label names per level), `priority.priorityField` and `priority.dateFields`. `timeZone` is an IANA name such as `Asia/Dhaka` (default: this PC's) and decides when a deadline day ends. See "Priority and deadlines" in docs/how-it-works.md. |
-| `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked` | See below. |
+| `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked`, `merge.laterCommits` | See below. |
 | `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
@@ -157,7 +157,7 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 
 ### Fold stacked PRs
 
-With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch.
+With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch (by a person, or with `merge.laterCommits: "check"` by the later-commits job).
 The base PR records the last fold time and can merge only with a current-head approval submitted strictly after that fold; older approvals no longer count.
 
 The stacked PR must be ready, have at least one real check and every selected check green (the same configured CI rule as ordinary merges), known clean mergeability, no unresolved review thread of any author, no standing changes request and no hold. More than one page of review threads waits rather than assuming unseen threads are resolved. The fold always uses squash, even if normal merges use another method, and pins `--match-head-commit` to the checked head. Branch protection still applies.
@@ -186,6 +186,19 @@ The runner resolves and validates the chosen provider from local config again an
 **Checked providers.** A provider with `checkedBy` in the route config commits only: git refuses its push through the job's environment, and its prompt asks for outcome `committed`. The builder then queues a check job on the checker named in the route's `checkBy`. That job starts before any new work, reviews the diff and the first run's notes, fixes what it finds, pushes and opens the PR (`prompts/check.md`). History records the original job with `checked` naming who did the first pass. With the optional provider `engine`, the builder also appends each routed job to `provider-decisions.jsonl` in the Pitwall data folder, which the panel shows as recent decisions. See [the core guide](../core/README.md#checked-providers).
 
 Old Claude `accounts`, `first` and string `models` remain compatible. An enabled `otherBuilder` becomes a tier 3 peer while keeping its kind/size allow-lists. The deprecated `when: "always"` maps to a fixed Builder pick with Auto fallback when there is no role override; `claudeLow` joins Auto selection. Migrate to `providers` to declare models, tiers and tools explicitly. Provider routing has no draft-only rung and does not change the merge checks below.
+
+### Commits after an approval
+
+A PR approved on an older commit waits for someone to approve the newest one, and a base PR that took a folded stacked PR waits for an approval given after the fold. `merge.laterCommits` (Settings > Merging > Commits after an approval) can change that:
+
+| Value | What the builder does |
+| --- | --- |
+| `approval` (default) | Waits for a new approval, as before. |
+| `check` | Starts one `later` job per commit (`prompts/later.md`) when someone else's approval stands, nobody's change request stands, every check is green, there is no conflict or open thread, and GitHub reports the merge as clean. The job reads `git diff <approved>..<head>`. Fixes for review points, CI fixes, base updates, tests and folded stacked PRs that pass its own check: it merges pinned to the head and tells the approver which commits it checked. New behaviour nobody reviewed: it holds, says why on the PR and asks the approver to look. A fold then comments on the base PR without re-requesting its reviewers. |
+
+GitHub's branch rules still decide: with "dismiss stale approvals" on, or more approvals required, GitHub reports the PR as blocked and the builder waits. The job never uses `--admin`. Its time cap is `caps.jobMinutes.later` (30 minutes).
+
+A `held` or `later` judgement remembers the merge rules it was made under (the two prompts and the merge settings). When those change, a PR still held on the same commit is judged again once. A commit you chose to keep holding is never judged again.
 
 ### When a merge is held
 

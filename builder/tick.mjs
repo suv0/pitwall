@@ -30,6 +30,7 @@ import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
+import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
 if (process.platform !== "win32") {
@@ -88,6 +89,9 @@ const save = () => { if (!DRY) { mkdirSync(cfg.dataDir, { recursive: true }); wr
 const alert = (key, text) => { if (state.alerts[key]) return; state.alerts[key] = { at: now(), text }; log(`ALERT ${key}: ${text}`); };
 const tokenOf = (s) => String(s || "failed").trim().replace(/\s+/g, "-").replace(/[:]+$/, "").slice(0, 40) || "failed";
 const oneLine = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+const promptText = (kind) => { try { return readFileSync(join(HERE, "prompts", `${kind}.md`), "utf8"); } catch { return ""; } };
+// The merge rules in force: a hold judged under other rules is judged again once (merge-check.mjs judgeAgain).
+const RULES_SIG = rulesSig([promptText("held"), promptText("later"), cfg.merge.method, cfg.merge.whenHeld, laterMode(cfg.merge.laterCommits)]);
 
 // ---- one tick at a time --------------------------------------------------------------------------------------------
 if (!DRY) {
@@ -197,9 +201,14 @@ function finishJob(code) {
       if (["fixed", "nothing-to-do"].includes(outcome)) p.fixedHead = j.head;
       // A held job runs once per head. Merged: done. Anything else leaves a Needs you card with the held point.
       if (j.kind === "held") {
-        if (j.track) p.holdTrackTried = j.head; else p.holdJudgedHead = j.head;
+        if (j.track) p.holdTrackTried = j.head; else { p.holdJudgedHead = j.head; p.holdRules = j.rules ?? null; }
         if (outcome === "merged") { p.mergedAt = now(); p.holdCard = null; }
         else p.holdCard = { head: j.head, level: j.track || result?.holdLevel === "small" ? "failed" : "major", point: oneLine(result?.holdPoint ?? result?.note ?? "held").slice(0, 300), at: now() };
+      }
+      if (j.kind === "later" && ["merged", "held"].includes(outcome)) {
+        p.laterJudgedHead = j.head; p.laterRules = j.rules ?? null;
+        if (outcome === "merged") { p.mergedAt = now(); delete p.laterHold; }
+        else p.laterHold = oneLine(result?.holdPoint ?? result?.note ?? "held").slice(0, 300);
       }
       if (result?.branch) p.branch = result.branch;
     }
@@ -417,6 +426,21 @@ function prNeeds(n, p) {
   const lastBy = new Map();
   for (const r of pr.reviews) if (r.author?.login && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) lastBy.set(r.author.login, r);
   const crBy = [...lastBy.values()].filter((r) => r.state === "CHANGES_REQUESTED").map((r) => r.author.login);
+  if (judgeAgain(p, head, RULES_SIG, control.holdKeep?.[n] === head)) log(`PR ${n}: its hold was judged under older merge rules; judged again`);
+  // merge.laterCommits "check": an approval on an older commit, or from before the last fold, goes to a job that reads
+  // the commits since it and merges when they add nothing nobody reviewed. GitHub's own merge rules still apply.
+  const lc = cfg.merge.enabled && !stacked && !freshApproval ? laterCheck({ mode: cfg.merge.laterCommits, approval: standingApproval(pr.reviews, person), head, lastFoldAt: p.lastFoldAt }) : null;
+  if (lc && pr.reviewDecision !== "CHANGES_REQUESTED" && !crBy.length && allGreen && !conflict && openThreads.length === 0) {
+    const blockedPr = (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase()));
+    p.wait = pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE" ? "GitHub has not cleared this merge. Check required approvals and branch rules."
+      : threadPage.pageInfo?.hasNextPage || threads.some((t) => !t.isResolved) ? "Waiting for all review threads to be verified and resolved"
+      : blockedPr ? "Blocked label on this PR"
+      : p.laterJudgedHead === head && p.laterHold ? `held: ${p.laterHold}`
+      : p.laterJudgedHead === head || outOfTries(p, `later:${head}`) ? "the check of the commits since the approval was already tried on this commit; waits for something new"
+      : null;
+    if (p.wait) return null;
+    return { kind: "later", target: String(n), title: pr.title, head, branch: pr.headRefName, approved: lc.approved, approver: lc.by, folded: lc.folded, rules: RULES_SIG, why: `approved on ${lc.approved.slice(0, 7)}${lc.folded ? ", before a stacked PR was folded in" : ""}: check the commits since, then merge` };
+  }
   if (stacked) {
     const unresolved = threads.filter((t) => !t.isResolved).length;
     const kept = control.holdKeep?.[n] === head || p.holdCard?.head === head;
@@ -440,7 +464,7 @@ function prNeeds(n, p) {
   const mode = cfg.merge.whenHeld, ctl = held ? readControl() : {}, heldKey = `held:${head}`;
   const point = `changes requested by ${crBy.join(", ")}`;
   if (held && mode !== "hold" && ctl.holdKeep?.[n] !== head) {
-    const job = { kind: "held", target: String(n), title: pr.title, head, branch: pr.headRefName, reviewers: crBy };
+    const job = { kind: "held", target: String(n), title: pr.title, head, branch: pr.headRefName, reviewers: crBy, rules: RULES_SIG };
     if (ctl.holdGo?.[n] === head && p.holdTrackTried !== head && !outOfTries(p, heldKey)) return { ...job, track: true, why: `held merge, you chose Merge and track (${point})` };
     if (mode === "ai" && p.holdJudgedHead !== head && !outOfTries(p, heldKey)) return { ...job, why: `held merge: judge the held point, small or major (${point})` };
     if (mode === "ask" && p.holdCard?.head !== head) p.holdCard = { head, level: "ask", point, at: now() };
@@ -591,7 +615,8 @@ function completeFold(m) {
   p.mergedAt = now(); p.foldDoneHead = m.head;
   const base = state.prs[m.basePr] ??= { openedAt: p.mergedAt, handledAt: p.mergedAt, branch: m.baseBranch };
   base.lastFoldAt = p.mergedAt;
-  base.wait = "a stacked PR was folded in: waits for a fresh approval of the new commits";
+  const check = laterMode(cfg.merge.laterCommits) === "check";
+  base.wait = check ? "a stacked PR was folded in: its commits are checked before the merge" : "a stacked PR was folded in: waits for a fresh approval of the new commits";
   p.wait = p.foldAttempt.wait = `folded into PR ${m.basePr}`;
   state.history = [{ at: now(), kind: "merge", target: m.target, title: m.title, outcome: "merged", pr: m.basePr, note: p.wait, minutes: 0 }, ...state.history].slice(0, 30);
   log(`merge ${m.target} ended: folded into PR ${m.basePr} after 0 min`);
@@ -602,8 +627,8 @@ function completeFold(m) {
     const reviews = ghJson(["api", "--paginate", `repos/${cfg.repo}/pulls/${m.basePr}/reviews?per_page=100`, "--slurp"]).flat();
     const reviewers = [...new Set(reviews.map((r) => r.user).filter((u) => u?.type === "User" && u.login && !isBot(u.login) && u.login.toLowerCase() !== m.baseAuthor?.toLowerCase()).map((u) => u.login))];
     const mentions = reviewers.map((r) => `@${r}`).join(" ");
-    once(["pr", "comment", String(m.basePr), "-R", cfg.repo, "--body", `${mentions ? mentions + " " : ""}This PR now also carries PR ${m.target} (${oneLine(m.title)}), folded in; please look at the new commits.\n\n${MARK}`]);
-    if (reviewers.length) once(["api", `repos/${cfg.repo}/pulls/${m.basePr}/requested_reviewers`, "--method", "POST", ...reviewers.flatMap((r) => ["-f", `reviewers[]=${r}`])]);
+    once(["pr", "comment", String(m.basePr), "-R", cfg.repo, "--body", `${mentions ? mentions + " " : ""}This PR now also carries PR ${m.target} (${oneLine(m.title)}), folded in; ${check ? "the builder checks those commits before it merges, and you can look at them any time." : "please look at the new commits."}\n\n${MARK}`]);
+    if (reviewers.length && !check) once(["api", `repos/${cfg.repo}/pulls/${m.basePr}/requested_reviewers`, "--method", "POST", ...reviewers.flatMap((r) => ["-f", `reviewers[]=${r}`])]);
   } catch (e) { alert(`fold-notify-${m.target}-${m.head}`, `PR ${m.target} folded into PR ${m.basePr}, but asking its reviewers to look again failed: ${oneLine(String(e.stderr || e.message))}`); }
 }
 
@@ -742,6 +767,7 @@ let header = [
   job.kind === "check" ? `Check of: the ${job.checkOf} job by ${job.madeBy}, committed on branch ${job.branch ?? "(see their result.json)"}. Their run folder: ${slash(job.madeRun ?? "")}` : "",
   CHECK_BY ? `Push: do not push and do not open or edit a PR; git refuses your push in this job. Commit on your branch only and write result.json with outcome \`committed\` and the branch. ${CHECK_BY.accountLabel ?? CHECK_BY.provider} ${CHECK_BY.model} checks your work and pushes it.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
+  job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
   "",
 ].join("\n");

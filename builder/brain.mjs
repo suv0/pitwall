@@ -68,6 +68,13 @@ const CATALOG = [
       ask: "A Needs you card shows the held point with Merge and track, Hold and Open PR. Nothing merges until you press one.",
       ai: "Claude reads the held point once per commit. Small (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges. Major (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong): it changes nothing and you get the card.",
     } },
+  // Approved on an older commit (merge.laterCommits): wait for a new approval, or let a job check the commits since.
+  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR someone approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Only with merge.enabled on in the config file. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
+    choices: ["approval", "check"], choiceLabels: { approval: "Wait for a new approval", check: "Check them and merge" },
+    choiceHelp: {
+      approval: "The PR waits until someone approves its newest commit. Folded stacked PRs ask the base PR's reviewers to look again.",
+      check: "Once per commit, the selected model reads the commits since the approval. Fixes for review points, CI fixes, base updates, tests and folded PRs that pass its check: it merges, pinned to the head. New behaviour nobody reviewed: it holds, says why on the PR, and asks the approver to look.",
+    } },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
@@ -221,7 +228,7 @@ function step(j) {
 const logLines = tailLines(P.log, 256 * 1024); // about the last 2 000 lines
 const builds = [], activity = [];
 for (const l of logLines) {
-  const m = /^(\S+Z) (build|fix|merge|held) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
+  const m = /^(\S+Z) (build|fix|merge|held|later) (\d+) ended: (\S+)(.*?)(?: after (\d+) min)?$/.exec(l);
   if (m) {
     const pr = /^ \(PR (\d+)\)/.exec(m[5]);
     builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });

@@ -24,7 +24,7 @@ const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
-  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
+  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30, later: 30 } },
   fix: { adoptOwnPrs: false },
   // PR setup (pr-setup.mjs): assignee, labels and reviewers added to your PRs when missing. Off until you switch it on.
   prSetup: { on: false, assignee: "", reviewers: "", reviewersOnDrafts: false, skipHeads: "", areaLabels: "", moduleLabels: "", kindLabels: "fix=bug; feat=enhancement" },
@@ -35,7 +35,8 @@ const DEFAULTS = {
   // priority: which issue goes first and when a deadline warns (core/issue-priority.mjs). timeZone: IANA name, default this PC's.
   priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, timeZone: "" },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
-  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false },
+  // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
+  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -73,6 +74,7 @@ export function loadConfig() {
   // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
+  if (["approval", "check"].includes(saved.merge?.laterCommits)) c.merge.laterCommits = saved.merge.laterCommits;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
