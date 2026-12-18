@@ -12,6 +12,7 @@
   "lessonsDir": "~/.pitwall-builder/lessons",
   "rulesFile": "~/.pitwall-builder/my-rules.md",
   "blockedLabels": ["blocked"],
+  "holds": { "liftOnAnswer": [] },
   "caps": {
     "triesPerHead": 2,
     "fixRoundsPer24h": 3,

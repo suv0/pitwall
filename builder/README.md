@@ -92,6 +92,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
+| `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
 | `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
 | `caps.fixRoundsPer24h` | Fix rounds per PR in 24 hours. Default 3. |

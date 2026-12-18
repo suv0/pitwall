@@ -30,6 +30,7 @@ import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
+import { answerLifts, liftLabelsOf } from "./holds.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -518,6 +519,18 @@ function tierOfJob(job, said) {
   const own = said.filter((i) => i.n === state.prs[job.target]?.issue || i.prs?.includes(Number(job.target)));
   return own.length ? Math.min(...own.map((i) => tierOf(i, prioCtx))) : 4;
 }
+// holds.liftOnAnswer: the owner's own newest comment, after the hold label was put on, takes that label off.
+function liftOnAnswer(n, i) {
+  try {
+    const comments = ghJson(["issue", "view", String(n), "-R", cfg.repo, "--json", "comments"]).comments ?? [];
+    const events = ghJson(["api", "--paginate", "--slurp", `repos/${cfg.repo}/issues/${n}/timeline?per_page=100`]).flat();
+    const take = answerLifts({ labels: i.labels, comments, events, owner: cfg.assignee, lift: cfg.holds.liftOnAnswer, blocked: cfg.blockedLabels, mark: MARK, isBot, isCiPhrase: (b) => isCiPhrase(b, cfg.ci.trigger?.comment) });
+    if (!take) return;
+    if (!DRY) for (const l of take) gh(["issue", "edit", String(n), "-R", cfg.repo, "--remove-label", l]);
+    log(`issue ${n}: your answer is the newest comment, so ${take.join(", ")} ${DRY ? "would come" : "came"} off`);
+    i.labels = i.labels.filter((l) => !take.includes(l.name));
+  } catch (e) { if (isLimitError(e)) throw e; log(`issue ${n}: could not check for your answer: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); }
+}
 function nextIssue(report) {
   const first = (control.buildFirst ?? []).map(Number);
   const issues = assignedIssues();
@@ -525,9 +538,13 @@ function nextIssue(report) {
   const byPrio = compareIssues(prioCtx);
   const open = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--limit", "200", "--json", "number,title,body,headRefName"]);
   const blocked = cfg.blockedLabels.map((l) => l.toLowerCase());
-  const picks = [];
+  const picks = [], liftSeen = {};
   for (const i of issues.sort((a, b) => byPrio(saidOf(a), saidOf(b)))) {
     const n = i.number, rec = state.issues[n] ?? {};
+    if (liftLabelsOf(i.labels, cfg.holds.liftOnAnswer).length && isTrusted(cfg, i.author?.login)) {
+      if (state.liftSeen?.[n] !== i.updatedAt) liftOnAnswer(n, i);
+      liftSeen[n] = i.updatedAt;
+    }
     const ref = new RegExp(`(#|issues/)${n}(?!\\d)`);
     const mention = open.find((p) => ref.test(`${p.title}\n${p.body}`) || new RegExp(`(^|[-/])${n}(-|$)`).test(p.headRefName));
     const unchanged = rec.seenUpdate === i.updatedAt && !first.includes(n);
@@ -548,6 +565,7 @@ function nextIssue(report) {
     if (reason) Object.assign(state.issuePriority.items.find((x) => x.n === n), { held: reason, ...(mention ? { pr: mention.number } : rec.pr && builtPr && !builtPr.closedAt && !builtPr.mergedAt ? { pr: rec.pr } : {}) });
     if (!reason) picks.push({ kind: "build", target: String(n), tier, title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
   }
+  state.liftSeen = liftSeen;
   eligibleBuilds.push(...picks);
   return picks[0] ?? null;
 }

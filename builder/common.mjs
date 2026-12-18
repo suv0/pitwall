@@ -36,6 +36,8 @@ const DEFAULTS = {
   priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, timeZone: "" },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
   // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
+  // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.
+  holds: { liftOnAnswer: [] },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
 };
 
@@ -48,7 +50,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -77,6 +79,7 @@ export function loadConfig() {
   if (["approval", "check"].includes(saved.merge?.laterCommits)) c.merge.laterCommits = saved.merge.laterCommits;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
   c.checkout = home(c.checkout, base);
+  c.holds.liftOnAnswer = (Array.isArray(c.holds.liftOnAnswer) ? c.holds.liftOnAnswer : []).map((x) => String(x).trim()).filter(Boolean);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
 }

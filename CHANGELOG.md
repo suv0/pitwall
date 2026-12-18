@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- Your answer can lift a hold. Labels listed in `holds.liftOnAnswer` come off by themselves when your own comment is the newest one on the issue, written after the label went on; then the issue builds. Off until you list a label.
+
 - A fix job asked for screenshots attaches them itself: it pushes them to an orphan `assets/pr-<n>` branch, shows them in the PR body and answers the thread. It used to leave them for a person with an alert.
 
 - **Approved PRs can merge after the builder checks the commits since.** Settings, Merging, "Commits after an approval": with **Check them and merge**, a PR approved on an older commit (or before a stacked PR was folded in) gets one job per commit that reads the commits since the approval and merges, or holds and says why. The default, **Wait for a new approval**, keeps today's behaviour. A hold judged under older merge rules is judged again once when the rules change. Fix jobs no longer re-ask an approver just because they pushed.
