@@ -74,6 +74,10 @@ export function loadConfig() {
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
+  // Self-heal (core/self-heal.mjs) is switched on, and its agent command set, in this config file only: the panel can
+  // only pause and resume it (settings.json selfHeal.on), never switch it on or change what it runs.
+  c.selfHealConfigured = c.selfHeal?.on === true && Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
+  if (c.selfHealConfigured && saved.selfHeal?.on === false) c.selfHeal = { ...c.selfHeal, on: false };
   c.checkout = home(c.checkout, base);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;

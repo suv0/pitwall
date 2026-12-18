@@ -70,6 +70,8 @@ jobs:
         run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs builder/pr-setup.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
+      - name: Self-heal (what it touches and never touches, limits, the wrapper's checks, panel refusals)
+        run: node core/self-heal.selftest.mjs
       - name: Guided setup and schedule checks
         run: node server/setup.selftest.mjs
       - name: Combined brain selftest
