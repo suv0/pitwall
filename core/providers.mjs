@@ -7,7 +7,7 @@ const idOK = (s) => typeof s === 'string' && /^[a-zA-Z0-9_][\w.-]{0,63}$/.test(s
 const modelOK = (s) => typeof s === 'string' && /^[\w][\w./:-]{0,159}$/.test(s);
 const tierOf = (m, i, n) => ({ haiku: 1, sonnet: 3, opus: 4, fable: 4 }[m] ?? Math.max(1, Math.min(4, Math.round(1 + i * 3 / Math.max(1, n - 1)))));
 export const localDecision = (kind) => ['merge', 'fold', 'approved', 'can-merge'].includes(kind);
-export const roleFor = ({ role, kind }) => localDecision(kind) ? null : ROLES.includes(role) ? role : ['build', 'fix', 'finish', 'check', 'held'].includes(kind) ? 'builder' : kind === 'review' ? 'reviewer' : kind === 'live' ? 'live' : 'quick';
+export const roleFor = ({ role, kind }) => localDecision(kind) ? null : ROLES.includes(role) ? role : ['build', 'fix', 'finish', 'check', 'held', 'later'].includes(kind) ? 'builder' : kind === 'review' ? 'reviewer' : kind === 'live' ? 'live' : 'quick';
 
 // Only this closed shape can be converted to a legwork prompt. No arbitrary text or identifiers cross the boundary.
 export function quickPrompt(job) {

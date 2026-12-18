@@ -114,6 +114,17 @@ Measured with the owner's real state at 1440 wide (live-state-2.json). Each page
 
 A row is its state and title, then what happens next or who must act. Everything else (blockers, notes, evidence, times) is under Details on that row. Lists show what needs the owner first, then what moves, and fold what waits on someone else into one line with its count.
 
+## A held issue is a question, not a hint
+
+The owner has not read the issue. So the row asks one question in everyday words, names the best answer and why, and has one button that does it. Everything else folds: the options (2 to 4, what happens and what it costs), what was checked, and the exact words that go out.
+
+- **Order:** answers the docs or code already settle (one click, or Build all), then real choices, then the others (no brief yet, or a failed build).
+- **The button says what happens** ("Build it", "Ask Maya", "Close it"), never "OK". Building starts on one click because the hold can be put back; anything posted on GitHub shows its exact words and asks first.
+- **No pick, no default:** when the agent is not sure enough to pick, nothing is preselected and the button waits for a choice.
+- **Own words** stay one click away (Something else…).
+- **A click is never lost and never silent.** The choice is saved first and shown at once in Your decisions, with its own state. Sending happens behind it and retries. A failure says why in words and offers Try again and Put back. Never report a group of actions as only a count.
+- **An old brief can't be used:** when the issue changed, its buttons are off until the new brief is there.
+
 ## Activity: what happened, not a log
 
 Each line is one of three kinds. **Went wrong**: a failure, an alert or a job not handled; it leads its day with a red edge. **Done**: anything a rule does not call routine, so an unknown line always shows. **Routine**: job starts, restarts and wake-ups, the review base, process counts, PRs waiting for checks; they fold into one line per day with their counts and open in place. The day line says how many things got done and how many went wrong.

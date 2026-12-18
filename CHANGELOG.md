@@ -4,6 +4,26 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
+
+- **The starter builder writes decision briefs.** With `decisions.on` in the builder config, each issue held by a label gets a brief from a read-only agent you choose, checked before it shows: quotes must stand in your files, only listed people can be asked, and anything live or about money is never a clear answer. The decide buttons, Build all and Your decisions now work with the starter builder; choices are sent in the background. Off by default.
+
+- Your answer can lift a hold. Labels listed in `holds.liftOnAnswer` come off by themselves when your own comment is the newest one on the issue, written after the label went on; then the issue builds. Off until you list a label.
+
+- A fix job asked for screenshots attaches them itself: it pushes them to an orphan `assets/pr-<n>` branch, shows them in the PR body and answers the thread. It used to leave them for a person with an alert.
+
+- **Approved PRs can merge after the builder checks the commits since.** Settings, Merging, "Commits after an approval": with **Check them and merge**, a PR that someone in `trustedAuthors` approved on an older commit (or before a stacked PR was folded in) gets one job per commit that reads the commits since the approval and merges, or holds and says why. The default, **Wait for a new approval**, keeps today's behaviour. A hold judged under older merge rules is judged again once when the rules change. In that mode fix jobs no longer re-ask an approver just because they pushed.
+
+- **The builder can fix its own scripts.** Set up `selfHeal` in the builder config file and a failure in Pitwall's own machinery (one of its own scripts named in a builder alert) gets one background fix job with your coding agent instead of a card for you. Cards about a person's decision (a review, design, money, docs, production, a sign-in) are never touched. Every code file is copied first; a change that breaks `node --check` or a selftest, or touches a config, secret, test or guard file, is put back, and so is the work of a job that dies. One job at a time, 3 a day by default, one more try after a cool-down. Off by default; Settings can pause it but never switch it on. See builder/README.md, Self-heal.
+
+- **Activity says "went wrong" only for real failures.** A job is judged by how it ended, not by words in its note. Slow answers that the controller retries by itself fold into the routine line. A card that waits for you counts as "needs you", in amber.
+
+- **Every running builder job shows.** A controller that runs several builder jobs at once sends `builderDetail.jobs`; the Builder page, Running now, each PR's state and the account rows show all of them. It used to show only the first.
+
+- **You see what happened to every decision.** A click on a held issue is saved at once and sent in the background, also when the PC is busy. Your decisions shows each one: waiting, sending, in the build queue, or why it failed, with Try again and Put back. Build all used to stop at the first slow answer and only said "0 of 7".
+
+- **Held issues are decisions now, not a list to study.** Builder, Issues shows one plain question per issue with the best answer and one button. See options opens 2 to 4 choices with what happens and what it costs, why one is best, and the lines it was checked against. Clear answers come first and can be built all at once. A choice that posts on GitHub shows the exact words first. Your controller sends the briefs (`decision`, verb `decide`).
+
 - A jammed PR can offer choices. When your controller finds a PR that stopped moving and more than one way out is valid, the card shows each option with its risk and one button per option (`jam-pick`).
 
 - Links to finished reviews open again. When the link setting already held the first part of a repository name, the page added it twice and GitHub answered "not found". A sentence that says "docs PR 12" or "docs issue 12" now opens that repository, not the main one.

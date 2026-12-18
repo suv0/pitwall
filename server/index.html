@@ -255,6 +255,21 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .skshared{font-size:13.5px;margin:2px 0 8px;padding:8px 10px;border-radius:6px;background:var(--hover,oklch(1 0 0 / .04))}
 .skshared .sksub{display:block;font-size:13.5px;opacity:.7;margin-top:2px}
 .sknote{margin-top:5px;font-size:13.5px;max-width:760px}.sknote>summary{cursor:pointer;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;list-style:none}.sknote>summary::before{content:'▸ ';color:var(--dim)}.sknote[open]>summary::before{content:'▾ '}.sknote[open]>summary{white-space:normal}.sknote b{color:var(--fg,inherit)}.sknote .nl{margin-top:3px;line-height:1.4;overflow-wrap:anywhere}.sknote .nh{font-size:12.5px;color:var(--dim);margin-top:4px}
+/* A held issue as a decision: the question, the best answer and one button; every option opens in place */
+.dsub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 2px}.dsub b{font-size:13.5px}.dsub span{color:var(--dim);font-size:13px;flex:1;min-width:160px}
+.dq{font-size:15px;font-weight:600;line-height:1.35;margin-top:4px;overflow-wrap:anywhere}.dw{font-size:13.5px;color:var(--dim);margin-top:3px;line-height:1.45;overflow-wrap:anywhere;max-width:760px}
+.dbest{font-size:13.5px;margin-top:5px;line-height:1.45;overflow-wrap:anywhere;max-width:760px}.dbest b{color:var(--ok)}
+.dopts{border:0;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px;max-width:760px;min-width:0}.dopts legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.dopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);cursor:pointer}
+.dopt:hover{border-color:var(--dim)}.dopt:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.dopt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.dopt input{margin:3px 0 0;flex:none;width:16px;height:16px;accent-color:var(--accent)}.dopt>span{min-width:0;flex:1}.dopt .ot{font-size:14px;font-weight:600}.dopt .od{display:block;font-size:13.5px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}.dopt .or{display:block;font-size:13px;color:var(--dim);margin-top:2px;overflow-wrap:anywhere}
+.dtag{font-size:12px;font-weight:600;padding:0 7px;border-radius:9px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}.dtag.best{color:var(--ok)}.dtag.act{color:var(--dim);font-weight:400}
+.dgo{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dsrc{margin-top:8px;font-size:13px;max-width:760px}.dsrc>summary{cursor:pointer;color:var(--dim);width:max-content;max-width:100%}.dsrc div{margin-top:5px;line-height:1.45;overflow-wrap:anywhere;color:var(--dim)}.dsrc q{color:var(--fg)}
+.dsent{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:0 12px 8px;background:var(--raise)}.dbar{height:4px;border-radius:2px;background:var(--line2);margin:8px 0 4px;overflow:hidden}.dbar i{display:block;height:100%;background:var(--ok);transition:width .4s var(--ease)}
+.dsr{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:13.5px;flex-wrap:wrap}.dsm{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.dss{color:var(--dim);margin-top:2px}.dsr.bad .dss{color:var(--bad)}
+.dsi{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}.dsr.ok .dsi{color:var(--ok);border:1.5px solid var(--ok)}.dsr.bad .dsi{color:var(--bad);border:1.5px solid var(--bad)}
+.dsr.busy .dsi{border:2px solid var(--line);border-top-color:var(--accent);animation:dspin .8s linear infinite}@keyframes dspin{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.dsr.busy .dsi{animation:none}}
+@media (max-width:820px){.dsr button{min-height:44px}.dsrc>summary{padding:10px 0}.drow .skact{justify-content:flex-start;flex-basis:100%}.drow button{min-height:44px}}
 .sktell{font-size:13px;color:var(--info);margin-top:4px}
 .skwhy{margin-top:4px;font-size:13px}.skwhy>summary{cursor:pointer;color:var(--dim);width:max-content}.skwhy div{color:var(--dim);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
 .skact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
@@ -331,7 +346,7 @@ td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
 tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
 @media (max-width:600px){#bldRecent tr:has(>td.empty){display:block}table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
-tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
+tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.needs td:first-child{box-shadow:inset 3px 0 0 var(--warn);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
 #actTable{table-layout:fixed}#actTable col.c1{width:56px}#actTable col.c2{width:100px}
@@ -1010,12 +1025,14 @@ const PART = { reviews: "Reviews", builder: "Builder", base: "Review base", dock
 // Extra words for a state that is not "on" (the switch itself shows which state it is).
 const statePill = (st) => st && st !== "on" ? `<span class="pill ${st === "paused" ? "warn" : st === "stopped" ? "bad" : "mute"}">${esc(st)}</span>` : "";
 // What is running right now for a part (Stop ends it; Pause lets it finish).
+// Every builder job that runs now (2026-12-18): a brain with several slots sends builderDetail.jobs; an older one sends job.
+const allJobs = () => { const l = S?.builderDetail?.jobs; return Array.isArray(l) && l.length ? l.filter((j) => j && typeof j === "object") : [S?.builderDetail?.job ?? S?.builder?.job].filter((j) => j && typeof j === "object"); };
 function runningNow(part) {
   if (!S) return [];
   if (part === "reviews") return (S.watcher?.prs ?? []).filter((p) => p.status === "active").map((p) => "PR " + p.n);
   if (part === "builder") {
-    const j = S.builderDetail?.job ?? S.builder?.job;
-    if (j) return [`${j.kind} ${j.target}`];
+    const js = allJobs();
+    if (js.length) return js.map((j) => `${j.kind} ${j.target}`);
     return S.builderDetail?.localWork?.state === "running" ? [localWork(S)] : [];
   }
   if (part === "base") return S.base?.status === "building" ? ["base refresh"] : [];
@@ -1291,8 +1308,8 @@ function overview(x) {
   // Work that runs gets its row; a part with nothing running shares one short line with the other idle parts.
   let r = ""; const idle = [];
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
-  const j = S.builderDetail?.job ?? S.builder?.job;
-  if (j) r += jobRow(j); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
+  const js = allJobs();
+  if (js.length) r += js.map((j) => jobRow(j)).join(""); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
   else if (S.builder?.capped) r += `<div class="item"><span class="pill warn">builder</span><div>Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: ${S.control?.builder?.state === "off" ? "off" : S.control?.builder?.state === "paused" ? "paused" : "idle"}${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${S.control?.reviews?.state === "off" ? "off" : S.control?.reviews?.state === "paused" ? "paused" : reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
@@ -1438,7 +1455,7 @@ function reviewRow(p) {
 function jobRow(j) {
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(isPrWork(j)?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(isPrWork(j)?"/pull/":"/issues/")+Number(j.target))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
-  const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held" };
+  const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking" };
   const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
   return `<div class="item"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
@@ -1582,7 +1599,7 @@ function paceHeld() { return (Array.isArray(S.reviews?.paceHeld) ? S.reviews.pac
 // A hold by the daily allowance (2.28.0; brains older than 2.28.0 said "pace brake").
 const isAllowHold = (why) => /(^|; )(allowance|pace brake): /.test(String(why ?? ""));
 function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /^(allowance|pace brake): /.test(x)).map((x) => x.replace(/^(allowance|pace brake): /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
-const isPrWork = j => ["merge", "fix", "finish", "held"].includes(j?.kind);
+const isPrWork = j => ["merge", "fix", "finish", "held", "later"].includes(j?.kind);
 // ---- Held work: why a queued job waits, what happens next, and Run anyway -----------------------------------
 // A row's hold comes from the brain (row.hold, docs/state-schema.md) or, for brains that send only reviews.paceHeld,
 // from that list. The reason is worded here from fields (provider, state, nextAt), in the panel's time zone.
@@ -1643,8 +1660,7 @@ function clickLine(kind) {
   if (c.refused) return `<b>${esc(name)} was not queued:</b> ${esc(tidy(c.refused))}`;
   const same = (p) => p && Number(p.n) === n && (!repo || !p.repo || p.repo === repo);
   if (kind === "build") {
-    const job = S.builderDetail?.job ?? S.builder?.job;
-    if (job && Number(job.target) === n) return `${esc(name)}: building now.`;
+    if (allJobs().some((j) => Number(j.target) === n)) return `${esc(name)}: building now.`;
     const q = (S.buildQueue ?? []).find((r) => Number(r.n) === n);
     if (q?.hold) return `${esc(name)}: ${holdBlock(q.hold, { kind: "build", n })}`;
     if (q) return `${esc(name)}: queued${q.pos ? `, number ${+q.pos} in line` : ""}. ${esc(tidy([q.when, q.what].filter(Boolean).join(" ")))}`;
@@ -1828,7 +1844,7 @@ const sinceText = (at) => { const ms = typeof at === "number" ? at : Date.parse(
 const patchOld = (x) => ["dropped", "superseded"].includes(x.state);
 function checkRow(x) {
   const id = String(x.by ?? "").trim().split(/\s+/)[0], prov = id ? id[0].toUpperCase() + id.slice(1) : "A coding agent";
-  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [], n = +x.n, job = S?.builderDetail?.job ?? S?.builder?.job;
+  const missing = Array.isArray(x.missing) ? x.missing.filter(Boolean) : [], n = +x.n, job = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object").find((j) => j.kind === "build" && +j.target === n);
   const hold = (S?.builderDetail?.skipped ?? []).find((r) => +r.issue === n), queued = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build" && r.status !== "stuck");
   const now = job?.kind === "build" && +job.target === n, title = x.title ?? hold?.title ?? queued?.title ?? (now ? job.title : "") ?? "";
   // One pill and one sentence: what happens to it. The dates, the check and who wrote it are in Details.
@@ -1855,12 +1871,12 @@ function savedPatches() {
 // held, the running job, the build queue). The short state comes from fields, never from a brain's sentence; the brain's
 // own note sits behind "Builder's note".
 const samePr = (a, b) => +a.n === +b.n && (!a.url || !b.url || a.url === b.url);
-const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held" };
+const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking" };
 // rank: -1 = a job is on it now, 0 = moving, 1 = needs you, 2 = waits on someone else, 3 = draft or parked.
 function prStatus(r) {
   const snap = (S?.prs ?? []).find((x) => samePr(x, r)) ?? {}, p = { ...snap, ...r };
   const local = (S?.builderDetail?.openPrs ?? []).find((x) => samePr(x, r)) ?? {};
-  const job = [S?.builderDetail?.job, S?.builder?.job].find((j) => j && typeof j === "object" && isPrWork(j) && +j.target === +r.n);
+  const job = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object").find((j) => isPrWork(j) && +j.target === +r.n);
   const q = (S?.buildQueue ?? []).find((x) => isPrWork(x) && +(x.pr ?? x.target) === +r.n && x.status !== "running")
     ?? (S?.buildQueue ? null : (S?.builderDetail?.queue ?? []).find((x) => isPrWork(x) && +x.target === +r.n));
   const approved = p.decision === "APPROVED" || (p.approvedAtHead ?? []).length > 0;
@@ -1912,9 +1928,9 @@ function builder(x) {
   $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.
-  const job = d.job ?? b.job, local = localWork(S);
+  const jobs = allJobs(), job = jobs[0] ?? null, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
+  const work = jobs.length > 1 ? `Working on ${jobs.length} jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
   const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
@@ -1922,7 +1938,7 @@ function builder(x) {
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
   if (!d.job) builder.noteOpen = false; // the note box belongs to one running job
   $("bldNoteRow").hidden = !d.job || !builder.noteOpen;
-  V("bldJob").html = job ? jobRow(job) + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">Tell this job something</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
+  V("bldJob").html = job ? jobs.map(jobRow).join("") + (d.job && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">${jobs.length > 1 ? `Tell the ${esc(d.job.kind)} of ${isPrWork(d.job) ? "PR" : "issue"} ${esc(d.job.target)} something` : "Tell this job something"}</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
@@ -2024,8 +2040,7 @@ const spanText = (ms) => { const h = ms / 3600e3; return h < 36 ? plural(Math.ma
 function doingOf(id) {
   const out = [], k = String(id).toLowerCase();
   for (const p of S.watcher?.prs ?? []) if (p.status === "active" && String(p.account ?? p.provider ?? "").toLowerCase() === k) out.push("review " + refText("pr", p.n, p.repo));
-  const j = S.builderDetail?.job ?? S.builder?.job;
-  if (j && String(j.account ?? "").toLowerCase() === k) out.push((j.kind ?? "job") + " " + (isPrWork(j) ? "PR " : "issue ") + j.target);
+  for (const j of allJobs()) if (String(j.account ?? "").toLowerCase() === k) out.push((j.kind ?? "job") + " " + (isPrWork(j) ? "PR " : "issue ") + j.target);
   return out;
 }
 // The brain's plan (providerRouting.plan, docs/state-schema.md): matched to a row by provider id or label.
@@ -2254,9 +2269,19 @@ const ACT_ROUTINE = [
   [/^pc: \d+ /i, "process counts"],
   [/^watching PR \d+ too\b|^(?:docs )?PR #?\d+: (?:no CI|CI triggered|setup added|waiting for|PR changed or held)/i, "PR checks"],
 ];
+// 2026-12-18 (owner: "30 went wrong ... I don't understand this"): only a real failure is red. A job's end line is read by its
+// outcome, not by words inside its note ("after a failed logout" is a fixed bug). Something the machine retries by itself
+// (a slow GitHub answer, a run cut short and queued again) is routine. A card for a person is "needs you", not a failure.
+const END_RE = /^(?:build|fix|finish|merge) \S+ ended: ([a-z ]+?)(?: \(|:| after|$)/i;
+const RETRIED_RE = /\[retryable[:\]]|ETIMEDOUT|ECONNRESET|spawnSync \S+ ETIMEDOUT|follow-up deferred|read failed, skipped this tick|GitHub did not answer|tried again next/i;
 function actKind(e) {
   if (e.src === "actions") return ["done"];
-  if (e.alert || FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
+  if (e.alert) return ["needs"];
+  if (RETRIED_RE.test(e.text)) return ["routine", "slow answers retried by itself"];
+  if (/^lesson saved\b/i.test(e.text)) return ["routine", "lessons saved"];
+  const end = END_RE.exec(e.text);
+  if (end) return /^(failed|timed out|error|crashed)$/i.test(end[1].trim()) ? ["wrong"] : ["done"];
+  if (FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
   const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["done"];
 }
 // The autopilot repeats a part's own line as "<part>: <line>"; the part's line already says it.
@@ -2305,15 +2330,15 @@ function activity(x) {
     if (set && dayKey(set.first) === dayKey(e.t) && Date.parse(set.first) - Date.parse(e.t) <= 10 * 6e4) { set.changes.push(e.text); set.first = e.t; e.gone = true; set.text = `Settings changed: ${set.changes.slice().reverse().join(" · ")}`; }
     else { set = e; e.changes = [e.text]; }
   }
-  const RANK = { wrong: 0, done: 1, routine: 1 };
+  const RANK = { wrong: 0, needs: 0, done: 1, routine: 1 };
   rows = rows.filter((e) => !e.gone).sort((a, b) => dayKey(b.t).localeCompare(dayKey(a.t)) || RANK[a.kind] - RANK[b.kind]);
   // Per day: what got done, what went wrong, and the routine lines by kind (a repeated line counts each time).
   const day = {};
-  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
+  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, needs: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
   for (const e of rows) {
     const k = dayKey(e.t), open = k === today || actOpenDays.has(k), d = day[k];
     if (k !== last) {
-      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
+      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
       t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${sum ? ` <span class="dim small">· ${sum}</span>` : ""}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : "Show"}</button>`}</td></tr>`;
       const ro = actRoutineOpen.has(k), groups = Object.entries(d.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(" · ");
       if (open && d.routine) t += `<tr class="rtrow"><td colspan="3"><button type="button" class="lnk small" data-actrt="${k}" aria-expanded="${ro}">${ro ? "Hide the routine lines" : `${plural(d.routine, "routine line")}`}</button>${ro ? "" : ` <span class="dim small">${esc(groups)}</span>`}</td></tr>`;
@@ -2324,7 +2349,7 @@ function activity(x) {
     const oldWait=/^review of (.+?) waits until .*?\(ladder rung \d+\): (.*)$/i.exec(full);
     const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
-    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
+    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
   // s1: the routing decision log lives here, folded, not on Settings
@@ -3249,7 +3274,7 @@ document.addEventListener("click", async (ev) => {
 // line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
 // reason } still shows: every row lands in "Needs your call" with its reason and no buttons.
 const SKG = [
-  ["call", "Needs your call", "Only you can decide these."],
+  ["call", "Needs your call", "One question each. Take the best answer or pick another."],
   ["close", "Close it, nothing left to build", "Nothing is left on these. Close them one by one or all at once."],
   ["waiting", "Waiting on someone", "Someone else acts first. Leave it, or hide or close it."],
   ["notcode", "Not code work", "A run, a setting or a bot report. No code to write."],
@@ -3264,7 +3289,8 @@ const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept o
 let skSig = "";
 const SK_BTN = { build: ["Do next", "go"], okay: ["Clear hold and queue", "go"], tell: ["Add instructions…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
 function skRows(list) {
-  return list.map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
+  const gone = new Map(dSentList().map((d) => [+d.issue, d.id]));
+  return list.filter((s) => !s.decision || gone.get(+s.issue) !== s.decision.id).map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
     .map((s) => { const d = skDone.get(s.issue); if (!d) return s;
       if (Date.now() - d.at > 20 * 60_000 || d.group !== s.group) { skDone.delete(s.issue); return s; }
       return d.verb === "hide" ? { ...s, group: "hidden", line: "You hid this from the builder.", actions: ["unhide", "close"] } : null; })
@@ -3283,7 +3309,58 @@ function skNote(s, n) {
   const last = L[L.length - 1];
   return `<details class="sknote" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary><b>${esc(last.k)}:</b> ${esc(last.v)}</summary>${L.slice(0, -1).map((l) => `<div class="nl"><b>${esc(l.k)}:</b> ${esc(l.v)}</div>`).join("")}<div class="nh">A hint written by a cheap model from the issue${s.note.stale ? "; the issue changed since, a new one is on its way" : ""}. You decide.</div></details>`;
 }
+// A held issue with a brief (`decision`): what it is, the one question, 2 to 4 options and the best one. Accepting the best
+// one is a single click; a click that posts on GitHub (ask, close) shows the exact words first.
+const dOpen = new Set(), dPick = new Map();
+const D_ACT = { build: ["Build it", "The builder builds it"], ask: ["Ask", "Asks on GitHub"], close: ["Close it", "Closes the issue"], later: ["Keep for later", "Stays here, off your list"] };
+const dOf = (s) => (s?.decision?.question && Array.isArray(s.decision.options) && s.decision.options.length > 1 ? s.decision : null);
+const dBtn = (o) => (o.act === "ask" ? `Ask ${o.whoName ?? o.who ?? "them"}` : D_ACT[o.act]?.[0] ?? "Do it");
+const dSel = (s, n) => { const d = dOf(s), p = dPick.get(n); return p?.id === d.id && d.options[p.i] ? p.i : Number.isInteger(d.pick) ? d.pick : null; };
+const dClear = (s) => { const d = dOf(s); return !!d && !d.stale && d.sure === "high" && Number.isInteger(d.pick); };
+const dOff = (d) => (d.stale ? ` disabled title="The issue changed. A new brief is being written."` : "");
+function decisionRow(s) {
+  const d = dOf(s), n = +s.issue, open = dOpen.has(n), best = Number.isInteger(d.pick) ? d.options[d.pick] : null, sel = dSel(s, n);
+  const acts = s.actions.filter((a) => ["tell", "close", "hide"].includes(a));
+  const menu = priMenu(s.repo, n, null, acts.filter((a) => a !== "tell").map((a) => `<button class="small ${a === "close" ? "" : SK_BTN[a][1]}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}">${SK_BTN[a][0]}</button>`).join(""));
+  const head = `<div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div><div class="dq">${esc(d.question)}</div>`;
+  const note = d.stale ? `<div class="dw">The issue changed since this was written. A new brief is on its way.</div>` : "";
+  const tell = acts.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Say what you want instead, in your own words…" aria-label="Your own answer for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Send and build</button></form>` : "";
+  const opt = (o, i) => `<label class="dopt"><input type="radio" name="d${n}" value="${i}" data-dp="${n}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.title)}</span>${i === d.pick ? `<span class="dtag best">Best</span>` : ""}<span class="dtag act">${esc(o.act === "ask" ? `Asks ${o.whoName ?? o.who ?? ""} on GitHub` : D_ACT[o.act]?.[1] ?? "")}</span><span class="od">${esc(o.what)}</span>${o.risk ? `<span class="or">Cost or risk: ${esc(o.risk)}</span>` : ""}</span></label>`;
+  const src = `<details class="dsrc" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary>What was checked${d.sources?.length ? ` (${d.sources.length} quote${d.sources.length === 1 ? "" : "s"})` : ""}</summary>${d.seen ? `<div>Today: ${esc(d.seen)}</div>` : ""}${(d.sources ?? []).map((q) => `<div><q>${esc(q.quote)}</q> ${esc(q.file)}</div>`).join("")}${sel != null && d.options[sel].text ? `<div>${d.options[sel].act === "build" ? "The builder is told" : "Posted on GitHub"}: ${esc(d.options[sel].text)}</div>` : ""}<div>Written by an agent that read the issue, the docs and the code${d.by ? ` (${esc(d.by)})` : ""}. You decide.</div></details>`;
+  if (!open) return `<div class="skrow drow" data-row="${n}"><div class="skmain">${head}${best ? `<div class="dbest"><b>Best: ${esc(best.title)}.</b> ${esc(d.why || best.what)}</div>` : `<div class="dw">${esc(d.what)}</div>`}${note}</div><div class="skact">${best ? `<button class="small go" data-dgo="${n}:${d.pick}" aria-label="${esc(dBtn(best))}, issue ${n}: ${esc(best.title)}"${dOff(d)}>${esc(dBtn(best))}</button>` : ""}<button class="small${best ? "" : " go"}" data-dopen="${n}" aria-expanded="false" aria-label="See the options for issue ${n}">${best ? "See options" : "Choose"}</button>${menu}</div></div>`;
+  return `<div class="skrow drow" data-row="${n}"><div class="skmain">${head}<div class="dw">${esc(d.what)}</div>${note}<fieldset class="dopts"><legend>${esc(d.question)}</legend>${d.options.map(opt).join("")}</fieldset>${d.why ? `<div class="dbest"><b>Why the best one:</b> ${esc(d.why)}</div>` : ""}<div class="dgo"><button class="primary" data-dgo="${n}:${sel ?? ""}"${sel == null ? " disabled" : dOff(d)}>${sel == null ? "Pick one above" : esc(dBtn(d.options[sel]))}</button>${acts.includes("tell") ? `<button data-sk="tell:${n}" aria-expanded="${skTellOpen.has(n)}">Something else…</button>` : ""}</div>${src}</div><div class="skact"><button class="small ghost" data-dopen="${n}" aria-expanded="true" aria-label="Close the options of issue ${n}">Less</button>${menu}</div>${tell}</div>`;
+}
+// Your decisions: what you chose, saved here first (dLocal), then as the brain reports it. Newest first.
+const dLocal = new Map(), dBack = new Map(); let dServer = null;
+function dSentList() {
+  const by = new Map(), brain = S?.builderDetail?.decisions ?? [], poll = dServer ?? [];
+  const newer = (a, b) => ({ saving: 0, waiting: 1, sending: 2, failed: 3, done: 3 }[a.status] ?? 0) >= ({ saving: 0, waiting: 1, sending: 2, failed: 3, done: 3 }[b.status] ?? 0);
+  for (const d of [...brain, ...poll, ...dLocal.values()]) { const n = +d.issue, was = by.get(n); if ((dBack.get(n) ?? 0) > Date.parse(d.at)) continue; if (!was || Date.parse(d.at) > Date.parse(was.at) + 5000 || (Math.abs(Date.parse(d.at) - Date.parse(was.at)) <= 5000 || d.id === was.id) && newer(d, was)) by.set(n, d); }
+  return [...by.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+function dSentRow(d) {
+  const n = +d.issue, q = (S?.buildQueue ?? []).find((r) => +r.n === n && r.kind === "build"), bad = d.status === "failed", busy = !bad && d.status !== "done";
+  const say = d.status === "saving" ? d.text || "Saving…" : d.status === "waiting" ? (d.text ? `${d.text} Trying again by itself.` : "Saved. Waiting for its turn to be sent.") : d.status === "sending" ? "Sending to GitHub…"
+    : bad ? d.text || "It did not go through." : d.act === "build" ? (q?.status === "running" ? "The builder is on it now." : q?.pos ? `In the build queue, number ${q.pos}.` : d.text || "Queued for the builder.") : d.text || "Done.";
+  return `<div class="dsr ${bad ? "bad" : busy ? "busy" : "ok"}"><span class="dsi" aria-hidden="true">${bad ? "!" : busy ? "" : "✓"}</span><div class="dsm"><div><b>${esc(d.choice)}</b> · ${isL(n)} <span class="dim">${esc(d.title ?? "")}</span></div><div class="dss">${esc(say)}</div></div>${bad ? `<div class="skact"><button class="small go" data-dback="${n}" data-again="1">Try again</button><button class="small" data-dback="${n}">Put back</button></div>` : ""}</div>`;
+}
+function dSentBox() {
+  const l = dSentList(); if (!l.length) return "";
+  const done = l.filter((d) => d.status === "done").length, bad = l.filter((d) => d.status === "failed").length, go = l.length - done - bad;
+  const order = [...l.filter((d) => d.status === "failed"), ...l.filter((d) => !["failed", "done"].includes(d.status)), ...l.filter((d) => d.status === "done")], all = skAll.has("sent") || order.length <= 8;
+  return `<section class="dsent" id="dSentBox" aria-label="Your decisions"><div class="dsub" role="status"><b>Your decisions</b><span>${go ? `${done} of ${done + go} sent. You can leave this page.` : bad ? `${done} sent.` : `All ${done} sent.`}${bad ? ` ${bad} did not go through.` : ""}</span></div>${go ? `<div class="dbar"><i style="width:${Math.max(4, Math.round((done / (done + go)) * 100))}%"></i></div>` : ""}${(all ? order : order.slice(0, 6)).map(dSentRow).join("")}${all ? "" : `<div class="skmore"><button type="button" class="small ghost" data-skall="sent">Show all ${order.length}</button></div>`}</section>`;
+}
+// Needs your call in three parts: one click, a real choice, and what has no brief yet.
+function callBody(rows) {
+  const clear = rows.filter(dClear), pick = rows.filter((r) => dOf(r) && !dClear(r)), rest = rows.filter((r) => !dOf(r)), can = clear.filter((r) => dOf(r).options[dOf(r).pick].act === "build");
+  const part = (key, t, gd, rs, btn = "") => (rs.length ? `<div class="dsub"><b>${t} (${rs.length})</b><span>${gd}</span>${btn}</div>${skTop(rs, "call:" + key, { line: "", reason: "" })}` : "");
+  const sh = skShared(rest);
+  return part("clear", "Clear answer, just say yes", "The docs or the code already settle these.", clear, can.length > 1 ? `<button class="small go" data-dall="1">Build all ${can.length}</button>` : "")
+    + part("pick", "Your pick", "More than one way is fine. The best one is marked.", pick)
+    + (rest.length ? `<div class="dsub"><b>${clear.length + pick.length ? "Others" : "Waiting for you"} (${rest.length})</b><span>${esc(sh.line || sh.reason)}</span></div>${skTop(rest, "call:rest", sh)}` : "");
+}
 function skRow(s, shared = { line: "", reason: "" }) {
+  if (dOf(s) && s.group === "call") return decisionRow(s);
   if (shared.line) s = { ...s, line: "" };
   if (shared.reason) s = { ...s, reason: "" };
   const n = +s.issue, acts = s.actions.filter((a) => SK_BTN[a]);
@@ -3309,22 +3386,24 @@ function skTop(rs, key, sh) {
 function skips(list) {
   const wrap = $("bldSkipWrap"), box = $("bldSkip");
   const rows = skRows(list);
-  wrap.hidden = $("bldSkipCard").hidden = !rows.length;
+  const sent = dSentBox();
+  if (!dPoll && dSentList().some((d) => ["waiting", "sending"].includes(d.status))) dWatch();
+  wrap.hidden = $("bldSkipCard").hidden = !rows.length && !sent;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
   tabMark("builder", "issues", by.call.length || "", "warn", by.call.length ? `${by.call.length} ${by.call.length === 1 ? "is" : "are"} your call` : "");
   const counts = SKG.filter(([g]) => by[g].length).map(([g, t]) => `${by[g].length} ${{ close: "to close", call: "your call", waiting: "waiting", notcode: "not code", hidden: "hidden" }[g]}`).join(" · ");
   V("bldSkipSum").html = `<b>${rows.length} assigned issue${rows.length === 1 ? "" : "s"} it won't build now</b><span class="skcount">${esc(counts)}</span><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a>`;
   // Rebuilding while you type or read would wipe the box and the open details: only redraw when something changed.
-  const sig = JSON.stringify([rows, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive()]);
+  const sig = JSON.stringify([rows, sent, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive()]);
   if (sig === skSig || priBusy(box) || box.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
   skSig = sig;
-  put(box, SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
+  put(box, sent + SKG.filter(([g]) => by[g].length || g === "close").map(([g, title, gd]) => {
     let body = "";
     const sharedNote = (sh) => (sh.line || sh.reason ? `<div class="skshared">${esc(sh.line || sh.reason)}${sh.line && sh.reason && sh.reason !== sh.line ? `<span class="sksub">${esc(sh.reason)}</span>` : ""}</div>` : "");
     if (g === "waiting") { // listed by whom they wait on, the longest list first
       const who = new Map(); for (const r of by[g]) { const w = r.who || "Others"; who.set(w, [...(who.get(w) ?? []), r]); }
       body = [...who].sort((a, b) => b[1].length - a[1].length).map(([w, rs]) => { const sh = skShared(rs); return `<div class="skwho">${esc(w)} (${rs.length})</div>${sharedNote(sh)}${skTop(rs, "waiting:" + w, sh)}`; }).join("");
-    } else { const sh = skShared(by[g]); body = by[g].length ? sharedNote(sh) + skTop(by[g], g, sh) : `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`; }
+    } else { const sh = skShared(by[g]); body = g === "call" && by[g].some(dOf) ? callBody(by[g]) : by[g].length ? sharedNote(sh) + skTop(by[g], g, sh) : `<div class="skempty">Nothing here right now. A build that finds nothing left to do puts the issue here.</div>`; }
     const bulk = g === "close" && by[g].filter((r) => r.actions.includes("close")).length > 1 ? `<button class="small stop" data-sk="closeall:0">Close all ${by[g].length}</button>` : "";
     return `<details class="skg" data-skg="${g}"${skOpen[g] ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "close" ? "ok" : g === "call" ? "warn" : "mute"}" role="img" aria-label="${by[g].length} issue${by[g].length === 1 ? "" : "s"}">${by[g].length}</span><span class="gd">${gd}</span>${bulk}</summary><div class="skbody">${body}</div></details>`;
   }).join(""));
@@ -3339,7 +3418,7 @@ async function skAct(verb, args, quiet = false) {
   finally { issueRequests.delete(key); }
 }
 async function sendIssueAction(verb, args, quiet) {
-  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: reviewCapacity()?.blocked ? "Moving PR "+args[0]+" to the front for when capacity returns." : "Putting PR "+args[0]+" first for review.", okay: `Taking Needs review off issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
+  if (!quiet) toast({ build: `Putting issue ${args[0]} first for the builder…`, review: reviewCapacity()?.blocked ? "Moving PR "+args[0]+" to the front for when capacity returns." : "Putting PR "+args[0]+" first for review.", okay: `Taking Needs review off issue ${args[0]}…`, decide: `Saving your decision on issue ${args[0]}…`, tell: skFind(args[0])?.actions.includes("okay") ? `Saving your note and okaying issue ${args[0]}…` : `Saving your note for issue ${args[0]}…`, close: `Closing issue ${args[0]}…`, hide: `Hiding issue ${args[0]}…`, unhide: `Unhiding issue ${args[0]}…` }[verb] ?? "Sending…");
   try {
     const j = await callDo(verb, args);
     if (["review", "build"].includes(verb)) { watchClick(verb, args[0], j.ok === false ? (j.output ?? j.error ?? "no reason given") : null); render(); }
@@ -3459,6 +3538,53 @@ document.addEventListener("toggle", (ev) => {
   if (e.dataset?.note) e.open ? skNoteOpen.add(+e.dataset.note) : skNoteOpen.delete(+e.dataset.note);
   if (e.dataset?.why) e.open ? skWhyOpen.add(+e.dataset.why) : skWhyOpen.delete(+e.dataset.why);
 }, true);
+// A decision is saved at once and sent in the background, so the page never waits: the row moves into Your decisions with its
+// own state, and a failure stays there with its reason and what you can do. Works while the page data is old too: the brain
+// checks the brief's id itself.
+let dPoll = null, dPollEnd = 0;
+function dDraw() { skSig = ""; skips(S?.builderDetail?.skipped ?? []); }
+async function dSend(picks) {
+  for (const { s, i } of picks) { const d = dOf(s), o = d.options[i]; dLocal.set(+s.issue, { issue: +s.issue, title: s.title, choice: o.title, act: o.act, whoName: o.whoName, id: d.id, i, status: "saving", text: "", at: new Date().toISOString() }); dOpen.delete(+s.issue); }
+  dDraw(); $("dSentBox")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const ids = picks.map(({ s, i }) => `${+s.issue}:${i}:${dLocal.get(+s.issue).id}`), one = picks.length === 1;
+  const key = "decide:" + ids.join(); issueRequests.add(key);
+  let r; try { r = one ? await callDo("decide", ids[0].split(":")) : await callDo("decide-all", [ids.join(",")]); } catch (e) { r = { ok: false, late: !!e.timeout, output: e.timeout ? "" : "The panel did not answer. Check that it is running." }; } finally { issueRequests.delete(key); }
+  const bad = new Set(r.ok ? [...String(r.output ?? "").matchAll(/changed since[^:]*: look at (.*) again/g)].flatMap((m) => m[1].match(/\d+/g) ?? []).map(Number) : []);
+  for (const { s } of picks) { const d = dLocal.get(+s.issue); if (!d) continue;
+    if (r.late) d.text = "This PC is busy. Still saving."; else if (!r.ok || bad.has(+s.issue)) { d.status = "failed"; d.text = r.ok ? "The answer changed since you opened the page. Put it back and look again." : tidy(r.output || "It was not saved."); } else d.status = "waiting"; }
+  dDraw(); dWatch();
+}
+// While something is on its way, ask for just these states every few seconds: the whole page can take a minute on a busy PC.
+function dWatch() {
+  dPollEnd = Date.now() + 15 * 60_000; if (dPoll) return;
+  const step = async () => {
+    try { const r = await callDo("decide-list", []), l = r.ok ? JSON.parse(r.output) : null; if (Array.isArray(l)) { dServer = l; for (const x of l) if (dLocal.get(+x.issue)?.id === x.id) dLocal.delete(+x.issue); dDraw(); } } catch {}
+    dPoll = dSentList().some((d) => ["saving", "waiting", "sending"].includes(d.status)) && Date.now() < dPollEnd ? setTimeout(step, 4000) : null;
+  };
+  dPoll = setTimeout(step, 1500);
+}
+async function decide(s, i) {
+  const n = +s.issue, d = dOf(s), o = d?.options[i]; if (!o || d.stale) return false;
+  if (["ask", "close"].includes(o.act) && !(await ask({ title: o.act === "ask" ? `Ask ${o.whoName ?? o.who} on issue ${n}?` : `Close issue ${n}?`, body: `This is posted on GitHub under your name: "${o.text}"`, yes: o.act === "ask" ? "Post the question" : "Post and close", danger: o.act === "close" }))) return false;
+  await dSend([{ s, i }]);
+  return true;
+}
+document.addEventListener("click", async (ev) => {
+  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); dDraw(); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
+  const g = ev.target.closest("[data-dgo]"); if (g) { const [n, i] = g.dataset.dgo.split(":"), s = skFind(n); if (!s || i === "") return; g.disabled = true; if (!(await decide(s, +i))) g.disabled = false; return; }
+  const back = ev.target.closest("[data-dback]"); if (back) { const n = +back.dataset.dback, again = back.dataset.again === "1", d = dSentList().find((x) => +x.issue === n); if (!d) return;
+    back.disabled = true; const local = dLocal.has(n); dLocal.delete(n);
+    if (!local) { const r = await callDo("decide-drop", [String(n)]).catch(() => ({ ok: false })); if (!r.ok) { back.disabled = false; return toast("The panel did not answer. Try again in a moment.", "bad"); } dServer = (dServer ?? []).filter((x) => +x.issue !== n); }
+    dBack.set(n, Date.now()); dDraw();
+    const s = skFind(n), i = s && dOf(s)?.id === d.id ? dOf(s).options.findIndex((x) => x.title === d.choice) : -1;
+    if (again) i >= 0 ? await dSend([{ s, i }]) : toast("The answer changed. It is back in your list to look at again.", "bad");
+    return; }
+  const all = ev.target.closest("[data-dall]"); if (!all) return;
+  const rows = skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "call" && dClear(r) && dOf(r).options[dOf(r).pick].act === "build");
+  if (!rows.length || !(await ask({ title: `Build these ${rows.length}, each the best way?`, body: "Each hold comes off on GitHub and the builder takes them one by one.", yes: `Build all ${rows.length}`, list: rows.map((r) => `<li>${isL(r.issue)} · <b>${esc(dOf(r).options[dOf(r).pick].title)}</b><div class="small dim">${esc(dOf(r).question)}</div></li>`).join("") }))) return;
+  await dSend(rows.map((s) => ({ s, i: dOf(s).pick })));
+});
+document.addEventListener("change", (ev) => { const r = ev.target.closest("[data-dp]"); if (!r) return; const n = +r.dataset.dp, d = dOf(skFind(n)); if (!d) return; dPick.set(n, { id: d.id, i: +r.value }); r.blur(); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dp="${n}"]:checked`)?.focus(); });
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
   body: `This ends what is running now (${runningNow(part).join(", ")}). It counts as a failed try and the work in progress is lost. Pause is the gentle option: it lets the job finish first.` });
 // Review and build logs are Claude's stream-json; turn each event into one plain line.

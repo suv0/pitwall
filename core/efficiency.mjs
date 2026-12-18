@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync,
 
 const home = () => process.env.PITWALL_DATA || join(homedir(), ".claude", "control-panel");
 const modes = ["assist", "observe", "off"];
-const kinds = ["review", "build", "fix", "sync", "check", "merge", "follow-up", "held", "finish"];
+const kinds = ["review", "build", "fix", "sync", "check", "merge", "follow-up", "held", "later", "finish"];
 const optional = ["NotebookEdit", "WebSearch", "WebFetch", "Monitor", "TodoWrite"];
 const checks = ["pnpm test", "npm test", "yarn test", "python -m pytest", "pytest", "cargo test", "go test ./...", "pnpm typecheck", "npm run typecheck", "pnpm lint", "npm run lint", "node --test"];
 const hash = s => createHash("sha256").update(s).digest("hex").slice(0,24);

@@ -13,7 +13,7 @@ const KINDS = [
   ["owner", /^waits for an approval|waits for a fresh approval|waits for you\b|^stacked PR: merging is off|^stacked PR is held on this commit/],
   ["broken", /^the CI trigger|CI server may be down|^stuck CI re-trigger failed|check\(s\) failed within seconds|^no checks reported|^GitHub did not answer|^could not check on GitHub|^fold submitted/],
   ["running", /check\(s\) still running|^stacked PR: waits for every check|^no checks yet|^CI triggered|^stuck checks /],
-  ["machine", /^would |^retry back-off|the builder is paused|^took /],
+  ["machine", /^would |^retry back-off|the builder is paused|^took |^a stacked PR was folded in: its commits are checked/],
   ["people", /^a reviewer asked for changes|^stacked PR: a reviewer asked|^Blocked label|^held: |^stacked PR: folding is off|^red checks come from|^waits for PR \d/],
   ["stuck", /^fix tried|already tried on this commit|fix rounds in 24 h|review threads |review thread\(s\)|^GitHub has not cleared|^GitHub refused the merge|^stacked PR: base branch|^stacked PR: merge conflict|^fold refused|^taking /],
 ];
@@ -53,7 +53,7 @@ export function choiceFrom(result, head, at = new Date().toISOString()) {
   const all = (Array.isArray(result?.options) ? result.options : [])
     .map((o, i) => ({ i, title: t(o?.title, 60), what: t(o?.what, 300), risk: t(o?.risk, 200) })).filter((o) => o.title && o.what).slice(0, 4);
   if (all.length < 2) return null;
-  const pick = Math.max(0, all.findIndex((o) => o.i === result.pick)); // its place after unusable options were dropped
+  const at0 = all.findIndex((o) => o.i === result.pick), pick = at0 < 0 ? null : at0; // the pick follows its option; one that was dropped leaves none
   return { head, at, question: t(result.question || result.note, 300), options: all.map(({ i, ...o }) => o), pick };
 }
 // Your pick for the options on the card now, or null: none made, made for older options, or already carried out.

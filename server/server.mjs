@@ -355,6 +355,13 @@ function argsCheck(verb, a) {
   // Priority and deadline (2.31): one issue named owner/repo#n and one level, or one day as YYYY-MM-DD (none clears it).
   // Nothing else of the issue can be changed this way; the brain checks the repository, the owner and the real date again.
   if (verb === "priority" || verb === "due") { if (a.length !== 2) return null; try { parseSet(verb, a[0], a[1]); return a; } catch { return null; } }
+  // A decision on a held issue: the issue, the option and the id of the brief that was on screen. Only numbers reach the
+  // brain; the words it posts or hands to the builder are its own, and it refuses an old brief.
+  // Several at once, the states of what was sent, and taking one back. Saving is instant; the brain sends in the background.
+  if (verb === "decide-all") return a.length === 1 && /^\d{1,6}:[0-3]:\d{1,15}(,\d{1,6}:[0-3]:\d{1,15}){0,39}$/.test(a[0]) ? a : null;
+  if (verb === "decide-list") return a.length === 0 ? a : null;
+  if (verb === "decide-drop") return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
+  if (verb === "decide") return a.length === 3 && /^\d{1,6}$/.test(a[0]) && /^[0-3]$/.test(a[1]) && /^\d{1,15}$/.test(a[2]) ? a : null;
   if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (["tell", "close"].includes(verb)) {
     if (a.length !== 2 || !/^\d{1,6}$/.test(a[0])) return null;

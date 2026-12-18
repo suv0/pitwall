@@ -18,14 +18,14 @@ const H = 3600_000, T = Date.parse("2026-01-10T00:00:00Z"), iso = (x) => new Dat
 test("every wait line of tick.mjs is classified for the alarm", () => {
   const src = readFileSync(TICK, "utf8");
   const part = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a > 0 && b > a, from); return src.slice(a, b); };
-  // The top-level texts of one statement: "..." and `...`, with every ${...} as 7 a comparison and the tail of a joined text left out.
+  // The top-level texts of one statement: "..." and `...`, with every ${...} as 7; a comparison, a call's later argument and the tail of a joined text left out.
   const textsAt = (i) => {
     const out = [];
     for (; i < src.length && src[i] !== ";"; i++) {
       const q = src[i];
       if (src.startsWith("//", i)) { i = src.indexOf("\n", i); continue; }
       if (q !== '"' && q !== "`") continue;
-      const compared = /(===?|\+) ?$/.test(src.slice(i - 4, i)) || /[([]$/.test(src.slice(i - 1, i));
+      const compared = /(===?|\+|,) ?$/.test(src.slice(i - 4, i)) || /[([]$/.test(src.slice(i - 1, i));
       let t = "";
       for (i++; src[i] !== q; i++) {
         if (q === "`" && src.startsWith("${", i)) { for (let d = 0; ; i++) { if (src[i] === "{") d++; if (src[i] === "}" && --d === 0) break; } t += "7"; } else t += src[i];
@@ -57,6 +57,11 @@ test("only a PR no rule moves is stuck; CI, approvals and your own decisions are
   assert.equal(k("a reviewer asked for changes: waits for that reviewer"), "people");
   assert.equal(k("red checks come from main: waits for PR 9 to merge, then takes main in and runs CI again", { on: { kind: "pr", n: 9 } }), "people");
   assert.equal(k("1 check(s) red, a fix was already tried on this commit", { choice: { options: [] } }), "owner", "options are on a card already");
+  assert.equal(k("a stacked PR was folded in: its commits are checked before the merge"), "machine", "the check of later commits runs by itself");
+  assert.equal(k("a stacked PR was folded in: waits for a fresh approval of the new commits"), "owner");
+  assert.equal(k("the check of the commits since the approval was already tried on this commit; waits for something new"), "stuck");
+  assert.equal(k("Waiting for all review threads to be verified and resolved"), "stuck");
+  assert.equal(k("Blocked label on this PR"), "people");
   assert.equal(k("draft: stays with whoever is writing it"), "none");
   assert.equal(k(null), "none"); assert.equal(k(null, {}, { kind: "fix" }), "queue");
   assert.equal(k("some new line nobody listed"), "unknown", "never chased by accident");
@@ -101,7 +106,9 @@ test("options: at least two, at most four, cleaned, and the recommended one keep
   assert.equal(choiceFrom({ options: [o("a")] }, "h"), null); assert.equal(choiceFrom(null, "h"), null);
   const c = choiceFrom({ question: "Which\none?", options: [{ title: "no text" }, o("a"), o("b"), o("c"), o("d"), o("e")], pick: 2 }, "h");
   assert.equal(c.question, "Which one?"); assert.deepEqual(c.options.map((x) => x.title), ["a", "b", "c", "d"]); assert.equal(c.options[c.pick].title, "b");
-  assert.equal(choiceFrom({ options: [o("a"), o("b")], pick: 9 }, "h").pick, 0);
+  assert.equal(choiceFrom({ options: [o("a"), o("b")], pick: 9 }, "h").pick, null, "no such option: no pick");
+  assert.equal(choiceFrom({ options: [{ title: "no text" }, o("a"), o("b")], pick: 0 }, "h").pick, null, "the recommended option was dropped: no pick, not the first one left");
+  assert.equal(choiceFrom({ options: [o("a"), o("b")] }, "h").pick, null);
   const p = { choice: { ...c, at: "t1" } };
   assert.equal(pickedOption(p, { i: 1, of: "t1", at: "t2" }).title, "b");
   assert.equal(pickedOption(p, { i: 1, of: "t0", at: "t2" }), null, "made for older options");

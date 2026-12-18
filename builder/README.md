@@ -2,7 +2,7 @@
 
 A small, config-driven issue builder you can run with your own repository, plus a Pitwall brain that shows it on the panel. Plain Node 20 or newer, no packages. It uses `gh` and a locally configured coding provider. The default runner is Claude; with routing enabled, any eligible provider can do the job.
 
-Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time:
+Every few minutes a scheduler runs `tick.mjs`. The tick asks GitHub and starts at most one job at a time (more with [parallel jobs](#parallel-jobs)):
 
 - **build**: an issue assigned to you (with your label) that no open PR mentions. The selected provider implements it and opens a PR.
 - **fix**: one of your open PRs has unresolved review threads, new comments, a merge conflict or failing checks. The selected provider answers them and pushes.
@@ -93,6 +93,9 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
+| `parallel.maxJobs`, `parallel.checkouts`, `parallel.cpuPct` | Jobs at once (default 1), one extra clone per extra job, and the CPU limit for a job beside running ones. See [Parallel jobs](#parallel-jobs). |
+| `decisions` | Briefs that turn held issues into decisions on the panel. Off by default; see [Decision briefs](#decision-briefs-for-held-issues). |
+| `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
 | `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
 | `caps.fixRoundsPer24h` | Fix rounds per PR in 24 hours. Default 3. |
@@ -107,7 +110,8 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `ci.ignoreNamePattern` | Regex of check names to ignore (review bots, for example). |
 | `ci.trigger` | Starts CI that never ran on a PR commit; see [CI that didn't run](#ci-that-didnt-run). |
 | `priority.source`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.timeZone` | Which issue goes first. `source`: `auto` uses the organization's Priority and date fields and falls back to labels and a `Deadline: YYYY-MM-DD` line, `labels` uses only those, `off` goes by age with every PR fix first. Also `priority.labels` (your own label names per level), `priority.priorityField` and `priority.dateFields`. `timeZone` is an IANA name such as `Asia/Dhaka` (default: this PC's) and decides when a deadline day ends. See "Priority and deadlines" in docs/how-it-works.md. |
-| `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked` | See below. |
+| `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked`, `merge.laterCommits` | See below. |
+| `selfHeal` | Off by default. A failure in Pitwall's own scripts gets one background fix job; see [Self-heal](#self-heal). |
 | `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
@@ -173,7 +177,7 @@ Both config flags are optional (without them each part uses its own `BUILDER_CON
 
 ### Fold stacked PRs
 
-With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch.
+With `merge.enabled` on, `merge.foldStacked` (default `true`, also in Settings > Merging) folds a stacked PR into its base branch. The base must be the head branch of an open PR **in the same repository**, not a fork. The stacked PR needs no separate approval: the combined work is reviewed on the base PR before going to the default branch (by a person, or with `merge.laterCommits: "check"` by the later-commits job).
 The base PR records the last fold time and can merge only with a current-head approval submitted strictly after that fold; older approvals no longer count.
 
 The stacked PR must be ready, have at least one real check and every selected check green (the same configured CI rule as ordinary merges), known clean mergeability, no unresolved review thread of any author, no standing changes request and no hold. More than one page of review threads waits rather than assuming unseen threads are resolved. The fold always uses squash, even if normal merges use another method, and pins `--match-head-commit` to the checked head. Branch protection still applies.
@@ -203,6 +207,19 @@ The runner resolves and validates the chosen provider from local config again an
 
 Old Claude `accounts`, `first` and string `models` remain compatible. An enabled `otherBuilder` becomes a tier 3 peer while keeping its kind/size allow-lists. The deprecated `when: "always"` maps to a fixed Builder pick with Auto fallback when there is no role override; `claudeLow` joins Auto selection. Migrate to `providers` to declare models, tiers and tools explicitly. Provider routing has no draft-only rung and does not change the merge checks below.
 
+### Commits after an approval
+
+A PR approved on an older commit waits for someone to approve the newest one, and a base PR that took a folded stacked PR waits for an approval given after the fold. `merge.laterCommits` (Settings > Merging > Commits after an approval) can change that:
+
+| Value | What the builder does |
+| --- | --- |
+| `approval` (default) | Waits for a new approval, as before. |
+| `check` | Starts one `later` job per commit (`prompts/later.md`) when an approval by a login in `trustedAuthors` stands (with an empty list nothing starts), nobody's change request stands, every check is green, there is no conflict or open thread, and GitHub reports the merge as clean. The job reads `git diff <approved>..<head>`. Fixes for review points, CI fixes, base updates, tests and folded stacked PRs that pass its own check: it merges pinned to the head and tells the approver which commits it checked. New behaviour nobody reviewed: it holds, says why on the PR and asks the approver to look. A fold then comments on the base PR without re-requesting its reviewers. |
+
+GitHub's branch rules still decide: with "dismiss stale approvals" on, or more approvals required, GitHub reports the PR as blocked and the builder waits. The job never uses `--admin`. Its time cap is `caps.jobMinutes.later` (30 minutes).
+
+A `held` or `later` judgement remembers the merge rules it was made under (the two prompts and the merge settings). When those change, a PR still held on the same commit is judged again once. A commit you chose to keep holding is never judged again.
+
 ### When a merge is held
 
 Sometimes a PR has an approval and green checks, a fix was already tried on it, and one reviewer's change request still stands: often a small point that waits on someone else's answer. `merge.whenHeld` (Settings > Merging > When a merge is held) says what happens then:
@@ -214,6 +231,62 @@ Sometimes a PR has an approval and green checks, a fix was already tried on it, 
 | `ai` | Starts one `held` job per commit (`prompts/held.md`). The selected provider reads the held point. **Small** (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, comments to the reviewer with the issue link, dismisses the change request and merges. **Major** (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong, or any doubt): it changes nothing and you get the card. |
 
 Merge and track (`brain.mjs hold-merge <PR>`) runs the small path without judging. Hold (`hold-keep <PR>`) hides the card until a new commit. Both act only on the commit the card was raised for, and the tick checks approval, green checks and open threads again before it starts the job. It only works with `merge.enabled` on, and it never uses `--admin`: if branch protection still refuses, the job stops and the card says so. The `held` job has its own time cap, `caps.jobMinutes.held` (30 minutes).
+
+## Parallel jobs
+
+One job at a time is the default. To run more, make one extra clone of the repository per extra job (each a throwaway clone like `checkout`) and list them in the config file:
+
+```json
+"parallel": { "maxJobs": 2, "checkouts": ["~/work/your-repo-builder-2"], "cpuPct": 80 }
+```
+
+Each job gets its own clone, so two jobs never share a working tree, and its prompt names the clones the others use. A job beside running ones starts only while a clone is free, the PC's CPU is at or under `cpuPct`, and the router has room for it (a hold waits, as for any job). Two jobs never work on the same PR, and a running build owns its issue and the PR it opens. A check of committed-only work (`checkedBy`) runs in the clone that holds those commits, and no other job takes that clone until it ran. `maxJobs` and `cpuPct` can also be changed in Settings > Builder caps; `checkouts` comes from the config file only, and `maxJobs` never goes past the number of clones. Stop ends every running job.
+
+## Decision briefs for held issues
+
+An issue with a `blockedLabels` label waits for you. With `decisions.on`, each one becomes a decision on the panel (Builder, Issues): one plain question, the best answer with one button, and See options for 2 to 4 choices. After each tick, a detached worker (`decisions.mjs run`) gives every held issue without a current brief to `decisions.command`, a read-only agent of your choice, and checks its answer:
+
+- Only your words and `trustedAuthors`' reach the agent; other people's comments are counted, never shown. Posts with the builder's mark are left out.
+- Every quote must stand in a file under `decisions.readDirs` (default: the checkout), or it is dropped. "Clear answer" (`sure: high`, the rows Build all takes) needs such a quote.
+- `ask` may only tag a login in `decisions.askable`. A pick that touches anything live, money or stored data is never a clear answer.
+
+A click saves your choice at once and a background sender (`decisions.mjs send`) carries it out, trying again up to 5 times: **build** takes the hold label off and gives the next build your instruction, **ask** posts one comment (with the mark, so it never counts as your answer), **close** closes with the comment, **later** hides it until the issue changes. The sender checks first that the issue is still open, still held and unchanged since the brief.
+
+```json
+"decisions": { "on": true, "command": ["claude", "-p", "--model", "sonnet", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--add-dir", "/path/to/docs", "--output-format", "json"], "timeoutSec": 600, "readDirs": ["/path/to/docs", "/path/to/checkout"], "askable": { "teammate": "Sam (design)" } }
+```
+
+`command` is any CLI that reads the prompt on stdin and prints the JSON answer (bare, or Claude's `--output-format json` wrapper). It runs with no shell and a timeout; give it read-only tools. `command`, `readDirs` and `askable` come from this config file only: the panel can't set them and `settings.json` is never read for them. Off by default.
+
+## Self-heal
+
+When the builder stops on a failure in Pitwall's own scripts (a script that does not know a lane, or crashes on a missing file), it normally raises a card and waits for you. With self-heal set up, it starts one background fix job instead, and the card says what happened.
+
+```json
+"selfHeal": {
+  "on": true,
+  "command": ["claude", "-p", "--allowedTools", "Read,Edit,Write,Grep,Glob,Bash(node *)"],
+  "timeoutSec": 1800,
+  "dailyCap": 3,
+  "coolDownHours": 6,
+  "checks": [["node", "builder/selftest.mjs"]]
+}
+```
+
+- **Which cards.** Only the builder's own alerts, and only when the text names one of Pitwall's own scripts (a file name that exists in the Pitwall folder, such as `tick.mjs`). A failure that quotes your repository's files (`ENOENT in scripts/seed.mjs`) stays a card, and so do error words alone (`ETIMEDOUT`, a port). Words that mean a person's decision win over everything: a review or re-review, an approval, a nudge, design, docs, money, billing, production, a release, a sign-in or a secret, a held or blocked PR, fix rounds. Those cards stay yours. Text with neither stays a card too. The PR or issue title is ignored. Alerts older than 12 hours never start a job.
+- **One job per problem.** A problem is its machinery words, so a broken script seen on five PRs starts one job. One job runs at a time, none while the builder is paused or stopped, at most `dailyCap` a day (1 to 20, default 3). A try that did not fix it gets one more after `coolDownHours` (1 to 72, default 6); never a third.
+- **The agent.** `command` is an argument list, run with no shell, in the Pitwall folder (`dir`, default the folder this repository is in), with a timeout (`timeoutSec`, 60 to 7200). `{brief}`, `{report}` and `{dir}` are filled in per argument, and the brief also goes to its standard input. Any coding agent with a headless mode works: Claude Code (`claude -p`), Codex (`codex exec`), Aider or your own script. On Windows, name a real program (an `.exe`, or `node` with the script), not a `.cmd` shim, since nothing runs through a shell. Give it the narrowest tools it accepts. The brief tells it to change only Pitwall's code, stop or kill nothing, post nothing, and end its report with one `RESULT:` line (`fixed`, `already fixed`, `not-fixed`, `not-code` or `owner`).
+- **The wrapper checks, not the agent.** Before the job, every code file in the Pitwall folder is copied into the job's run folder (`<runsDir>/selfheal-<id>/snap`). After it: a change to a file a job may never touch (any `*config*.json`, `settings.json`, `.env`, keys, `.github/`, git's config and hooks, `package.json`, every `*.selftest.mjs`, and the guards: the self-heal files, `builder/common.mjs`, `builder/brain.mjs`, `server/server.mjs`, `core/testkit.mjs`) is put back; every changed script gets `node --check`; the changed module's own `<name>.selftest.mjs` and your `checks` run. When one fails, and it passed on the old files, every change is put back and the job's version is kept beside it as `<file>.selfheal-rejected`. A secret file (`.env`, `*.pem`, `*.key`) is only fingerprinted, never copied; if it changes, the try fails and the file is left as it is. A job that dies (a crash, a reboot) has its changes put back by the next tick. If the Pitwall folder moved to another commit during the job (an update, a `git pull`, or a commit the job must not make), a file that equals the new commit's copy is left alone, any other change goes back to the new commit's copy, and the try does not count as fixed. The report and the wrapper's summary are in the job's `run.log`, which the card links to.
+- **The card.** While the job runs and after a fix, the card is Pitwall's ("Fixing itself", then "Pitwall fixed this itself" with the changed files). A try that did not fix it stays yours with the reason and when it tries again.
+- **Switching it on and off.** Only this config file switches it on and sets the command. Settings, Self-heal, can pause and resume it; it can never switch it on, and the panel server refuses any `command` value.
+
+What it cannot promise, so you can decide:
+
+- The agent runs with your account's rights. The wrapper checks and undoes changes **inside the Pitwall folder only**. Limit the agent itself to that folder where it can (Claude Code permissions, Codex's workspace-write sandbox).
+- A kept fix is a local edit in your clone. The panel's one-click update puts local edits aside and restores them after the update; when one clashes with the update, it stays in the git stash and the update says so. Send a fix that works upstream as a pull request, or drop it with `git checkout -- <file>` after updating.
+- The agent edits the live folder, so a builder tick that starts while the job is halfway can load a half-edited script; the job's checks or the dead-job rule put it right afterwards. Pause the builder if that matters more to you than speed.
+- A file name counts as Pitwall's own when a file of that name exists in the Pitwall folder, so a common name (`server.mjs`) in your repository's failure can still start a job; the job then answers `not-code`.
+- The checks are only as good as the tests: a change with no selftest beside it is checked for syntax only. A check program that cannot start is named in the report, not counted as passed or failed.
 
 ## Lessons
 
@@ -236,7 +309,9 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `selftest.mjs` | `node builder/selftest.mjs`: the issue query, the limit pause, the Settings caps and the self-review step, with a fake `gh` (no GitHub, no Claude). |
 | `lessons.mjs`, `common.mjs`, `jobkit.mjs` | Lessons, shared helpers, failure classes, prompt assembly and the receipt. |
 | `wake.mjs`, `jam.mjs` | PRs that stop moving: red checks from the base branch, who waits on whom, the alarm and the options. Tests: `never-stuck.selftest.mjs`. |
-| `prompts/` | `common.md`, `build.md`, `fix.md` and `unstick.md`. Edit them to taste. |
+| `merge-check.mjs`, `holds.mjs`, `workers.mjs` | Commits after an approval and holds judged again; your answer lifting a hold; parallel jobs. |
+| `decisions.mjs` | Decision briefs for held issues: the brief worker (`run`) and the sender (`send`). |
+| `prompts/` | `common.md`, `build.md`, `fix.md`, `held.md`, `later.md` and `unstick.md`. Edit them to taste. |
 
 
 ## Open a verified PR for review automatically

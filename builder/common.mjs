@@ -24,7 +24,7 @@ const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
-  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30 } },
+  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30, later: 30 } },
   fix: { adoptOwnPrs: false },
   // stuck (jam.mjs, wake.mjs; README "PRs that stop moving"). unstick starts an unattended job, so it is off until this file says so.
   stuck: { blockersFirst: true, baseUpdate: true, hours: 2, peopleHours: 24, unstick: false, perPr: 2, perDay: 6 },
@@ -37,7 +37,14 @@ const DEFAULTS = {
   // priority: which issue goes first and when a deadline warns (core/issue-priority.mjs). timeZone: IANA name, default this PC's.
   priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, timeZone: "" },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
-  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false },
+  // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
+  // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.
+  holds: { liftOnAnswer: [] },
+  // parallel: jobs at once (maxJobs), one more clone per extra job (checkouts, this file only), CPU limit for an extra job.
+  parallel: { maxJobs: 1, checkouts: [], cpuPct: 80 },
+  // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
+  decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
+  merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -49,7 +56,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, stuck: { ...DEFAULTS.stuck, ...raw.stuck }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, stuck: { ...DEFAULTS.stuck, ...raw.stuck }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, decisions: { ...DEFAULTS.decisions, ...raw.decisions }, parallel: { ...DEFAULTS.parallel, ...raw.parallel }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -75,10 +82,20 @@ export function loadConfig() {
   // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
+  if (["approval", "check"].includes(saved.merge?.laterCommits)) c.merge.laterCommits = saved.merge.laterCommits;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
   // The panel may change when the alarm rings and the daily cap; stuck.unstick itself is switched on in the config file.
   for (const k of ["hours", "perDay"]) if (Number.isInteger(saved.stuck?.[k])) c.stuck[k] = saved.stuck[k];
+  // Self-heal (core/self-heal.mjs) is switched on, and its agent command set, in this config file only: the panel can
+  // only pause and resume it (settings.json selfHeal.on), never switch it on or change what it runs.
+  c.selfHealConfigured = c.selfHeal?.on === true && Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
+  if (c.selfHealConfigured && saved.selfHeal?.on === false) c.selfHeal = { ...c.selfHeal, on: false };
   c.checkout = home(c.checkout, base);
+  for (const k of ["maxJobs", "cpuPct"]) if (Number.isInteger(saved.parallel?.[k])) c.parallel[k] = saved.parallel[k];
+  c.parallel.checkouts = (Array.isArray(c.parallel.checkouts) ? c.parallel.checkouts : []).map((d) => home(d, base)).filter((d, i, all) => d && d.toLowerCase() !== String(c.checkout).toLowerCase() && all.indexOf(d) === i);
+  c.decisions.readDirs = (Array.isArray(c.decisions.readDirs) ? c.decisions.readDirs : []).map((d) => home(d, base)).filter(Boolean);
+  c.decisions.askable = c.decisions.askable && typeof c.decisions.askable === "object" && !Array.isArray(c.decisions.askable) ? c.decisions.askable : {};
+  c.holds.liftOnAnswer = (Array.isArray(c.holds.liftOnAnswer) ? c.holds.liftOnAnswer : []).map((x) => String(x).trim()).filter(Boolean);
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   return c;
 }
