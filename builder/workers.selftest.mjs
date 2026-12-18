@@ -50,6 +50,9 @@ check("T3 the issue a running build works on is not built twice", x.st.lastRepor
 x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 }, state: { checks: [{ kind: "build", target: "7", checkout: second, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }], retry: { "build:7": { n: 1, until: "2099-01-01T00:00:00Z", reason: "x" } } } });
 check("T4 a checkout holding work that waits for its check gets no other job", /waits for its check/.test(x.st.waiting ?? ""), x.st.waiting);
 
+x = tick({ state: { job: null, checks: [{ kind: "fix", target: "9", checkout: main, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }], retry: { "fix:9": { n: 1, until: "2099-01-01T00:00:00Z", reason: "x" } } } });
+check("T5 a PR whose committed fix waits for its check gets no other job", x.st.lastReport?.some((r) => r.pr === 9 && /works on it now/.test(r.need)) && !x.calls.some((c) => c.startsWith("pr view 9")), { report: x.st.lastReport, err: x.r.err.slice(0, 300) });
+
 // ---- the brain ----
 writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel: { checkouts: [second] } }));
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: live(), more: [live({ kind: "build", target: "5", slot: 1, checkout: second })] }));

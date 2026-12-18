@@ -107,6 +107,15 @@ const t = run(join(HERE, "tick.mjs"), ["--dry", "--config", cfgFile], bEnv);
 let plan = {}; try { plan = JSON.parse(t.out.slice(t.out.indexOf("{\n"))); } catch {}
 check("T1 the tick marks an issue held by a label, with the update time the brief is made for", plan.report?.some((x) => x.issue === 5 && x.held === true && x.updatedAt === "2026-01-05T00:00:00Z"), plan.report ?? t);
 
+writeCfg({ ...cfg.decisions, on: false });
+run(join(HERE, "tick.mjs"), ["--config", cfgFile], bEnv);
+writeCfg(cfg.decisions);
+const st2 = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+st2.lastReport = [{ pr: 3, need: "fix: a failing check" }];
+writeFileSync(join(data, "state.json"), JSON.stringify(st2));
+const rows2 = JSON.parse(brain("--json").out).builderDetail.skipped;
+check("T2 held rows are kept between ticks, so a tick that only looked at PRs does not empty your decisions", st2.heldRows?.some((r) => r.issue === 5) && rows2?.some((r) => r.issue === 5), { held: st2.heldRows, rows2 });
+
 try { rmDir(root); } catch {}
 const failed = checks.filter((c) => !c.ok);
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `\n     got: ${JSON.stringify(c.got)?.slice(0, 900)}`}`);

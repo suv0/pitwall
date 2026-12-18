@@ -77,7 +77,7 @@ export function steerSort(list, job, config, now, quality = () => 0) {
 }
 
 const build = { words: { tier: 3, floor: 3 }, light: { tier: 3, floor: 3 }, screens: { tier: 4, floor: 3, needs: ['pen'] }, critical: { tier: 4, floor: 4 }, '*': { tier: 4, floor: 4 } };
-export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
+export const REQUIREMENTS = { build, fix: build, finish: build, check: build, held: build, later: build, review: { ...build, screens: { tier: 4, floor: 4, needs: ['pen'] } }, live: { '*': { tier: 4, floor: 4 } }, quick: { '*': { tier: 1, floor: 1 } } };
 const pc = (n) => `${Math.round(n * 100)}%`;
 const iso = (n) => new Date(n).toISOString();
 

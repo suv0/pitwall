@@ -204,7 +204,7 @@ ${text}
     if (!decisionsOn(cfg)) say(false, "Decision briefs are off in the builder's config file (decisions.on).");
     const raw = verb === "decide" ? [[arg, arg2, REST[3]]] : String(arg ?? "").split(",").map((x) => x.split(":"));
     if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
-    const titleOf = (n) => (state.lastReport ?? []).find((x) => Number(x.issue) === n)?.title ?? "";
+    const titleOf = (n) => [...(state.heldRows ?? []), ...(state.lastReport ?? [])].find((x) => Number(x.issue) === n)?.title ?? "";
     const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf);
     for (const n of r.ok) appendLog(cfg, `panel: decision saved for issue ${n}`);
     if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.`);
@@ -296,7 +296,7 @@ if (cfg.priority.source !== "off" && state.issuePriority) {
   needsYou.push(...warningCards(items, { today, soon, builder: ctl }));
 }
 // Held issues as decisions (decisions.on): one row each, with the brief once the worker wrote it.
-const skipped = !decisionsOn(cfg) ? null : report.filter((r) => r.held && r.issue).map((r) => {
+const skipped = !decisionsOn(cfg) ? null : (state.heldRows ?? report.filter((r) => r.held)).filter((r) => r.issue).map((r) => {
   const done = decidedFor(cfg, r.issue, r.updatedAt), decision = done ? null : briefFor(cfg, r.issue, r.updatedAt);
   const base = { issue: r.issue, title: r.title ?? `issue ${r.issue}`, reason: r.reason, link: issueUrl(r.issue) };
   if (done) return { ...base, group: "waiting", who: done.act === "ask" ? cfg.decisions.askable?.[done.who] ?? done.who : "You, later", line: done.act === "ask" ? "You asked. It comes back when the issue changes." : "You kept this for later. It comes back when the issue changes." };

@@ -7,7 +7,7 @@ export const LATER_MODES = ["approval", "check"];
 export const laterMode = (v) => (LATER_MODES.includes(v) ? v : "approval");
 
 // The newest approval that still stands: each person's last approve, change request or dismissal counts, and only
-// "approved" ones are kept.
+// "approved" ones are kept. tick.mjs passes the trusted logins only.
 export function standingApproval(reviews, isPerson) {
   const last = new Map();
   for (const r of reviews ?? []) if (isPerson(r.author) && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) last.set(r.author.login, r);

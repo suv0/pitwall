@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
+import { roleFor } from "../core/providers.mjs";
+import { REQUIREMENTS } from "../core/peer-route.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const checks = [];
@@ -45,8 +47,8 @@ const replies = (over = {}) => ({
   "api --paginate repos/o/r/commits": JSON.stringify({ name: "CI", status: "completed", conclusion: "success" }) + "\n",
   "api repos/o/r/commits": "",
 });
-const dry = ({ mode, over, rec = {}, control = {} } = {}) => {
-  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: root, merge: { enabled: true, ...(mode ? { laterCommits: mode } : {}) } }));
+const dry = ({ mode, over, rec = {}, control = {}, trusted = ["ann", "bob"] } = {}) => {
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: trusted, dataDir: data, checkout: root, merge: { enabled: true, ...(mode ? { laterCommits: mode } : {}) } }));
   writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { openedAt: "2026-01-01T00:00:00Z", handledAt: "2099-01-01T00:00:00Z", ...rec } } }));
   writeFileSync(join(data, "control.json"), JSON.stringify(control));
   gh.clearCalls(); gh.setReply({ reply: replies(over) });
@@ -58,6 +60,8 @@ let d = dry();
 check("T1 default: an approval on an older commit waits for a new one, no job", !d.plan.wouldStart && /waits for an approval on this commit/.test(JSON.stringify(d.plan.report)), d.plan);
 d = dry({ mode: "check" });
 check("T2 check mode: the later job is due, with the approved commit", d.plan.wouldStart?.kind === "later" && d.plan.wouldStart.approved === old && !d.calls.some((c) => c.startsWith("pr merge")), d.plan);
+d = dry({ mode: "check", trusted: [] });
+check("T2b an approval from someone outside trustedAuthors never starts it", d.plan.wouldStart?.kind !== "later", d.plan);
 d = dry({ mode: "check", over: { mergeStateStatus: "BLOCKED" } });
 check("T3 GitHub's own rules still win: blocked means wait, no job", !d.plan.wouldStart && /GitHub has not cleared/.test(JSON.stringify(d.plan.report)), d.plan);
 d = dry({ mode: "check", over: { reviewDecision: "CHANGES_REQUESTED", reviews: [rv("ann", "APPROVED", old, "2026-01-01T00:00:00Z"), rv("bob", "CHANGES_REQUESTED", old, "2026-01-02T00:00:00Z")] } });
@@ -70,6 +74,8 @@ d = dry({ mode: "check", over: { reviews: [rv("ann", "APPROVED", head, "2026-01-
 check("T7 a fold after the approval goes through the job, never the instant merge", d.plan.wouldStart?.kind === "later" && d.plan.wouldStart.folded === true, d.plan);
 d = dry({ over: { reviews: [rv("ann", "APPROVED", head, "2026-01-01T00:00:00Z")] }, rec: { lastFoldAt: "2026-01-02T00:00:00Z" } });
 check("T8 default mode keeps asking for a fresh approval after a fold", !d.plan.wouldStart && /fresh approval/.test(JSON.stringify(d.plan.report)), d.plan);
+
+check("T12 the later job is routed as builder work, never as a quick job", roleFor({ kind: "later" }) === "builder" && REQUIREMENTS.later === REQUIREMENTS.build);
 
 // ---- prompts and the brain ----
 const later = readFileSync(join(HERE, "prompts", "later.md"), "utf8"), fix = readFileSync(join(HERE, "prompts", "fix.md"), "utf8");

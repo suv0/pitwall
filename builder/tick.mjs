@@ -190,7 +190,7 @@ function finishJob(job, code) {
       ? { ...rec, status: "retry", at: now(), note: entry.note || reason, pr: result?.pr ?? rec.pr ?? null }
       : { ...rec, status: outcome, at: now(), seenUpdate, note: entry.note, tries: ok ? 0 : (same ? rec.tries ?? 0 : 0) + 1, pr: result?.pr ?? rec.pr ?? null };
     if (!retry && state.issues[j.target].tries >= MAX_TRIES) alert(`issue-${j.target}-${seenUpdate}`, `Issue ${j.target} (${j.title}) failed ${state.issues[j.target].tries} builds; it waits for an update on the issue. Last: ${entry.note || outcome}`);
-    if (!retry) try { rmSync(join(dirsOf(cfg).notes, `${Number(j.target)}.md`), { force: true }); } catch {}
+    if (!retry && result?.pr) try { rmSync(join(dirsOf(cfg).notes, `${Number(j.target)}.md`), { force: true }); } catch {}
     if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
   } else {
     const p = state.prs[j.target];
@@ -254,7 +254,8 @@ const busySlots = new Set(running.map((r) => r.slot));
 // What running jobs work on: a PR (fix, merge, held, later, a check of a fix) or an issue and the PR its build opens.
 const isBuild = (j) => j.kind === "build" || (j.kind === "check" && j.checkOf === "build");
 const runningBuilds = running.map((r) => r.j).filter(isBuild);
-const busyPr = (n, p) => running.some((r) => !isBuild(r.j) && String(r.j.target) === String(n)) || ownedByBuild(runningBuilds, n, p);
+const queued = state.checks.map((c) => ({ ...c, kind: "check", checkOf: c.kind }));
+const busyPr = (n, p) => [...running.map((r) => r.j), ...queued].some((j) => !isBuild(j) && String(j.target) === String(n)) || ownedByBuild([...runningBuilds, ...queued.filter(isBuild)], n, p);
 
 // ---- gates before anything starts --------------------------------------------------------------------------------
 const control = readControl();
@@ -445,7 +446,7 @@ function prNeeds(n, p) {
   if (judgeAgain(p, head, RULES_SIG, control.holdKeep?.[n] === head)) log(`PR ${n}: its hold was judged under older merge rules; judged again`);
   // merge.laterCommits "check": an approval on an older commit, or from before the last fold, goes to a job that reads
   // the commits since it and merges when they add nothing nobody reviewed. GitHub's own merge rules still apply.
-  const lc = cfg.merge.enabled && !stacked && !freshApproval ? laterCheck({ mode: cfg.merge.laterCommits, approval: standingApproval(pr.reviews, person), head, lastFoldAt: p.lastFoldAt }) : null;
+  const lc = cfg.merge.enabled && !stacked && !freshApproval ? laterCheck({ mode: cfg.merge.laterCommits, approval: standingApproval(pr.reviews, others), head, lastFoldAt: p.lastFoldAt }) : null;
   if (lc && pr.reviewDecision !== "CHANGES_REQUESTED" && !crBy.length && allGreen && !conflict && openThreads.length === 0) {
     const blockedPr = (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase()));
     p.wait = pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE" ? "GitHub has not cleared this merge. Check required approvals and branch rules."
@@ -540,11 +541,12 @@ function liftOnAnswer(n, i) {
     const comments = ghJson(["issue", "view", String(n), "-R", cfg.repo, "--json", "comments"]).comments ?? [];
     const events = ghJson(["api", "--paginate", "--slurp", `repos/${cfg.repo}/issues/${n}/timeline?per_page=100`]).flat();
     const take = answerLifts({ labels: i.labels, comments, events, owner: cfg.assignee, lift: cfg.holds.liftOnAnswer, blocked: cfg.blockedLabels, mark: MARK, isBot, isCiPhrase: (b) => isCiPhrase(b, cfg.ci.trigger?.comment) });
-    if (!take) return;
+    if (!take) return true;
     if (!DRY) for (const l of take) gh(["issue", "edit", String(n), "-R", cfg.repo, "--remove-label", l]);
     log(`issue ${n}: your answer is the newest comment, so ${take.join(", ")} ${DRY ? "would come" : "came"} off`);
     i.labels = i.labels.filter((l) => !take.includes(l.name));
-  } catch (e) { if (isLimitError(e)) throw e; log(`issue ${n}: could not check for your answer: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); }
+    return true;
+  } catch (e) { if (isLimitError(e)) throw e; log(`issue ${n}: could not check for your answer: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); return false; }
 }
 function nextIssue(report) {
   const first = (control.buildFirst ?? []).map(Number);
@@ -557,8 +559,7 @@ function nextIssue(report) {
   for (const i of issues.sort((a, b) => byPrio(saidOf(a), saidOf(b)))) {
     const n = i.number, rec = state.issues[n] ?? {};
     if (liftLabelsOf(i.labels, cfg.holds.liftOnAnswer).length && isTrusted(cfg, i.author?.login)) {
-      if (state.liftSeen?.[n] !== i.updatedAt) liftOnAnswer(n, i);
-      liftSeen[n] = i.updatedAt;
+      if (state.liftSeen?.[n] === i.updatedAt || liftOnAnswer(n, i)) liftSeen[n] = i.updatedAt;
     }
     const ref = new RegExp(`(#|issues/)${n}(?!\\d)`);
     const mention = open.find((p) => ref.test(`${p.title}\n${p.body}`) || new RegExp(`(^|[-/])${n}(-|$)`).test(p.headRefName));
@@ -566,6 +567,7 @@ function nextIssue(report) {
     const builtPr = rec.pr ? state.prs[rec.pr] : null;
     const reason =
       runningBuilds.some((j) => String(j.target) === String(n)) ? "being built now"
+      : queued.some((j) => isBuild(j) && String(j.target) === String(n)) ? "its committed build waits for its check"
       : !isTrusted(cfg, i.author?.login) ? `opened by ${i.author?.login ?? "unknown"}, who is not the owner or in trustedAuthors`
       : (i.labels ?? []).some((l) => blocked.includes(l.name.toLowerCase())) ? "labelled as blocked"
       : backoffFor("build", n) && !first.includes(n) ? "retry back-off after a retryable end (" + backoffFor("build", n).reason + "); waits until " + backoffFor("build", n).until
@@ -583,6 +585,7 @@ function nextIssue(report) {
     if (!reason) picks.push({ kind: "build", target: String(n), tier, title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
   }
   state.liftSeen = liftSeen;
+  state.heldRows = report.filter((r) => r.held).map(({ issue, title, reason, held, updatedAt }) => ({ issue, title, reason, held, updatedAt }));
   eligibleBuilds.push(...picks);
   return picks[0] ?? null;
 }
@@ -730,7 +733,7 @@ if (!DRY) {
 state.checkedAt = now();
 state.lastReport = report;
 // Decision briefs for held issues (decisions.on): a detached worker writes the missing ones; decided picks are sent.
-if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, report); if (sentView(cfg).some((d) => ["waiting", "sending"].includes(d.status))) kickSender(cfg); }
+if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, state.heldRows ?? []); if (sentView(cfg).some((d) => ["waiting", "sending"].includes(d.status))) kickSender(cfg); }
 if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
 if (!DRY && state.pausedUntil && Date.parse(state.pausedUntil) > Date.now()) { state.waiting = `paused until ${state.pausedUntil} (Claude usage limit)`; save(); process.exit(0); }
 state.waiting = job ? null : "nothing to start";
@@ -825,7 +828,7 @@ let header = [
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
   job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
-  job.kind === "build" && noteFor(cfg, job.target) ? `The owner's instruction for this issue, picked on the decision page (follow it unless it breaks a rule above; say in result.json note how you used it): ${noteFor(cfg, job.target).replace(/\s+/g, " ").slice(0, 600)}` : "",
+  (job.kind === "build" || job.checkOf === "build") && noteFor(cfg, job.target) ? `The owner's instruction for this issue, picked on the decision page (follow it unless it breaks a rule above; say in result.json note how you used it): ${noteFor(cfg, job.target).replace(/\s+/g, " ").slice(0, 600)}` : "",
   "",
 ].join("\n");
 const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own rules (from the owner's rules file)\n\n${read(cfg.rulesFile)}\n` : "";

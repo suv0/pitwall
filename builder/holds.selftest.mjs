@@ -28,14 +28,14 @@ const root = tempDir("holds-selftest"), data = join(root, "data"), cfgFile = joi
 mkdirSync(data, { recursive: true });
 const gh = fakeGh(root);
 const issue = { number: 5, title: "held one", updatedAt: "2026-01-03T00:00:00Z", author: { login: "me" }, labels: { nodes: [{ name: "needs-okay" }] } };
-const go = (args, { lift = ["needs-okay"], comments = [said("me", "2026-01-03T00:00:00Z")] } = {}) => {
+const go = (args, { lift = ["needs-okay"], comments = [said("me", "2026-01-03T00:00:00Z")], broken = false, keep = false } = {}) => {
   writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: join(root, "missing"), blockedLabels: ["blocked", "needs-okay"], holds: { liftOnAnswer: lift } }));
-  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
+  if (!keep) writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r" }));
   gh.clearCalls();
   gh.setReply({ reply: {
     "api graphql": { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [issue] } } } },
     "pr list": [], "repo view": { defaultBranchRef: { name: "main" } },
-    "issue view 5": { comments },
+    ...(broken ? {} : { "issue view 5": { comments } }),
     "api --paginate --slurp repos/o/r/issues/5/timeline": [[labeled("needs-okay", "2026-01-02T00:00:00Z")]],
     "issue edit 5": "",
   } });
@@ -52,7 +52,11 @@ check("T3 default: no comment or timeline is read and the issue stays held", !d.
 d = go([], { comments: [said("me", "2026-01-03T00:00:00Z"), said("ann", "2026-01-04T00:00:00Z")] });
 check("T4 someone else spoke last: the label stays", !d.calls.some((c) => c.startsWith("issue edit")), d.calls);
 
-rmDir(root);
+go([], { broken: true });
+d = go([], { keep: true });
+check("T5 a failed read is tried again on the next tick, not only after the issue changes", d.calls.some((c) => c.startsWith("issue edit 5")), d.calls);
+
+try { rmDir(root); } catch {}
 const failed = checks.filter((c) => !c.ok);
 for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `\n     got: ${JSON.stringify(c.got)?.slice(0, 800)}`}`);
 console.log(`\n${checks.length - failed.length}/${checks.length} passed`);
