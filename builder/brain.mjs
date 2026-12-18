@@ -18,6 +18,7 @@ import { loadRouteConfig } from '../core/config.mjs';
 import { routingState, pacingState, runOutCards } from '../core/route.mjs';
 import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
+import { annotate as selfHealCards, readState as selfHealState, settingsFrom as selfHealSettings } from "../core/self-heal.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { execFileSync } from "node:child_process";
@@ -50,6 +51,7 @@ const CI_KEY = "builder.ci.trigger.method";
 const CI_ROWS = ciRows({ section: "CI that didn't run", keys: { method: CI_KEY, comment: "builder.ci.trigger.comment", workflow: "builder.ci.trigger.workflow", url: "builder.ci.trigger.url", command: "builder.ci.trigger.command", wait: "builder.ci.trigger.waitMinutes" },
   setIn: "the builder's config file, ci.trigger.command, for example [\"node\", \"start-ci.mjs\", \"{pr}\"]" });
 const CATALOG = [
+  { key: "builder.selfHeal.on", section: "Self-heal", label: "Pitwall fixes its own problems", help: "A failure in Pitwall's own scripts gets one background fix job with the agent command from the config file, instead of a card for you. Switch it on, and set the command, in the builder config file (selfHeal); here you can pause and resume it.", type: "bool", default: false },
   { key: "builder.priority.urgentBeforeFixes", section: "Priorities and deadlines", label: "Urgent and Do next builds go before routine PR fixes", help: "Approved merges always go first. Off puts every PR fix before any new build.", type: "bool", default: true },
   { key: "builder.priority.dueSoonDays", section: "Priorities and deadlines", label: "Days before a deadline to warn and move it up", help: "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", type: "num", default: 3, min: 1, max: 30, unit: "days" },
   { key: "builder.caps.jobMinutes.build", section: "Builder time limits", label: "Time cap for a build", help: "A build job is stopped after this long.", type: "num", default: 90, min: 5, max: 600, unit: "min" },
@@ -76,6 +78,7 @@ function setRule(key, raw) {
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
   if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
+  if (k === "builder.selfHeal.on" && String(raw) === "true" && !cfg.selfHealConfigured) say(false, "Self-heal is switched on, and its agent command set, in the builder config file (selfHeal.on and selfHeal.command), never from the panel");
   const text = String(raw ?? "");
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
   const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
@@ -278,6 +281,7 @@ const pacingNow = cfg.router ? pacingState() : null; // the usage mode, pace and
 needsYou.push(...runOutCards(pacingNow, { memory: `${cfg.dataDir}/usage-card.json` }));
 const seatsNow = cfg.router ? seatState() : { seats: [], cards: [] }; // paid seats: no meter, a rest state, an end-of-seat reminder
 needsYou.push(...seatsNow.cards);
+try { const sh = selfHealSettings(cfg); if (sh.configured) selfHealCards(needsYou, selfHealState(cfg), { coolMs: sh.coolMs, maxTries: sh.maxTries }); } catch {} // a self-heal job's state on its card (core/self-heal.mjs)
 
 // What the running job was given (receipt.json, written by tick.mjs) and how many steering notes it has.
 const extras = (dir) => {
