@@ -71,7 +71,8 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Pitwall v__VERSION__"
           releaseBody: "Desktop updates are signed by Pitwall. Operating system signing is separate. See app/README.md for first-run instructions."
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
           releaseDraft: true
           prerelease: false
           args: --config updater.release.json ${{ matrix.args }}
