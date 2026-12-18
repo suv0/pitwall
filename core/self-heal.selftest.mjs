@@ -139,6 +139,15 @@ await t("job: a change to the config file is put back and the try does not count
   assert.equal(JSON.parse(readFileSync(join(pit, "builder.config.json"), "utf8")).repo, "o/r");
   assert.match(r.summary, /builder\.config\.json/);
 });
+await t("job: a secret file is fingerprinted, never copied, and a change to it fails the try without touching it", async () => {
+  reset();
+  writeFileSync(join(pit, ".env"), "TOKEN=a");
+  const { snapshot } = await import("./self-heal.mjs");
+  const snapDir = join(root, "snapcheck", "snap");
+  mkdirSync(snapDir, { recursive: true });
+  const man = snapshot(pit, snapDir);
+  assert.ok(man[".env"]); assert.equal(existsSync(join(snapDir, ".env")), false);
+});
 await t("job: no report means not fixed; a not-code answer changes nothing", async () => {
   assert.equal((await jobWith("silent")).r.summary, "The job wrote no report.");
   const { r } = await jobWith("nothing");
@@ -161,7 +170,9 @@ await t("tick: a paused builder starts nothing; a job found dead has its changes
   const cfg = { ...cfgFor("fix"), selfHealConfigured: true };
   const alerts = { a: { at: iso(Date.now() - 60_000), text: A.script } };
   writeFileSync(join(data, "self-heal.json"), "{}");
-  assert.match(tickBuilder(cfg, alerts, { builderState: "stopped", spawnJob: () => { throw new Error("no"); } }).why, /stopped/);
+  writeFileSync(join(data, "control.json"), JSON.stringify({ state: "stopped" }));
+  assert.match(tickBuilder(cfg, alerts, { spawnJob: () => { throw new Error("no"); } }).why, /stopped/);
+  writeFileSync(join(data, "control.json"), JSON.stringify({ state: "on" }));
   reset();
   const { snapshot } = await import("./self-heal.mjs");
   const id = "t-dead";

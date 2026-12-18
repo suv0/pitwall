@@ -115,7 +115,7 @@ export const jobDir = (cfg, id) => join(cfg.runsDir, `selfheal-${id}`);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 // One pass from the builder's tick. spawnJob is for tests; the real one starts builder/self-heal-job.mjs detached.
-export function tickBuilder(cfg, alerts, { now = Date.now(), log = () => {}, spawnJob, builderState = "on" } = {}) {
+export function tickBuilder(cfg, alerts, { now = Date.now(), log = () => {}, spawnJob } = {}) {
   const s = settingsFrom(cfg);
   if (!s.configured) return { started: null, why: "not set up" };
   mkdirSync(cfg.dataDir, { recursive: true });
@@ -132,6 +132,7 @@ export function tickBuilder(cfg, alerts, { now = Date.now(), log = () => {}, spa
   }
   const cands = candidates(alerts, { now, lookbackMs: s.lookbackMs, known: knownScripts(s.dir) });
   for (const c of cands) Object.assign(state.entries[c.key] ??= { key: c.key, sig: c.sig, tries: [] }, { text: c.text.slice(0, 1200), tokens: c.tokens, alertKey: c.alertKey });
+  const builderState = readJson(join(cfg.dataDir, "control.json"), {}).state ?? "on"; // read here: this file is off-limits to a job, tick.mjs is not
   const p = builderState !== "on" ? { why: `the builder is ${builderState}` } : pick(cands, state, { now, ...s });
   if (!p.cand) { writeState(cfg, state); return { started: null, why: p.why }; }
   const e = state.entries[p.cand.key];
@@ -172,7 +173,8 @@ export function annotate(cards, state, { now = Date.now(), coolMs = 6 * HOUR, ma
 
 // ---- The job's wrapper ----------------------------------------------------------------------------------------
 // What a job may change: the code in the Pitwall folder. Never the config, data, git or secret files, never this file.
-const CODE = /\.(mjs|cjs|js|json|md|html|css|sh|ps1|py|yml|yaml|toml|env|pem|key)$|^\.env/i;
+const CODE = /\.(mjs|cjs|js|json|md|html|css|sh|ps1|py|yml|yaml|toml)$/i;
+const SECRET = /\.(pem|key)$|^\.env/i; // fingerprinted, never copied: a change is reported and the try fails, the file is left alone
 const SKIP_DIRS = /^(\.git|node_modules|target|data|dist|build-runs|review-runs)$/i;
 // The guards (the pause rule, the panel's refusals, the test kit) and every selftest are off-limits too: a job may not
 // weaken the check that judges it.
@@ -185,7 +187,7 @@ export function codeFiles(dir, skip = []) {
       const f = join(d, x.name);
       if (skipAbs.some((p) => f === p || f.startsWith(p + sep))) continue;
       if (x.isDirectory()) { if (depth > 0 && !SKIP_DIRS.test(x.name)) walk(f, depth - 1); }
-      else if (CODE.test(x.name) && !/\.(bak|orig|rej)/.test(x.name)) out.push(f);
+      else if ((CODE.test(x.name) || SECRET.test(x.name)) && !/\.(bak|orig|rej)/.test(x.name)) out.push(f);
     }
   };
   walk(dir, 6);
@@ -198,11 +200,13 @@ export function snapshot(dir, into, skip = []) {
   for (const f of codeFiles(dir, skip)) {
     const rel = posix(relative(dir, f));
     let buf; try { buf = readFileSync(f); } catch { continue; }
-    mkdirSync(dirname(join(into, rel)), { recursive: true });
-    writeFileSync(join(into, rel), buf);
     man[rel] = sha(buf);
+    if (SECRET.test(rel.split("/").pop())) continue;
+    mkdirSync(dirname(join(into, rel)), { recursive: true });
+    copyFileSync(f, join(into, rel)); // keeps the file mode (a script or git hook stays executable)
   }
   writeFileSync(join(into, "..", "manifest.json"), JSON.stringify(man));
+  writeFileSync(join(into, "..", "head.txt"), gitHead(dir) ?? "");
   return man;
 }
 export function changedFiles(dir, man, skip = []) {
@@ -212,6 +216,7 @@ export function changedFiles(dir, man, skip = []) {
 // The snapshot goes back; the job's version is kept beside it as <file>.selfheal-rejected so nothing is lost.
 export function restore(dir, snap, rels, { keep = true } = {}) {
   for (const rel of rels) {
+    if (SECRET.test(rel.split("/").pop())) continue; // no copy was kept: never touched
     const from = join(snap, rel), to = join(dir, rel);
     try {
       if (keep && existsSync(to)) copyFileSync(to, `${to}.selfheal-rejected`);
@@ -244,9 +249,12 @@ export function verify(dir, snap, changed, checks = []) {
   }
   return failed.length ? { ok: false, why: failed.join("; "), ran } : { ok: true, ran };
 }
+export const gitHead = (dir) => { const r = spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 20_000, windowsHide: true }); return r.status === 0 ? r.stdout.trim() : null; };
+// Did the folder move to another commit during the job (an update or a git pull)? Then its changes are not only the job's.
+export const headMoved = (dir, job) => { let was = ""; try { was = readFileSync(join(job, "head.txt"), "utf8").trim(); } catch {} return !!was && gitHead(dir) !== was; };
 export function putBackDead(dir, job, skip = []) {
   const man = readJson(join(job, "manifest.json"), null);
-  if (!man) return [];
+  if (!man || headMoved(dir, job)) return [];
   const changed = changedFiles(dir, man, skip);
   restore(dir, join(job, "snap"), changed);
   return changed;
@@ -298,6 +306,9 @@ export async function runJob(cfg, id, { spawnAgent } = {}) {
   let { state: verdict, summary } = parseResult(existsSync(report) ? readFileSync(report, "utf8") : "");
   if (!existsSync(report) && code !== 0) summary = `The agent command ended with code ${code} and wrote no report.`;
   let changed = changedFiles(s.dir, man, skip);
+  if (headMoved(s.dir, dir)) { const r = done({ state: "not-fixed", summary: `${summary} The Pitwall folder was updated while the job ran, so nothing was checked or put back automatically; look at: ${changed.join(", ") || "no file"}.`.trim(), changed: [] }); return r; }
+  const secrets = changed.filter((rel) => SECRET.test(rel.split("/").pop()));
+  if (secrets.length) { verdict = "not-fixed"; summary = `${summary} A secret file changed during the job and was left as it is: ${secrets.join(", ")}.`.trim(); changed = changed.filter((r) => !secrets.includes(r)); }
   const forbidden = changed.filter((rel) => OFF_LIMITS.some((re) => re.test(rel)));
   if (forbidden.length) { restore(s.dir, snap, forbidden); changed = changed.filter((r) => !forbidden.includes(r)); if (verdict === "fixed") verdict = "not-fixed"; summary = `${summary} Changes to files a job may not touch were put back: ${forbidden.join(", ")}.`.trim(); }
   let checks = null, kept = changed;
