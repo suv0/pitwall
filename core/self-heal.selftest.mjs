@@ -5,17 +5,19 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir, rmDir, run } from "./testkit.mjs";
-import { classify, bodyOf, machineTokens, candidates, pick, settingsFrom, annotate, parseResult, runJob, tickBuilder, readState, OFF_LIMITS, DONE } from "./self-heal.mjs";
+import { classify, bodyOf, machineTokens, candidates, pick, settingsFrom, annotate, parseResult, runJob, tickBuilder, readState, OFF_LIMITS, DONE, knownScripts } from "./self-heal.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log(`ok ${name}`); };
 const H = 3600_000, now = Date.parse("2026-12-18T12:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
+const K = new Set(["shoot.mjs", "stack.mjs", "watcher.mjs"]);
 
 const A = {
   script: "PR 31 (Sales list: photo size (#22)): screenshots still needed at 1a2b3c4: shoot.mjs does not know lane extra5, so no new shots were taken.",
-  port: "Issue 40 (Payments page copy): Full stack up fails: port 3001 is taken (EADDRINUSE) and the runner gave up.",
+  port: "Issue 40 (Payments page copy): Full stack up fails: stack.mjs found port 3001 taken (EADDRINUSE) and gave up.",
+  theirs: "PR 3 (Seed data): pnpm test failed: ENOENT in scripts/seed.mjs, so the build stopped.",
   timeout: "PR 12 (Docs links): the check failed: spawnSync node ETIMEDOUT after 90 s in watcher.mjs.",
   nudge: "PR 20 (Search): approved and conflict-free, waits only on issue 19; merging before it hides the page, so nudge the owner of issue 19.",
   rereview: "PR 21 (Cart): waits only on a re-review by the reviewer who asked for changes.",
@@ -25,16 +27,21 @@ const A = {
   rounds: "PR 25 (Login): 3 fix rounds in 24 hours; waiting for you. Pending: new comment",
 };
 
-await t("machinery problems are self-fixable", () => { for (const k of ["script", "port", "timeout"]) assert.equal(classify(A[k]).verdict, "self", k); });
-await t("a person's decision is never touched, even with a script name in it", () => { for (const k of ["nudge", "rereview", "design", "money", "prod", "rounds"]) assert.equal(classify(A[k]).verdict, "owner", k); });
-await t("text without machinery words stays a card", () => assert.equal(classify("PR 9 (Thing): something odd happened.").verdict, "unknown"));
+await t("machinery problems are self-fixable", () => { for (const k of ["script", "port", "timeout"]) assert.equal(classify(A[k], K).verdict, "self", k); });
+await t("a person's decision is never touched, even with a script name in it", () => { for (const k of ["nudge", "rereview", "design", "money", "prod", "rounds"]) assert.equal(classify(A[k], K).verdict, "owner", k); });
+await t("text without one of Pitwall's own scripts stays a card, also a failure quoting the target repository's files", () => {
+  assert.equal(classify("PR 9 (Thing): something odd happened.", K).verdict, "unknown");
+  assert.equal(classify(A.theirs, K).verdict, "unknown");
+  assert.equal(classify("PR 9 (Thing): ETIMEDOUT on port 3001", K).verdict, "unknown", "error words alone are not enough");
+  assert.equal(knownScripts().has("tick.mjs"), true, "the real Pitwall folder knows its own scripts");
+});
 await t("the title never decides", () => {
   assert.equal(bodyOf(A.port).startsWith("Full stack up"), true);
-  assert.equal(classify("PR 1 (Payments: the refund design (#3)): shoot.mjs crashed with ENOENT").verdict, "self");
+  assert.equal(classify("PR 1 (Payments: the refund design (#3)): shoot.mjs crashed with ENOENT", K).verdict, "self");
 });
 await t("the signature is the machinery words, so one broken script on two PRs is one problem", () => {
   assert.deepEqual(machineTokens(bodyOf(A.script)), machineTokens(bodyOf(A.script.replace("PR 31", "PR 77").replace("1a2b3c4", "9f9f9f9"))));
-  const list = candidates({ a: { at: iso(now - 60_000), text: A.script }, b: { at: iso(now - 2 * 60_000), text: A.script.replace("PR 31", "PR 77") }, c: { at: iso(now - 3 * 60_000), text: A.nudge }, d: { at: iso(now - 13 * H), text: A.port } }, { now });
+  const list = candidates({ a: { at: iso(now - 60_000), text: A.script }, b: { at: iso(now - 2 * 60_000), text: A.script.replace("PR 31", "PR 77") }, c: { at: iso(now - 3 * 60_000), text: A.nudge }, d: { at: iso(now - 13 * H), text: A.port }, e: { at: iso(now - 60_000), text: A.theirs } }, { now, known: K });
   assert.equal(list.length, 1, "duplicates, owner cards and alerts older than 12 hours are left out");
   assert.equal(list[0].alertKey, "a");
 });
@@ -47,7 +54,7 @@ await t("settings: off by default; on only with an argument-list command from th
   assert.equal(settingsFrom({ selfHeal: { on: true, command: ["a"], dailyCap: 999, coolDownHours: 0 } }).dailyCap, 3, "out-of-range numbers fall back");
 });
 
-const cands = candidates({ a: { at: iso(now - 60_000), text: A.script } }, { now });
+const cands = candidates({ a: { at: iso(now - 60_000), text: A.script } }, { now, known: K });
 const st = (tries) => ({ entries: { [cands[0].key]: { tries } } });
 await t("limits: off, one job at a time, daily cap", () => {
   assert.equal(pick(cands, { entries: {} }, { now, on: false }).why, "off");
@@ -66,7 +73,7 @@ await t("limits: one try, a second only after the cool-down, never a third", () 
 await t("the result line and the files a job may never change", () => {
   assert.equal(parseResult("RESULT: fixed\nshoot.mjs reads lanes from its config.").summary, "shoot.mjs reads lanes from its config.");
   assert.equal(parseResult("done").state, "not-fixed");
-  for (const f of ["builder/builder.config.json", "config.json", "data/settings.json", ".env", "core/self-heal.mjs", "builder/self-heal-job.mjs", ".github/workflows/check.yml", "app/package.json"]) assert.equal(OFF_LIMITS.some((re) => re.test(f)), true, f);
+  for (const f of ["core/shoot.selftest.mjs", "builder/brain.mjs", "builder/common.mjs", "server/server.mjs", ".git/config", ".git/hooks/pre-push", "builder/builder.config.json", "config.json", "data/settings.json", ".env", "core/self-heal.mjs", "builder/self-heal-job.mjs", ".github/workflows/check.yml", "app/package.json"]) assert.equal(OFF_LIMITS.some((re) => re.test(f)), true, f);
   assert.equal(OFF_LIMITS.some((re) => re.test("core/shoot.mjs")), false);
 });
 await t("cards: running and fixed are Pitwall's; a try that did not fix it stays yours with the reason", () => {
@@ -146,9 +153,27 @@ await t("tick: not set up = nothing; set up = one job, the next pass waits for i
   const r1 = tickBuilder(cfg, alerts, { spawnJob: (id) => { started.push(id); return process.pid; } });
   const r2 = tickBuilder(cfg, alerts, { spawnJob: (id) => { started.push(id); return process.pid; } });
   assert.equal(started.length, 1); assert.ok(r1.started); assert.match(r2.why, /running/);
-  assert.equal(Object.keys(readState(cfg).entries).length, 2);
+  assert.equal(Object.keys(readState(cfg).entries).length, 1, "the port alert names stack.mjs, which is not in this Pitwall folder");
   const paused = tickBuilder({ ...cfg, selfHeal: { ...cfg.selfHeal, on: false } }, alerts, { spawnJob: () => started.push("x") });
   assert.equal(started.length, 1, "paused from the panel: no new job"); assert.ok(paused.why);
+});
+await t("tick: a paused builder starts nothing; a job found dead has its changes put back", async () => {
+  const cfg = { ...cfgFor("fix"), selfHealConfigured: true };
+  const alerts = { a: { at: iso(Date.now() - 60_000), text: A.script } };
+  writeFileSync(join(data, "self-heal.json"), "{}");
+  assert.match(tickBuilder(cfg, alerts, { builderState: "stopped", spawnJob: () => { throw new Error("no"); } }).why, /stopped/);
+  reset();
+  const { snapshot } = await import("./self-heal.mjs");
+  const id = "t-dead";
+  mkdirSync(join(runs, `selfheal-${id}`), { recursive: true });
+  snapshot(pit, join(runs, `selfheal-${id}`, "snap"), [data]);
+  writeFileSync(join(pit, "core", "shoot.mjs"), "export const lanes = ['half edited';\n");
+  const st0 = readState(cfg); st0.entries.k = { key: "k", text: A.script, tries: [{ id, at: Date.now() - 10 * 60_000, state: "running", pid: 999999 }] };
+  writeFileSync(join(data, "self-heal.json"), JSON.stringify(st0));
+  tickBuilder(cfg, {}, { spawnJob: () => 0 });
+  const tr = readState(cfg).entries.k.tries[0];
+  assert.equal(tr.state, "failed"); assert.match(tr.summary, /put back: core\/shoot\.mjs/);
+  assert.equal(readFileSync(join(pit, "core", "shoot.mjs"), "utf8"), "export const lanes = ['a'];\n");
 });
 
 // ---- The panel: it can pause and resume, never switch it on or set the command ----

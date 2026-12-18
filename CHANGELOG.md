@@ -4,7 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
-- **The builder can fix its own scripts.** Set up `selfHeal` in the builder config file and a failure in Pitwall's own machinery (a script that does not know a lane, a port that is taken, a lock that is never released) gets one background fix job with your coding agent instead of a card for you. Cards about a person's decision (a review, design, money, docs, production, a sign-in) are never touched. Every code file is copied first; a change that breaks `node --check` or a selftest, or touches a config or secret file, is put back. One job at a time, 3 a day by default, one more try after a cool-down. Off by default; Settings can pause it but never switch it on. See builder/README.md, Self-heal.
+- **The builder can fix its own scripts.** Set up `selfHeal` in the builder config file and a failure in Pitwall's own machinery (one of its own scripts named in a builder alert) gets one background fix job with your coding agent instead of a card for you. Cards about a person's decision (a review, design, money, docs, production, a sign-in) are never touched. Every code file is copied first; a change that breaks `node --check` or a selftest, or touches a config, secret, test or guard file, is put back, and so is the work of a job that dies. One job at a time, 3 a day by default, one more try after a cool-down. Off by default; Settings can pause it but never switch it on. See builder/README.md, Self-heal.
 
 - **Activity says "went wrong" only for real failures.** A job is judged by how it ended, not by words in its note. Slow answers that the controller retries by itself fold into the routine line. A card that waits for you counts as "needs you", in amber.
 

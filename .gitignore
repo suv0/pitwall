@@ -12,6 +12,7 @@ builder/data/
 
 # local backups
 *.bak-*
+*.selfheal-rejected
 
 # reviewer settings and runtime data
 reviewer.config.json
