@@ -162,7 +162,7 @@ export async function tick(cfg, { io = {}, log = () => {}, now = Date.now(), fil
   const prev = readState(file);
   const engineUp = (await (io.docker ?? docker)(["info", "--format", "{{.ServerVersion}}"], 20_000)).ok;
   const r = engineUp ? await runPass(prev.known ?? {}, io) : null;
-  const grace = now - (prev.healEndAt ?? 0) < GRACE_MS;
+  const grace = prev.status !== "broken" && now - (prev.healEndAt ?? 0) < GRACE_MS;
   const { st, action } = decide(prev, { now, engineUp, grace, healRunning: false, pass: r?.pass, on: s.heal && !prev.noDesktop, maxPerHour: s.maxPerHour, heals: prev.heals ?? [], cardAt: prev.cardAt ?? 0 });
   if (r) { st.known = r.known; st.lastPass = { at: now, ...r.pass, ports: r.results.map((x) => `${x.port} ${x.outcome}`) }; }
   if (st.status === "broken" && prev.status !== "broken") log(`docker ports: broken while the engine answers (${st.lastPass?.ports?.join(", ")})`);
