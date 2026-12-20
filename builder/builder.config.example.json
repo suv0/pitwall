@@ -37,5 +37,6 @@
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10, "stuckMinutes": 30 } },
   "board": { "on": false, "dryRun": true, "owner": "your-org", "number": 1, "ownerName": "" },
   "priority": { "source": "auto", "dueSoonDays": 3, "urgentBeforeFixes": true, "timeZone": "" },
-  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true, "laterCommits": "approval" }
+  "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true, "laterCommits": "approval" },
+  "docsFirst": { "repo": "", "base": "main" }
 }

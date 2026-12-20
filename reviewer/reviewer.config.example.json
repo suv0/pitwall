@@ -41,5 +41,6 @@
     "keyEnv": "PRMAP_API_KEY",
     "weekCapUsd": 1,
     "maxDiffChars": 60000
-  }
+  },
+  "docsFirst": { "repo": "", "base": "main" }
 }

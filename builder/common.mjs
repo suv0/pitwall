@@ -45,6 +45,8 @@ const DEFAULTS = {
   // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
   decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
+  // docsFirst.repo "owner/docs": a PR whose body waits on an open PR there ("Waits for Docs PR 12") is not merged until it merges into docsFirst.base. Empty: off.
+  docsFirst: { repo: "", base: "main" },
   // board: your rows on a GitHub Projects board follow the work (builder/board.mjs, core/project-board.mjs). Switched on,
   // and the project named, in this file only; the panel can pause it, turn the dry run off and change the pace.
   board: { on: false, dryRun: true, everyMin: 10, maxWrites: 40, owner: "", number: 0, me: "", ownerName: "" },

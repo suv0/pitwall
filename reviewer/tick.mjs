@@ -15,7 +15,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { appendLog, gh, ghJson, hasFlag, killTree, loadConfig, now, paths, pidUp, prKey, readJson, readText, runName, slash, tailText, writeJsonAtomic } from "./common.mjs";
-import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, modelFor, MAX_RETRIES, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
+import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, modelFor, MAX_RETRIES, parseRun, publishReview, reviewMode, splitVerdict, holdVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, matcher, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { readCodexWeek } from "./codexmeter.mjs";
@@ -26,6 +26,7 @@ import { builderBusy } from "../core/usage-settings.mjs";
 import { missingToolsPrompt } from "../core/providers.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { activeFocus, focusDecision, names, readFocus } from "../core/focus.mjs";
+import { docsFirstConfig, docsHold, docsOutcome, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -91,6 +92,10 @@ if (!PLAN) {
 }
 
 // ---- 1. running jobs: still going, over the limit, or done ----------------------------------------------------------
+// One docs PR, read from the configured docs repository (null when GitHub cannot show it: counts as still open).
+// A 404 is MISSING (that number holds nothing); any other failure is thrown, so a hold is never posted on a guess.
+const fetchDocsPr = (n) => { try { return ghJson(["api", `repos/${docsFirstConfig(cfg.docsFirst).repo}/pulls/${n}`]); } catch (e) { if (/HTTP 404|Not Found/i.test(String(e.stderr || e.message))) return MISSING; throw e; } };
+
 function finish(j, done) {
   const key = prKey(j.repo, j.number);
   const st = (state.prs[key] ??= {});
@@ -106,20 +111,33 @@ function finish(j, done) {
   const primary = done.primary ?? done.claude;
   const ok = primary?.reason === "ok" && parsed.result && !parsed.error;
   if (ok) {
-    const { verdict, body } = splitVerdict(parsed.result);
+    let { verdict, body } = splitVerdict(parsed.result);
     let second = null;
     if (done.codex?.reason === "ok") { const t = readText(join(j.runDir, "codex.md")).trim(); if (t && !/^nothing further\.?$/i.test(t)) second = t; }
     else if (j.codex) log(`${key}: the Codex second look did not finish (${done.codex?.reason ?? "not run"}); the review stands without it`);
-    const text = composeReview({ head: j.head, mode: j.mode, lane: j.lane, model: j.model, body, second });
+    // Docs first: a PR that waits on an open docs PR is held, and reviewed again once that docs PR is merged or closed.
+    let hold = { docs: [], holding: [], open: [], closed: [], unknown: [] };
+    if (docsFirstConfig(cfg.docsFirst).repo) {
+      try { hold = docsHold({ body: ghJson(["pr", "view", String(j.number), "-R", j.repo, "--json", "body"]).body, repo: j.repo, cfg: cfg.docsFirst, fetchPr: fetchDocsPr }); }
+      catch (e) {
+        if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: the docs check and the post wait until it refills`); return "defer"; }
+        return failed(j, st, "could not read its docs PRs", oneLine(e.message), minutes);
+      }
+    }
+    verdict = holdVerdict(verdict, hold.holding);
+    const waitOn = [...hold.open, ...hold.closed];
+    if (waitOn.length) st.docsWait = waitOn; else delete st.docsWait;
+    const text = composeReview({ head: j.head, mode: j.mode, lane: j.lane, model: j.model, body, second, hold: docsWaitLine(hold, cfg.docsFirst) });
     const file = join(j.runDir, "review.md");
     writeFileSync(file, text);
     let pub;
-    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh }); }
+    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh, since: st.docsBackAt ?? null }); }
     catch (e) {
       if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: posting waits until it refills`); return "defer"; }
       return failed(j, st, "post failed", oneLine(e.message), minutes);
     }
     st.lastHead = j.head;
+    delete st.docsBackAt;
     st.lastReview = { at: now(), verdict, lane: j.lane, mode: j.mode, model: j.model, provider: j.provider ?? null, builder: j.builder ?? "claude", file, posted: pub.posted, second: Boolean(second), minutes };
     delete st.retry;
     state.history = [{ at: now(), repo: j.repo, number: j.number, title: j.title, verdict, lane: j.lane, mode: j.mode, model: j.model, provider: j.provider ?? null, builder: j.builder ?? "claude", posted: pub.posted, file, minutes }, ...state.history].slice(0, 50);
@@ -204,7 +222,18 @@ for (const repo of cfg.repos) {
     const st = state.prs[key];
     if (state.jobs.some((j) => j.repo === repo && j.number === pr.number)) { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), why: "a review is running" }); continue; }
     if (matches(stops, repo, pr.number, pr.headRefOid) && !PLAN) { (state.prs[key] ??= {}).skipHead = pr.headRefOid; report.push({ key, why: "skipped from the panel until the next push" }); continue; }
-    const e = eligibility(pr, st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
+    // Docs first: a review held for a docs PR runs again at the same head once every docs PR it waited on is merged or closed.
+    let docsBack = false;
+    if (st?.docsWait?.length && st.lastHead === pr.headRefOid) {
+      let out = "open";
+      try { out = docsOutcome(st.docsWait, cfg.docsFirst, fetchDocsPr); } catch (e) { limitStop(e); }
+      if (out === "closed" && !matches(first, repo, pr.number, pr.headRefOid) && !anywayFor(repo, pr.number, pr.headRefOid)) { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), ok: false, why: `docs PR ${st.docsWait.join(", ")} was closed without merging: the review stays held; waits for you` }); continue; }
+      docsBack = out === "merged" || out === "closed";
+    }
+    // The time the wait ended stays the same across retries of the re-review, so a post that reached GitHub on an earlier
+    // try is still found (publishReview since) and never sent twice; a review held before that time does not count.
+    if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is merged or picked anyway; reviewed again`); st.lastHead = null; delete st.docsWait; st.docsBackAt = now(); }
+    const e = eligibility(pr, docsBack ? { ...st, lastHead: null } : st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
     const author = String(pr.author?.login ?? pr.author ?? "");
     const fd = e.ok ? focusDecision({ focus, author, pickedAt: pickedAt(repo, pr.number, pr.headRefOid) }) : { ok: true };
     report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author, ok: e.ok && fd.ok, why: fd.ok ? e.why : fd.why, ...(fd.ok ? {} : { paused: "focus" }) });

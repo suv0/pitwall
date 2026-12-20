@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULTS, loadConfig, pidUp } from "./common.mjs";
 import { killCommandTree } from "../builder/common.mjs";
-import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, MARK, MAX_RETRIES, modelFor, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
+import { backoffMin, codexDecision, composeReview, eligibility, holdVerdict, mapDecision, MARK, MAX_RETRIES, modelFor, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { parseCodexWeek } from "./codexmeter.mjs";
@@ -126,6 +126,14 @@ check("a previous post on this commit is reconciled", publishReview({cfg:{post:t
   ghFn:args => args.includes("--slurp") ? JSON.stringify([[{user:{login:"owner"},commit_id:head,state:"COMMENTED",body:MARK}]]) : ghFn(args)
 }).posted && calls.length === 1);
 calls.length=0;
+{
+  const earlier = [[{user:{login:"owner"},commit_id:head,state:"COMMENTED",body:MARK,submitted_at:"2026-01-01T00:00:00Z"}]];
+  const posts = [];
+  const g2 = args => args.includes("--slurp") ? JSON.stringify(earlier) : (args.includes("event=COMMENT") && posts.push(args), ghFn(args));
+  check("51d docs first: a review held earlier on this commit does not stop the new review from posting", publishReview({cfg:{post:true},repo:"o/r",number:7,head,file:"review.md",ghFn:g2,since:"2026-01-02T00:00:00Z"}).why === "posted as a comment" && posts.length === 1);
+  check("51e a post from this same run is still reconciled, not sent twice", publishReview({cfg:{post:true},repo:"o/r",number:7,head,file:"review.md",ghFn:g2,since:"2025-12-31T00:00:00Z"}).why === "already posted for this commit" && posts.length === 1);
+}
+calls.length=0;
 const dflt = loadConfig(join(dir, "does-not-exist.json"));
 check("45 default config: dry run, nothing reviewed without trustedAuthors, Codex and PR map off", dflt.post === false && dflt.trustedAuthors.length === 0 && dflt.codex.enabled === false && dflt.prmap.enabled === false && dflt.router === false);
 let r = publishReview({ cfg: dflt, repo: "o/r", number: 7, file: "review.md", ghFn });
@@ -140,6 +148,8 @@ const loaded = loadConfig(join(dir, "c", "r.json"));
 check("49 config: a string 'true' is not true, bad repo names are dropped, logins are lower-cased", loaded.post === false && loaded.repos.join() === "o/r" && loaded.trustedAuthors.join() === "alice", loaded);
 const rv = composeReview({ head: "abcdef1234", mode: "delta", lane: "light", model: "sonnet", body: "Body", second: "Extra" });
 check("50 the saved review names the head, mode, lane, a second-look section and the marker", /abcdef1/.test(rv) && /changes since the last review/.test(rv) && /## Second look/.test(rv) && rv.trim().endsWith(MARK), rv);
+check("51b docs first: an open docs PR turns a good verdict into HOLD, BLOCKERS stays", holdVerdict("LOOKS_GOOD", [12]) === "HOLD" && holdVerdict("CONCERNS", [12]) === "HOLD" && holdVerdict("BLOCKERS", [12]) === "BLOCKERS" && holdVerdict("LOOKS_GOOD", []) === "LOOKS_GOOD");
+check("51c docs first: a held review says so above the findings", /^\*\*Automated review[^\n]*\n\n> \*\*Hold:\*\* waits for PR 12/.test(composeReview({ head: "a", mode: "full", lane: "light", model: "m", body: "Body", hold: "waits for PR 12 in acme/docs (docs first) to merge into main" })) && !/Hold/.test(composeReview({ head: "a", mode: "full", lane: "light", model: "m", body: "Body" })));
 check("51 an over-long review is cut under GitHub's limit and keeps the marker", composeReview({ head: "a", mode: "full", lane: "light", model: "m", body: "x".repeat(70000) }).length < 65000);
 
 // ---- a used-up GitHub limit pauses the tick (fake gh, no real GitHub, no claude job) ----
@@ -303,6 +313,29 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   const tickView = run(join(dirname(runner), "brain.mjs"), ["--json", "--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
   const saved = JSON.parse(tickView.out).extra.verdicts[0];
   check("P4b a saved verdict is not a posted GitHub event", saved?.posted === false && saved.event === "SAVED" && saved.verdict === "CONCERNS", saved);
+  { // Docs first in finish(): the real tick consumes a finished review of a PR whose docs PR is open, merged, or unreadable.
+    const docsCfg = { repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: false, docsFirst: { repo: "o/docs", base: "main" } };
+    const finishWith = (name, docsReply, fail = {}) => {
+      const done = runPeer(name);
+      writeFileSync(cfgFile, JSON.stringify(docsCfg));
+      writeFileSync(join(data, "state.json"), JSON.stringify({ jobs: [{ repo: "o/r", number: 11, head: "abc1234", lane: "light", mode: "full", provider: "test-cli", builder: "cli", model: "peer-model", runDir: done.runDir, startedAt: new Date().toISOString(), minutes: 1 }] }));
+      gh.setReply({ fail, reply: { "pr list": [], "pr view": { body: "Adds the export.\n\nWaits for Docs PR 12" }, "api repos/o/docs/pulls/12": docsReply } });
+      const t = run(join(dirname(runner), "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+      const s = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+      return { t, s, text: (() => { try { return readFileSync(join(done.runDir, "review.md"), "utf8"); } catch { return ""; } })() };
+    };
+    const held = finishWith("docs-open", { state: "open", merged_at: null, base: { ref: "main" } });
+    const shut = finishWith("docs-closed", { state: "closed", merged_at: null });
+    check("D5b docs first: a docs PR already closed when the review finishes is kept as the wait too", shut.s.history?.[0]?.verdict === "HOLD" && shut.s.prs?.["o/r#11"]?.docsWait?.[0] === 12, { shut });
+    check("D5 docs first: an open docs PR makes the finished review HOLD, says so, and remembers the wait", held.t.code === 0 && held.s.history?.[0]?.verdict === "HOLD" && held.s.prs?.["o/r#11"]?.docsWait?.[0] === 12 && /> \*\*Hold:\*\* waits for PR 12 in o\/docs/.test(held.text), { held });
+    const inDocs = finishWith("docs-merged", { state: "closed", merged_at: "2026-01-02T00:00:00Z", base: { ref: "main" } });
+    check("D6 docs first: once the docs PR is merged the verdict stands and no wait is kept", inDocs.s.history?.[0]?.verdict === "CONCERNS" && !inDocs.s.prs?.["o/r#11"]?.docsWait && !/Hold/.test(inDocs.text), { inDocs });
+    const unread = finishWith("docs-unread", {}, { "api repos/o/docs/pulls/12": "gh: HTTP 502: Bad Gateway" });
+    check("D7 docs first: a docs PR GitHub would not show fails the run for a retry; no hold is posted on a guess", unread.s.prs?.["o/r#11"]?.retry && !unread.s.history?.some((h) => h.number === 11 && h.verdict === "HOLD"), { unread });
+    writeFileSync(join(data, "state.json"), JSON.stringify({ lastReport: [{ key: "o/r#11", ok: false, author: "alice", head: "abc1234", why: "docs PR 12 was closed without merging: the review stays held; waits for you" }] }));
+    const view = JSON.parse(run(join(dirname(runner), "brain.mjs"), ["--json", "--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") })).out || "{}");
+    check("D8 a closed docs PR shows as waiting for you on the panel", JSON.stringify(view).includes("closed without merging: the review stays held until you decide"), view.team ?? view);
+  }
   writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, post: false, router: true, claudeCommand: "pitwall-no-claude-selftest" }));
   writeFileSync(routeFile, JSON.stringify({ providers: [peer], roles: { reviewer: { provider: "test-cli", model: "peer-model" } } }));
   const pipelinePr = { number: 9, title: "Small change", author: { login: "alice" }, isDraft: false, headRefOid: "abc2345", updatedAt: "2026-01-01T00:00:00Z", labels: [] };
@@ -324,6 +357,28 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   rmDir(root);
 }
 
+{ // Docs first in the real tick (fake gh, --plan): a review held for an open docs PR is not run again at the same head; it is once the docs PR merges.
+  const root = tempDir("rv-docs"), data = join(root, "data"), cfgFile = join(root, "reviewer.json");
+  mkdirSync(data, { recursive: true });
+  writeFileSync(cfgFile, JSON.stringify({ repos: ["o/r"], trustedAuthors: ["alice"], dataDir: data, docsFirst: { repo: "o/docs", base: "main" } }));
+  const g = fakeGh(root), TICK = join(dirname(fileURLToPath(import.meta.url)), "tick.mjs"), env = g.env({ PITWALL_DATA: join(root, "pitwall") });
+  const h = "d0c5d0c5d0", pr = { number: 3, title: "t", author: { login: "alice" }, isDraft: false, headRefOid: h, updatedAt: "2026-01-01T00:00:00Z", labels: [], url: "u" };
+  const plan = (docs) => {
+    writeFileSync(join(data, "state.json"), JSON.stringify({ prs: { "o/r#3": { lastHead: h, docsWait: [12], lastReview: { verdict: "HOLD" } } } }));
+    g.setReply({ reply: { "pr list": [pr], "api repos/o/docs/pulls/12": docs, "pr view": { files: [{ path: "a.js", additions: 3, deletions: 1 }] }, "pr diff": "diff --git a/a.js b/a.js\n+x\n" } });
+    const t = run(TICK, ["--config", cfgFile, "--plan"], env);
+    try { return JSON.parse(t.out.slice(t.out.indexOf("{"))).report.find((x) => x.key === "o/r#3"); } catch { return { t }; }
+  };
+  const open = plan({ state: "open", merged_at: null, base: { ref: "main" } });
+  check("D1 docs first: while the docs PR is open the held head is not reviewed again", open?.ok === false && /already reviewed/.test(open.why), open);
+  const merged = plan({ state: "closed", merged_at: "2026-01-02T00:00:00Z", base: { ref: "main" } });
+  check("D2 docs first: once the docs PR merges the same head is reviewed again", merged?.ok === true, merged);
+  const closed = plan({ state: "closed", merged_at: null });
+  check("D3 docs first: a docs PR closed without merging does not pay for a review that would only hold again; it waits for you", closed?.ok === false && /closed without merging.*waits for you/.test(closed.why), closed);
+  const state = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+  check("D4 a plan run changes nothing it saved", state.prs["o/r#3"].lastHead === h && state.prs["o/r#3"].docsWait?.[0] === 12, state.prs["o/r#3"]);
+  rmDir(root);
+}
 rmSync(dir, { recursive: true, force: true });
 let failed = 0;
 for (const c of checks) { if (!c.ok) failed++; console.log(`${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : `\n     got ${JSON.stringify(c.got)}`}`); }
