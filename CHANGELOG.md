@@ -6,6 +6,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 - **Your rows on a GitHub Projects board stay current.** Set up `board` in the builder config file and the builder writes Status, Blocked and Next action on the board rows assigned to you, from what it already knows: a draft PR is In progress, a PR ready for review is In review, a merged PR or a closed issue is Done, a hold label sets Blocked, and Next action says in one sentence what happens next. It never undoes a person's change, never touches Done or Ready for QA, and writes no other field. The board's Priority, Due date and Target release now count in the build order. Off by default and a dry run first; see builder/README.md, Project board.
 
+- Builder and Reviewer retry temporary provider overloads automatically. A busy provider waits five minutes when it gives no reset time. Other eligible providers can keep working.
+
 - **The starter builder can run several jobs at once.** List one extra clone per extra job in `parallel.checkouts` and raise Jobs at once in Settings. A job beside running ones starts only while a clone is free and the CPU is under the limit; two jobs never touch the same PR or issue. One job remains the default.
 
 - **The starter builder writes decision briefs.** With `decisions.on` in the builder config, each issue held by a label gets a brief from a read-only agent you choose, checked before it shows: quotes must stand in your files, only listed people can be asked, and anything live or about money is never a clear answer. The decide buttons, Build all and Your decisions now work with the starter builder; choices are sent in the background. Off by default.
@@ -47,6 +49,8 @@ What changed in each release. Installers for every version are on the [Releases]
   - Keyboard: Left, Right, Home and End. On a phone the tabs scroll sideways with a fade at the edge, stick under the header and are 44 px tall. The 10 second refresh never changes the tab, the scroll, what is open or what you typed.
   - On a phone, Team rows are a tidy grid with Focus on the right, and "No jobs yet" is one line.
   - The reasons, and the sources they come from, are in [docs/panel-design.md](docs/panel-design.md), "Sections inside a page".
+
+- **Starter builder: PRs don't stay stuck.** A PR that other PRs wait on is fixed first. A PR whose red checks come from the base branch waits for the PR that repairs it, then takes the base branch in and starts CI again, with no model job. The wait for CI counts from the commit, and a fix round that found nothing to do is free. A PR that has not moved for 2 hours gets a card (a day when it waits on people, another PR or running CI; never for an approval). With `stuck.unstick` on in the builder's config file (off by default), a job looks into it, and fixes it or leaves options to pick from.
 
 ## 2.31.0
 

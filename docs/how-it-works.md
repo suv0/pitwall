@@ -91,6 +91,8 @@ Background jobs also run without Claude's advisor tool, except on critical work 
 
 The Overview checks Docker, the build stack, the review base, the watch keeper, CI, the phone door and so on. The brain says which checks exist. When all are fine this is one line, "7 checks fine", which you can open. A broken check gets its own row: what is wrong, what it means for your work, and the button or link that helps.
 
+When a provider reports a quota limit or overload, Builder and Reviewer keep the work queued. They wait for the reported reset plus one minute, or five minutes if there is no usable reset time. A later failure cannot shorten an existing wait. With routing enabled, another eligible provider can take the work on the next tick. Pause, Stop, pinned providers and required checks still apply.
+
 ## Auto reviews
 
 The Reviews page is for the review watcher: its switch on top, then three tabs, **Now** (running, your picks, waiting, and a box to add a PR), **Team** and **History** (review history and the scorecard). About every five minutes it looks at your repositories. A PR is reviewed when:

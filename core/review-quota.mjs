@@ -16,12 +16,13 @@ export function providerReset(log, now = Date.now()) {
     }
     const err = msg.error && typeof msg.error === 'object' ? msg.error : msg;
     if (![msg.api_error, err.api_error, err.code, err.type, err.error].some(
-      c => c === 'usage_limit_reached' || c === 'rate_limit_error')) continue;
+      c => c === 'usage_limit_reached' || c === 'rate_limit_error' || c === 'overloaded_error')) continue;
     if (/hit your Fable limit/i.test(msg.result ?? '')) return null;
     const raw = err.resets_at ?? err.resetsAt ?? msg.resetsAt ?? rejected?.resetsAt;
     const n = Number(raw);
     const reset = n < 1e10 ? n * 1000 : n;
-    refusal = reset > now && reset <= now + 32 * 86400000 ? reset + 60000 : now + 300000;
+    const until = reset > now && reset <= now + 32 * 86400000 ? reset + 60000 : now + 300000;
+    refusal = Math.max(refusal ?? 0, until);
   }
   return refusal ?? null;
 }

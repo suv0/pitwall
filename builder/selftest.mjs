@@ -371,6 +371,25 @@ check("O8h a queued check waits for its named checker", checker.route?.hold && c
 writeFileSync(join(data, "state.json"), JSON.stringify({ ...quotaState, job: { ...quotaState.job, builder: "cli", provider: "codex" } }));
 run(TICK, ["--config", cfgFile], quotaEnv);
 const cliQuota = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
+{
+  const runLimited = (error, providerPauses = {}) => {
+    writeFileSync(otherRun.logFile, JSON.stringify({type:"error",error}) + '\n{"type":"runner_exit","code":1}\n');
+    writeFileSync(join(data,"state.json"),JSON.stringify({...quotaState,providerPauses}));
+    const tick = run(TICK, ["--config",cfgFile],quotaEnv);
+    check("provider failure tick exits cleanly",tick.code===0,tick.code);
+    return JSON.parse(readFileSync(join(data,"state.json"),"utf8"));
+  };
+  const later = new Date(Date.now()+3600000).toISOString();
+  const busy = runLimited({type:"overloaded_error"});
+  check("temporary overload waits only on the provider",Date.parse(busy.providerPauses?.main)>Date.now() && !busy.history.length && !busy.pausedUntil,busy);
+  const again = runLimited({code:"rate_limit_error",resetsAt:Date.now()+100000},{main:later});
+  check("parallel failures retain the later reset",again.providerPauses?.main===later && !again.history.length,again);
+  const controlFile=join(data,"control.json"), before=readFileSync(controlFile,"utf8");
+  writeFileSync(controlFile,JSON.stringify({state:"paused",stoppedAt:new Date(Date.now()+1000).toISOString()}));
+  const stopped = runLimited({code:"usage_limit_reached",resetsAt:Math.floor(Date.now()/1000)+600});
+  check("Stop wins over a quota failure",stopped.history[0]?.outcome==="stopped" && !stopped.providerPauses?.main,stopped);
+  writeFileSync(controlFile,before);
+}
 check("O8i a routed CLI with an explicit quota reset cools only that provider",
   Date.parse(cliQuota.providerPauses?.codex) > Date.now() && !cliQuota.history.length && !cliQuota.retry["build:4"], cliQuota);
 writeFileSync(join(data, "state.json"), JSON.stringify(paused));

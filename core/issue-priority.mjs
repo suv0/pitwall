@@ -99,9 +99,14 @@ export function compareIssues(ctx) {
 }
 // One number for all the builder's work, so the starter and the panel can't disagree. Lower goes first: merges, then
 // Do next and urgent (a PR of that issue before a new build), then fixes on open PRs, then the other builds.
-export function workKey(kind, tier, { urgentBeforeFixes = true } = {}) {
+// waiting: how many open PRs wait on this one. It goes after Do next and urgent work, before every other job.
+// unstick: a job for a jammed PR. It goes before new builds, Do next ones too: it is capped per day, and a long row of
+// queued builds would otherwise hold it for hours.
+export function workKey(kind, tier, { urgentBeforeFixes = true, waiting = 0, unstick = false } = {}) {
   if (["merge", "fold"].includes(kind)) return 0;
+  if (unstick) return 10.5;
   const build = kind === "build";
+  if (waiting > 0 && !build && tier > 1) return 22 - Math.min(waiting, 50) / 100;
   return urgentBeforeFixes && tier <= 1 ? 10 + tier * 2 + (build ? 1 : 0) : (build ? 40 : 20) + tier;
 }
 export function whyNext(item, ctx) {

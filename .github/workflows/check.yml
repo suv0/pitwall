@@ -72,6 +72,8 @@ jobs:
         run: node --test builder/draft-delivery.selftest.mjs builder/review-delivery.selftest.mjs builder/review-delivery-queue.selftest.mjs builder/pr-setup.selftest.mjs
       - name: Builder selftest
         run: node builder/selftest.mjs
+      - name: PRs that stop moving (order, base fixes, the alarm, unstick jobs and their options)
+        run: node --test builder/never-stuck.selftest.mjs
       - name: Commits after an approval and holds judged again
         run: node builder/merge-check.selftest.mjs
       - name: Fix jobs attach the evidence they were asked for

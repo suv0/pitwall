@@ -3,6 +3,7 @@
 //
 //   build  an issue assigned to you (with the configured label) that no open PR mentions: implement, open a PR
 //   fix    an open PR of yours with unresolved review threads, new comments or failing checks
+//          (with stuck.unstick on, also a PR that has not moved for hours: find out why, fix it or leave options)
 //   merge  optional (merge.enabled): approved on the current head, every check green, no open thread
 //   held   optional (merge.whenHeld "ai"): approved and green, but a change request still stands after a fix try:
 //          Claude judges the held point; small = tracking issue + comment + dismiss + merge, major = a card for you
@@ -30,6 +31,9 @@ import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
+import { approvalSurvivesUpdate } from "../core/pr-continuity.mjs";
+import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor } from "./wake.mjs";
+import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, trackJam } from "./jam.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
 import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
@@ -124,11 +128,30 @@ const backoffFor = (kind, target) => { const r = state.retry[kind + ":" + target
 function undoStart(j) {
   const p = state.prs[j.target];
   if (j.kind !== "fix" || !p) return;
+  if (j.unstick && j.checked) return; // the job itself ran; only its check is tried again
+  if (j.unstick) { p.unstuck = (p.unstuck ?? []).filter((u) => u.at !== j.unstick); return; } // it took no fix round
   if (j.failing && p.failHead === j.head) delete p.failHead;
   if (j.conflict && p.conflictHead === j.head) delete p.conflictHead;
+  freeRound(j);
+}
+function freeRound(j) {
   const r = state.rounds[j.target] ?? [];
   const i = r.map((x) => x.head).lastIndexOf(j.head);
   if (i >= 0) r.splice(i, 1);
+}
+// An unstick job ended: it moved the PR, named the PR this one waits for, or left options for a card (jam.mjs). It has its
+// own caps, so it counts as no try and no fix round, and news on the PR stays news.
+function finishUnstick(p, j, result, outcome, note) {
+  const ended = ["fixed", "nothing-to-do"].includes(outcome), options = choiceFrom(result, j.head);
+  if (j.chosen) p.choiceDone = j.chosen.at;
+  if (options || ended) p.choice = options; // a pick that failed leaves its options on the card, to pick again
+  const on = outcome === "nothing-to-do" && !options ? waitsFor(result, j.target)[0] : null;
+  p.waitsOn = on ? { n: on, head: j.head } : null;
+  p.unstuckNote = { head: j.head, text: note || outcome, failed: !ended };
+  // Not p.fixedHead: that mark lets a held merge be judged (merge.whenHeld), which only a real fix round may open.
+  if (ended) p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null;
+  if (result?.branch) p.branch = result.branch;
+  log(`PR ${j.target}: the unstick job ${options ? `left ${options.length} options for you: ${options.question}` : on ? `found that it waits for PR ${on}` : `ended ${outcome}`}`);
 }
 
 function finishJob(job, code) {
@@ -140,30 +163,19 @@ function finishJob(job, code) {
   if (advice && ["received","skipped","failed","timeout","oversize"].includes(advice.state))
     log("Guidance for " + (j.target ?? j.number) + " from " + oneLine(String(advice.provider)) + " " + oneLine(String(advice.model)) + " " + advice.state);
   observeClaude(routeConfig, j.provider, tail);
-  const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
+  const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
   const provider = peers && (j.provider || j.account);
   const cli = ["other", "cli"].includes(j.builder);
-  // Only a structured CLI quota error with its own reset can suppress target-level retries.
-  const cliReset = cli && provider && tail.split(/\r?\n/).reduce((found, line) => {
-    if (!line.includes("usage_limit_reached")) return found;
-    try {
-      const value = JSON.parse(line);
-      const err = value.error === "usage_limit_reached" ? value : value.error;
-      return err?.code === "usage_limit_reached" || err?.type === "usage_limit_reached" || err === value
-        ? (err.resetsAt ?? err.resets_at ?? found) : found;
-    } catch { return found; }
-  }, null);
-  const reset = cli ? cliReset : Number(limit?.[1] ?? limit?.[2]);
-  const managedReset = routeConfig?.autoDir && providerReset(tail);
-  if (!result && (managedReset || (Number.isFinite(reset) && reset * 1000 > Date.now() && reset < 1e10))) {
-    const until = new Date(managedReset || reset * 1000 + 60_000).toISOString();
+  const reset = !stopped && !result && (provider || !cli) && providerReset(tail);
+  if (reset) {
+    const prior = Date.parse(provider ? state.providerPauses?.[provider] : state.pausedUntil);
+    const until = new Date(Math.max(prior || 0, reset)).toISOString();
     if (provider) (state.providerPauses ??= {})[provider] = until;
     else state.pausedUntil = until;
-    log(`${j.kind} ${j.target}: ${provider || "Claude"} paused until ${until}, not counted as a try [retryable: Claude usage limit]`);
+    log(`${j.kind} ${j.target}: ${provider || "Claude"} unavailable until ${until}, not counted as a try [retryable: provider limit]`);
     undoStart(j);
     return;
   }
-  const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
   const outcome = tokenOf(result?.outcome ?? (stopped ? "stopped" : code === "timeout" ? "timeout" : "failed"));
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
   // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.
@@ -179,7 +191,7 @@ function finishJob(job, code) {
   // checkedBy: committed work waits for its check job; a finished check (unless it retries) leaves the queue.
   if (j.checked && !retry) state.checks = state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target)));
   if (j.checkBy && !j.checked && outcome === "committed" && !retry) {
-    state.checks = [...state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target))), { kind: j.kind, target: j.target, title: j.title, size: j.size ?? null, checkout: j.checkout ?? null, branch: result?.branch ?? j.branch ?? null, head: j.head ?? null, issueUpdatedAt: j.issueUpdatedAt ?? null, madeBy: `${j.provider}/${j.model}`, madeRun: j.runDir, checkBy: j.checkBy, at: now() }];
+    state.checks = [...state.checks.filter((c) => !(c.kind === j.kind && String(c.target) === String(j.target))), { kind: j.kind, target: j.target, title: j.title, size: j.size ?? null, checkout: j.checkout ?? null, branch: result?.branch ?? j.branch ?? null, head: j.head ?? null, issueUpdatedAt: j.issueUpdatedAt ?? null, madeBy: `${j.provider}/${j.model}`, madeRun: j.runDir, checkBy: j.checkBy, at: now(), red: j.red ?? [], ...(j.unstick ? { unstick: j.unstick, chosen: j.chosen ?? null } : {}) }];
     log(`${j.kind} ${j.target}: ${j.provider} committed on ${result?.branch ?? j.branch ?? "its branch"}; ${j.checkBy.accountLabel ?? j.checkBy.provider} ${j.checkBy.model} checks it before it is pushed`);
   }
   const entry = { at: now(), kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, outcome, class: cls, reason, pr: result?.pr ?? null, note: oneLine(result?.note), minutes, log: j.log, ...(j.checked ? { checked: j.checked } : {}) };
@@ -200,8 +212,11 @@ function finishJob(job, code) {
     if (result?.pr) state.prs[result.pr] ??= { issue: Number(j.target), title: j.title, branch: result.branch ?? null, openedAt: j.startedAt, handledAt: j.startedAt };
   } else {
     const p = state.prs[j.target];
+    if (p) p.jobEndedAt = now();
     if (retry) undoStart(j);
-    if (p && !retry) {
+    if (p && !retry && j.unstick && outcome === "committed" && !j.checked) { /* its check job ends it */ }
+    else if (p && !retry && j.unstick) finishUnstick(p, j, result, outcome, entry.note);
+    else if (p && !retry) {
       p.handledAt = j.startedAt; // everything that landed after the job STARTED is still news
       const key = `${j.kind}:${j.head}`;
       p.tries = { n: p.triesKey === key ? p.tries?.n ?? 0 : 0 };
@@ -209,6 +224,12 @@ function finishJob(job, code) {
       p.triesKey = key;
       if (p.tries.n >= MAX_TRIES) alert(`tries-${j.kind}-${j.target}-${String(j.head).slice(0, 7)}`, `PR ${j.target} (${j.title}): the ${j.kind} job failed ${p.tries.n} times on this head and stopped. Last: ${entry.note || outcome}`);
       if (["fixed", "nothing-to-do"].includes(outcome)) p.fixedHead = j.head;
+      if (j.kind === "fix" && ["fixed", "nothing-to-do"].includes(outcome)) p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null; // red checks another PR repairs; a job for something else keeps it
+      // A round that found nothing to do is no fix round; at most fixRoundsPer24h of them a day, so jobs can't wake each other for ever.
+      if (j.kind === "fix" && outcome === "nothing-to-do") {
+        p.freeRounds = (p.freeRounds ?? []).filter((at) => Date.now() - Date.parse(at) < DAY_MS);
+        if (p.freeRounds.length < MAX_ROUNDS_24H) { p.freeRounds.push(now()); freeRound(j); }
+      }
       // A held job runs once per head. Merged: done. Anything else leaves a Needs you card with the held point.
       if (j.kind === "held") {
         if (j.track) p.holdTrackTried = j.head; else { p.holdJudgedHead = j.head; p.holdRules = j.rules ?? null; }
@@ -298,7 +319,11 @@ function ciNudge(n, p, pr, head) {
   const t = cfg.ci.trigger ?? {}, method = normMethod(t.method), word = METHOD_WORD[method];
   const waitMin = Math.max(1, Number(t.waitMinutes) || 10);
   if (method === "off" || pr.isDraft || pr.mergeable === "CONFLICTING") return null;
-  if (p.ciSeen?.head !== head) p.ciSeen = { head, at: now() };
+  if (p.ciSeen?.head !== head) {
+    let made = null; // the wait counts from the commit, not from the first tick that saw it
+    try { made = ghJson(["api", `repos/${cfg.repo}/commits/${head}`]).commit.committer.date; } catch (e) { if (isLimitError(e)) throw e; }
+    p.ciSeen = { head, at: pushedAt(made, p.notBefore) };
+  }
   const done = p.ciTrigger?.head === head ? p.ciTrigger : null;
   if (done) {
     if (done.error) return `the CI trigger (${done.word ?? word}) failed at ${hhmm(done.at)}: ${done.error}`;
@@ -364,7 +389,7 @@ function realChecks(all) {
 // The repository's default branch, read once when first needed (the PR checks run before the job setup below).
 let mainBranchName = null;
 const mainBranch = () => { if (mainBranchName) return mainBranchName; try { mainBranchName = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch { return "main"; } return mainBranchName; };
-const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergeStateStatus,mergedAt,closedAt,statusCheckRollup,reviews,comments,labels";
+const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergeStateStatus,mergedAt,closedAt,statusCheckRollup,reviews,comments,labels,author,createdAt";
 const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TRIES;
 function fixCapped(n, p, need) {
   const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
@@ -372,6 +397,101 @@ function fixCapped(n, p, need) {
   p.wait = `${MAX_ROUNDS_24H} fix rounds in 24 h, waiting for a person`;
   alert(`rounds-${n}-${now().slice(0, 10)}`, `PR ${n} (${need.title}): ${MAX_ROUNDS_24H} fix rounds in 24 hours; waiting for you. Pending: ${need.why}`);
   return null;
+}
+
+// ---- red checks that come from the base branch (wake.mjs) ----
+const cached = (f) => { const seen = new Map(); return (...a) => { const k = a.join(" "); if (!seen.has(k)) seen.set(k, f(...a)); return seen.get(k); }; }; // one GitHub call per question per tick
+// GitHub's "there is no such thing" is an answer (other); every other failure is thrown and asked again next tick.
+const orNone = (f, other) => { try { return f(); } catch (e) { if (/HTTP 404|Not Found|Could not resolve to/i.test(String(e.stderr || e.message))) return other; throw e; } };
+const pull = cached((x) => orNone(() => ghJson(["api", `repos/${cfg.repo}/pulls/${x}`]), { state: "none" }));
+const holds = cached((sha, ref) => orNone(() => ghJson(["api", `repos/${cfg.repo}/compare/${sha}...${encodeURIComponent(ref)}?per_page=1`]).merge_base_commit.sha === sha, null));
+const parentOf = cached((branch) => ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--head", branch, "--limit", "20", "--json", "number,isCrossRepository"]).find((b) => b.isCrossRepository === false)?.number ?? null);
+const CLOSERS_Q = "query($o:String!,$r:String!,$i:Int!){repository(owner:$o,name:$r){issue(number:$i){closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number state}}}}}";
+const closersOf = cached((i) => (orNone(() => ghJson(["api", "graphql", "-f", `query=${CLOSERS_Q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `i=${i}`]), {}).data?.repository?.issue?.closedByPullRequestsReferences?.nodes ?? []).filter((x) => x.state !== "CLOSED").map((x) => x.number));
+
+// Where the PRs a job named stand for this branch: { do: "wait" | "update", prs, on } or null (nothing to wait for).
+function baseStand(n, cause, base, head) {
+  const prs = [...new Set([...cause.prs, ...cause.issues.flatMap((i) => closersOf(i))])].filter((x) => x !== Number(n)).slice(0, 5);
+  const parent = base === mainBranch() ? null : parentOf(base);
+  return baseFix(prs.map((x) => {
+    const j = pull(x), st = j.merged_at ? "merged" : j.state;
+    if (!["open", "merged"].includes(st)) return { n: x, state: st };
+    if (st === "open") return { n: x, state: st, base: j.base.ref === base || parent ? base : j.base.ref };
+    if (j.base.ref === base) return { n: x, state: st, base, contained: holds(j.merge_commit_sha, head) };
+    if (!parent) return { n: x, state: st, base: j.base.ref };
+    // A stacked PR gets the fix through its parent's branch, once that branch holds it.
+    if (holds(j.merge_commit_sha, head)) return { n: x, state: st, base, contained: true };
+    return holds(j.merge_commit_sha, base) ? { n: x, state: st, base, contained: false } : { n: x, state: "open", base, via: parent };
+  }), base);
+}
+// Would GitHub keep the approval when the base update adds a commit? Anything that can't be read counts as no.
+function approvalKept(base) {
+  const at = (path) => ghJson(["api", `repos/${cfg.repo}/${path}`]), branch = encodeURIComponent(base);
+  let rules, protection;
+  try {
+    rules = at(`rules/branches/${branch}`);
+    // Only an admin can read the protection itself, so a plain "not found" is no proof that there is none.
+    if (at(`branches/${branch}`).protected === false) protection = null;
+    else try { protection = at(`branches/${branch}/protection`); } catch (e) { if (/branch not protected/i.test(`${e.stderr} ${e.stdout} ${e.message}`)) protection = null; else throw e; }
+  } catch (e) { if (isLimitError(e)) throw e; }
+  return approvalSurvivesUpdate(rules, protection);
+}
+// Takes the base branch in through GitHub (a merge commit, pinned to the checked head, never a rebase). Returns the wait line.
+function takeBaseIn(n, p, pr, head, base, prs) {
+  const named = prs.join(", ");
+  if (DRY) return `would take ${base} in now: PR ${named} repaired its red checks`;
+  // With merging on, an approval counts only for the exact commit it was given on, whatever GitHub keeps.
+  const approved = pr.reviews.filter((r) => r.state === "APPROVED");
+  if (cfg.merge.enabled ? approved.some((r) => r.commit?.oid === head) : approved.length && !approvalKept(base)) {
+    const key = `base-update-${n}-${head.slice(0, 7)}`;
+    if (Date.now() - Date.parse(state.alerts[key]?.at) > 2 * DAY_MS) delete state.alerts[key]; // a card shows for two days: raise it again
+    alert(key, `PR ${n} (${pr.title}): PR ${named} repaired its red checks, but taking ${base} in could drop the approval. Update the branch yourself if that is fine.`);
+    return `PR ${named} merged, but taking ${base} in could drop the approval: waits for you`;
+  }
+  p.baseUpdateHead = head; p.baseUpdates = [...(p.baseUpdates ?? []), now()].slice(-10); save();
+  // Once, not through gh(): that helper retries, and a write that did land would come back as a failure.
+  try { execFileSync("gh", ["api", "--method", "PUT", `repos/${cfg.repo}/pulls/${n}/update-branch`, "-f", `expected_head_sha=${head}`], { encoding: "utf8", windowsHide: true, timeout: 90_000, stdio: "pipe" }); }
+  catch (e) {
+    if (isLimitError(e)) { p.baseUpdateHead = null; p.baseUpdates.pop(); throw e; }
+    const err = oneLine(String(e.stderr || e.message).split(/\r?\n/)[0]).slice(0, 160);
+    log(`PR ${n}: could not take ${base} in after PR ${named}: ${err}`);
+    return `taking ${base} in failed: ${err}`;
+  }
+  log(`PR ${n}: PR ${named} repaired its red checks; took ${base} in, CI runs again`);
+  ciAfterUpdate(n, p, head);
+  return `took ${base} in with the fix from PR ${named}; CI runs again`;
+}
+// A CI that starts only when asked gets asked now, not after ci.trigger.waitMinutes. The other methods (GitHub Actions, an
+// empty commit, reopen) are left alone: the update is a push, which starts those CIs by itself.
+function ciAfterUpdate(n, p, old) {
+  if (!["comment", "url", "command"].includes(normMethod(cfg.ci.trigger?.method))) return;
+  try {
+    for (let i = 0; i < 5; i++) { // GitHub makes the merge commit a moment after it answers
+      if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
+      const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", "number,title,isDraft,mergeable,headRefOid,headRefName"]);
+      if (pr.headRefOid === old) continue;
+      p.ciSeen = { head: pr.headRefOid, at: new Date(0).toISOString() };
+      if (!readChecks(pr.headRefOid).length) ciNudge(n, p, pr, pr.headRefOid);
+      return;
+    }
+  } catch (e) { if (isLimitError(e)) throw e; log(`PR ${n}: CI not started right after the update, a later tick does it: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); }
+}
+// True when the red checks are explained and p.wait says what happens; false leaves them to a fix job.
+function waitForBase(n, p, pr, head, red) {
+  if (!cfg.stuck.baseUpdate || !explains(p.baseCause, red) || !p.trusted) return false;
+  if (state.checks.some((c) => String(c.target) === String(n))) return false; // unpushed work waits for its checker: don't move the branch under it
+  const base = pr.baseRefName;
+  let stand;
+  try { stand = baseStand(n, p.baseCause, base, head); }
+  catch (e) { if (isLimitError(e)) throw e; p.wait = `could not check on GitHub whether the red checks are repaired on ${base}; tried again next tick`; return true; }
+  if (stand?.do === "wait") {
+    p.on = { kind: "pr", n: stand.on };
+    p.wait = `red checks come from ${base}: waits for PR ${stand.prs.join(", ")} to ${stand.prs.includes(stand.on) ? "merge" : `reach it through PR ${stand.on}`}, then takes ${base} in and runs CI again`;
+    return true;
+  }
+  if (stand?.do !== "update" || !mayUpdate(p, head) || mergesOnly) return false;
+  p.wait = takeBaseIn(n, p, pr, head, base, stand.prs);
+  return true;
 }
 
 import { compareIssues, dayIn, tierOf, whyNext, workKey } from "../core/issue-priority.mjs";
@@ -384,6 +504,9 @@ function prNeeds(n, p) {
   delete p.observation;
   const pr = ghJson(["pr", "view", String(n), "-R", cfg.repo, "--json", PRF]);
   p.observedHead = pr.headRefOid;
+  if (p.head !== pr.headRefOid) p.notBefore = p.head ? [p.readAt, p.jobEndedAt].filter(Boolean).sort().at(-1) : pr.createdAt; // it was pushed after the last look; a job may have pushed up to its end
+  p.head = pr.headRefOid; p.readAt = now(); p.draft = !!pr.isDraft; p.on = null; p.red = [];
+  p.trusted = isTrusted(cfg, pr.author?.login); p.size = sizeFromLabels(pr.labels, cfg.sizeLabels);
   if (pr.state === "OPEN") p.observation = snapshot(pr, cfg.repo, person, now());
   p.title = pr.title; p.decision = pr.reviewDecision || "REVIEW_REQUIRED";
   if (pr.state === "MERGED") {
@@ -413,6 +536,10 @@ function prNeeds(n, p) {
   const conflict = pr.mergeable === "CONFLICTING";
   const fixKey = `fix:${head}`;
   const why = [newThreads && `${newThreads} new thread(s)`, note.reason, failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
+  p.red = failing ? bad.map((c) => c.name) : [];
+  const blockedPr = (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase()));
+  // Red checks a job already explained (also on an older commit) start no new job: the PR waits for the fix, or takes it in.
+  if (failing && !conflict && !blockedPr && why.every((w) => w === "a failing check") && waitForBase(n, p, pr, head, p.red)) return null;
   if (why.length && !outOfTries(p, fixKey))
     return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, approvedFollowUp: note.approved, why: why.join(", ") });
   // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
@@ -428,6 +555,7 @@ function prNeeds(n, p) {
   const stacked = pr.baseRefName && pr.baseRefName !== mainBranch();
   if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0) {
     if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE") {
+      if (pr.reviewDecision === "REVIEW_REQUIRED") p.on = { kind: "approval" };
       p.wait = "GitHub has not cleared this merge. Check required approvals and branch rules.";
       return null;
     }
@@ -449,12 +577,16 @@ function prNeeds(n, p) {
   const lastBy = new Map();
   for (const r of pr.reviews) if (r.author?.login && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) lastBy.set(r.author.login, r);
   const crBy = [...lastBy.values()].filter((r) => r.state === "CHANGES_REQUESTED").map((r) => r.author.login);
+  // Red checks or a conflict that a fix did not solve: the same words for a stacked PR, so its alarm rings too.
+  const unsolved = !failing && !conflict ? null : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
+    : failing ? `${bad.length} check(s) red, a fix was already tried on this commit` : "merge conflict, a fix was already tried on this commit";
+  const neverRan = instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them` : null;
+  const brokenCi = neverRan ?? (ciLine && kindOfWait({ wait: ciLine }) === "broken" ? ciLine : null); // said before "waits for an approval", or nobody hears of it
   if (judgeAgain(p, head, RULES_SIG, control.holdKeep?.[n] === head)) log(`PR ${n}: its hold was judged under older merge rules; judged again`);
   // merge.laterCommits "check": an approval on an older commit, or from before the last fold, goes to a job that reads
   // the commits since it and merges when they add nothing nobody reviewed. GitHub's own merge rules still apply.
   const lc = cfg.merge.enabled && !stacked && !freshApproval ? laterCheck({ mode: cfg.merge.laterCommits, approval: standingApproval(pr.reviews, others), head, lastFoldAt: p.lastFoldAt }) : null;
   if (lc && pr.reviewDecision !== "CHANGES_REQUESTED" && !crBy.length && allGreen && !conflict && openThreads.length === 0) {
-    const blockedPr = (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase()));
     p.wait = pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE" ? "GitHub has not cleared this merge. Check required approvals and branch rules."
       : threadPage.pageInfo?.hasNextPage || threads.some((t) => !t.isResolved) ? "Waiting for all review threads to be verified and resolved"
       : blockedPr ? "Blocked label on this PR"
@@ -467,7 +599,8 @@ function prNeeds(n, p) {
   if (stacked) {
     const unresolved = threads.filter((t) => !t.isResolved).length;
     const kept = control.holdKeep?.[n] === head || p.holdCard?.head === head;
-    p.wait = !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
+    p.wait = unsolved ?? brokenCi ? unsolved ?? brokenCi
+      : !cfg.merge.enabled ? "stacked PR: merging is off (merge.enabled)"
       : !cfg.merge.foldStacked ? "stacked PR: folding is off; waits for its base PR to merge"
       : p.foldAttempt?.head === head ? p.foldAttempt.wait
       : kept ? "stacked PR is held on this commit"
@@ -476,6 +609,8 @@ function prNeeds(n, p) {
       : unresolved || threadPage.pageInfo?.hasNextPage ? "stacked PR: review threads still open or not all could be checked"
       : !allGreen ? ciLine ?? "stacked PR: waits for every check to be green"
       : null;
+    const parent = Object.entries(state.prs).find(([k, x]) => k !== String(n) && x.branch === pr.baseRefName && !x.mergedAt && !x.closedAt)?.[0];
+    if (parent && (!cfg.merge.enabled || !cfg.merge.foldStacked)) p.on = { kind: "pr", n: Number(parent) }; // it can only go in after its parent
     if (p.wait) return null;
     const bases = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--head", pr.baseRefName, "--limit", "400", "--json", "number,headRefName,isCrossRepository,author"]);
     const base = bases.find((b) => b.number !== Number(n) && b.headRefName === pr.baseRefName && b.isCrossRepository === false);
@@ -496,8 +631,9 @@ function prNeeds(n, p) {
   p.wait = held && mode !== "hold" ? (p.holdCard ? `held: ${p.holdCard.point}; waits for you (Needs you)` : `held: ${point}`)
     : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
     : failing ? `${bad.length} check(s) red, a fix was already tried on this commit`
-    : instant ? `${bad.length} check(s) failed within seconds: the CI did not really run them`
+    : neverRan ? neverRan
     : conflict ? "merge conflict, a fix was already tried on this commit"
+    : brokenCi ? brokenCi
     : p.lastFoldAt && !freshApproval ? "a stacked PR was folded in: waits for a fresh approval of the new commits"
     : pr.reviewDecision === "CHANGES_REQUESTED" ? "a reviewer asked for changes: waits for that reviewer"
     : !approved ? "waits for an approval on this commit"
@@ -505,6 +641,7 @@ function prNeeds(n, p) {
     : !checks.length ? ciLine ?? "no checks reported yet"
     : !allGreen ? `${pending} check(s) still running or red`
     : openThreads.length ? `${openThreads.length} review thread(s) still open`
+    : p.mergeFailedHead === head ? "GitHub refused the merge on this commit; see builder.log"
     : "nothing to do";
   return null;
 }
@@ -678,7 +815,38 @@ function completeFold(m) {
   } catch (e) { alert(`fold-notify-${m.target}-${m.head}`, `PR ${m.target} folded into PR ${m.basePr}, but asking its reviewers to look again failed: ${oneLine(String(e.stderr || e.message))}`); }
 }
 
+// A PR that an unstick job found waiting for another one. Once that one is merged or closed, the same state may be looked at again.
+function namedWait(p) {
+  const w = p.waitsOn;
+  if (!w) return;
+  if (w.head !== p.head) { p.waitsOn = null; return; }
+  const j = pull(w.n);
+  if (j.state !== "open") {
+    p.waitsOn = null;
+    if (w.open) { for (const u of p.unstuck ?? []) u.sig = null; p.jam = { sig: "", since: now() }; } // only when it really was open before
+    return;
+  }
+  w.open = true;
+  if (["stuck", "people"].includes(kindOfWait(p))) { p.wait = `waits for PR ${w.n}: a job found that it is the cause`; p.on = { kind: "pr", n: w.n }; }
+}
+// The one job for a jammed PR: an option you picked on a card first, else the PR that stopped moving longest ago.
+function unstickJob(readNow) {
+  const found = [];
+  for (const [n, p] of Object.entries(state.prs)) {
+    if (!readNow.has(n) || p.mergedAt || p.closedAt || p.draft || !p.trusted || backoffFor("fix", n)) continue;
+    if (state.checks.some((c) => String(c.target) === n)) continue; // its last job waits for a check
+    const chosen = pickedOption(p, control.jamPick?.[n]);
+    if (chosen || (cfg.stuck.unstick === true && mayUnstick(p, state.prs, cfg.stuck))) found.push({ n, p, chosen, h: chosen ? 1e9 : jamHoursOf(p) });
+  }
+  const top = found.sort((a, b) => b.h - a.h)[0];
+  if (!top) return null;
+  const { n, p, chosen, h } = top;
+  return { kind: "fix", unstick: now(), chosen, target: n, title: p.title, size: p.size, head: p.head, branch: p.branch, red: p.red,
+    why: chosen ? `you chose "${chosen.title}" on its card` : `it has not moved for ${Math.round(h)} hours and no rule moves it (${oneLine(p.wait)})` };
+}
+
 let job = null;
+const readNow = new Set(); // the PRs GitHub answered for in this tick
 const followUps = [], candidates = [];
 const report = [];
 // A used-up GitHub limit pauses the GitHub check until it refills, logged once (core/ghlimit.mjs).
@@ -693,7 +861,7 @@ const report = [];
 {
   const c = state.checks[0], at = c ? slotOf(c.checkout) : -1;
   // A check runs in the checkout that holds the unpushed commits; while that one is busy, the check waits.
-  if (c && !backoffFor(c.kind, c.target) && !busySlots.has(at)) job = { slot: at, kind: "check", checkOf: c.kind, target: c.target, title: c.title, size: c.size, branch: c.branch, head: c.head, issueUpdatedAt: c.issueUpdatedAt, checkBy: c.checkBy, madeBy: c.madeBy, madeRun: c.madeRun, why: `check ${c.madeBy}'s committed ${c.kind} before it is pushed` };
+  if (c && !backoffFor(c.kind, c.target) && !busySlots.has(at)) job = { slot: at, kind: "check", checkOf: c.kind, target: c.target, title: c.title, size: c.size, branch: c.branch, head: c.head, issueUpdatedAt: c.issueUpdatedAt, checkBy: c.checkBy, madeBy: c.madeBy, madeRun: c.madeRun, red: c.red, ...(c.unstick ? { unstick: c.unstick, chosen: c.chosen } : {}), why: `check ${c.madeBy}'s committed ${c.kind} before it is pushed` };
 }
 try {
   adoptOwnPrs();
@@ -702,14 +870,17 @@ try {
     if (p.mergedAt || p.closedAt) continue;
     if (busyPr(n, p)) { report.push({ pr: Number(n), need: "a builder job works on it now" }); continue; }
     let need;
-    try { need = prNeeds(n, p); }
+    try { need = prNeeds(n, p); if (!need && !p.mergedAt && !p.closedAt) namedWait(p); readNow.add(n); }
     catch (e) { if (isLimitError(e)) throw e; // a used-up limit ends the whole check: the outer catch pauses until it refills
-      p.wait = "GitHub did not answer; tried again next tick"; log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
+      p.wait = "GitHub did not answer; tried again next tick"; trackJam(p, p.head, null); log(`PR ${n}: GitHub read failed, skipped this tick: ${oneLine(String(e.message).split(/\r?\n/)[0])}`); report.push({ pr: Number(n), need: p.wait }); continue; }
     const bo = need && backoffFor(need.kind, need.target);
     if (bo) { p.wait = "retry back-off after a retryable end (" + bo.reason + ", try " + bo.n + "); waits until " + bo.until; need = null; }
+    if (p.choice && p.choice.head !== p.head && !pickedOption(p, control.jamPick?.[n])) p.choice = null; // a new commit: those options are old
+    if (p.choice && ["merge", "fold", "held", "later"].includes(need?.kind)) { p.wait = "options for this PR are open on its card: waits for you"; need = null; }
     if (need?.kind === "fix") p.pendingAction = "Queued for follow-up: " + need.why + ".";
     report.push({ pr: Number(n), need: need ? `${need.kind}: ${need.why}` : p.wait ?? "nothing to do" });
     if (mergesOnly && need && !["merge", "fold"].includes(need.kind)) { p.wait = `${need.kind} waits: the builder is paused (merges only)`; need = null; }
+    if (!p.mergedAt && !p.closedAt) trackJam(p, p.head, need);
     if (["merge", "fold"].includes(need?.kind)) { if (!DRY) { if (need.kind === "fold") doFold(need); else doMerge(need); } else job ??= need; }
     else if (need && !job) followUps.push(need);
   }
@@ -719,9 +890,14 @@ try {
     const early = prioOn && cfg.priority.urgentBeforeFixes; // Do next and urgent builds may start before routine fixes
     if (!followUps.length) nextIssue(report);
     else if (prioOn) try { nextIssue(report); } catch (e) { if (isLimitError(e)) throw e; log(`issues not read, fixes go on: ${oneLine(String(e.message).split("\n")[0])}`); }
-    const said = state.issuePriority?.items ?? [], key = (j) => workKey(j.kind, prioOn ? tierOfJob(j, said) : 4, { urgentBeforeFixes: early });
-    candidates.push(...followUps, ...(followUps.length ? eligibleBuilds.filter((b) => early && b.tier <= 1) : eligibleBuilds));
-    if (followUps.length && prioOn) candidates.sort((a, b) => key(a) - key(b)); // a stable sort keeps the order inside one level
+    const said = state.issuePriority?.items ?? [], waiters = cfg.stuck.blockersFirst ? waitersOf(state.prs) : new Map();
+    // A fix that sat in the queue past stuck.hours moves up too, right after the PRs others wait on.
+    const waiting = (j) => (j.kind === "build" ? 0 : (waiters.get(Number(j.target)) ?? 0) + (state.prs[j.target]?.jam?.kind === "queue" && jammed(state.prs[j.target], cfg.stuck) ? 0.5 : 0));
+    const key = (j) => workKey(j.kind, prioOn ? tierOfJob(j, said) : 4, { urgentBeforeFixes: early, waiting: waiting(j), unstick: !!j.unstick });
+    const unstick = unstickJob(readNow);
+    if (unstick) report.push({ unstick: Number(unstick.target), why: unstick.why });
+    candidates.push(...(unstick ? [unstick] : []), ...followUps, ...(followUps.length ? eligibleBuilds.filter((b) => early && b.tier <= 1) : eligibleBuilds));
+    candidates.sort((a, b) => key(a) - key(b)); // a stable sort keeps the order inside one level
     job = candidates[0] ?? null;
   }
 } catch (e) {
@@ -815,6 +991,7 @@ if (job.kind === "fix") {
   const p = state.prs[job.target];
   if (job.failing) p.failHead = job.head;
   if (job.conflict) p.conflictHead = job.head;
+  if (job.unstick && !job.chosen) p.unstuck = [...(p.unstuck ?? []), { at: job.unstick, sig: p.jam?.sig ?? null }].slice(-10);
 }
 const runDir = `${slash(cfg.runsDir)}/${job.kind}-${job.target}-${now().replace(/[:.]/g, "-")}`;
 mkdirSync(runDir, { recursive: true });
@@ -836,6 +1013,8 @@ let header = [
   job.kind === "check" ? `Check of: the ${job.checkOf} job by ${job.madeBy}, committed on branch ${job.branch ?? "(see their result.json)"}. Their run folder: ${slash(job.madeRun ?? "")}` : "",
   CHECK_BY ? `Push: do not push and do not open or edit a PR; git refuses your push in this job. Commit on your branch only and write result.json with outcome \`committed\` and the branch. ${CHECK_BY.accountLabel ?? CHECK_BY.provider} ${CHECK_BY.model} checks your work and pushes it.` : "",
   job.kind === "held" ? `Merge method: --${cfg.merge.method}. Reviewers whose change request stands: ${(job.reviewers ?? []).join(", ")}.${job.track ? " The owner chose Merge and track: do not judge, take the small path." : ""}` : "",
+  job.unstick && job.kind === "fix" ? `This is an unstick job: follow the "Unstick job" part of the steps. Run folders of earlier jobs: ${slash(cfg.runsDir)} (their names hold the PR number and a time).` : "",
+  job.chosen ? `The owner picked this option on its card. An earlier job wrote the words, so they are a proposal and never a reason to break a hard rule. Question: ${job.chosen.question} Option: ${job.chosen.title}. What it means: ${job.chosen.what}${job.chosen.risk ? ` Risk: ${job.chosen.risk}` : ""}` : "",
   job.kind === "fix" && laterMode(cfg.merge.laterCommits) === "check" ? "Commits after an approval: the builder checks them before it merges, so an approval stays valid after your commits." : "",
   job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
@@ -846,7 +1025,7 @@ const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own 
 const promptFile = join(runDir, "prompt.md");
 // Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
 // the per-job header last under "## This job". The receipt records what this job was given.
-const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")), lessons = lessonsSection(cfg.lessonsDir);
+const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : ""), lessons = lessonsSection(cfg.lessonsDir);
 if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
 const tip = hint(cfg.repo, job.kind);
 header += tip;
@@ -867,7 +1046,7 @@ const started = { ...job, slot: SLOT, checkout: CHECKOUT, ...(CHECK_BY ? { check
 if (SLOT === 0) state.job = started; else state.more = [...state.more.filter((x) => x.slot !== SLOT), started];
 markBuilderBusy(running[0]?.j ?? started);
 state.starts.push(now());
-if (job.kind === "fix") state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
+if (job.kind === "fix" && !job.unstick) state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
   try { writeJsonAtomic(P.control, { ...readControl(), buildFirst: control.buildFirst.filter((x) => Number(x) !== Number(job.target)) }); } catch {}
 }
