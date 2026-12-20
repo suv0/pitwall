@@ -1,15 +1,16 @@
 import net from "node:net";
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 
-export const GAP_MS = 45_000, MIN_CONTAINERS = 3, MAX_TARGETS = 6, PROBE_MS = 5_000, GRACE_MS = 5 * 60_000, HEAVY_WAIT_MS = 10 * 60_000;
+export const MAX_EXCUSED = 3, HEAL_CAP_MS = 30 * 60_000;
+export const GAP_MS = 45_000, MIN_CONTAINERS = 3, MAX_TARGETS = 6, PROBE_MS = 5_000, GRACE_MS = 5 * 60_000;
 export const RESTART_ARGS = Object.freeze(["desktop", "restart", "--timeout", "900"]);
 export const PORT_FAIL_RE = /ECONNRESET|ECONNREFUSED|Connection (?:was )?reset|connection refused|exit(?: code)? 56|port proxy|socket hang up|ERR_CONNECTION_(?:RESET|REFUSED)|Empty reply from server|Recv failure/i;
 const FAIL = new Set(["reset", "refused", "timeout"]);
 
-export const stateFile = () => join(process.env.PITWALL_DATA || join(homedir(), ".claude", "control-panel"), "docker-ports.json");
+export const stateFile = () => process.env.PITWALL_DOCKER_PORTS_FILE || join(homedir(), ".claude", "control-panel", "docker-ports.json");
 
 export function settings(cfg = {}) {
   const d = cfg.dockerPorts ?? {};
@@ -75,17 +76,27 @@ export function decide(st0, ctx) {
   if (!ctx.on) return { st, action: "off" };
   const recent = (ctx.heals ?? []).filter((t) => now - t < 3600_000);
   if (recent.length >= ctx.maxPerHour) return { st, action: now - (ctx.cardAt ?? 0) > (ctx.realertMs ?? 6 * 3600_000) ? "card" : "capped" };
-  if (ctx.heavyHeld && now - st.since < HEAVY_WAIT_MS) return { st, action: "deferred" };
   return { st, action: "heal" };
 }
 
-export const overlaps = (episodes, from, to, now = Date.now()) => (episodes ?? []).some((e) => e.from <= to && (e.to ?? now) >= from);
+export const overlaps = (episodes, from, to, openEnd = Date.now()) => (episodes ?? []).some((e) => e.from <= to && (e.to ?? openEnd) >= from);
+export const healing = (s, now = Date.now()) => (s.healStartAt ?? 0) > (s.healEndAt ?? 0) && now - s.healStartAt < HEAL_CAP_MS;
+export const openEnd = (s, now = Date.now()) => Math.max(s.lastFailAt ?? 0, healing(s, now) ? now : 0, s.since ?? 0);
+export const isBroken = (s, now = Date.now()) => s.status === "broken" && (now - (s.lastFailAt ?? 0) < 10 * 60_000 || healing(s, now));
+export function excuse(s, { startedAt, now = Date.now(), text = "", infra = false, count = 0 }) {
+  return count < MAX_EXCUSED && overlaps(s.episodes, startedAt, now, openEnd(s, now)) && (infra || PORT_FAIL_RE.test(String(text)));
+}
 
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 export const readState = (file = stateFile()) => readJson(file, {});
-export function writeState(st, file = stateFile()) { mkdirSync(dirname(file), { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(st, null, 1)); renameSync(tmp, file); }
-export const brokenNow = (now = Date.now(), file = stateFile()) => { const s = readState(file); return s.status === "broken" && now - (s.lastPassAt ?? 0) < 10 * 60_000; };
-export const brokenDuring = (from, to = Date.now(), file = stateFile()) => overlaps(readState(file).episodes, from, to);
+export function writeState(st, file = stateFile()) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(st, null, 1));
+  try { renameSync(tmp, file); } catch { try { renameSync(tmp, file); } catch { try { unlinkSync(tmp); } catch {} } }
+}
+export const brokenNow = (now = Date.now(), file = stateFile()) => isBroken(readState(file), now);
+export const brokenDuring = (from, to = Date.now(), file = stateFile()) => { const s = readState(file); return overlaps(s.episodes, from, to, openEnd(s, to)); };
 
 export function probe(host, port, ms = PROBE_MS) {
   return new Promise((res) => {
@@ -115,25 +126,28 @@ export async function runPass(known = {}, io = {}) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let healing = false;
+let busy = false;
 
 export async function heal({ known = {}, io = {}, log = () => {}, waitMs = 10 * 60_000, stepMs = 5_000 } = {}) {
   const run = io.docker ?? docker;
   const cli = await run(["desktop", "version"], 30_000);
-  if (!cli.ok) { log("docker ports: broken, but this Docker has no `docker desktop` command; restart Docker yourself"); return { ok: false, reason: "no docker desktop" }; }
+  if (!cli.ok) { log("docker ports: broken, but this Docker has no `docker desktop` command; restart Docker yourself"); return { ok: false, reason: "no docker desktop", noDesktop: true }; }
   const before = (await run(["ps", "--format", "{{.Names}}"], 30_000)).out.split(/\r?\n/).filter(Boolean);
   const t0 = Date.now();
   const r = await run([...RESTART_ARGS], 16 * 60_000);
   log(`docker ports: docker desktop restart ${r.ok ? "returned" : "failed"} after ${Math.round((Date.now() - t0) / 1000)} s`);
   const w0 = Date.now();
+  let gone = null;
   while (Date.now() - w0 < waitMs) {
     const up = (await run(["info", "--format", "{{.ServerVersion}}"], 15_000)).ok;
-    if (up && (await runPass(known, io)).pass.verdict === "ok") {
+    if (up && gone == null) {
       const now = (await run(["ps", "--format", "{{.Names}}"], 30_000)).out.split(/\r?\n/).filter(Boolean);
-      const gone = before.filter((n) => !now.includes(n));
+      gone = before.filter((n) => !now.includes(n));
       if (gone.length) await run(["start", ...gone], 5 * 60_000);
-      log(`docker ports: forwarded ports answer again${gone.length ? `; started ${gone.length} container(s) that were up before` : ""}`);
-      return { ok: true, started: gone };
+    }
+    if (up && (await runPass(known, io)).pass.verdict === "ok") {
+      log(`docker ports: forwarded ports answer again${gone?.length ? `; started ${gone.length} container(s) that were up before` : ""}`);
+      return { ok: true, started: gone ?? [] };
     }
     await sleep(stepMs);
   }
@@ -144,22 +158,22 @@ export async function heal({ known = {}, io = {}, log = () => {}, waitMs = 10 * 
 export async function tick(cfg, { io = {}, log = () => {}, now = Date.now(), file = stateFile() } = {}) {
   const s = settings(cfg);
   if (!s.on) return { action: "disabled" };
-  if (healing) return { action: "wait" };
+  if (busy) return { action: "wait" };
   const prev = readState(file);
   const engineUp = (await (io.docker ?? docker)(["info", "--format", "{{.ServerVersion}}"], 20_000)).ok;
   const r = engineUp ? await runPass(prev.known ?? {}, io) : null;
   const grace = now - (prev.healEndAt ?? 0) < GRACE_MS;
-  const { st, action } = decide(prev, { now, engineUp, grace, healRunning: false, pass: r?.pass, on: s.heal, maxPerHour: s.maxPerHour, heals: prev.heals ?? [], cardAt: prev.cardAt ?? 0 });
+  const { st, action } = decide(prev, { now, engineUp, grace, healRunning: false, pass: r?.pass, on: s.heal && !prev.noDesktop, maxPerHour: s.maxPerHour, heals: prev.heals ?? [], cardAt: prev.cardAt ?? 0 });
   if (r) { st.known = r.known; st.lastPass = { at: now, ...r.pass, ports: r.results.map((x) => `${x.port} ${x.outcome}`) }; }
   if (st.status === "broken" && prev.status !== "broken") log(`docker ports: broken while the engine answers (${st.lastPass?.ports?.join(", ")})`);
   if (action === "healed") log("docker ports: forwarded ports answer again");
   if (action === "card") { st.cardAt = now; log(`docker ports: still broken after ${s.maxPerHour} restart(s) in the last hour; restart Docker yourself`); }
-  if (action === "heal") st.heals = [...(st.heals ?? []).filter((t) => now - t < 24 * 3600_000), now];
+  if (action === "heal") { st.heals = [...(st.heals ?? []).filter((t) => now - t < 24 * 3600_000), now]; st.healStartAt = now; }
   writeState(st, file);
   if (action === "heal") {
-    healing = true;
-    try { const h = await heal({ known: st.known, io, log }); const after = readState(file); after.healEndAt = Date.now(); after.lastHeal = { at: now, ...h }; writeState(after, file); }
-    finally { healing = false; }
+    busy = true;
+    try { const h = await heal({ known: st.known, io, log }); const after = readState(file); after.healEndAt = Math.max(Date.now(), now + 1); after.lastHeal = { at: now, ...h }; if (h.noDesktop) after.noDesktop = true; writeState(after, file); }
+    finally { busy = false; }
   }
   return { action, status: st.status };
 }

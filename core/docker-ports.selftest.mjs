@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { parseBindings, eligible, pickTargets, judgePass, decide, overlaps, settings, tick, heal, readState, brokenNow, brokenDuring, RESTART_ARGS } from "./docker-ports.mjs";
+import { parseBindings, eligible, pickTargets, judgePass, decide, overlaps, settings, tick, heal, readState, writeState, brokenNow, brokenDuring, isBroken, excuse, MAX_EXCUSED, RESTART_ARGS } from "./docker-ports.mjs";
 
 const MIN = 60_000, T0 = Date.UTC(2026, 11, 20, 15, 0);
 const PS = [
@@ -134,4 +134,60 @@ test("the 20 Dec outage end to end: noticed on the second pass, restarted once, 
   assert.equal(brokenNow(T0 + 2 * MIN, file), false);
   assert.equal(brokenDuring(T0 + 3 * MIN, T0 + 4 * MIN, file), false);
   assert.ok(lines.some((l) => /broken while the engine answers/.test(l)));
+});
+
+test("a window nobody closed ends at its last failed check, so later runs count again", () => {
+  const s = { status: "broken", since: T0, lastFailAt: T0 + 2 * MIN, episodes: [{ from: T0, to: null }] };
+  assert.equal(excuse(s, { startedAt: T0 + MIN, now: T0 + 3 * MIN, infra: true }), true);
+  assert.equal(excuse(s, { startedAt: T0 + 120 * MIN, now: T0 + 130 * MIN, infra: true }), false);
+  assert.equal(isBroken(s, T0 + 5 * MIN), true);
+  assert.equal(isBroken(s, T0 + 13 * MIN), false);
+});
+test("a heal in progress keeps jobs waiting and the window open, up to 30 minutes", () => {
+  const s = { status: "broken", since: T0, lastFailAt: T0 + MIN, healStartAt: T0 + MIN, healEndAt: 0, episodes: [{ from: T0, to: null }] };
+  assert.equal(isBroken(s, T0 + 20 * MIN), true);
+  assert.equal(excuse(s, { startedAt: T0 + 15 * MIN, now: T0 + 20 * MIN, infra: true }), true);
+  assert.equal(isBroken(s, T0 + 40 * MIN), false);
+  assert.equal(isBroken({ ...s, healEndAt: T0 + 9 * MIN }, T0 + 20 * MIN), false);
+});
+test("only infra or a refused or reset connection is excused, at most a few times", () => {
+  const s = { status: "broken", since: T0, lastFailAt: T0 + 5 * MIN, episodes: [{ from: T0, to: null }] };
+  const at = { startedAt: T0 + MIN, now: T0 + 4 * MIN };
+  assert.equal(excuse(s, { ...at, text: "TypeError: x is undefined" }), false);
+  assert.equal(excuse(s, { ...at, text: "curl: (56) Recv failure: Connection was reset" }), true);
+  assert.equal(excuse(s, { ...at, infra: true, count: MAX_EXCUSED }), false);
+});
+test("containers that a restart left stopped are started before the ports are judged", async () => {
+  let restarted = false, started = false;
+  const { io, calls } = fakeIo({ broken: () => !started });
+  io.docker = ((inner) => async (args, t) => {
+    if (args[1] === "restart") restarted = true;
+    if (args[0] === "start") started = true;
+    if (args[0] === "ps" && args[2] === "{{.Names}}" && restarted && !started) return { ok: true, out: "web\n" };
+    return inner(args, t);
+  })(io.docker);
+  const r = await heal({ io, stepMs: 1, waitMs: 1000 });
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls.find((a) => a[0] === "start"), ["start", "api", "flags"]);
+});
+test("without `docker desktop` the next broken check only notices, it never tries again", async () => {
+  const { io, calls } = fakeIo({ broken: () => true, desktop: false });
+  const file = tmpFile(), cfg = { dockerPorts: { on: true } };
+  await tick(cfg, { io, file, now: T0 });
+  assert.equal((await tick(cfg, { io, file, now: T0 + MIN })).action, "heal");
+  assert.equal(readState(file).noDesktop, true);
+  assert.equal((await tick(cfg, { io, file, now: Date.now() + 10 * MIN })).action, "off");
+  assert.equal(calls.filter((a) => a[0] === "desktop" && a[1] === "version").length, 1);
+});
+test("the state file is one per machine, not per data folder", async () => {
+  const { stateFile } = await import("./docker-ports.mjs");
+  const keep = { d: process.env.PITWALL_DATA, f: process.env.PITWALL_DOCKER_PORTS_FILE };
+  delete process.env.PITWALL_DOCKER_PORTS_FILE;
+  process.env.PITWALL_DATA = "/somewhere/else";
+  const a = stateFile();
+  process.env.PITWALL_DATA = "/another/place";
+  assert.equal(stateFile(), a);
+  if (keep.d === undefined) delete process.env.PITWALL_DATA; else process.env.PITWALL_DATA = keep.d;
+  if (keep.f !== undefined) process.env.PITWALL_DOCKER_PORTS_FILE = keep.f;
+  writeState({ x: 1 }, tmpFile());
 });

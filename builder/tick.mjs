@@ -27,7 +27,7 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { missingToolsPrompt, localDecision } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
-import { brokenNow as portsBroken, brokenDuring as portsBrokenDuring, PORT_FAIL_RE } from "../core/docker-ports.mjs";
+import { brokenNow as portsBroken, excuse as portsExcuse, readState as portsState } from "../core/docker-ports.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
@@ -183,7 +183,10 @@ function finishJob(job, code) {
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
   // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.
   const end = classifyEnd({ result, tail, code, kind: j.kind, hadPr: !!result?.pr, stopped });
-  if (end && !stopped && portsBrokenDuring(Date.parse(j.startedAt) || Date.now()) && (end.cls === "retryable" || PORT_FAIL_RE.test(`${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`))) {
+  const pkey = j.kind + ":" + j.target, prevExcused = state.portsExcused?.[pkey];
+  const excusedN = prevExcused && Date.now() - Date.parse(prevExcused.at) < 6 * 3600_000 ? prevExcused.n : 0;
+  if (end && !stopped && portsExcuse(portsState(), { startedAt: Date.parse(j.startedAt) || Date.now(), text: `${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`, infra: /docker/i.test(end.reason ?? ""), count: excusedN })) {
+    (state.portsExcused ??= {})[pkey] = { n: excusedN + 1, at: now() };
     log(`${j.kind} ${j.target}: Docker's port proxy was broken during the job; it runs again after the heal, not counted as a try [retryable: Docker port proxy]`);
     undoStart(j);
     return;

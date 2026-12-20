@@ -27,7 +27,7 @@ import { missingToolsPrompt } from "../core/providers.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { activeFocus, focusDecision, names, readFocus } from "../core/focus.mjs";
 import { docsFirstConfig, docsHold, docsOutcome, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
-import { brokenNow as portsBroken, brokenDuring as portsBrokenDuring, PORT_FAIL_RE } from "../core/docker-ports.mjs";
+import { brokenNow as portsBroken, excuse as portsExcuse, readState as portsState } from "../core/docker-ports.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -160,7 +160,9 @@ function finish(j, done) {
 function failed(j, st, why, extra, minutes) {
   const key = prKey(j.repo, j.number);
   if (why === "stopped") { st.skipHead = j.head; log(`review ${key} ended: stopped after ${minutes} min`); return; }
-  if (portsBrokenDuring(Date.parse(j.startedAt) || Date.now()) && (/^(hard time limit|silent for|no review came back)/.test(why) || PORT_FAIL_RE.test(String(extra)))) {
+  const excusedN = st.portsExcused?.head === j.head ? st.portsExcused.n : 0;
+  if (portsExcuse(portsState(), { startedAt: Date.parse(j.startedAt) || Date.now(), text: extra, infra: /^(hard time limit|silent for|no review came back)/.test(why), count: excusedN })) {
+    st.portsExcused = { head: j.head, n: excusedN + 1 };
     st.retry = { head: j.head, n: st.retry?.head === j.head ? st.retry.n : 0, until: new Date(Date.now() + 2 * 60_000).toISOString(), reason: "Docker port proxy broken" };
     log(`review ${key} ended while Docker's port proxy was broken: it runs again after the heal, not counted as a try`);
     return;
@@ -344,7 +346,7 @@ const holdOf = (h) => ({ reason: "pace", why: h.why, until: h.until ?? null, bra
 const paceHeld = {}; let heldAll = null; // reviews the daily allowance holds this tick: shown in the panel with the reason, never as failures
 const plans = [];
 if (paused && !PLAN) state.waiting = control.state === "stopped" ? "stopped from the panel" : "paused from the panel";
-else if (!PLAN && portsBroken()) state.waiting = "Docker's port proxy is broken: reviews wait for the heal";
+else if (portsBroken()) state.waiting = "Docker's port proxy is broken: reviews wait for the heal";
 else for (const c of candidates) {
   if (slots <= 0) { report.find((r) => r.key === prKey(c.repo, c.pr.number)).wait = busy ? `waits: builds go first (the builder runs ${busy.kind} ${busy.target})` : "waits for a free slot"; continue; }
   if (state.reviewCapacity?.blocked) { state.waiting = "Reviewer usage limit"; break; }
