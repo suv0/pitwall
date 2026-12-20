@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -17,14 +18,18 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_updater::UpdaterExt;
 
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
 const PAGES: [(&str, &str); 8] = [("overview", "Overview"), ("reviews", "Reviews"), ("builder", "Builder"), ("accounts", "Accounts"), ("activity", "Activity"), ("settings", "Settings"), ("help", "How it works"), ("setup", "Setup")];
 // Links that open a new tab go through a normal navigation, which on_navigation sends to the browser.
-const INIT: &str = r#"document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[target=_blank]');if(a&&/^https?:/.test(a.href)){e.preventDefault();location.href=a.href;}},true);"#;
+const INIT: &str = r#"window.pitwallDesktop=true;document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[target=_blank]');if(a&&/^https?:/.test(a.href)){e.preventDefault();location.href=a.href;}},true);"#;
 
 struct St { seen: Option<HashSet<String>>, notify: bool, level: &'static str, node_missing: bool }
+static PANEL_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
+static UPDATE_INSTALLING: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<St> = Mutex::new(St { seen: None, notify: true, level: "off", node_missing: false });
 
 // Home folder: USERPROFILE on Windows, HOME elsewhere.
@@ -108,12 +113,19 @@ fn port_open() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(2)).is_ok()
 }
 fn ensure_server(app: &AppHandle) {
-    if port_open() || get("/api/ping").is_ok() { return; }
+    if UPDATE_INSTALLING.load(Ordering::Acquire) || port_open() || get("/api/ping").is_ok() { return; }
     let Some(node) = find_node() else { STATE.lock().unwrap().node_missing = true; return };
     STATE.lock().unwrap().node_missing = false;
     let Some(script) = find_server(app) else { return };
     // server.mjs exits on its own if another copy already answers, so a spare start is harmless.
-    let _ = quiet(node.as_os_str()).arg(&script).current_dir(script.parent().unwrap_or(&panel_dir())).env("PITWALL_DATA", panel_dir()).spawn();
+    {
+        let mut owned = PANEL_CHILD.lock().unwrap();
+        if UPDATE_INSTALLING.load(Ordering::Acquire) || owned.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None))) {
+            return;
+        }
+        *owned = quiet(node.as_os_str()).arg(&script).current_dir(script.parent().unwrap_or(&panel_dir()))
+            .env("PITWALL_DATA", panel_dir()).spawn().ok();
+    }
     for _ in 0..20 { std::thread::sleep(Duration::from_secs(1)); if get("/api/ping").is_ok() { return; } }
 }
 
@@ -156,6 +168,10 @@ fn open(app: &AppHandle, page: Option<&str>) {
         .disable_drag_drop_handler()
         .on_navigation(move |u| {
             let s = u.as_str();
+            if s == format!("{}/?pitwall=desktop-update", base()) {
+                native_update(&app2);
+                return false;
+            }
             if s.starts_with(&format!("{}/", base())) || s == "about:blank" { return true; }
             if matches!(u.scheme(), "http" | "https") { let _ = app2.opener().open_url(s, None::<&str>); }
             false
@@ -240,6 +256,7 @@ fn build_menu(app: &AppHandle, v: Option<&Value>) -> tauri::Result<Menu<tauri::W
     m.append(&MenuItem::with_id(app, "test", "Send a test notification", true, None::<&str>)?)?;
     let auto = app.autolaunch().is_enabled().unwrap_or(false);
     m.append(&CheckMenuItem::with_id(app, "autostart", "Start at login", true, auto, None::<&str>)?)?;
+    m.append(&MenuItem::with_id(app, "update", "Check for app updates", true, None::<&str>)?)?;
     m.append(&MenuItem::with_id(app, "quit", "Quit (jobs keep running)", true, None::<&str>)?)?;
     Ok(m)
 }
@@ -276,9 +293,77 @@ fn poll(app: &AppHandle) {
     if let Ok(m) = build_menu(app, res.as_ref().ok()) { let _ = tray.set_menu(Some(m)); }
 }
 
+const RELEASES: &str = "https://github.com/suv0/pitwall/releases/latest";
+static UPDATE_BUSY: AtomicBool = AtomicBool::new(false);
+
+struct UpdateCheck;
+impl Drop for UpdateCheck {
+    fn drop(&mut self) { UPDATE_BUSY.store(false, Ordering::Release); }
+}
+
+fn stop_owned_panel() {
+    if let Some(mut child) = PANEL_CHILD.lock().unwrap().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn native_update(app: &AppHandle) {
+    let Some(key) = option_env!("PITWALL_UPDATER_PUBLIC_KEY").filter(|key| !key.trim().is_empty()) else {
+        let _ = app.opener().open_url(RELEASES, None::<&str>);
+        return;
+    };
+    if UPDATE_BUSY.swap(true, Ordering::AcqRel) {
+        toast(app, "Pitwall update", "An update check is already running.", true);
+        return;
+    }
+
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let guard = UpdateCheck;
+        let updater = app.updater_builder().pubkey(key)
+            .timeout(Duration::from_secs(30))
+            .build();
+        let update = match updater {
+            Ok(updater) => updater.check().await,
+            Err(error) => Err(error),
+        };
+        match update {
+            Ok(Some(update)) => {
+                let handle = app.clone();
+                app.dialog().message(format!("Install Pitwall {} and restart the desktop app? Background jobs will keep running.", update.version))
+                    .title("Pitwall update")
+                    .buttons(MessageDialogButtons::OkCancelCustom("Update and restart".into(), "Cancel".into()))
+                    .show(move |agreed| {
+                        if !agreed { drop(guard); return; }
+                        tauri::async_runtime::spawn(async move {
+                            let _guard = guard;
+                            let Ok(bytes) = update.download(|_, _| {}, || {}).await else {
+                                toast(&handle, "Pitwall update", "The signed update could not be downloaded or verified. Try again.", true);
+                                return;
+                            };
+                            UPDATE_INSTALLING.store(true, Ordering::Release);
+                            stop_owned_panel();
+                            match update.install(bytes) {
+                                Ok(()) => handle.restart(),
+                                Err(_) => {
+                                    UPDATE_INSTALLING.store(false, Ordering::Release);
+                                    toast(&handle, "Pitwall update", "The installer could not start. Try again.", true);
+                                }
+                            }
+                        });
+                    });
+            }
+            Ok(None) => toast(&app, "Pitwall update", "You already have the latest release.", true),
+            Err(_) => toast(&app, "Pitwall update", "The signed release feed is unavailable. Try again or open GitHub Releases.", true),
+        }
+    });
+}
+
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => open_async(app, None),
+        "update" => native_update(app),
         "test" => toast(app, "Pitwall", "Test notification: toasts work. You get one whenever something new needs you.", true),
         "quit" => app.exit(0),
         "notify" => { let mut st = STATE.lock().unwrap(); st.notify = !st.notify; save_prefs(app, st.notify); }
@@ -305,6 +390,8 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         // Closing the window really closes it (frees the web engine's memory); the tray keeps running and
         // Open builds a fresh window, which the window-state plugin puts back at its last size and place.

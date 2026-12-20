@@ -35,9 +35,15 @@ npx tauri dev            # run it without bundling
 - Linux (Debian/Ubuntu): `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev`. Output: `.deb` and `.AppImage`.
   The tray icon needs `libayatana-appindicator3` at run time (the `.deb` depends on it). On GNOME, install the "AppIndicator and KStatusNotifierItem Support" extension, or the tray icon will not show.
 
+## Update Pitwall
+
+In a release built with the updater key, choose **Check for app updates** in Settings or the Pitwall tray menu. Pitwall checks the published release, verifies the update signature and asks before installing. The app restarts the panel server it started since it opened. A server that was already running when the app opened keeps its version until that server restarts: one left running after **Quit (jobs keep running)**, or one run by another process, such as a development checkout or a Windows Scheduled Task, which uses its own update path. Linux package-manager installations should update via their package manager or the release installer. Older desktop builds need one manual installer upgrade before the tray action is available.
+
+The panel's Settings update applies to Git checkouts. A draft GitHub release is not an update for installed apps.
+
 ## Releases
 
-Pushing a tag like `v2.2.0` (or running the Release workflow by hand) builds all three platforms with `tauri-action` and creates a draft GitHub release. The tag version should match `version` in `tauri.conf.json`, `Cargo.toml` and `package.json`. Publish the draft when the files look right.
+Pushing a tag like `v2.2.0` (or running the Release workflow by hand) builds all three platforms with `tauri-action` and creates a draft GitHub release. The tag version should match `version` in `tauri.conf.json`, `Cargo.toml` and `package.json`. Publish the draft when the files look right. The release workflow needs the `PITWALL_UPDATER_PUBLIC_KEY` repository variable and `TAURI_SIGNING_PRIVATE_KEY` repository secret. If the signing key is encrypted, set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` too. Keep a safe backup of the signing key and do not rotate it casually, because installed apps trust their embedded public key. Signing an update for Pitwall is separate from OS code signing.
 
 ## Unsigned builds
 
