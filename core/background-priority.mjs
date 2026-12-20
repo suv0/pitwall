@@ -16,12 +16,14 @@ export function lowerPlan(procs, words, prioOf, selfPid = process.pid) {
   if (!list.length) return [];
   const kids = new Map();
   for (const p of procs) { if (!kids.has(p.ppid)) kids.set(p.ppid, []); kids.get(p.ppid).push(p); }
-  const heavy = new Set();
-  const add = (p) => { if (heavy.has(p.pid)) return; heavy.add(p.pid); for (const k of kids.get(p.pid) ?? []) if (k.startMs >= p.startMs) add(k); };
-  for (const p of procs) if (matches(p.cmd, list)) add(p);
+  const walk = (p, set) => { if (set.has(p.pid)) return; set.add(p.pid); for (const k of kids.get(p.pid) ?? []) if (k.startMs >= p.startMs) walk(k, set); };
+  const own = new Set(), heavy = new Set();
+  const me = procs.find((p) => p.pid === selfPid);
+  if (me) walk(me, own);
+  for (const p of procs) if (!own.has(p.pid) && matches(p.cmd, list)) walk(p, heavy);
   const plan = [];
   for (const p of procs) {
-    if (!heavy.has(p.pid) || p.pid === selfPid || p.pid <= 4 || SYSTEM.test(String(p.name ?? ""))) continue;
+    if (!heavy.has(p.pid) || own.has(p.pid) || p.pid === selfPid || p.pid <= 4 || SYSTEM.test(String(p.name ?? ""))) continue;
     const now = prioOf(p.pid);
     if (now != null && now < PRIO.idle) plan.push({ pid: p.pid, name: p.name, from: now, to: PRIO.idle });
   }

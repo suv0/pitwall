@@ -257,7 +257,9 @@ async function build() {
   let ap = null, r = { output: "" };
   if (DEMO) ap = demo.state();
   else {
-    readingSince = Date.now(); r = await runAp(["--json"], 120_000); readingSince = null; try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ }
+    readingSince = Date.now();
+    r = await runAp(["--json"], 120_000); try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ }
+    readingSince = null;
     // Setup replaces the panel only when there is no brain, or one that has never given data fails to start.
     // A slow or failing brain that worked before keeps the last good panel with the "data is old" mark.
     brainFail = ap ? null : r.noBrain ? "none" : !cache.data && (r.cantStart || r.ok) ? "fails" : null;
@@ -760,7 +762,7 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
-if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).catch(() => []); void lower(); setInterval(lower, 5 * 60_000).unref(); }
+if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
 // The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.
