@@ -1,5 +1,9 @@
 # The brain contract
 
+### Local desktop tools
+
+The local-only Setup response (`GET /api/setup`) can return `desktopTools` with `state` (`unsupported`, `off`, or `verified`), a copyable local `setup` command and, when verified, a local `disable` command. `checks` only exposes verified IDs and display names. The panel never receives app requests, proof paths, model credentials or executable settings. Setup POSTs cannot configure or run a desktop tool.
+
 ### Review capacity
 
 Optional `reviews.capacity` is null or an object with count (limited accounts), blocked (queue waiting on capacity), and until (ISO date of the next eligible check). Ignore expired deadlines. Manual pause and stop take precedence. Priority changes ordering only. This field is read-only.

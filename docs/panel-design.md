@@ -86,6 +86,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | Reviews and jobs per day | Overview, folded charts | none |
 | Every event | Activity | none |
 | Priority and deadline of an issue | The issue's own row (label; controls in More) | Priorities and deadlines lists the urgent and dated ones, folded |
+| Background desktop checks (Windows x64 only) | Setup, its own card after Check coding agents: Verified, or the copyable local setup command; once verified, the verified check names and the copyable setup and disable commands. Never a button that runs a check | none |
 
 ## Principles, and what each one decided
 

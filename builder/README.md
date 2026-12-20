@@ -186,6 +186,33 @@ The stacked PR must be ready, have at least one real check and every selected ch
 
 After folding, the base gets a comment saying it now carries the stacked PR, with its number and title, asking people to look at the new commits. Earlier human reviewers of the base are tagged and requested again; bots and the base PR's author are excluded. A notification failure becomes an alert without repeating the merge. History and the log say **folded into PR N**. An attempt is saved before the merge; a refusal or interruption gets a wait line and is never tried again until a new head commit. A base branch with no open PR waits with that reason. With `foldStacked: false`, stacks wait for their base to merge as before.
 
+## Background desktop checks
+
+Freefall is an optional Windows x64 tool for the starter builder. Copy the command in Setup and run it on the Windows desktop where Pitwall's jobs run. This prepares a local copy of Freefall v0.3.0 and runs an offline pilot in a dedicated test window. No API key is needed. The offline check only reports success when the test window records the press and never received foreground focus.
+
+For a real test app, create `desktop-tools.json` in the Pitwall data folder. Its local Freefall service must be listening on loopback and its capture permissions must already be configured. Each named check targets a dedicated app, has a fixed request and checks a fresh small proof file the app writes after success.
+
+```json
+{
+  "enabled": true,
+  "captureApproved": false,
+  "brain": "ws://127.0.0.1:8765/v1/session",
+  "checks": [
+    {
+      "id": "export-preview",
+      "name": "Verify the test app's report export",
+      "app": "ReportTest",
+      "request": "Press Export test report.",
+      "proof": { "path": "C:/pitwall-test/report-status.txt", "equals": "exported" }
+    }
+  ]
+}
+```
+
+Run the Setup command with `verify` in place of `setup` and append the check ID. Pitwall records proof against that exact configuration. Editing the request, app, service, proof or `captureApproved` requires verifying it again. Set `captureApproved` to `true` only after you have approved capture for those apps in Freefall; Pitwall then passes `--yes` to the client. A named check counts only its fresh proof file as evidence. The owner chooses which external model, if any, the local Freefall service uses.
+
+After setup, build, fix and finish prompts for Claude jobs list the diagnostic and verified named checks. A model may choose it when investigating desktop automation. A service or verification error ends that check and leaves the job's ordinary tools available. There is no desktop execution endpoint in the panel. This diagnostic does not control other applications or change GitHub. Run the local disable command from Setup to stop advertising desktop checks.
+
 ## Provider routing
 
 Set `router: true` in the builder config and define `providers` **in your local `core/route.config.json`**, or the file named by `PITWALL_ROUTE_CONFIG`. Claude accounts and capable local CLIs such as Codex are peers. An explicit provider quota reset pauses only that peer. [Legwork-only providers](../core/README.md#short-tasks-and-local-decisions) cannot take builder jobs. The selected provider completes the job with the same checkout, prompt, steering notes, log, heartbeat and `result.json` contract.
