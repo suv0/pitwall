@@ -37,6 +37,7 @@ import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, t
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
 import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
+import { docsFirstConfig, docsHold, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
 import { boardCache, boardDue } from "./board.mjs";
 import { withBoard } from "../core/project-board.mjs";
@@ -389,7 +390,7 @@ function realChecks(all) {
 // The repository's default branch, read once when first needed (the PR checks run before the job setup below).
 let mainBranchName = null;
 const mainBranch = () => { if (mainBranchName) return mainBranchName; try { mainBranchName = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranchRef"]).defaultBranchRef.name; } catch { return "main"; } return mainBranchName; };
-const PRF = "number,title,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergeStateStatus,mergedAt,closedAt,statusCheckRollup,reviews,comments,labels,author,createdAt";
+const PRF = "number,title,body,state,isDraft,headRefOid,headRefName,baseRefName,reviewDecision,mergeable,mergeStateStatus,mergedAt,closedAt,statusCheckRollup,reviews,comments,labels,author,createdAt";
 const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TRIES;
 function fixCapped(n, p, need) {
   const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
@@ -553,6 +554,12 @@ function prNeeds(n, p) {
   const pending = checks.filter((c) => c.state === "pending").length;
   // Stacks are folded separately below; ordinary merges still need a current-head approval.
   const stacked = pr.baseRefName && pr.baseRefName !== mainBranch();
+  // Docs first (docsFirst.repo): a PR that waits on an open PR in the docs repository is not merged or folded until that
+  // docs PR is merged into the docs base. Fixes above still run; only the merge waits.
+  if (cfg.merge.enabled && docsFirstConfig(cfg.docsFirst).repo) {
+    const docs = docsHold({ body: pr.body, repo: cfg.repo, cfg: cfg.docsFirst, fetchPr: (x) => { try { return orNone(() => ghJson(["api", `repos/${docsFirstConfig(cfg.docsFirst).repo}/pulls/${x}`]), MISSING); } catch (e) { if (isLimitError(e)) throw e; return null; } } });
+    if (docs.holding.length) { p.wait = docsWaitLine(docs, cfg.docsFirst); return null; }
+  }
   if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0) {
     if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE") {
       if (pr.reviewDecision === "REVIEW_REQUIRED") p.on = { kind: "approval" };

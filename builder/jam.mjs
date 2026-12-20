@@ -13,7 +13,7 @@ const KINDS = [
   ["owner", /^waits for an approval|waits for a fresh approval|waits for you\b|^stacked PR: merging is off|^stacked PR is held on this commit/],
   ["broken", /^the CI trigger|CI server may be down|^stuck CI re-trigger failed|check\(s\) failed within seconds|^no checks reported|^GitHub did not answer|^could not check on GitHub|^fold submitted/],
   ["running", /check\(s\) still running|^stacked PR: waits for every check|^no checks yet|^CI triggered|^stuck checks /],
-  ["machine", /^would |^retry back-off|the builder is paused|^took |^a stacked PR was folded in: its commits are checked/],
+  ["machine", /^would |^retry back-off|the builder is paused|^took |^a stacked PR was folded in: its commits are checked|\(docs first\) to merge into /],
   ["people", /^a reviewer asked for changes|^stacked PR: a reviewer asked|^Blocked label|^held: |^stacked PR: folding is off|^red checks come from|^waits for PR \d/],
   ["stuck", /^fix tried|already tried on this commit|fix rounds in 24 h|review threads |review thread\(s\)|^GitHub has not cleared|^GitHub refused the merge|^stacked PR: base branch|^stacked PR: merge conflict|^fold refused|^taking /],
 ];

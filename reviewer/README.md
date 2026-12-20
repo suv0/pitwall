@@ -54,6 +54,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `triage` | `wordsPaths`, `screensPaths`, `criticalPaths`, `ignorePaths` (glob lists: `**` any folders, `*` inside one folder), `criticalMinLines`, `hugeLines`, `hugeFiles`. |
 | `caps` | `minutes` per lane, `silenceMinutes`, `quietDeadMinutes` (no heartbeat for this long: the run is ended, default 10), `startsPer24h`. |
 | `codex` | `enabled`, `weekCap` (percent), `lanes`, `alwaysLanes`, `command`, `model`, `effort`, `minutes`. |
+| `docsFirst` | `repo` (`owner/name` of a separate docs repository; empty, the default, is off) and `base` (its main branch, default `main`). A PR whose body waits on an open PR there ("Waits for Docs PR 12", or "depends on" its link) gets the verdict `HOLD` instead of a good one, with a line saying which docs PR it waits for, and is reviewed again by itself, at the same commit, once that docs PR is merged or closed. `BLOCKERS` stays `BLOCKERS`. |
 | `prmap` | `enabled`, `endpoint` (any OpenAI-compatible chat completions URL, https only), `model`, `keyEnv` (the environment variable that holds the key), `weekCapUsd`, `maxDiffChars`. |
 
 Settings changed on the panel are saved in `<dataDir>/settings.json` and win over the file.

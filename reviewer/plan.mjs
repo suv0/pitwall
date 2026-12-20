@@ -80,13 +80,16 @@ export function splitVerdict(text) {
   return { verdict: m ? m[1].toUpperCase() : "UNKNOWN", body: m ? String(text).slice(m[0].length).trim() : String(text ?? "").trim() };
 }
 
+// Docs first (docsFirst.repo): while a docs PR this PR waits on is open, a good verdict becomes HOLD; BLOCKERS stays.
+export const holdVerdict = (verdict, holding) => (holding?.length && verdict !== "BLOCKERS" ? "HOLD" : verdict);
+
 export const MARK = "<!-- pitwall-reviewer -->";
 const MAX_POST = 60_000; // GitHub rejects a comment over 65 536 characters
 
 // The text of the file the review is saved as (and, when post is on, the comment).
-export function composeReview({ head, mode, lane, model, body, second }) {
+export function composeReview({ head, mode, lane, model, body, second, hold = "" }) {
   const title = `Automated review of ${String(head).slice(0, 7)} (${mode === "delta" ? "changes since the last review" : "whole PR"}, ${lane} lane, ${model})`;
-  const parts = [`**${title}**`, "", body.trim()];
+  const parts = [`**${title}**`, "", ...(hold ? [`> **Hold:** ${hold}. Not ready to merge until then; this review runs again by itself once it merges.`, ""] : []), body.trim()];
   if (second) parts.push("", "## Second look", "", second.trim());
   parts.push("", MARK);
   let text = parts.join("\n");

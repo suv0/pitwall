@@ -336,6 +336,19 @@ test("open options hold a merge back; a refused merge rings the alarm", () => {
   assert.equal(go({}).wouldStart.kind, "merge"); assert.equal(go({ choice: choiceFrom(OPTIONS, A) }).wouldStart, null);
   assert.ok(go({ mergeFailedHead: A }).wouldStart.unstick);
 });
+test("docs first: a ready PR waits while the docs PR it names is open, and merges once it is in", () => {
+  const ready = prView(4, { body: "Adds the export.\n\nWaits for Docs PR 12", reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", reviews: [{ author: { login: "rev" }, state: "APPROVED", commit: { oid: A }, submittedAt: ago(60) }] });
+  const go = (docs, docsFirst = { repo: "o/docs", base: "main" }) => tick({ dry: true, cfg: { ...STUCK, merge: { enabled: true }, docsFirst }, checks: `${run1("lint", "success")}\n`, more: { "api repos/o/docs/pulls/12": docs }, views: [ready], prs: { 4: tried() } });
+  const open = go({ state: "open", merged_at: null, base: { ref: "main" } });
+  assert.equal(open.wouldStart, null); assert.match(open.report.find((x) => x.pr === 4).need, /^waits for PR 12 in o\/docs \(docs first\) to merge into main/);
+  assert.equal(kindOfWait({ wait: "waits for PR 12 in o/docs (docs first) to merge into main" }), "machine", "the merge goes ahead by itself once the docs PR is in: no unstick job, no alarm");
+  assert.equal(go({ state: "closed", merged_at: ago(1), base: { ref: "main" } }).wouldStart.kind, "merge");
+  const closed = go({ state: "closed", merged_at: null });
+  assert.equal(closed.wouldStart, null, "a docs PR closed without merging still holds the merge");
+  assert.match(closed.report.find((x) => x.pr === 4).need, /closed without merging.*waits for you$/);
+  assert.equal(kindOfWait({ wait: closed.report.find((x) => x.pr === 4).need }), "owner", "and it rings for you, not silently");
+  assert.equal(go({ state: "open" }, { repo: "" }).wouldStart.kind, "merge", "off when docsFirst.repo is empty");
+});
 test("a new commit takes old options off the card", () => {
   const r = tick({ views: [prView(4)], prs: { 4: tried({ choice: { ...choiceFrom(OPTIONS, B) } }) } });
   assert.equal(r.state.prs[4].choice, null);
