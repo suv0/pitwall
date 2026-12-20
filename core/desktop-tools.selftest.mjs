@@ -45,11 +45,13 @@ test("fresh, unsupported and verified desktop installs expose the right capabili
     assert.equal((await verifyNamedCheck(target, { ...named, brain }, async (file, args) => {
       assert.equal(file, join(target, "client", "freefall-windows.exe"));
       assert.deepEqual(args, ["--brain", brain, "--mode", "background", "--private", "Fixture", "--seconds", "20", "--text", "Press Verify"]);
+      await new Promise((done) => setTimeout(done, 50));
       await writeFile(named.proof.path, "verified");
     })).status, "verified");
     await writeFile(named.proof.path, "previous");
     assert.equal((await verifyNamedCheck(target, { ...named, brain, yes: true }, async (file, args) => {
       assert.equal(args.at(-1), "--yes");
+      await new Promise((done) => setTimeout(done, 50));
       await writeFile(named.proof.path, "verified");
     })).status, "verified");
     await writeFile(join(folder, "desktop-tools.json"), JSON.stringify({ enabled: true, captureApproved: true, brain, checks: [named] }));
