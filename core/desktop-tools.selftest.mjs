@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { desktopStatus, desktopToolPrompt, verifyNamedCheck } from "./desktop-tools.mjs";
+import { desktopStatus, desktopToolPrompt, takeLock, verifyNamedCheck } from "./desktop-tools.mjs";
 
 test("fresh, unsupported and verified desktop installs expose the right capabilities", async () => {
   const folder = await mkdtemp(join(tmpdir(), "pitwall-desktop-test-"));
@@ -47,6 +47,22 @@ test("fresh, unsupported and verified desktop installs expose the right capabili
       assert.deepEqual(args, ["--brain", brain, "--mode", "background", "--private", "Fixture", "--seconds", "20", "--text", "Press Verify"]);
       await writeFile(named.proof.path, "verified");
     })).status, "verified");
+    await writeFile(named.proof.path, "previous");
+    assert.equal((await verifyNamedCheck(target, { ...named, brain, yes: true }, async (file, args) => {
+      assert.equal(args.at(-1), "--yes");
+      await writeFile(named.proof.path, "verified");
+    })).status, "verified");
+    await writeFile(join(folder, "desktop-tools.json"), JSON.stringify({ enabled: true, captureApproved: true, brain, checks: [named] }));
+    assert.deepEqual((await desktopStatus(folder, supported)).checks, [], "approving capture needs a new verification");
+    const lock = join(folder, "busy");
+    const first = await takeLock(lock);
+    assert.ok(first);
+    assert.equal(await takeLock(lock), null, "a running check keeps its lock");
+    await first.close();
+    await writeFile(lock, "999999");
+    const stale = await takeLock(lock, () => false);
+    assert.ok(stale, "a lock left by a stopped process is taken over");
+    await stale.close();
   } finally {
     if (resolve(folder).startsWith(resolve(tmpdir()) + sep)) await rm(folder, { recursive: true, force: true });
   }

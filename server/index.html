@@ -3894,7 +3894,7 @@ function setupPage() {
   box.innerHTML = `<div class="suintro"><h2>${firstRun ? "Connect a repository" : "Setup"}</h2><p class="dim">${SU.managedPrimary ? "Manage additional repositories here." : firstRun ? "Pitwall checked this PC. Answer two questions and it starts." : "Saving runs a preview. You decide when to enable builds."}</p></div>
     ${fails}${firstRun && !T.ok ? step(1, "First, install what is missing", "need", toolsBody) : ""}${quickCard}${almost ? "" : repoCard}
     ${firstRun ? fold(T.ok ? steps : steps.replace(step(1, "Check coding agents", "need", toolsBody), ""))
-      : almost ? `${step(3, "Preview", dryState, dryBody)}${step(4, "Enable builder", onState, onBody)}${fold(step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody) + step(2, "Your project", projState, projBody) + repoCard)}`
+      : almost ? `${step(3, "Preview", dryState, dryBody)}${step(4, "Enable builder", onState, onBody)}${fold(step(1, "Check coding agents", T.ok ? "ok" : "need", toolsBody) + desktopCard + step(2, "Your project", projState, projBody) + repoCard)}`
       : steps}`;
   if (almost) { const h = box.querySelector(".suintro"); if (h) h.innerHTML = `<h2>Almost there</h2><p class="dim">Check what the builder would do, then turn it on. Until then nothing builds, posts or spends.</p>`; }
 }

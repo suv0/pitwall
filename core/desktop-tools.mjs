@@ -41,12 +41,12 @@ async function savedChecks(folder) {
       c.request.trim().length > 0 && c.request.length <= 500 && typeof c.proof?.path === "string" &&
       isAbsolute(c.proof.path) && typeof c.proof.equals === "string" && c.proof.equals.length > 0 && c.proof.equals.length <= 500);
     if (new Set(checks.map((c) => c.id)).size !== checks.length) return [];
-    const local = [];
+    const local = [], yes = raw.captureApproved === true;
     for (const c of checks) {
-      const key = createHash("sha256").update(JSON.stringify([version, url.href, c])).digest("hex");
+      const key = createHash("sha256").update(JSON.stringify([version, url.href, c, ...(yes ? [true] : [])])).digest("hex");
       const receipt = join(folderFor(folder), `check-${c.id}.json`);
       const verified = await readFile(receipt, "utf8").then((text) => text === key, () => false);
-      local.push({ ...c, brain: url.href, key, receipt, verified });
+      local.push({ ...c, brain: url.href, yes, key, receipt, verified });
     }
     return local;
   } catch { return []; }
@@ -67,7 +67,7 @@ export async function verifyNamedCheck(dir, check, invoke = runQuiet) {
   const before = await readProof(check.proof.path);
   try {
     await invoke(clientFor(dir), ["--brain", check.brain, "--mode", "background", "--private",
-      check.app, "--seconds", "20", "--text", check.request]);
+      check.app, "--seconds", "20", "--text", check.request, ...(check.yes === true ? ["--yes"] : [])]);
     const after = await readProof(check.proof.path);
     if (!after || after.text !== check.proof.equals || after.stamp === before?.stamp) {
       return { status: "unverified", reason: "The app did not produce fresh proof." };
@@ -223,7 +223,7 @@ async function setup(folder) {
     if (createHash("sha256").update(bytes).digest("hex") !== digest) throw new SetupError("The Freefall download did not match the pinned checksum.");
     await writeFile(msi, bytes);
     await runQuiet(join(process.env.SystemRoot, "System32", "msiexec.exe"),
-      ["/a", msi, "/qn", `TARGETDIR=${unpacked}`], { timeout: 90_000 });
+      ["/a", `"${msi}"`, "/qn", `TARGETDIR="${unpacked}"`], { timeout: 90_000, windowsVerbatimArguments: true });
     await rm(msi, { force: true });
   }
   await mkdir(join(dir, "client"), { recursive: true });
@@ -243,6 +243,24 @@ async function setup(folder) {
   return result;
 }
 
+const alive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+};
+
+export async function takeLock(lock, isAlive = alive) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const claim = await open(lock, "wx").catch(() => null);
+    if (claim) {
+      await claim.writeFile(String(process.pid));
+      return claim;
+    }
+    const owner = Number(await readFile(lock, "utf8").catch(() => ""));
+    if (Number.isSafeInteger(owner) && owner > 0 && isAlive(owner)) return null;
+    await rm(lock, { force: true });
+  }
+  return null;
+}
+
 export async function desktopCommand(action, folder, requested) {
   if (!platformSupported() || !["setup", "check", "verify", "disable"].includes(action)) {
     return { status: "unavailable", reason: "This optional tool supports Windows x64 and named background checks only." };
@@ -256,15 +274,15 @@ export async function desktopCommand(action, folder, requested) {
     return { status: "unavailable", reason: "This desktop check has not passed local verification." };
   }
   const dir = folderFor(folder), lock = join(dir, "busy");
+  if (action === "disable") {
+    await rm(receiptFor(dir), { force: true });
+    return { status: "disabled" };
+  }
   await mkdir(dir, { recursive: true });
-  const claim = await open(lock, "wx").catch(() => null);
+  const claim = await takeLock(lock);
   if (!claim) return { status: "unavailable", reason: "Another local desktop check is running." };
   try {
     if (action === "setup") return await setup(folder);
-    if (action === "disable") {
-      await rm(receiptFor(dir), { force: true });
-      return { status: "disabled" };
-    }
     if (!named) return await verifyDesktop(dir);
     const result = await verifyNamedCheck(dir, named);
     if (action === "verify") {

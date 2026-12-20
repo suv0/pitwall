@@ -154,7 +154,7 @@ The phone door is plain HTTP over Tailscale's encrypted tunnel. For `https://<yo
 
 ## Optional Windows desktop checks
 
-On Windows x64, open **Setup → Every setting → Background desktop checks**. The local command downloads a pinned Freefall preview, verifies its SHA-256 and extracts it into Pitwall's data folder. It tests background input in an isolated window without a hosted model. The starter builder can choose the check once Setup shows **Verified**. The first release verifies the test window only. See [the builder guide](builder/README.md#background-desktop-checks).
+On Windows x64, open **Setup** and find **Background desktop checks** (under **Every setting** while the builder is not set up yet). The local command downloads a pinned Freefall preview, verifies its SHA-256 and extracts it into Pitwall's data folder. It tests background input in an isolated window without a hosted model. The starter builder can choose the check once Setup shows **Verified**. The first release verifies the test window only. See [the builder guide](builder/README.md#background-desktop-checks).
 
 ## Desktop app (Windows, macOS, Linux)
 
