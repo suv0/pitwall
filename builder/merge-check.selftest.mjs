@@ -77,6 +77,20 @@ check("T7 a fold after the approval goes through the job, never the instant merg
 d = dry({ over: { reviews: [rv("ann", "APPROVED", head, "2026-01-01T00:00:00Z")] }, rec: { lastFoldAt: "2026-01-02T00:00:00Z" } });
 check("T8 default mode keeps asking for a fresh approval after a fold", !d.plan.wouldStart && /fresh approval/.test(JSON.stringify(d.plan.report)), d.plan);
 
+{
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: ["ann"], dataDir: data, checkout: join(root, "missing"), merge: { enabled: true } }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { openedAt: "2026-01-01T00:00:00Z", handledAt: "2099-01-01T00:00:00Z" } } }));
+  writeFileSync(join(data, "control.json"), "{}");
+  const paged = replies({ reviews: [rv("ann", "APPROVED", head, "2026-01-01T00:00:00Z")] });
+  paged["api graphql"] = { data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: [] }, pullRequest: { reviewThreads: { nodes: [], pageInfo: { hasNextPage: true } } } } } };
+  gh.clearCalls(); gh.setReply({ reply: paged });
+  run(join(HERE, "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+  const p = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).prs[9];
+  const brainOut = JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], { ...process.env, BUILDER_CONFIG: cfgFile, PITWALL_DATA: join(root, "pitwall-brain") }).out);
+  const row = brainOut.builderDetail.openPrs.find((x) => x.n === 9);
+  check("T14 an approved, green PR waiting on review threads tells the panel with reviewWait, and no merge starts", p.reviewWait === p.wait && /review threads/.test(p.wait) && row?.reviewWait === true && !gh.calls().some((c) => c.startsWith("pr merge")), { p, row });
+}
+
 check("T12 the later job is routed as builder work, never as a quick job", roleFor({ kind: "later" }) === "builder" && REQUIREMENTS.later === REQUIREMENTS.build);
 
 // A later job that ended: its judgement, the commit and the rules it was made under are kept, and the PR waits.

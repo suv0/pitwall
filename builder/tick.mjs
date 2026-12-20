@@ -573,7 +573,7 @@ function prNeeds(n, p) {
       return null;
     }
     if (threadPage.pageInfo?.hasNextPage || threads.some(t => !t.isResolved)) {
-      p.wait = "Waiting for all review threads to be verified and resolved";
+      p.wait = p.reviewWait = "Waiting for all review threads to be verified and resolved";
       return null;
     }
     if ((pr.labels ?? []).some(l => cfg.blockedLabels.some(b => b.toLowerCase() === l.name.toLowerCase()))) {
@@ -608,6 +608,7 @@ function prNeeds(n, p) {
       : p.laterJudgedHead === head && p.laterHold ? `held: ${p.laterHold}`
       : p.laterJudgedHead === head || outOfTries(p, `later:${head}`) ? "the check of the commits since the approval was already tried on this commit; waits for something new"
       : null;
+    if (/^Waiting for all review threads/.test(p.wait ?? "")) p.reviewWait = p.wait;
     if (p.wait || docsHeld()) return null;
     return { kind: "later", target: String(n), title: pr.title, head, branch: pr.headRefName, approved: lc.approved, approver: lc.by, folded: lc.folded, rules: RULES_SIG.later, why: `approved on ${lc.approved.slice(0, 7)}${lc.folded ? ", before a stacked PR was folded in" : ""}: check the commits since, then merge` };
   }

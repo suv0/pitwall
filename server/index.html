@@ -1900,7 +1900,7 @@ function prStatus(r) {
   if (w.kind === "approval") return s("mute", "Needs approval", "Waits for a reviewer to approve the latest commit.", 2);
   if (p.decision === "CHANGES_REQUESTED") return s("warn", "Changes asked", `A reviewer asked for changes${(p.changesBy ?? []).length ? " (" + p.changesBy.join(", ") + ")" : ""}.`, 1);
   if (p.unresolvedThreads > 0) return s("warn", plural(p.unresolvedThreads, "open thread"), "Review threads must be answered and resolved before it can merge.", 1);
-  if (r.state === "ready" && /review feedback still needs|review notes need follow-up|waiting for an independent review notes checker|review notes .*not handled|checking approved review notes|waiting for the full merge checks|waiting for eligible PR analysis provider|queued for PR follow-up/i.test(note))
+  if (r.state === "ready" && followStatus(r) === "ready" && (local.reviewWait === true || /review feedback still needs|review notes need follow-up|waiting for an independent review notes checker|review notes .*not handled|checking approved review notes|waiting for the full merge checks|waiting for eligible PR analysis provider|queued for PR follow-up/i.test(note)))
     return { ...s("mute", "Waiting for review checks", "The builder must finish checking the review feedback before merging.", 2), reviewWait: true };
   if (r.state === "ready") return followStatus(r) === "ready" ? s("ok", "Ready to merge", "Approved and green. The builder checks again before merging.", 0)
     : s("ok", "Approved and green", "Ready at the last check. It is checked again before any merge.", 0);

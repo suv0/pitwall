@@ -4,7 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
-- Approved pull requests show when Builder still needs to check review feedback before merging.
+- **Approved pull requests show when the builder still checks review feedback.** A fresh, approved and green PR reads "Waiting for review checks" instead of "Ready to merge" while the builder holds it for its review checks. The starter builder sends this as `reviewWait` on its open PRs. A check too old to trust still reads "Approved and green".
+
 - **Update the installed desktop app from its tray menu.** Pitwall checks published releases, verifies the signed installer, and asks before restarting. Settings still handles Git checkout updates.
 
 - **The panel stays live on a busy PC.** One slow or failed read of the brain now keeps the last data with an amber dot and "controller slow, retrying"; Not live shows only after 5 minutes without an answer. The server sends at least every 30 seconds while a read runs, and it and the brain run above normal priority. Optional `priority.lower` in `config.json` puts named heavy background jobs at idle priority every 5 minutes. Off until you list a job.
