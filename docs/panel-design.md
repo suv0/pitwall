@@ -80,6 +80,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | A choice the owner made (an account off, a part paused) | That account's row or that part's switch | none: a choice is not news, so it never shows in the band or Needs you |
 | Who does the work (role picks, model limits, reviews at once) | Settings, Who does the work | Overview: one line under Running now |
 | A setting's value | Settings, its group | You changed, when it differs from the default |
+| Updating Pitwall | Settings, This panel, Updates: a Git checkout shows Check for updates and Update and restart; the installed desktop app shows Check for app updates, which checks the signed release and asks before installing; a browser on an installed copy shows Open latest release | The desktop tray menu: Check for app updates |
 | Switch state of each part | That part's page | Header pills |
 | Why work waits | The waiting row itself | Header band names it once and links |
 | Health checks | Overview, Health | none |
