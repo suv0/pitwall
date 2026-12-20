@@ -325,6 +325,8 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
       return { t, s, text: (() => { try { return readFileSync(join(done.runDir, "review.md"), "utf8"); } catch { return ""; } })() };
     };
     const held = finishWith("docs-open", { state: "open", merged_at: null, base: { ref: "main" } });
+    const shut = finishWith("docs-closed", { state: "closed", merged_at: null });
+    check("D5b docs first: a docs PR already closed when the review finishes is kept as the wait too", shut.s.history?.[0]?.verdict === "HOLD" && shut.s.prs?.["o/r#11"]?.docsWait?.[0] === 12, { shut });
     check("D5 docs first: an open docs PR makes the finished review HOLD, says so, and remembers the wait", held.t.code === 0 && held.s.history?.[0]?.verdict === "HOLD" && held.s.prs?.["o/r#11"]?.docsWait?.[0] === 12 && /> \*\*Hold:\*\* waits for PR 12 in o\/docs/.test(held.text), { held });
     const inDocs = finishWith("docs-merged", { state: "closed", merged_at: "2026-01-02T00:00:00Z", base: { ref: "main" } });
     check("D6 docs first: once the docs PR is merged the verdict stands and no wait is kept", inDocs.s.history?.[0]?.verdict === "CONCERNS" && !inDocs.s.prs?.["o/r#11"]?.docsWait && !/Hold/.test(inDocs.text), { inDocs });

@@ -125,17 +125,19 @@ function finish(j, done) {
       }
     }
     verdict = holdVerdict(verdict, hold.holding);
-    if (hold.open.length) st.docsWait = hold.open; else delete st.docsWait;
+    const waitOn = [...hold.open, ...hold.closed];
+    if (waitOn.length) st.docsWait = waitOn; else delete st.docsWait;
     const text = composeReview({ head: j.head, mode: j.mode, lane: j.lane, model: j.model, body, second, hold: docsWaitLine(hold, cfg.docsFirst) });
     const file = join(j.runDir, "review.md");
     writeFileSync(file, text);
     let pub;
-    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh, since: j.startedAt }); }
+    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh, since: st.docsBackAt ?? null }); }
     catch (e) {
       if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: posting waits until it refills`); return "defer"; }
       return failed(j, st, "post failed", oneLine(e.message), minutes);
     }
     st.lastHead = j.head;
+    delete st.docsBackAt;
     st.lastReview = { at: now(), verdict, lane: j.lane, mode: j.mode, model: j.model, provider: j.provider ?? null, builder: j.builder ?? "claude", file, posted: pub.posted, second: Boolean(second), minutes };
     delete st.retry;
     state.history = [{ at: now(), repo: j.repo, number: j.number, title: j.title, verdict, lane: j.lane, mode: j.mode, model: j.model, provider: j.provider ?? null, builder: j.builder ?? "claude", posted: pub.posted, file, minutes }, ...state.history].slice(0, 50);
@@ -225,10 +227,12 @@ for (const repo of cfg.repos) {
     if (st?.docsWait?.length && st.lastHead === pr.headRefOid) {
       let out = "open";
       try { out = docsOutcome(st.docsWait, cfg.docsFirst, fetchDocsPr); } catch (e) { limitStop(e); }
-      if (out === "closed") { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), ok: false, why: `docs PR ${st.docsWait.join(", ")} was closed without merging: the review stays held; waits for you` }); continue; }
-      docsBack = out === "merged";
+      if (out === "closed" && !matches(first, repo, pr.number, pr.headRefOid) && !anywayFor(repo, pr.number, pr.headRefOid)) { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), ok: false, why: `docs PR ${st.docsWait.join(", ")} was closed without merging: the review stays held; waits for you` }); continue; }
+      docsBack = out === "merged" || out === "closed";
     }
-    if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is merged; reviewed again`); st.lastHead = null; delete st.docsWait; }
+    // The time the wait ended stays the same across retries of the re-review, so a post that reached GitHub on an earlier
+    // try is still found (publishReview since) and never sent twice; a review held before that time does not count.
+    if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is merged or picked anyway; reviewed again`); st.lastHead = null; delete st.docsWait; st.docsBackAt = now(); }
     const e = eligibility(pr, docsBack ? { ...st, lastHead: null } : st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
     const author = String(pr.author?.login ?? pr.author ?? "");
     const fd = e.ok ? focusDecision({ focus, author, pickedAt: pickedAt(repo, pr.number, pr.headRefOid) }) : { ok: true };

@@ -642,8 +642,8 @@ function prNeeds(n, p) {
     if (mode === "ai" && p.holdJudgedHead !== head && !outOfTries(p, heldKey)) return { ...job, why: `held merge: judge the held point, small or major (${point})` };
     if (mode === "ask" && p.holdCard?.head !== head) p.holdCard = { head, level: "ask", point, at: now() };
   }
-  if (held && docsLine) return null;
   if (p.holdCard && (p.holdCard.head !== head || !held || mode === "hold")) p.holdCard = null;
+  if (held && docsLine) return null;
   p.wait = held && mode !== "hold" ? (p.holdCard ? `held: ${p.holdCard.point}; waits for you (Needs you)` : `held: ${point}`)
     : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`
     : failing ? `${bad.length} check(s) red, a fix was already tried on this commit`
