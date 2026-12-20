@@ -161,30 +161,19 @@ function finishJob(job, code) {
   if (advice && ["received","skipped","failed","timeout","oversize"].includes(advice.state))
     log("Guidance for " + (j.target ?? j.number) + " from " + oneLine(String(advice.provider)) + " " + oneLine(String(advice.model)) + " " + advice.state);
   observeClaude(routeConfig, j.provider, tail);
-  const limit = tail.match(/usage_limit_reached[\s\S]*?"resetsAt":(\d+)|"resetsAt":(\d+)[\s\S]*?usage_limit_reached/);
+  const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
   const provider = peers && (j.provider || j.account);
   const cli = ["other", "cli"].includes(j.builder);
-  // Only a structured CLI quota error with its own reset can suppress target-level retries.
-  const cliReset = cli && provider && tail.split(/\r?\n/).reduce((found, line) => {
-    if (!line.includes("usage_limit_reached")) return found;
-    try {
-      const value = JSON.parse(line);
-      const err = value.error === "usage_limit_reached" ? value : value.error;
-      return err?.code === "usage_limit_reached" || err?.type === "usage_limit_reached" || err === value
-        ? (err.resetsAt ?? err.resets_at ?? found) : found;
-    } catch { return found; }
-  }, null);
-  const reset = cli ? cliReset : Number(limit?.[1] ?? limit?.[2]);
-  const managedReset = routeConfig?.autoDir && providerReset(tail);
-  if (!result && (managedReset || (Number.isFinite(reset) && reset * 1000 > Date.now() && reset < 1e10))) {
-    const until = new Date(managedReset || reset * 1000 + 60_000).toISOString();
+  const reset = !stopped && !result && (provider || !cli) && providerReset(tail);
+  if (reset) {
+    const prior = Date.parse(provider ? state.providerPauses?.[provider] : state.pausedUntil);
+    const until = new Date(Math.max(prior || 0, reset)).toISOString();
     if (provider) (state.providerPauses ??= {})[provider] = until;
     else state.pausedUntil = until;
-    log(`${j.kind} ${j.target}: ${provider || "Claude"} paused until ${until}, not counted as a try [retryable: Claude usage limit]`);
+    log(`${j.kind} ${j.target}: ${provider || "Claude"} unavailable until ${until}, not counted as a try [retryable: provider limit]`);
     undoStart(j);
     return;
   }
-  const stopped = Date.parse(readControl().stoppedAt ?? 0) > Date.parse(j.startedAt);
   const outcome = tokenOf(result?.outcome ?? (stopped ? "stopped" : code === "timeout" ? "timeout" : "failed"));
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
   // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.

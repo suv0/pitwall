@@ -27,6 +27,10 @@ check("Quoted quota errors do not suspend reviews",trace,providerReset(JSON.stri
 check("Success supersedes an earlier rejection",trace,providerReset(trace+'\n{"type":"result","is_error":false}',NOW)===null);
 check("No deadline means a five minute retry",refused,providerReset(refused,NOW)===NOW+300000);
 check("Milliseconds are accepted",refused,providerReset(JSON.stringify({error:{code:"rate_limit_error",resetsAt:NOW+HOUR}}),NOW)===NOW+HOUR+60000);
+const overloaded = JSON.stringify({type:"error",error:{type:"overloaded_error"}});
+check("Overload backs off without consuming a review retry",overloaded,providerReset(overloaded,NOW)===NOW+300000);
+check("Overload in quoted text has no effect",overloaded,providerReset(JSON.stringify({result:overloaded}),NOW)===null);
+check("A second refusal cannot shorten a deadline",trace,providerReset(trace+"\n"+overloaded,NOW)===NOW+HOUR+60000);
 const deadline = new Date(NOW+HOUR).toISOString();
 const limited = providerPauses => R({kind:"review",size:"light"},{providerPauses});
 const one = limited({a:deadline}), both = limited({a:deadline,b:new Date(NOW+2*HOUR).toISOString()});
