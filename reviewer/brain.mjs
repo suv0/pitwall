@@ -38,7 +38,7 @@ const CATALOG = [
   { key: "reviewer.post", confirm: { values: [true], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." }, section: "Reviewer", label: "Post reviews to GitHub", help: "Off: each review is saved to a file and nothing is posted. On: it is posted as a plain comment (never an approval).", type: "bool", default: false },
   { key: "reviewer.maxParallel", section: "Reviewer", label: "Reviews at once", help: "How many reviews may run side by side.", type: "num", default: 2, min: 1, max: 6 },
   { key: "reviewer.caps.quietDeadMinutes", section: "Reviewer", label: "Quiet minutes before a review counts as dead", help: "A running review with no heartbeat for this long is ended and retried.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
-  { key: "reviewer.caps.reReviewSettleMinutes", section: "Reviewer", label: "Re-review wait after a posted review", help: "A re-review starts only once the last posted review on that PR is this old, so a burst of pushes gets one review. A pick from the panel never waits. 0 = no wait.", type: "num", default: 20, min: 0, max: 240, unit: "min" },
+  { key: "reviewer.caps.reReviewSettleMinutes", section: "Reviewer", label: "Re-review wait after a posted review", help: "A re-review starts only once the last review on that PR is this old, so a burst of pushes gets one review. A pick from the panel never waits. 0 = no wait.", type: "num", default: 20, min: 0, max: 240, unit: "min" },
   { key: "reviewer.triage.criticalMinLines", section: "Reviewer lanes", label: "Critical from this many lines", help: "A PR this big goes in the critical lane even without a risky path.", type: "num", default: 800, min: 50, max: 20000, unit: "lines" },
   { key: "reviewer.triage.hugeLines", section: "Reviewer lanes", label: "Huge from this many lines", help: "A PR this big is reviewed on its riskiest files only.", type: "num", default: 2000, min: 100, max: 100000, unit: "lines" },
   { key: "reviewer.codex.enabled", section: "Reviewer second look", label: "Codex second look", help: "A second model reads light and screens PRs while the Codex week is under the cap, and always reads critical ones.", type: "bool", default: false },
@@ -254,6 +254,7 @@ function team() {
     else if (/already reviewed/.test(r.why ?? "")) { const v = verdictOf(r.key); st = /APPROVE/i.test(v) ? "approved" : "author"; why = st === "approved" ? "You approved this push." : "You reviewed this push; waits for the author."; }
     else if (/skipped from the panel/.test(r.why ?? "")) { st = "author"; why = "Skipped until the author pushes again."; }
     else if (/runs failed|retry/.test(r.why ?? "")) st = "needs";
+    else if (/^re-review waits/.test(r.why ?? "")) { st = "needs"; why = `New push: ${r.why}. Pick it to review now.`; }
     if (st) rows.push({ repo, n, title: r.title ?? "", url: prUrl(repo, n), author: r.author, target, state: st, why });
   }
   return teamView({ rows, focus: readFocus(P.focus), extraPeople: cfg.trustedAuthors });

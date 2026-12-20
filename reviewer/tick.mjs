@@ -320,7 +320,7 @@ function startJob(p) {
   const env = { ...process.env };
   if (env.PITWALL_ROUTE_CONFIG) env.PITWALL_ROUTE_CONFIG = resolve(env.PITWALL_ROUTE_CONFIG);
   if (p.route?.configDir) env.CLAUDE_CONFIG_DIR = p.route.configDir;
-  if ((cfg.cacheShortLanes ?? []).includes(tri.lane)) env.CLAUDE_CODE_PROMPT_CACHE_TTL = "5m";
+  if ((cfg.cacheShortLanes ?? []).includes(tri.lane)) { env.CLAUDE_CODE_PROMPT_CACHE_TTL = "5m"; env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL = "5m"; }
   if (p.route?.tokenEnv && process.env[p.route.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[p.route.tokenEnv];
   const child = spawn(process.execPath, [join(HERE, "runner.mjs"), runDir], { detached: true, stdio: "ignore", windowsHide: true, env });
   child.unref();
