@@ -20,6 +20,11 @@ export function eligibility(pr, st, cfg, nowMs = Date.now(), { picked = false } 
     if (r.n >= MAX_RETRIES) return { ok: false, why: `${r.n} runs failed on this head; waits for a new push` };
     if (Date.parse(r.until) > nowMs) return { ok: false, why: `retry back-off until ${r.until}` };
   }
+  // A re-review waits until the last review is caps.reReviewSettleMinutes old, so an author who pushes every few
+  // minutes gets one review of the newest head instead of one per push. A pick from the panel never waits; 0 turns it off.
+  const settle = Number(cfg.caps?.reReviewSettleMinutes ?? 0), lastAt = Date.parse(st?.lastReview?.at ?? "");
+  if (st?.lastHead && !picked && settle > 0 && Number.isFinite(lastAt) && nowMs - lastAt < settle * 60_000)
+    return { ok: false, why: `re-review waits until the last review is ${settle} min old (${Math.floor((nowMs - lastAt) / 60_000)} min now)` };
   return { ok: true, why: st?.lastHead ? "new push since the last review" : "not reviewed yet" };
 }
 
