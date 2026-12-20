@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Reviews find every place a fact is stated in one round.** The review prompt now searches for the fact behind each finding with a few terms and paraphrases, across docs, code, copy and design files, not only the exact phrase. One measured PR took 7 rounds because the same promise sat in other words on dozens of lines.
+
 - **Reviews cost less on busy PRs.** A re-review now waits until the last review on that PR is 20 minutes old (`caps.reReviewSettleMinutes`, 0 = no wait), so an author who pushes every few minutes gets one review of the newest head. The PR shows in the panel meanwhile and a pick reviews it at once. Words and light reviews use the 5-minute prompt cache (`cacheShortLanes`): they are one burst of calls, so the 1-hour cache only cost more. On one measured day this would have saved about 12% of review spend.
 
 - **A broken Docker port proxy is noticed and healed.** With `dockerPorts.on` in `config.json`, the server tries a few forwarded localhost ports every minute. When they all fail across at least 3 containers in two checks while Docker itself answers, it restarts Docker Desktop (at most twice an hour by default) and waits for the ports. Builds, fixes and reviews wait meanwhile, and a run that failed inside the broken window is retried without counting as a try. Off by default.
