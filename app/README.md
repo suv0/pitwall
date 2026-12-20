@@ -37,7 +37,7 @@ npx tauri dev            # run it without bundling
 
 ## Update Pitwall
 
-In a release built with the updater key, choose **Check for app updates** in Settings or the Pitwall tray menu. Pitwall checks the published release, verifies the update signature and asks before installing. The app restarts its own panel server. A server run by another process, such as a development checkout or Windows Scheduled Task, uses its own update path. Linux package-manager installations should update via their package manager or the release installer. Older desktop builds need one manual installer upgrade before the tray action is available.
+In a release built with the updater key, choose **Check for app updates** in Settings or the Pitwall tray menu. Pitwall checks the published release, verifies the update signature and asks before installing. The app restarts the panel server it started since it opened. A server that was already running when the app opened keeps its version until that server restarts: one left running after **Quit (jobs keep running)**, or one run by another process, such as a development checkout or a Windows Scheduled Task, which uses its own update path. Linux package-manager installations should update via their package manager or the release installer. Older desktop builds need one manual installer upgrade before the tray action is available.
 
 The panel's Settings update applies to Git checkouts. A draft GitHub release is not an update for installed apps.
 
