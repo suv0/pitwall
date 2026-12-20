@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 // node builder/selftest.mjs: checks of the builder's GitHub reads, limit pause and settings. Calls no real GitHub and
 // starts no claude job: `gh` is a fake (core/fakegh.cjs) that answers from a file. Exits 1 on any failure.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,6 +9,7 @@ import { otherInvocation, sizeFromLabels } from "../core/other-builder.mjs";
 import { pidUp } from "./common.mjs";
 import { NO_PUSH_HELPER, noPushEnv } from "./jobkit.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
+process.env.PITWALL_DOCKER_PORTS_FILE = join(tmpdir(), `pitwall-no-docker-ports-${process.pid}.json`);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TICK = join(HERE, "tick.mjs"), BRAIN = join(HERE, "brain.mjs");
@@ -20,7 +22,7 @@ const cfgFile = join(root, "builder.config.json");
 const writeCfg = (extra = {}) => writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", label: "builder", dataDir: data, ...extra }));
 writeCfg();
 const gh = fakeGh(root);
-const env = (more = {}) => gh.env({ PITWALL_DATA: join(root, "pitwall"), ...more });
+const env = (more = {}) => gh.env({ PITWALL_DATA: join(root, "pitwall"), PITWALL_DOCKER_PORTS_FILE: join(root, "no-docker-ports.json"), ...more });
 const issue = (n, over = {}) => ({ number: n, title: `issue ${n}`, updatedAt: "2026-01-01T00:00:00Z", author: { login: "me" }, labels: { nodes: [{ name: "builder" }] }, ...over });
 const page = (nodes, next = null) => ({ data: { repository: { issues: { pageInfo: { hasNextPage: Boolean(next), endCursor: next }, nodes } } } });
 
@@ -31,6 +33,14 @@ let plan = {}; try { plan = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch
 let calls = gh.calls();
 check("1 dry run: the lowest eligible issue is picked", plan.wouldStart?.target === "5" && plan.report?.length === 2, { code: r.code, out: r.out.slice(0, 300), err: r.err.slice(0, 300) });
 check("2 no `issue list` call; the query filters by assignee and label", !calls.some((c) => c.startsWith("issue list")) && calls.some((c) => c.startsWith("api graphql") && c.includes("l[]=builder") && c.includes("a=me") && c.includes("filterBy")), calls);
+
+{
+  const portsFile = join(root, "docker-ports-broken.json");
+  writeFileSync(portsFile, JSON.stringify({ status: "broken", since: Date.now() - 120_000, lastFailAt: Date.now() - 30_000, episodes: [{ from: Date.now() - 120_000, to: null }] }));
+  const rp = run(TICK, ["--dry", "--config", cfgFile], env({ PITWALL_DOCKER_PORTS_FILE: portsFile }));
+  let pp = {}; try { pp = JSON.parse(rp.out.slice(rp.out.indexOf("{"))); } catch {}
+  check("1b Docker's port proxy broken: no build starts while it is healed", rp.code === 0 && pp.wouldStart === null && pp.report?.length === 2, { code: rp.code, out: rp.out.slice(0, 300) });
+}
 
 gh.clearCalls();
 gh.setReply({ reply: { "api graphql": page([issue(5)], "cur1"), "pr list": [] } });

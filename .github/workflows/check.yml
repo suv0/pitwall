@@ -68,6 +68,8 @@ jobs:
         run: node server/tokeneconomizer.selftest.mjs
       - name: Check review-base health, PR readiness, and follow-up
         run: node --test core/base-health.selftest.mjs core/build-work-selection.selftest.mjs core/pr-readiness.selftest.mjs server/follow-up.selftest.mjs
+      - name: Docker port proxy
+        run: node --test core/docker-ports.selftest.mjs
       - name: Provider dashboard and server refusals
         run: node server/provider-routing.selftest.mjs
       - name: Reviewer selftest

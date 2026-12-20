@@ -14,6 +14,7 @@ import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+process.env.PITWALL_DOCKER_PORTS_FILE = join(tmpdir(), `pitwall-no-docker-ports-${process.pid}.json`);
 
 const checks = [];
 const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
@@ -377,6 +378,13 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   check("D3 docs first: a docs PR closed without merging does not pay for a review that would only hold again; it waits for you", closed?.ok === false && /closed without merging.*waits for you/.test(closed.why), closed);
   const state = JSON.parse(readFileSync(join(data, "state.json"), "utf8"));
   check("D4 a plan run changes nothing it saved", state.prs["o/r#3"].lastHead === h && state.prs["o/r#3"].docsWait?.[0] === 12, state.prs["o/r#3"]);
+  const portsFile = join(root, "docker-ports.json");
+  writeFileSync(portsFile, JSON.stringify({ status: "broken", since: Date.now() - 120_000, lastFailAt: Date.now() - 30_000, episodes: [{ from: Date.now() - 120_000, to: null }] }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ prs: {} }));
+  g.setReply({ reply: { "pr list": [pr], "pr view": { files: [{ path: "a.js", additions: 3, deletions: 1 }] }, "pr diff": "diff --git a/a.js b/a.js\n+x\n" } });
+  const tp = run(TICK, ["--config", cfgFile, "--plan"], { ...env, PITWALL_DOCKER_PORTS_FILE: portsFile });
+  let pp = {}; try { pp = JSON.parse(tp.out.slice(tp.out.indexOf("{"))); } catch {}
+  check("D9 Docker's port proxy broken: no review starts, the plan says why", tp.code === 0 && pp.wouldStart?.length === 0 && /port proxy/.test(pp.waiting), { out: tp.out.slice(0, 400) });
   rmDir(root);
 }
 rmSync(dir, { recursive: true, force: true });
