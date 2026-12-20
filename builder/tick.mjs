@@ -1044,7 +1044,7 @@ const promptFile = join(runDir, "prompt.md");
 // the per-job header last under "## This job". The receipt records what this job was given.
 const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : ""), lessons = lessonsSection(cfg.lessonsDir);
 if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
-const desktop = await desktopToolPrompt(job.kind, dirname(cfg.configFile));
+const desktop = await desktopToolPrompt(job.kind, dirname(cfg.configFile), { builder: BUILDER });
 if (desktop) header += `\n${desktop}\n`;
 const tip = hint(cfg.repo, job.kind);
 header += tip;

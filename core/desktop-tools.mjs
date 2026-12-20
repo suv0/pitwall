@@ -12,7 +12,7 @@ const platformSupported = () => process.platform === "win32" && process.arch ===
 const version = "v0.3.0";
 const download = `https://github.com/walidboulanouar/freefall/releases/download/${version}/Freefall-windows-x64.msi`;
 const digest = "3d8e58fe9de50db96f83176f8855cac56ed002b3a0c885660820832f03c96da9";
-const id = "freefall-background-check";
+const id = "freefall-background-pilot";
 const runQuiet = (file, args, options = {}) => exec(file, args, {
   shell: false, windowsHide: true, timeout: 30_000, maxBuffer: 128 * 1024, ...options,
 });
@@ -30,7 +30,7 @@ const appName = /^[a-z0-9][a-z0-9 ._-]{0,79}$/i;
 
 async function savedChecks(folder) {
   try {
-    const raw = JSON.parse(await readFile(join(folder, "desktop-checks.json"), "utf8"));
+    const raw = JSON.parse(await readFile(join(folder, "desktop-tools.json"), "utf8"));
     const url = new URL(raw.brain);
     if (raw.enabled !== true || !Array.isArray(raw.checks) || url.protocol !== "ws:" ||
         url.hostname !== "127.0.0.1" || !url.port || url.pathname !== "/v1/session" ||
@@ -95,8 +95,8 @@ export async function desktopStatus(folder, { supported = platformSupported() } 
   };
 }
 
-export async function desktopToolPrompt(kind, folder, deps) {
-  if (!["build", "fix", "finish"].includes(kind)) return "";
+export async function desktopToolPrompt(kind, folder, { builder, ...deps } = {}) {
+  if (!["build", "fix", "finish"].includes(kind) || builder === "cli") return "";
   const status = await desktopStatus(folder, deps);
   if (status.state !== "verified") return "";
   return [

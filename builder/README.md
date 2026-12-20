@@ -190,7 +190,7 @@ After folding, the base gets a comment saying it now carries the stacked PR, wit
 
 Freefall is an optional Windows x64 tool for the starter builder. Copy the command in Setup and run it on the Windows desktop where Pitwall's jobs run. This prepares a local copy of Freefall v0.3.0 and runs an offline pilot in a dedicated test window. No API key is needed. Pitwall only reports success when the app produces proof of the action and never takes foreground focus.
 
-For a real test app, create `desktop-checks.json` in the Pitwall data folder. Its local Freefall service must be listening on loopback and its capture permissions must already be configured. Each named check targets a dedicated app, has a fixed request and checks a fresh small proof file the app writes after success.
+For a real test app, create `desktop-tools.json` in the Pitwall data folder. Its local Freefall service must be listening on loopback and its capture permissions must already be configured. Each named check targets a dedicated app, has a fixed request and checks a fresh small proof file the app writes after success.
 
 ```json
 {
@@ -210,7 +210,7 @@ For a real test app, create `desktop-checks.json` in the Pitwall data folder. It
 
 Run the Setup command with `verify` in place of `setup` and append the check ID. Pitwall records proof against that exact configuration. Editing the request, app, service or proof requires verifying it again. The owner chooses which external model, if any, the local Freefall service uses.
 
-After setup, build, fix and finish prompts list the diagnostic and verified named checks. A model may choose it when investigating desktop automation. A service or verification error ends that check and leaves the job's ordinary tools available. There is no desktop execution endpoint in the panel. This diagnostic does not control other applications or change GitHub. Run the local disable command from Setup to stop advertising desktop checks.
+After setup, build, fix and finish prompts for Claude jobs list the diagnostic and verified named checks. A model may choose it when investigating desktop automation. A service or verification error ends that check and leaves the job's ordinary tools available. There is no desktop execution endpoint in the panel. This diagnostic does not control other applications or change GitHub. Run the local disable command from Setup to stop advertising desktop checks.
 
 ## Provider routing
 
