@@ -45,6 +45,9 @@ const DEFAULTS = {
   // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
   decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
+  // board: your rows on a GitHub Projects board follow the work (builder/board.mjs, core/project-board.mjs). Switched on,
+  // and the project named, in this file only; the panel can pause it, turn the dry run off and change the pace.
+  board: { on: false, dryRun: true, everyMin: 10, maxWrites: 40, owner: "", number: 0, me: "", ownerName: "" },
 };
 
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
@@ -56,7 +59,7 @@ export function loadConfig() {
   const c = {
     ...DEFAULTS, ...raw,
     caps: { ...DEFAULTS.caps, ...raw.caps, jobMinutes: { ...DEFAULTS.caps.jobMinutes, ...raw.caps?.jobMinutes } },
-    fix: { ...DEFAULTS.fix, ...raw.fix }, stuck: { ...DEFAULTS.stuck, ...raw.stuck }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, decisions: { ...DEFAULTS.decisions, ...raw.decisions }, parallel: { ...DEFAULTS.parallel, ...raw.parallel }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
+    fix: { ...DEFAULTS.fix, ...raw.fix }, stuck: { ...DEFAULTS.stuck, ...raw.stuck }, ci: { ...DEFAULTS.ci, ...raw.ci, trigger: { ...DEFAULTS.ci.trigger, ...raw.ci?.trigger } }, merge: { ...DEFAULTS.merge, ...raw.merge }, holds: { ...DEFAULTS.holds, ...raw.holds }, decisions: { ...DEFAULTS.decisions, ...raw.decisions }, parallel: { ...DEFAULTS.parallel, ...raw.parallel }, board: { ...DEFAULTS.board, ...raw.board }, priority: { ...DEFAULTS.priority, ...raw.priority }, prSetup: { ...DEFAULTS.prSetup, ...raw.prSetup },
   };
   c.repo = flag("repo") || c.repo;
   c.assignee = flag("assignee") || c.assignee;
@@ -90,6 +93,11 @@ export function loadConfig() {
   // only pause and resume it (settings.json selfHeal.on), never switch it on or change what it runs.
   c.selfHealConfigured = c.selfHeal?.on === true && Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
   if (c.selfHealConfigured && saved.selfHeal?.on === false) c.selfHeal = { ...c.selfHeal, on: false };
+  // Project board: on and the project only from this file. The panel may pause it (board.on false) and change the rest.
+  c.board.me ||= c.assignee;
+  c.board.on = c.board.on === true && saved.board?.on !== false;
+  if (typeof saved.board?.dryRun === "boolean") c.board.dryRun = saved.board.dryRun;
+  for (const k of ["everyMin", "maxWrites"]) if (Number.isInteger(saved.board?.[k])) c.board[k] = saved.board[k];
   c.checkout = home(c.checkout, base);
   for (const k of ["maxJobs", "cpuPct"]) if (Number.isInteger(saved.parallel?.[k])) c.parallel[k] = saved.parallel[k];
   c.parallel.checkouts = (Array.isArray(c.parallel.checkouts) ? c.parallel.checkouts : []).map((d) => home(d, base)).filter((d, i, all) => d && d.toLowerCase() !== String(c.checkout).toLowerCase() && all.indexOf(d) === i);

@@ -112,6 +112,7 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `priority.source`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.timeZone` | Which issue goes first. `source`: `auto` uses the organization's Priority and date fields and falls back to labels and a `Deadline: YYYY-MM-DD` line, `labels` uses only those, `off` goes by age with every PR fix first. Also `priority.labels` (your own label names per level), `priority.priorityField` and `priority.dateFields`. `timeZone` is an IANA name such as `Asia/Dhaka` (default: this PC's) and decides when a deadline day ends. See "Priority and deadlines" in docs/how-it-works.md. |
 | `merge.enabled`, `merge.method`, `merge.whenHeld`, `merge.foldStacked`, `merge.laterCommits` | See below. |
 | `selfHeal` | Off by default. A failure in Pitwall's own scripts gets one background fix job; see [Self-heal](#self-heal). |
+| `board` | Off by default. Your rows on a GitHub Projects board follow the work; see [Project board](#project-board). |
 | `router` | `false` by default. When true, use the shared provider, model and role choices in `core/route.config.json`. |
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
@@ -258,6 +259,24 @@ A click saves your choice at once and a background sender (`decisions.mjs send`)
 
 `command` is any CLI that reads the prompt on stdin and prints the JSON answer (bare, or Claude's `--output-format json` wrapper). It runs with no shell and a timeout; give it read-only tools. `command`, `readDirs` and `askable` come from this config file only: the panel can't set them and `settings.json` is never read for them. Off by default.
 
+## Project board
+
+Teams that plan on a GitHub Projects board want each person's rows to say where the work is. With `board` set up, the builder keeps **your** rows current by itself, from what it already knows:
+
+```json
+"board": { "on": true, "owner": "your-org", "number": 1, "ownerName": "Maya", "dryRun": true }
+```
+
+- **What it writes.** Three fields, on rows whose issue or PR is assigned to `board.me` (default: `assignee`), and only when the value changes:
+  - **Status** moves forward with the work: a draft PR or a running build is In progress, a PR ready for review is In review, a merged PR or a closed issue is Done. A merged PR on a still-open issue leaves the status alone: closing the issue is a person's call.
+  - **Blocked** turns Yes from a hold label (`board.holdLabels`) and back to No only when Pitwall set it.
+  - **Next action** gets one plain sentence from a fixed list ("PR 12 is in review.", "Blocked: waits for PR 9.", "Waits for Maya's okay (Needs review).").
+- **What it never does.** It never undoes a person's change: it keeps a ledger of what it last wrote, and when a person changes that value, theirs stays until the work itself points somewhere new (a PR opens or merges, the issue closes). It moves a status back only from its own value and only when two passes in a row agree; a status a person set further along stays. It never touches Done or a status listed in `board.status.personal` (default `Ready for QA`). It writes no other field: a write to any other field is refused before anything is sent.
+- **What it reads.** The board's Priority, Due date and Target release (an option such as `1 Jan 2027`) count in the build order behind the issue's own priority and date fields, and ahead of labels and a `Deadline:` line.
+- **Names.** Your board's field and status names go in `board.fields`, `board.status`, `board.order` (the columns, first to last) and `board.blocked`. The defaults are GitHub's Backlog, Ready, In progress, In review and Done columns plus a single-select Blocked (Yes, No) and a text Next action field; a board without Blocked or Next action still gets its Status, and the log says once what was left out.
+- **Pace and limits.** A pass runs every `board.everyMin` minutes (default 10) from the tick, reads your rows with the board's own filter (one request per 100 rows) and sends at most `board.maxWrites` writes (default 40), 10 per request. A GitHub limit pauses it with the rest of the builder.
+- **Trying it.** It starts as a dry run: each pass logs how many changes it would make. Run `node builder/board.mjs --dry-run` to see every one, then turn **Board: plan only** off in Settings, Project board. Settings can also pause it; only the config file switches it on and names the project.
+
 ## Self-heal
 
 When the builder stops on a failure in Pitwall's own scripts (a script that does not know a lane, or crashes on a missing file), it normally raises a card and waits for you. With self-heal set up, it starts one background fix job instead, and the card says what happened.
@@ -311,6 +330,7 @@ A job can add `"lessons"` to its `result.json`: up to 3 notes with a slug, title
 | `wake.mjs`, `jam.mjs` | PRs that stop moving: red checks from the base branch, who waits on whom, the alarm and the options. Tests: `never-stuck.selftest.mjs`. |
 | `merge-check.mjs`, `holds.mjs`, `workers.mjs` | Commits after an approval and holds judged again; your answer lifting a hold; parallel jobs. |
 | `decisions.mjs` | Decision briefs for held issues: the brief worker (`run`) and the sender (`send`). |
+| `board.mjs` | The project board pass: this builder's facts for `core/project-board.mjs`. `--dry-run` prints every change. |
 | `prompts/` | `common.md`, `build.md`, `fix.md`, `held.md`, `later.md` and `unstick.md`. Edit them to taste. |
 
 

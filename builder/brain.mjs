@@ -85,6 +85,10 @@ const CATALOG = [
     } },
   { key: "builder.parallel.maxJobs", section: "Builder caps", label: "Jobs at once", help: "How many builder jobs may run at the same time. Each job past the first needs its own clone, listed in parallel.checkouts of the builder's config file; without them this stays 1.", type: "num", default: 1, min: 1, max: 6, unit: "jobs" },
   { key: "builder.parallel.cpuPct", section: "Builder caps", label: "CPU limit for another job", help: "A job beside a running one starts only while the PC's CPU is at or under this.", type: "num", default: 80, min: 10, max: 100, unit: "%" },
+  { key: "builder.board.on", section: "Project board", label: "Keep my project board rows current", help: "Writes Status, Blocked and Next action on the rows of your GitHub Projects board that are assigned to you, from what the builder knows: only when a value changes, never over a value a person set, never on Done or on statuses listed in board.status.personal. It reads Priority, Due date and Target release for the build order and writes no other field. Switch it on, and name the project, in the builder config file (board); here you can pause and resume it.", type: "bool", default: false },
+  { key: "builder.board.dryRun", section: "Project board", label: "Board: plan only (dry run)", help: "On: each pass works out the changes and logs how many, but writes nothing. Run node builder/board.mjs --dry-run to see every change.", type: "bool", default: true },
+  { key: "builder.board.everyMin", section: "Project board", label: "Board: minutes between passes", help: "One pass reads your open rows (one request per 100 rows) and writes only what changed.", type: "num", default: 10, min: 5, max: 120, unit: "min" },
+  { key: "builder.board.maxWrites", section: "Project board", label: "Board: writes per pass", help: "At most this many field writes in one pass, sent 10 at a time; the rest wait for the next pass.", type: "num", default: 40, min: 1, max: 200, unit: "writes" },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
 function setRule(key, raw) {
@@ -93,6 +97,7 @@ function setRule(key, raw) {
   const r = CATALOG.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
   if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
+  if (k === "builder.board.on" && String(raw) === "true" && !(readJson(cfg.configFile, {}).board?.on === true && cfg.board.owner && cfg.board.number)) say(false, "The project board sync is switched on, and its project named, in the builder config file (board.on, board.owner, board.number), never from the panel");
   if (k === "builder.selfHeal.on" && String(raw) === "true" && !cfg.selfHealConfigured) say(false, "Self-heal is switched on, and its agent command set, in the builder config file (selfHeal.on and selfHeal.command), never from the panel");
   const text = String(raw ?? "");
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
