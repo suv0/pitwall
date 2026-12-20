@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **A broken Docker port proxy is noticed and healed.** With `dockerPorts.on` in `config.json`, the server tries a few forwarded localhost ports every minute. When they all reset or refuse in two checks while Docker itself answers, it restarts Docker Desktop (at most twice an hour by default) and waits for the ports. Builds, fixes and reviews wait meanwhile, and a run that failed inside the broken window is retried without counting as a try. Off by default.
+
 - **Approved pull requests show when the builder still checks review feedback.** A fresh, approved and green PR reads "Waiting for review checks" instead of "Ready to merge" while the builder holds it for its review checks. The starter builder sends this as `reviewWait` on its open PRs. A check too old to trust still reads "Approved and green".
 
 - **Update the installed desktop app from its tray menu.** Pitwall checks published releases, verifies the signed installer, and asks before restarting. Settings still handles Git checkout updates.

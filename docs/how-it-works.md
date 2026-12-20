@@ -162,6 +162,7 @@ The page has the switch on top and five tabs under it: **Now** (the running job 
 - **Recent jobs**: the last 6 finished jobs, one line each, with their result and how long they took; older ones open with one button. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
+- **Docker port proxy** (`dockerPorts` in `config.json`, off by default): Docker can answer while every forwarded localhost port resets the connection, so apps and screen checks fail although every container is up. The server notices that from a few ports that answered before, restarts Docker Desktop, and lets builds and reviews retry without counting a try.
 
 A job that fails for a code reason gets a couple of tries, then waits until the issue or PR changes. A job that ends because of a limit or a network problem waits 15, 30, then 60 minutes and tries again. The starter builder also stops starting jobs after 20 starts in 24 hours (Settings > Builder caps), so a loop can't run all day; the page then says when the next job can start. A brain may have no such cap (0 means no limit), and then the page shows none.
 

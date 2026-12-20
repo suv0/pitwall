@@ -27,6 +27,7 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { missingToolsPrompt, localDecision } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
+import { brokenNow as portsBroken, brokenDuring as portsBrokenDuring, PORT_FAIL_RE } from "../core/docker-ports.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
@@ -182,6 +183,11 @@ function finishJob(job, code) {
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
   // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.
   const end = classifyEnd({ result, tail, code, kind: j.kind, hadPr: !!result?.pr, stopped });
+  if (end && !stopped && portsBrokenDuring(Date.parse(j.startedAt) || Date.now()) && (end.cls === "retryable" || PORT_FAIL_RE.test(`${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`))) {
+    log(`${j.kind} ${j.target}: Docker's port proxy was broken during the job; it runs again after the heal, not counted as a try [retryable: Docker port proxy]`);
+    undoStart(j);
+    return;
+  }
   let cls = end?.cls ?? null, reason = end?.reason ?? null, retryMin = 0;
   const rkey = j.kind + ":" + j.target;
   if (cls === "retryable") {
@@ -941,6 +947,7 @@ if (!DRY && decisionsOn(cfg)) { kickBriefs(cfg, state.heldRows ?? []); if (sentV
 if (!DRY) { const was = clearLimit(); if (was) log(`GitHub limit over: checks running again (paused since ${hhmm(was.since)})`); }
 if (!DRY && state.pausedUntil && Date.parse(state.pausedUntil) > Date.now()) { state.waiting = `paused until ${state.pausedUntil} (Claude usage limit)`; save(); process.exit(0); }
 state.waiting = job ? null : "nothing to start";
+if (job && job.kind !== "merge" && portsBroken()) { state.waiting = "Docker's port proxy is broken: jobs wait for the heal"; job = null; }
 // A job beside running ones: a slot no pending check reserves, and room on the PC (parallel.cpuPct).
 const reserved = new Set(CAP < 2 ? [] : state.checks.map((c) => slotOf(c.checkout)));
 const FREE = freeSlot(busySlots, reserved, CAP, SLOTS.length);
