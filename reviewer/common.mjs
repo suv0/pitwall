@@ -38,7 +38,8 @@ export const DEFAULTS = {
     hugeLines: 2000, // a PR this big is reviewed on its riskiest files only
     hugeFiles: 15,
   },
-  caps: { minutes: { words: 10, light: 20, screens: 30, critical: 45 }, silenceMinutes: 15, quietDeadMinutes: 10, startsPer24h: 40 },
+  caps: { minutes: { words: 10, light: 20, screens: 30, critical: 45 }, silenceMinutes: 15, quietDeadMinutes: 10, startsPer24h: 40, reReviewSettleMinutes: 20 },
+  cacheShortLanes: ["words", "light"], // these lanes use the 5-minute prompt cache: one burst of calls, so the 1-hour cache only costs more
   codex: { enabled: false, command: "codex", model: "", effort: "high", weekCap: 60, lanes: ["light", "screens"], alwaysLanes: ["critical"], minutes: 20 },
   prmap: { enabled: false, endpoint: "", model: "", keyEnv: "PRMAP_API_KEY", weekCapUsd: 1, maxDiffChars: 60000 },
   docsFirst: { repo: "", base: "main" }, // "owner/docs": a PR that waits on an open PR there is held, then reviewed again once it merges

@@ -54,6 +54,14 @@ check("13 a draft is skipped", !eligibility(pr({ isDraft: true }), undefined, C)
 check("14 an author outside trustedAuthors is skipped", !eligibility(pr({ author: { login: "mallory" } }), undefined, C).ok && /trustedAuthors/.test(eligibility(pr({ author: { login: "mallory" } }), undefined, C).why));
 check("15 trusted author match ignores case", eligibility(pr(), undefined, C).ok);
 check("16 the same head twice is not reviewed again", !eligibility(pr(), { lastHead: "bbb222" }, C).ok);
+{ // re-review settle wait (usage audit 2026-12-21)
+  const t0 = Date.parse("2026-12-21T00:00:00Z"), st = { lastHead: "old111", lastReview: { at: "2026-12-20T23:50:00Z" } };
+  check("16b a re-review 10 min after a posted review waits", /waits until the last review is 20 min old/.test(eligibility(pr(), st, C, t0).why));
+  check("16c a re-review 25 min after a posted review runs", eligibility(pr(), st, C, t0 + 15 * 60_000).ok);
+  check("16d a pick from the panel never waits", eligibility(pr(), st, C, t0, { picked: true }).ok);
+  check("16e 0 turns the wait off", eligibility(pr(), st, { ...C, caps: { ...C.caps, reReviewSettleMinutes: 0 } }, t0).ok);
+  check("16f a first review never waits", eligibility(pr(), undefined, C, t0).ok);
+}
 check("17 a new push is eligible", eligibility(pr(), { lastHead: "aaa111" }, C).ok);
 check("18 a skip label is skipped", !eligibility(pr({ labels: [{ name: "No-Review" }] }), undefined, C).ok);
 const soon = new Date(Date.now() + 600_000).toISOString(), past = new Date(Date.now() - 600_000).toISOString();
