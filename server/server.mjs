@@ -18,6 +18,8 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
+import { liveness } from "./liveness.mjs";
+import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -30,6 +32,8 @@ const DATA = process.env.PITWALL_DATA || (DEMO ? join(tmpdir(), "pitwall-demo") 
 if (!DEMO) try { mkdirSync(DATA, { recursive: true }); } catch {} // first run: the folder does not exist yet
 const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
 const CFG = readConfig();
+const PRIORITY = { raise: CFG.priority?.raise !== false, lower: CFG.priority?.lower ?? [] };
+if (!DEMO && PRIORITY.raise) raiseSelf();
 import { summary as efficiency, setMode } from "../core/efficiency.mjs";
 import { updateStatus, applyUpdate, updateConfig } from "./update.mjs";
 import * as te from "./tokeneconomizer.mjs";
@@ -108,7 +112,7 @@ const tailLines = (f, n, maxBytes = 400_000) => {
 // ---- state: ap.mjs --json plus extras, refreshed in the background ---------------------------
 let cache = { at: 0, data: null, error: null };
 setBrain(CFG.brain);
-let inflight = null;
+let inflight = null, readingSince = null;
 const sub = new Set();
 
 function runAp(args, timeout = 90_000) {
@@ -127,6 +131,7 @@ function runAp(args, timeout = 90_000) {
       if (timedOut) return finish(slow());
       finish({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
+    if (PRIORITY.raise && child.pid) raiseSelf(child.pid);
     timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -252,7 +257,9 @@ async function build() {
   let ap = null, r = { output: "" };
   if (DEMO) ap = demo.state();
   else {
+    readingSince = Date.now();
     r = await runAp(["--json"], 120_000); try { ap = JSON.parse(r.output); } catch { /* keep the last good one */ }
+    readingSince = null;
     // Setup replaces the panel only when there is no brain, or one that has never given data fails to start.
     // A slow or failing brain that worked before keeps the last good panel with the "data is old" mark.
     brainFail = ap ? null : r.noBrain ? "none" : !cache.data && (r.cantStart || r.ok) ? "fails" : null;
@@ -287,7 +294,12 @@ function push() {
   const msg = `data: ${body}\n\n`;
   for (const res of sub) { try { res.write(msg); } catch {} }
 }
-const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, setup: DEMO ? null : brainFail, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, stale: cache.error, servedAt: new Date().toISOString() });
+const payload = () => ({ ...(cache.data ?? {}), ui: UI, demo: DEMO, setup: DEMO ? null : brainFail, phone: DEMO ? (cache.data?.phone ?? phoneDoor) : phoneDoor, ...liveFlags(), servedAt: new Date().toISOString() });
+function liveFlags() {
+  const l = liveness({ hasData: !!cache.data, lastGoodAt: cache.at, error: cache.error, readingSince });
+  return { stale: l.stale, brainSlow: l.slow };
+}
+setInterval(() => { if (Date.now() - lastPushAt >= 30_000) { forcePush = true; push(); } }, 15_000).unref();
 function refresh(force = false) { if (force) forcePush = true; return (inflight ??= build().finally(() => { inflight = null; })); }
 async function loop() { for (;;) { await refresh().catch(() => {}); await new Promise((r) => setTimeout(r, POLL_MS)); } } // actions still refresh at once
 const POLL_MS = 10_000; // how often the brain's --json is read (docs/state-schema.md says the same)
@@ -750,6 +762,7 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
+if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
 // The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.

@@ -22,7 +22,7 @@ The server checks every command against a fixed list before it runs anything, so
 
 Every field in the state is optional. A part the brain does not report is hidden, not shown empty. So a small brain gives a small panel, and the parts described below appear only when your brain sends them.
 
-If the brain stops answering, the page dims and a banner says when the last update came. It never shows a green "all good" while it is not live.
+If one read of the brain is slow or fails, the page keeps the last data, the dot turns amber and the header says "controller slow, retrying". If the brain stays silent for 5 minutes, or the panel server stops answering, the page dims and a banner says when the last update came. It never shows a green "all good" while it is not live.
 
 ### Tabs inside a page
 

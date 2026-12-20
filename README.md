@@ -136,6 +136,7 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 | `phone` | Phone access over Tailscale (see Security model). Leave it out to turn phone access off. |
 | `update` | Settings > Updates: `repo` (default `suv0/pitwall`, set it to your fork), `branch` (default `main`), `restartTask` (a Windows scheduled task that runs the panel, started again after an update) and `enabled` (`false` hides the action). |
 | `tokenEconomizer` | Optional: `dir`, where Set up TokenEconomizer keeps its clone (default `~/tools/TokenEconomizer`), and `home`, its state folder (default `~/.tokeneconomizer`). |
+| `priority` | `raise` (default `true`): the server and each brain read run above normal priority, so a busy PC does not make the panel look dead. Windows only in practice: Linux and macOS need root to raise a priority, and the server carries on without it. `lower`: an array of words from the command lines of heavy background jobs (an indexer, a backup); every 5 minutes those jobs, and what they started, are set to idle priority so they use only spare CPU. The panel's own processes are never lowered, and nothing is stopped. Works on Windows and Linux. Empty by default. |
 | `paths` | Log folders, read when the brain doesn't send its own history. `paths.reviewRunPattern` is a regex for review run folder names (group 1 the repo, group 2 the PR number; default `^(.+)-([0-9]+)$`). |
 
 ## Phone: add it to the home screen

@@ -2614,12 +2614,14 @@ function render() {
   try { topControls(); } catch (e) { console.error(e); }
   const x = S.extra ?? {}, nolive = notLive();
   const at = hm(x.at ?? S.servedAt);
-  $("upd").textContent = pendingN ? "Saving…" : nolive ? `Not live · last data ${hm(lastOk)}` : `Updated ${at} ${UI.tzLabel}`;
-  $("liveDot").className = "dot " + (nolive ? "a" : "g");
+  const slow = !nolive && !!S.brainSlow, lastData = offline || !x.at ? lastOk : x.at;
+  $("upd").textContent = pendingN ? "Saving…" : nolive ? `Not live · last data ${hm(lastData)}` : slow ? `Updated ${at} ${UI.tzLabel} · controller slow, retrying` : `Updated ${at} ${UI.tzLabel}`;
+  $("upd").title = slow ? "The agents' controller is slow to answer, so this is its last data. Not live shows only after a few minutes without an answer." : "";
+  $("liveDot").className = "dot " + (nolive || slow ? "a" : "g");
   // Not live: say so at the top, dim the page, and never show a green all-clear.
   document.body.classList.toggle("notlive", nolive);
   $("banner").hidden = !nolive;
-  if (nolive) $("banner").textContent = `Not live: last update ${hm(lastOk)} ${UI.tzLabel}.${offline ? " The panel server is not answering." : S.stale ? " The agents' controller is not answering." : ""} Trying again…`;
+  if (nolive) $("banner").textContent = `Not live: last update ${hm(lastData)} ${UI.tzLabel}.${offline ? " The panel server is not answering." : S.stale ? " The agents' controller is not answering." : ""} Trying again…`;
   const nl = (S.needsYou ?? []).filter(counts), high = nl.some((n) => n.severity === "high");
   const nb = $("navNeeds"); nb.hidden = !nl.length; nb.textContent = nl.length; nb.className = "cnt " + (high ? "bad" : "warn"); nb.setAttribute("aria-label", `${nl.length} need${nl.length === 1 ? "s" : ""} you`);
   $("lamp").style.background = nolive ? "var(--warn)" : high ? "var(--bad)" : nl.length ? "var(--warn)" : "var(--ok)";

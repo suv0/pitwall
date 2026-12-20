@@ -95,7 +95,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 - **Hick:** one obvious action per row; the rest sit in a More menu. Merging PR follow-up into Builder takes one choice out of the menu.
 - **Proximity:** Read limits now sits next to the This week picture it refreshes; Stop sits on the running row.
 - **Information scent:** a link says where it goes ("Accounts", "Your PRs"); the band under the header names the page that fixes it.
-- **Status visibility:** "Updated 05:56", a dim page when the data is old, and no green all-clear while the page is not live.
+- **Status visibility:** "Updated 05:56", a dim page when the data is old, and no green all-clear while the page is not live. One slow or failed read of the brain is not "Not live": the page keeps the last data, the dot turns amber and the header says "controller slow, retrying". Not live comes only after 5 minutes without an answer, or when the panel server itself stops answering. The server sends at least every 30 seconds, so a long read never looks like a dead page.
 
 ## How each page keeps short
 

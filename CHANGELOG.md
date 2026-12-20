@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **The panel stays live on a busy PC.** One slow or failed read of the brain now keeps the last data with an amber dot and "controller slow, retrying"; Not live shows only after 5 minutes without an answer. The server sends at least every 30 seconds while a read runs, and it and the brain run above normal priority. Optional `priority.lower` in `config.json` puts named heavy background jobs at idle priority every 5 minutes. Off until you list a job.
+
 - **Docs first.** For a project whose docs live in a separate repository, set `docsFirst.repo` in the builder and reviewer configs. A PR whose body says it waits on an open docs PR ("Waits for Docs PR 12") is not merged until that docs PR is in, and its review is held with a line naming the docs PR, then runs again by itself once the docs PR merges. Builds open the docs PR first and add that line. Off by default.
 
 - **Your rows on a GitHub Projects board stay current.** Set up `board` in the builder config file and the builder writes Status, Blocked and Next action on the board rows assigned to you, from what it already knows: a draft PR is In progress, a PR ready for review is In review, a merged PR or a closed issue is Done, a hold label sets Blocked, and Next action says in one sentence what happens next. It never undoes a person's change, never touches Done or Ready for QA, and writes no other field. The board's Priority, Due date and Target release now count in the build order. Off by default and a dry run first; see builder/README.md, Project board.
