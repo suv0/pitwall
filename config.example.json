@@ -17,6 +17,7 @@
   "setKeys": [],
   "keeperTask": null,
   "preload": null,
+  "priority": { "raise": true, "lower": [] },
   "phone": {
     "tailscaleIp": "100.x.y.z",
     "hostNames": ["my-pc", "my-pc.tailnet-name.ts.net"],

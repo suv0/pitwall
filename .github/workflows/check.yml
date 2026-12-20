@@ -34,6 +34,8 @@ jobs:
         run: node server/projects.selftest.mjs && node builder/repo-prs.selftest.mjs
       - name: Page wording and time rules
         run: node server/page.selftest.mjs
+      - name: Panel stays live on a busy PC (calm note, stale after minutes, heavy jobs at idle)
+        run: node --test server/liveness.selftest.mjs
       - name: Project routing and discussion completeness
         run: node core/project-routing.selftest.mjs
       - name: Issue sync policy

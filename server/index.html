@@ -2614,8 +2614,10 @@ function render() {
   try { topControls(); } catch (e) { console.error(e); }
   const x = S.extra ?? {}, nolive = notLive();
   const at = hm(x.at ?? S.servedAt);
-  $("upd").textContent = pendingN ? "Saving…" : nolive ? `Not live · last data ${hm(lastOk)}` : `Updated ${at} ${UI.tzLabel}`;
-  $("liveDot").className = "dot " + (nolive ? "a" : "g");
+  const slow = !nolive && !!S.brainSlow;
+  $("upd").textContent = pendingN ? "Saving…" : nolive ? `Not live · last data ${hm(lastOk)}` : slow ? `Updated ${at} ${UI.tzLabel} · controller slow, retrying` : `Updated ${at} ${UI.tzLabel}`;
+  $("upd").title = slow ? "The agents' controller is slow to answer, so this is its last data. Not live shows only after a few minutes without an answer." : "";
+  $("liveDot").className = "dot " + (nolive || slow ? "a" : "g");
   // Not live: say so at the top, dim the page, and never show a green all-clear.
   document.body.classList.toggle("notlive", nolive);
   $("banner").hidden = !nolive;
