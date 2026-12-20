@@ -92,6 +92,13 @@ assert.equal(st(2).label, "Fix queued"); assert.ok(st(2).next.includes("A fix jo
 assert.equal(st(3).label, "Draft"); assert.equal(st(3).rank, 3); assert.equal(st(3).note, "draft, labelled Blocked");
 assert.equal(st(4).label, "CI red");
 assert.equal(st(5, { state: "ready" }).label, "Ready to merge");
+for (const localNote of ["Review feedback still needs handling or verification.", "Waiting for an independent review notes checker", "Checking approved review notes"]) {
+  const wait = st(5, { state: "ready", localNote });
+  assert.equal(wait.label, "Waiting for review checks");
+  assert.equal(wait.reviewWait, true);
+  assert.equal(wait.rank, 2);
+}
+assert.equal(st(4, { state: "ready", localNote: "Review feedback still needs handling" }).label, "CI red");
 assert.equal(st(5, { state: "ready", checkedAt: isoAgo(1) }).label, "Approved and green", "an old ready check is not shown as ready");
 assert.equal(st(6).label, "Needs approval");
 assert.equal(st(7).label, "Held"); assert.equal(st(7).note, "Held: waits for a second look.");
