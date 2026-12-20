@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Reviews now says where the other PRs are.** Under the waiting list, one line counts the PRs you reviewed that wait on their authors and the ones you approved, with a link to Team, so a short queue no longer looks like missing work.
 - **Auto and Selective modes for reviews and the builder.** Beside each On, Paused, Stopped switch, Auto starts work on its own as before, and Selective starts only what you pick, then idles when your picks are done. Do next reads Pick in Selective; Your picks shows each one as Running, Next, Can't start or Done. The builder follows a picked issue through its PR to the merge, and still merges approved green PRs you did not pick. A brain opts in by sending `modes` and taking the mode and pick verbs (`core/modes.mjs` holds the rules; see docs/state-schema.md). The starter reviewer and builder do not send it yet, so with them the page shows no mode control.
 - **Reviews find every place a fact is stated in one round.** The review prompt now searches for the fact behind each finding with a few terms and paraphrases, across docs, code, copy and design files, not only the exact phrase. One measured PR took 7 rounds because the same promise sat in other words on dozens of lines.
 
