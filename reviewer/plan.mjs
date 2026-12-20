@@ -99,7 +99,9 @@ export function composeReview({ head, mode, lane, model, body, second, hold = ""
 
 // Dry run by default: the review is saved to a file and nothing is posted unless cfg.post is true.
 // Even then it is a plain comment, never an approval or a change request. ghFn runs a gh command (injected, so tests need no network).
-export function publishReview({ cfg, repo, number, head, file, ghFn }) {
+// since: when this run started. A marked review on this commit from before it (a docs-first hold that is now reviewed again)
+// is an earlier review, not this one, so it does not stop the post.
+export function publishReview({ cfg, repo, number, head, file, ghFn, since = null }) {
   if (cfg.post !== true) return { posted: false, why: "post is off (dry run): the review is saved to a file only" };
   if (!/^[a-f0-9]{40}$/.test(head)) throw new Error("Missing reviewed commit");
   const current = JSON.parse(ghFn(["pr", "view", String(number), "-R", repo, "--json", "headRefOid,state,isDraft"]));
@@ -110,7 +112,7 @@ export function publishReview({ cfg, repo, number, head, file, ghFn }) {
   const me = ghFn(["api", "user", "--jq", ".login"]).trim();
   if (!me) throw new Error("Cannot verify the posting identity");
   const pages = JSON.parse(ghFn(["api", endpoint+"?per_page=100", "--paginate", "--slurp"]));
-  if (pages.flat().some(r => r.user?.login === me && r.commit_id === head && r.state === "COMMENTED" && r.body?.includes(MARK)))
+  if (pages.flat().some(r => r.user?.login === me && r.commit_id === head && r.state === "COMMENTED" && r.body?.includes(MARK) && !(since && Date.parse(r.submitted_at) < Date.parse(since))))
     return {posted:true,why:"already posted for this commit"};
   const posted = JSON.parse(ghFn(["api", endpoint, "-f", "event=COMMENT", "-f", `commit_id=${head}`, "-F", `body=@${file}`]));
   if (!posted.id || posted.commit_id !== head || posted.state !== "COMMENTED") throw new Error("Review delivery is unconfirmed");

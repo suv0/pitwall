@@ -554,12 +554,17 @@ function prNeeds(n, p) {
   const pending = checks.filter((c) => c.state === "pending").length;
   // Stacks are folded separately below; ordinary merges still need a current-head approval.
   const stacked = pr.baseRefName && pr.baseRefName !== mainBranch();
-  // Docs first (docsFirst.repo): a PR that waits on an open PR in the docs repository is not merged or folded until that
-  // docs PR is merged into the docs base. Fixes above still run; only the merge waits.
-  if (cfg.merge.enabled && docsFirstConfig(cfg.docsFirst).repo) {
+  // Docs first (docsFirst.repo): a PR that waits on an open PR in the docs repository is not merged, folded or judged for
+  // a merge until that docs PR is merged into the docs base. Asked only where a merge would otherwise start, so every
+  // other wait (approval, CI, threads) still shows as itself. Fixes above still run.
+  let docsLine;
+  const docsWaits = () => {
+    if (docsLine !== undefined) return docsLine;
+    if (!cfg.merge.enabled || !docsFirstConfig(cfg.docsFirst).repo) return (docsLine = "");
     const docs = docsHold({ body: pr.body, repo: cfg.repo, cfg: cfg.docsFirst, fetchPr: (x) => { try { return orNone(() => ghJson(["api", `repos/${docsFirstConfig(cfg.docsFirst).repo}/pulls/${x}`]), MISSING); } catch (e) { if (isLimitError(e)) throw e; return null; } } });
-    if (docs.holding.length) { p.wait = docsWaitLine(docs, cfg.docsFirst); return null; }
-  }
+    return (docsLine = docs.holding.length ? docsWaitLine(docs, cfg.docsFirst) : "");
+  };
+  const docsHeld = () => { const w = docsWaits(); if (w) p.wait = w; return Boolean(w); };
   if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0) {
     if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.mergeStateStatus !== "CLEAN" || pr.mergeable !== "MERGEABLE") {
       if (pr.reviewDecision === "REVIEW_REQUIRED") p.on = { kind: "approval" };
@@ -575,8 +580,10 @@ function prNeeds(n, p) {
       return null;
     }
   }
-  if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head)
+  if (cfg.merge.enabled && !stacked && approved && allGreen && !conflict && openThreads.length === 0 && p.mergeFailedHead !== head) {
+    if (docsHeld()) return null;
     return { kind: "merge", target: String(n), title: pr.title, head, branch: pr.headRefName, why: "approved on this commit, every check green, no open thread" };
+  }
   // When a merge is held (merge.whenHeld, 2.12): someone else approved THIS head, every check is green, no conflict,
   // no open thread, a fix was already tried on this head, and only a change request still stands. "hold" waits for the
   // reviewer (as before), "ask" shows a Needs you card at once, "ai" starts one held job per head that judges it.
@@ -600,7 +607,7 @@ function prNeeds(n, p) {
       : p.laterJudgedHead === head && p.laterHold ? `held: ${p.laterHold}`
       : p.laterJudgedHead === head || outOfTries(p, `later:${head}`) ? "the check of the commits since the approval was already tried on this commit; waits for something new"
       : null;
-    if (p.wait) return null;
+    if (p.wait || docsHeld()) return null;
     return { kind: "later", target: String(n), title: pr.title, head, branch: pr.headRefName, approved: lc.approved, approver: lc.by, folded: lc.folded, rules: RULES_SIG.later, why: `approved on ${lc.approved.slice(0, 7)}${lc.folded ? ", before a stacked PR was folded in" : ""}: check the commits since, then merge` };
   }
   if (stacked) {
@@ -622,18 +629,20 @@ function prNeeds(n, p) {
     const bases = ghJson(["pr", "list", "-R", cfg.repo, "--state", "open", "--head", pr.baseRefName, "--limit", "400", "--json", "number,headRefName,isCrossRepository,author"]);
     const base = bases.find((b) => b.number !== Number(n) && b.headRefName === pr.baseRefName && b.isCrossRepository === false);
     if (!base) { p.wait = `stacked PR: base branch ${pr.baseRefName} has no open PR in this repository`; return null; }
+    if (docsHeld()) return null;
     return { kind: "fold", target: String(n), title: pr.title, head, branch: pr.headRefName, baseBranch: pr.baseRefName, basePr: base.number, baseAuthor: base.author?.login, why: `green and clean; folded into PR ${base.number}` };
   }
   const approvedByOther = pr.reviews.some((r) => approvalOnHead(r) && !crBy.includes(r.author.login));
   const held = cfg.merge.enabled && pr.reviewDecision === "CHANGES_REQUESTED" && crBy.length > 0 && approvedByOther && allGreen && !conflict && openThreads.length === 0 && p.fixedHead === head;
   const mode = cfg.merge.whenHeld, ctl = held ? readControl() : {}, heldKey = `held:${head}`;
   const point = `changes requested by ${crBy.join(", ")}`;
-  if (held && mode !== "hold" && ctl.holdKeep?.[n] !== head) {
+  if (held && mode !== "hold" && ctl.holdKeep?.[n] !== head && !docsHeld()) {
     const job = { kind: "held", target: String(n), title: pr.title, head, branch: pr.headRefName, reviewers: crBy, rules: RULES_SIG.held };
     if (ctl.holdGo?.[n] === head && p.holdTrackTried !== head && !outOfTries(p, heldKey)) return { ...job, track: true, why: `held merge, you chose Merge and track (${point})` };
     if (mode === "ai" && p.holdJudgedHead !== head && !outOfTries(p, heldKey)) return { ...job, why: `held merge: judge the held point, small or major (${point})` };
     if (mode === "ask" && p.holdCard?.head !== head) p.holdCard = { head, level: "ask", point, at: now() };
   }
+  if (held && docsLine) return null;
   if (p.holdCard && (p.holdCard.head !== head || !held || mode === "hold")) p.holdCard = null;
   p.wait = held && mode !== "hold" ? (p.holdCard ? `held: ${p.holdCard.point}; waits for you (Needs you)` : `held: ${point}`)
     : why.length && outOfTries(p, fixKey) ? `fix tried ${p.tries?.n ?? 0} times on this commit (${why.join(", ")}); waits for something new`

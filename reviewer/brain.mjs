@@ -248,6 +248,7 @@ function team() {
     else if (r.paused === "focus") st = "paused"; // the focus wins: an unfocused PR never reaches the allowance
     else if (held[r.key]) { st = "held"; why = `Waiting for the pace: builds go first (${held[r.key].why})`; }
     else if (r.ok) st = picked ? "next" : "needs";
+    else if (/^docs PR .* closed without merging/.test(r.why ?? "")) { st = "needs"; why = "Its docs PR was closed without merging: the review stays held until you decide."; }
     else if (/already reviewed/.test(r.why ?? "") && verdictOf(r.key) === "HOLD") { st = "author"; why = "Held until the docs PR it waits on merges; reviewed again by itself then."; }
     else if (/already reviewed/.test(r.why ?? "")) { const v = verdictOf(r.key); st = /APPROVE/i.test(v) ? "approved" : "author"; why = st === "approved" ? "You approved this push." : "You reviewed this push; waits for the author."; }
     else if (/skipped from the panel/.test(r.why ?? "")) { st = "author"; why = "Skipped until the author pushes again."; }

@@ -17,8 +17,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // The docs PR numbers a PR body depends on. "Docs PR <n>" always means the configured docs repository.
 export function declaredDocsPrs(text, docsRepo) {
   if (!docsRepo) return [];
-  const link = `(?:https?://github\\.com/)?${esc(docsRepo)}/pull/`;
-  const re = new RegExp(`\\b(?:wait(?:s|ing)?|depend(?:s|ing)?|needs?|block(?:ed|s)?|after)\\b[^\\n]{0,80}?(?:\\bdocs PR #?|${link})(\\d+)`, "gi");
+  const link = `(?:https?://github\\.com/|(?<![\\w./-]))${esc(docsRepo)}/pull/`;
+  const re = new RegExp(`\\b(?:wait(?:s|ing)?|depend(?:s|ing)?|block(?:ed|s)?)\\b[^\\n]{0,80}?(?:\\bdocs PR #?|${link})(\\d+)`, "gi");
   const out = new Set();
   for (const m of String(text ?? "").matchAll(re)) out.add(Number(m[1]));
   return [...out];
@@ -50,10 +50,14 @@ export function docsHold({ body, repo, cfg, fetchPr, extra = [] }) {
 }
 
 // Waiting is over once no docs PR is open any more: merged (the doc is in), or closed (the review must look again).
-export const docsSettled = (docs, cfg, fetchPr) => {
-  const c = docsFirstConfig(cfg);
-  return docs.every((n) => ["merged", "closed", "missing"].includes(docsState(fetchPr(n), c.base)));
-};
+export const docsSettled = (docs, cfg, fetchPr) => docsOutcome(docs, cfg, fetchPr) !== "open";
+// "open" while any docs PR is open or unreadable, "closed" when none is open but one was closed without merging (a person
+// decides: a review at the same commit would only hold again), "merged" when every one is in the docs base.
+export function docsOutcome(docs, cfg, fetchPr) {
+  const c = docsFirstConfig(cfg), states = docs.map((n) => docsState(fetchPr(n), c.base));
+  if (states.some((s) => s === "open" || s === "unknown")) return "open";
+  return states.includes("closed") ? "closed" : "merged";
+}
 
 // The short line a held review or a waiting merge shows: an open docs PR merges by itself later (the builder's wait
 // classes call it "machine"); a closed one needs you; one GitHub would not show is a check that did not run.

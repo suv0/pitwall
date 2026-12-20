@@ -1,6 +1,6 @@
 // node core/docs-wait.selftest.mjs: docs first. Which docs PRs a PR body waits on, their state, and when the wait is over.
 import assert from "node:assert/strict";
-import { declaredDocsPrs, docsFirstConfig, docsHold, docsSettled, docsState, docsWaitLine, MISSING } from "./docs-wait.mjs";
+import { declaredDocsPrs, docsFirstConfig, docsHold, docsOutcome, docsSettled, docsState, docsWaitLine, MISSING } from "./docs-wait.mjs";
 
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log(`ok ${n} ${name}`); };
 const D = "acme/docs";
@@ -16,7 +16,9 @@ ok("the config is off unless a real owner/name is set", () => {
 ok("only dependency wording counts", () => {
   assert.deepEqual(declaredDocsPrs("Waits for Docs PR 12", D), [12]);
   assert.deepEqual(declaredDocsPrs("Depends on https://github.com/acme/docs/pull/7", D), [7]);
-  assert.deepEqual(declaredDocsPrs("Blocked by Docs PR #3\nneeds acme/docs/pull/4", D), [3, 4]);
+  assert.deepEqual(declaredDocsPrs("Blocked by Docs PR #3\nwaits on acme/docs/pull/4", D), [3, 4]);
+  assert.deepEqual(declaredDocsPrs("Needs review, see Docs PR 5", D), [], "a plain 'needs' line is no dependency");
+  assert.deepEqual(declaredDocsPrs("Waits for xacme/docs/pull/7", D), [], "another repository whose name ends the same is not the docs repository");
   assert.deepEqual(declaredDocsPrs("See Docs PR 12 for the background", D), [], "a cited docs PR holds nothing");
   assert.deepEqual(declaredDocsPrs("Waits for https://github.com/other/docs/pull/9", D), [], "another repository's PR is not the docs repository");
   assert.deepEqual(declaredDocsPrs("Waits for Docs PR 12", ""), [], "off");
@@ -47,6 +49,13 @@ ok("the wait is over once no docs PR is open", () => {
   assert.equal(docsSettled([2, 3], { repo: D }, fetchPr), true);
   assert.equal(docsSettled([1, 2], { repo: D }, fetchPr), false);
   assert.equal(docsSettled([99], { repo: D }, fetchPr), false, "an unreadable docs PR keeps the wait");
+});
+
+ok("the outcome: open while any is open or unreadable, closed when one was shut unmerged, merged when all are in", () => {
+  assert.equal(docsOutcome([1, 2], { repo: D }, fetchPr), "open");
+  assert.equal(docsOutcome([99], { repo: D }, fetchPr), "open");
+  assert.equal(docsOutcome([2, 3], { repo: D }, fetchPr), "closed");
+  assert.equal(docsOutcome([2], { repo: D }, fetchPr), "merged");
 });
 
 ok("the wait line says which kind of wait it is", () => {

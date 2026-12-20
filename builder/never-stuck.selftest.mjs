@@ -348,6 +348,10 @@ test("docs first: a ready PR waits while the docs PR it names is open, and merge
   assert.match(closed.report.find((x) => x.pr === 4).need, /closed without merging.*waits for you$/);
   assert.equal(kindOfWait({ wait: closed.report.find((x) => x.pr === 4).need }), "owner", "and it rings for you, not silently");
   assert.equal(go({ state: "open" }, { repo: "" }).wouldStart.kind, "merge", "off when docsFirst.repo is empty");
+  const unapproved = tick({ dry: true, cfg: { ...STUCK, merge: { enabled: true }, docsFirst: { repo: "o/docs" } }, checks: `${run1("lint", "success")}\n`, more: { "api repos/o/docs/pulls/12": { state: "open" } }, views: [{ ...ready, reviewDecision: "REVIEW_REQUIRED", reviews: [] }], prs: { 4: tried() } });
+  assert.match(unapproved.report.find((x) => x.pr === 4).need, /waits for an approval/, "the docs wait never hides a wait that comes first");
+  assert.ok(!unapproved.calls.some((c) => c.includes("o/docs/pulls")), "and GitHub is not asked about the docs PR until a merge could start");
+  assert.equal(kindOfWait({ wait: "could not check on GitHub: docs PR 9 in o/docs (docs first)" }), "broken");
 });
 test("a new commit takes old options off the card", () => {
   const r = tick({ views: [prView(4)], prs: { 4: tried({ choice: { ...choiceFrom(OPTIONS, B) } }) } });

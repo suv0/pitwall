@@ -26,7 +26,7 @@ import { builderBusy } from "../core/usage-settings.mjs";
 import { missingToolsPrompt } from "../core/providers.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { activeFocus, focusDecision, names, readFocus } from "../core/focus.mjs";
-import { docsFirstConfig, docsHold, docsSettled, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
+import { docsFirstConfig, docsHold, docsOutcome, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -119,7 +119,10 @@ function finish(j, done) {
     let hold = { docs: [], holding: [], open: [], closed: [], unknown: [] };
     if (docsFirstConfig(cfg.docsFirst).repo) {
       try { hold = docsHold({ body: ghJson(["pr", "view", String(j.number), "-R", j.repo, "--json", "body"]).body, repo: j.repo, cfg: cfg.docsFirst, fetchPr: fetchDocsPr }); }
-      catch (e) { if (isLimitError(e)) noteLimit(e, "reviewer"); log(`review ${key} is finished but its docs PRs could not be read (${oneLine(e.message)}): posting waits for the next check`); return "defer"; }
+      catch (e) {
+        if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: the docs check and the post wait until it refills`); return "defer"; }
+        return failed(j, st, "could not read its docs PRs", oneLine(e.message), minutes);
+      }
     }
     verdict = holdVerdict(verdict, hold.holding);
     if (hold.open.length) st.docsWait = hold.open; else delete st.docsWait;
@@ -127,7 +130,7 @@ function finish(j, done) {
     const file = join(j.runDir, "review.md");
     writeFileSync(file, text);
     let pub;
-    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh }); }
+    try { pub = publishReview({ cfg, repo: j.repo, number: j.number, head: j.head, file, ghFn: gh, since: j.startedAt }); }
     catch (e) {
       if (isLimitError(e)) { noteLimit(e, "reviewer"); log(`review ${key} is finished but GitHub's limit is used up: posting waits until it refills`); return "defer"; }
       return failed(j, st, "post failed", oneLine(e.message), minutes);
@@ -219,8 +222,13 @@ for (const repo of cfg.repos) {
     if (matches(stops, repo, pr.number, pr.headRefOid) && !PLAN) { (state.prs[key] ??= {}).skipHead = pr.headRefOid; report.push({ key, why: "skipped from the panel until the next push" }); continue; }
     // Docs first: a review held for a docs PR runs again at the same head once every docs PR it waited on is merged or closed.
     let docsBack = false;
-    try { docsBack = Boolean(st?.docsWait?.length && st.lastHead === pr.headRefOid && docsSettled(st.docsWait, cfg.docsFirst, fetchDocsPr)); } catch (e) { limitStop(e); }
-    if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is no longer open; reviewed again`); st.lastHead = null; delete st.docsWait; }
+    if (st?.docsWait?.length && st.lastHead === pr.headRefOid) {
+      let out = "open";
+      try { out = docsOutcome(st.docsWait, cfg.docsFirst, fetchDocsPr); } catch (e) { limitStop(e); }
+      if (out === "closed") { report.push({ key, head: pr.headRefOid, title: oneLine(pr.title), author: String(pr.author?.login ?? ""), ok: false, why: `docs PR ${st.docsWait.join(", ")} was closed without merging: the review stays held; waits for you` }); continue; }
+      docsBack = out === "merged";
+    }
+    if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is merged; reviewed again`); st.lastHead = null; delete st.docsWait; }
     const e = eligibility(pr, docsBack ? { ...st, lastHead: null } : st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
     const author = String(pr.author?.login ?? pr.author ?? "");
     const fd = e.ok ? focusDecision({ focus, author, pickedAt: pickedAt(repo, pr.number, pr.headRefOid) }) : { ok: true };
