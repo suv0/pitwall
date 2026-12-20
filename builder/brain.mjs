@@ -286,7 +286,7 @@ const ctl = control.state ?? "on";
 const report = state.lastReport ?? [];
 const eligible = report.filter((r) => r.pick).length;
 import { followUpText } from "../core/pr-follow-up.mjs";
-const openPrs = Object.entries(state.prs ?? {}).filter(([, p]) => !p.mergedAt && !p.closedAt).map(([n, p]) => ({ n: Number(n), issue: p.issue, title: p.title ?? `PR ${n}`, decision: p.decision ?? "REVIEW_REQUIRED", wait: p.wait ?? null, held: null }));
+const openPrs = Object.entries(state.prs ?? {}).filter(([, p]) => !p.mergedAt && !p.closedAt).map(([n, p]) => ({ n: Number(n), issue: p.issue, title: p.title ?? `PR ${n}`, decision: p.decision ?? "REVIEW_REQUIRED", wait: p.wait ?? null, reviewWait: !!p.wait && p.wait === p.reviewWait, held: null }));
 
 const needsYou = Object.entries(state.alerts ?? {}).filter(([, a]) => Date.now() - Date.parse(a.at) < 2 * 864e5).map(([k, a]) => ({
   severity: "high", owner: "you", text: a.text, status: "The builder stopped on this and waits for you.", since: a.at,
