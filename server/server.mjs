@@ -340,6 +340,10 @@ function argsFor(verb, args) {
 function argsCheck(verb, a) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
+  if (verb === "mode") return a.length === 3 && ["reviews", "builder"].includes(a[0]) && ["auto", "selective"].includes(a[1]) && ["keep", "empty"].includes(a[2]) ? a : null;
+  if (verb === "pick") return a.length === 2 && a[0] === "builder" && /^[1-9]\d{0,5}$/.test(a[1]) ? a : null;
+  if (verb === "unpick") return a.length === 2 && (a[0] === "builder" ? /^[1-9]\d{0,5}$/.test(a[1]) : a[0] === "reviews" && /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}#[1-9]\d{0,8}$/.test(a[1])) ? a : null;
+  if (verb === "picks-clear") return a.length === 2 && ["reviews", "builder"].includes(a[0]) && ["done", "all"].includes(a[1]) ? a : null;
   if (["review", "review-stop", "review-unskip"].includes(verb) && a.length === 1 && /^[\w.-]+\/[\w.-]+#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0])) return a;
   if (["review", "review-stop", "review-unskip", "build"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   // Run anyway: one held job skips the daily allowance once. A review is named by repo#n@commit (or a number), a build

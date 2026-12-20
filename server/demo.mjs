@@ -41,6 +41,7 @@ const demoCredits = (c, { now }) => ({ total: c.total, remaining: 60736.2, used:
   runOutAt: new Date(now + 16.1 * 864e5).toISOString(), lastsToReset: false, unpricedTokens: 0, sourcesFound: 1, sources: 1 });
 const demoSeats = (now) => seatList(providersFor(routeConfig()), { now, credits: demoCredits, read: () => ({ until: new Date(T0 + 40 * 60e3).toISOString(), why: "the provider answered 529 (overloaded)" }) });
 import { focusDecision, nextFocus, parseFocusArgs, teamView } from "../core/focus.mjs";
+import * as modes from "../core/modes.mjs";
 
 export const UI = {
   title: "Pitwall",
@@ -182,6 +183,7 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
     { n: 1219, repo: "storefront", title: "Search: keep the filters in the address bar", author: "alice" }, { n: 1222, repo: "storefront", title: "Orders table: add CSV export", author: "dana" },
     { n: 1224, repo: "storefront", title: "Emails: plain-text fallback for receipts", author: "erin" }],
   reviewFirst: [1219, 1211], reviewFirstAt: {},
+  modes: {},
   // Review focus (2.27.0) and the PRs you already reviewed: they wait on their author, or you approved them.
   focus: null,
   reviewed: [{ n: 1192, repo: "storefront", title: "Search: the empty state names the filter", author: "bob", state: "author" }, { n: 1201, repo: "storefront", title: "Invoices: round the tax line once", author: "carol", state: "author" },
@@ -274,6 +276,7 @@ function baseState() {
       { n: 214, repo: "octo-org/specs", title: "Specs: the refund webhook retry rules", url: "https://github.com/octo-org/specs/pull/214", base: "main", draft: false, decision: "REVIEW_REQUIRED", ci: "green", changesBy: [], checkedAt: iso(now - 4 * MIN) },
     ],
     issueSync: syncView(W.sync, hhmm),
+    modes: demoModes(),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
       build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
@@ -444,8 +447,38 @@ function decisions() {
   }
   return (W.decided ?? []).map(({ due, fail, ...d }) => d);
 }
+const SHORT = (repo) => String(repo ?? "").split("/").pop();
+function demoModes() {
+  const c = { modes: W.modes };
+  const reviews = modes.modeView(c, "reviews", (p) => {
+    const n = modes.numberOf(p.key), w = W.waiting.find((r) => r.n === n && SHORT(r.repo) === SHORT(p.key.split("#")[0]));
+    if (W.reviews.some((r) => r.n === n)) return { state: "running", title: w?.title ?? "", why: "Being reviewed now." };
+    if (w?.repo === "docs") return { state: "held", title: w.title, why: "Can't start: the docs repository has no review checkout set up." };
+    return w ? { state: "next", title: w.title, why: "Starts in the next free review place." } : { state: "held", why: "Not waiting for a review right now. It counts as done after its next review, or remove it." };
+  });
+  const builder = modes.modeView(c, "builder", (p) => {
+    const n = Number(p.key), sk = W.skipped.find((r) => r.issue === n);
+    if (W.job?.target === n) return { state: "running", title: W.job.title, why: "Being built now." };
+    if (n === 1188 || n === 1196) return { kind: "pr", state: "next", title: n === 1188 ? "Invoices: show the tax line per country" : "Dashboard: weekly revenue chart", why: `PR ${n}: fixes and the merge run as they are needed.` };
+    if (sk) return { state: "held", title: sk.title, why: `Can't start: ${sk.line ?? sk.reason ?? "held"}.` };
+    return { state: "next", title: ISSUES[n] ?? "", why: "Starts when the builder is free." };
+  });
+  return { reviews, builder };
+}
 export function act(verb, args) {
   const [a, b] = args;
+  if (verb === "mode") {
+    const c = { modes: W.modes }, seed = args[2] === "keep" ? (a === "builder" ? W.queue.map(String) : W.reviewFirst.map((n) => `octo-org/${SHORT(W.waiting.find((r) => r.n === n)?.repo ?? "storefront")}#${n}`)) : [];
+    const r = modes.setMode(c, a, b, { seed }); W.modes = c.modes; note(`mode ${a} ${b}`);
+    return { ok: true, output: !r.changed ? `Already ${b}. (demo)` : b === "auto" ? `${a === "builder" ? "The builder" : "Reviews"} now runs on Auto. (demo)` : `${a === "builder" ? "The builder" : "Reviews"} now runs Selective: only your picks start${r.added ? ` (${r.added} kept from Up next)` : ""}. (demo)` };
+  }
+  if (verb === "pick" || verb === "unpick" || verb === "picks-clear") {
+    const c = { modes: W.modes };
+    if (verb === "picks-clear") { const k = modes.clearPicks(c, a, b); W.modes = c.modes; return { ok: true, output: `Cleared ${k} pick${k === 1 ? "" : "s"}. (demo)` }; }
+    if (verb === "unpick") { modes.removePick(c, a, b); W.modes = c.modes; note(`unpick ${b}`); return { ok: true, output: `${String(b).split("#").pop()} is no longer picked. (demo)` }; }
+    modes.addPick(c, "builder", b); W.modes = c.modes; note(`pick ${b}`);
+    return { ok: true, output: `${[1188, 1196].includes(Number(b)) ? "PR" : "Issue"} ${b} is picked. (demo)` };
+  }
   if (verb === "priority" || verb === "due") {
     const q = parseSet(verb, a, b), key = `${q.repo}#${q.n}`, sk = W.skipped.find((r) => r.issue === q.n);
     if (!(q.repo === "octo-org/storefront" && (ISSUES[q.n] || sk)) && !PRI_OTHER[key]) return { ok: false, output: `Not changed: issue ${q.n} is neither assigned to you nor opened by you. (demo)` };
@@ -498,6 +531,7 @@ export function act(verb, args) {
     if (!W.job && W.control.builder === "on") W.job = { kind: "build", target: Number(a), title, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
     else W.queue = [Number(a), ...W.queue.filter((x) => x !== Number(a))]; // first, like the real brain
     note(`build ${a}`);
+    if (modes.isSelective({ modes: W.modes }, "builder")) { const c = { modes: W.modes }; modes.addPick(c, "builder", String(a)); W.modes = c.modes; }
     if (W.control.builder !== "on" && W.job?.target !== Number(a)) return { ok: true, output: `Issue ${a} queued. The builder is ${W.control.builder}. (demo)` };
     return { ok: true, output: W.job.target === Number(a) ? `Building issue ${a} now. (demo)` : `Issue ${a} is next in line after the current job. (demo)` };
   }
@@ -512,6 +546,7 @@ export function act(verb, args) {
     W.reviewFirst = [Number(a), ...W.reviewFirst.filter((x) => x !== Number(a))];
     W.reviewFirstAt[Number(a)] = Date.now();
     note(`review ${a}`);
+    if (modes.isSelective({ modes: W.modes }, "reviews")) { const c = { modes: W.modes }, w = W.waiting.find((r) => r.n === Number(a)); modes.addPick(c, "reviews", `octo-org/${SHORT(w?.repo ?? "storefront")}#${a}`); W.modes = c.modes; }
     if (W.reviews.some((r) => r.n === Number(a))) return { ok: true, output: `PR ${a}: its review is already running. (demo)` };
     if (Number(a) === HELD) return { ok: true, output: `PR ${a}: put first, but held right now by the daily allowance (Claude primary keeps the rest of today's allowance for builds). It starts on its own at the next share, or press Run anyway on its row. Nothing failed. (demo)` };
     return { ok: true, output: `PR ${a} is first in Up next: it starts in the next free review slot. (demo)` };

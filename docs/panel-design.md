@@ -27,8 +27,8 @@ Six pages and help. "PR follow-up" is merged into Builder: it showed the same PR
 | Page | Leads with | Then | Folded (Details) |
 |------|-----------|------|------------------|
 | Overview | Needs you | Running now (idle parts in its heading), This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
-| Reviews | The switch with its one-line state | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
-| Builder | The switch with its one-line state | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
+| Reviews | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
+| Builder | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
 | Accounts | One sentence, then one row per account | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
 | Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
@@ -83,6 +83,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | A setting's value | Settings, its group | You changed, when it differs from the default |
 | Updating Pitwall | Settings, This panel, Updates: a Git checkout shows Check for updates and Update and restart; the installed desktop app shows Check for app updates, which checks the signed release and asks before installing; a browser on an installed copy shows Open latest release | The desktop tray menu: Check for app updates |
 | Switch state of each part | That part's page | Header pills |
+| Auto or Selective, and the picks | That part's page, under its switch: the mode control, then Your picks (Selective only) | Header pill "Reviews: Selective, 2 left" |
 | Why work waits | The waiting row itself | Header band names it once and links |
 | Health checks | Overview, Health | none |
 | Reviews and jobs per day | Overview, folded charts | none |
@@ -112,6 +113,18 @@ Measured with the owner's real state at 1440 wide (live-state-2.json). Each page
 | Accounts | 1648 | 962 | One list; each row opens to its controls; one forecast; one sentence on top |
 | Activity | 3955 | 1528 | Routine lines fold per day; review and second review one row; failures first |
 | Settings | 10538 | 2126 | Search, You changed, groups closed; one sentence per setting; one Who does the work |
+
+## Auto and Selective
+
+Reviews and the builder each run in one of two modes, beside their On, Paused, Stopped switch. The switch says whether anything may start; the mode says what may start.
+
+- **Auto** (the default, and what an older brain means): starts work on its own whenever there is room, as before.
+- **Selective**: only what the owner picks starts. Running work finishes, and a running review's approval check still runs so its approval can post. When every pick is done the part stays Selective and idles, and its line says so ("Your 3 picks are done. Nothing new starts until you pick more or switch to Auto."). That is his choice, so it never shows in the band or in Needs you.
+- **The builder in Selective** follows a picked issue through its PR until that PR merges (fixes, red checks, the merge). A PR can be picked on its own. Approved green PRs still merge, picked or not, in every repository the builder watches; nothing else of an unpicked PR runs except no-model upkeep that keeps merges possible (restarting stuck checks, docs pointer checks). No new docs pointer PR is opened.
+- **Picks**: in Selective the Do next buttons read Pick (waiting reviews, the Build queue, Issues), the Review next box reads Pick, and each of the builder's open PRs gets Pick. Your picks sit under the mode control above the tabs, so they show on every tab: Running, Next, Can't start (with the reason) or Done (folded, with Clear done picks). Remove takes a pick out.
+- **Switching to Selective** with items already in Up next asks once: keep them as picks, or start empty.
+- **Phone**: the same rows in the same order; the two controls wrap onto their own lines.
+- A brain that sends no `modes` shows no mode control and no Pick wording.
 
 ## Rows: two lines, then Details
 
@@ -163,6 +176,8 @@ One word per idea, everywhere. Texts say what happened, why, and what happens ne
 | Word | Means | Not |
 |------|-------|-----|
 | On, Paused, Stopped | A part's switch. Paused finishes the running job and starts nothing new. Stopped ends it. | enabled, halted, braked |
+| Auto, Selective | A part's mode. Auto starts work on its own; Selective starts only your picks | manual mode, whitelist |
+| Pick | Something you chose for a Selective part to do | selection, allow-list |
 | Running | A job that is working now | active, in progress |
 | Up next | The order you set; Do next puts one first | priority queue |
 | Waiting | It will start on its own when something frees up, and the row says what | pending, queued (as a state) |

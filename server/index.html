@@ -362,6 +362,10 @@ tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .seg.sw button.sel.paused{background:var(--warn);border-color:var(--warn);color:var(--on-accent)}
 .seg.sw button.sel.stopped{background:var(--bad);border-color:var(--bad);color:var(--on-accent)}
 .swhelp{font-size:13.5px;color:var(--dim)}
+.modeRow{gap:10px 14px;margin-top:10px}
+.picks{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.pickrow{align-items:flex-start}
+.pickrow .pill{flex:none}
 
 /* accounts */
 .acct{display:flex;flex-direction:column;gap:6px}
@@ -1060,6 +1064,37 @@ function pausedMerges() {
   if (b.mergeWhilePaused) return `<div class="sub" role="status" style="margin-top:8px">Merges keep running while paused: approved, green, clean PRs merge with no model job.</div>`;
   return `<div class="sub" role="status" style="margin-top:8px;color:var(--warn)">Also stops merges${ready.length ? `: ${plural(ready.length, "PR")} ${ready.length === 1 ? "was" : "were"} ready to merge at the last check${b.readyCheckedAt ? " (" + when(b.readyCheckedAt) + ")" : ""}: ${ready.map((n) => prL(n)).join(", ")}` : ""}. <button class="small" data-set2="rule.builder.mergeWhilePaused:true">Keep merging while paused</button></div>`;
 }
+const modeOf = (part) => (S?.modes?.[part] && typeof S.modes[part] === "object" ? S.modes[part] : null);
+const isSel = (part) => modeOf(part)?.mode === "selective";
+const dnLabel = (part) => (isSel(part) ? "Pick" : "Do next");
+const sameKey = (a, b) => { const [ra, na] = String(a).includes("#") ? String(a).split("#") : ["", String(a)], [rb, nb] = String(b).includes("#") ? String(b).split("#") : ["", String(b)]; return na === nb && (!ra || !rb || ra.split("/").pop() === rb.split("/").pop()); };
+const pickedNow = (part, key) => (modeOf(part)?.picks ?? []).some((p) => p.state !== "done" && sameKey(p.key, key));
+const PICK_STATE = { running: ["info", "Running"], next: ["info", "Next"], held: ["warn", "Can't start"], done: ["ok", "Done"] };
+const MODE_HELP = { auto: "Starts work on its own whenever there is room.", selective: "Starts only what you pick, then stops when those are done." };
+function pickRow(part, p) {
+  const [tone, label] = PICK_STATE[p.state] ?? PICK_STATE.next;
+  const ref = part === "reviews" || p.kind === "pr" ? prL(+p.n, p.repo) : isL(+p.n);
+  const rm = p.state === "done" ? "" : `<div class="skact"><button class="small ghost" data-pick="unpick:${part}:${esc(p.key)}" aria-label="Remove ${part === "reviews" ? "PR" : "number"} ${+p.n} from your picks">Remove</button></div>`;
+  return `<div class="skrow pickrow"><span class="pill ${tone}">${label}</span><div class="skmain"><div class="t">${ref}${p.title ? " · " + esc(p.title) : ""}</div>${p.why ? `<div class="skline dim">${refsL(tidy(p.why))}</div>` : ""}</div>${rm}</div>`;
+}
+function modeBlock(part) {
+  const m = modeOf(part);
+  if (!m) return "";
+  const ro = !!S.monitoring;
+  const opt = (mode, label) => `<button class="${m.mode === mode ? "sel on" : ""}" role="radio" aria-checked="${m.mode === mode}" data-mode="${part}:${mode}" title="${esc(MODE_HELP[mode])}"${ro ? " disabled" : ""}>${label}</button>`;
+  const line = `<div class="row modeRow"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} mode">${opt("auto", "Auto")}${opt("selective", "Selective")}</span><span class="swhelp">${esc(m.line ?? MODE_HELP[m.mode])}</span></div>`;
+  if (m.mode !== "selective") return line;
+  const picks = Array.isArray(m.picks) ? m.picks : [], open = picks.filter((p) => p.state !== "done"), done = picks.filter((p) => p.state === "done");
+  const empty = part === "reviews" ? "Nothing picked. Press Pick on a waiting PR below, or type a PR number and press Pick." : "Nothing picked. Press Pick on an issue in the Build queue or Issues, or on a PR in Your PRs.";
+  const doneFold = done.length ? `<details class="more" data-review-key="picks-done:${part}"><summary>${plural(done.length, "done pick")}</summary>${done.map((p) => pickRow(part, p)).join("")}${ro ? "" : `<div class="row" style="margin-top:6px"><button class="small ghost" data-pick="picks-clear:${part}:done">Clear done picks</button></div>`}</details>` : "";
+  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim"> · only these start${part === "builder" ? "; approved green PRs still merge" : ""}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${doneFold}</div>`;
+}
+function modePills() {
+  return ["reviews", "builder"].filter(isSel).map((part) => {
+    const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} left` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
+    return `<a class="pill info" href="#${part}" title="${esc(m.line ?? "")}">${PART[part] ?? part}: Selective, ${word}</a> `;
+  }).join("");
+}
 // A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
@@ -1104,7 +1139,7 @@ function topControls() {
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !runningNow("all").length && !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
   const focusPill = teamFocus() ? `<a class="pill info" href="#reviews" title="${esc(focusSummary())}. Open Reviews to change it.">Focus: ${esc(namesOf(teamFocus().people))}</a> ` : "";
-  V("allState").html = focusPill + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
+  V("allState").html = focusPill + modePills() + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
     : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${switchLabel(p, st[p])} ${esc(st[p])}</span>`).join(" ")
     : parts.length ? '<span class="pill mute" title="Every part is on">All on</span>' : "");
   // One short line, linking to the page where you act on it; not shown on that page, which says it already.
@@ -1357,7 +1392,7 @@ function reviewSelector() {
     select.dataset.signature = signature;
   }
   $("revPr").placeholder = catalog ? "PR number or GitHub URL" : "PR number";
-  $("revHint").textContent = catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
+  $("revHint").textContent = isSel("reviews") ? "Adds this PR to your picks. Only picks start." : catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
 }
 // Prefer observed counts. Never present elapsed time as completed work.
 function workMeter(t, elapsed, typical, bare = false) {
@@ -1439,7 +1474,7 @@ function reviewRow(p) {
       if (Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin)) info.unshift("Estimate based on the median of " + t.samples + " completed reviews in this repository (" + Math.round(t.typicalMin) + " min).");
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
-    const prioritize=active||p.priority?'':'<button class="small go" data-do="review:'+esc(p.target)+'">Do next</button>';
+    const prioritize=active||p.priority||(isSel("reviews")&&pickedNow("reviews",p.repo+"#"+p.n))?'':'<button class="small go" data-do="review:'+esc(p.target)+'">'+dnLabel("reviews")+'</button>';
     const hd=!active&&tr?.state!=="paused"&&holdFor(p);
     const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
     if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
@@ -1548,21 +1583,21 @@ function reviews(x) {
     : (outNames.length ? outNames.join(". ") : "A reviewer is used up until " + at) + "." + (runsOn ? " Reviews run on " + runsOn + "." : " Reviews use the other reviewers meanwhile.");
   if (notice.textContent !== copy) notice.textContent = copy;
   if (quota?.blocked) V("revState").html = statePill(c.state) + ' <span class="pill warn">Waiting for capacity</span>';
-  V("revCtl").html = ctl("reviews");
+  V("revCtl").html = ctl("reviews") + modeBlock("reviews");
   const prs = S.watcher?.prs ?? [];
   const running = prs.filter(p=>p.status==="active");
   V("revRunning").html = running.map(reviewRow).join("");
   // A PR in Up next is listed there only (one home); the queue shows the rest.
-  const inUp = (p) => unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
+  const inUp = (p) => isSel("reviews") ? pickedNow("reviews", `${p.repo ?? ""}#${p.n}`) : unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
   const rest = prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p));
   // The first 6 waiting PRs show; the rest fold into one line.
   V("revList").html = rest.slice(0, 6).map(reviewRow).join("") + (rest.length > 6 ? `<details class="more" data-review-key="rev:waiting"><summary>${rest.length - 6} more waiting</summary>${rest.slice(6).map(reviewRow).join("")}</details>` : "");
   upNext("review");
   // One list: running first, then your picks in order, then the rest. Empty parts take no room; all empty is one sentence.
-  const pickN = S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n)).length : 0, picks = pickN > 0;
+  const pickN = isSel("reviews") ? 0 : S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n)).length : 0, picks = pickN > 0;
   $("revUpBox").hidden = !picks; $("revListBox").hidden = !rest.length; $("revListH").hidden = !running.length && !picks;
   $("revEmpty").hidden = !!(running.length || picks || rest.length);
-  $("revRunningCount").textContent = [running.length ? `${running.length} running` : "", picks ? plural(pickN, "pick") : "", rest.length ? `${rest.length} waiting` : ""].filter(Boolean).join(" · ");
+  $("revRunningCount").textContent = [running.length ? `${running.length} running` : "", picks ? plural(pickN, "pick") : isSel("reviews") && modeOf("reviews").left ? `${plural(modeOf("reviews").left, "pick")} above` : "", rest.length ? `${rest.length} waiting` : ""].filter(Boolean).join(" · ");
   const nowN = running.length + pickN + rest.length;
   tabMark("reviews", "now", nowN || "", running.length ? "info" : "", $("revRunningCount").textContent);
   // One verdict can arrive twice: once confirmed on GitHub and once as a local "not verified" record. Show it once.
@@ -1718,7 +1753,7 @@ function teamView() {
   const prLink = (r) => (r.url ? refLink("pr", r.n, r.repo, r.url) : prL(r.n, r.repo));
   const row = (r) => {
     const [cls, label] = TEAM_STATE[r.state] ?? ["mute", r.state];
-    const pick = ro || !["needs", "paused", "held"].includes(r.state) || (!r.target && S.reviewCatalog) ? "" : `<button class="small go" data-do="review:${esc(r.target ?? +r.n)}" title="Put PR ${+r.n} first${r.state === "paused" ? ". It runs even during the focus" : ""}">Do next</button>`;
+    const pick = ro || !["needs", "paused", "held"].includes(r.state) || (!r.target && S.reviewCatalog) ? "" : `<button class="small go" data-do="review:${esc(r.target ?? +r.n)}" title="Put PR ${+r.n} first${r.state === "paused" ? ". It runs even during the focus" : ""}">${dnLabel("reviews")}</button>`;
     return `<div class="prow"><span class="pill ${cls}">${label}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${prLink(r)} ${esc(r.title ?? "")}</div>${r.state === "held" && holdFor(r) ? holdBlock(holdFor(r), { kind: "review", target: r.target ?? heldTarget(holdFor(r)), n: r.n }) : r.why ? `<div class="sub">${esc(tidy(r.why))}</div>` : ""}</div><div class="meta">${pick}</div></div>`;
   };
   const person = (p) => {
@@ -1797,7 +1832,7 @@ function followUp() {
       ...(unique.length ? [`<div class="sub">Blocking: ${esc(unique.join(" · "))}</div>`] : []), ...(p.base ? [`<div class="sub">Merges into ${esc(p.base)}</div>`] : []),
       ...(st.note && st.label !== "Held" ? [`<div class="sub">Builder's note: ${refsL(tidy(st.note))}</div>`] : []), progressNote(p), `<div class="sub dim">${esc(checkedAgo(p))}</div>`].filter(Boolean);
     return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + '</div>'
-      + '<div class="prnext"><span class="sub">' + esc(next) + '</span><details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
+      + '<div class="prnext"><span class="sub">' + esc(next) + '</span>' + prPickBtn(p) + '<details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
   };
   // What waits on someone else is not yours to act on: it folds to one line.
   V("followRows").html = GROUPS.map(([k, t]) => { const g = rows.filter((p) => k === 0 ? prStatus(p).rank <= 0 : prStatus(p).rank === k).sort(byPos); return !g.length ? "" : k === 2 ? `<details class="more" data-review-key="prs:waiting"><summary>${plural(g.length, "PR")} waiting on someone else</summary><div class="list">${g.map(row).join("")}</div></details>` : `<div class="skwho">${t} (${g.length})</div>` + g.map(row).join(""); }).join("")
@@ -1865,6 +1900,10 @@ function savedPatches() {
   const live = list.filter((x) => !patchOld(x)), old = list.filter(patchOld);
   const oldBlock = old.length ? `<details class="more" data-review-key="patches-old"><summary>${plural(old.length, "saved patch", "saved patches")} no longer used</summary><div class="list">${old.map(checkRow).join("")}</div></details>` : "";
   return (live.length ? `<h3 style="margin:16px 0 2px;font-size:14px">Started, not finished</h3><div class="small dim" style="margin-bottom:4px">Code saved on this PC. Each one becomes a PR when it is finished and checked.</div><div class="list" aria-label="Started, not finished">${live.map(checkRow).join("")}</div>` : "") + oldBlock;
+}
+function prPickBtn(p) {
+  if (!isSel("builder") || S.monitoring || prStatus(p).rank === -1 || !(S?.builderDetail?.openPrs ?? []).some((x) => samePr(x, p))) return "";
+  return pickedNow("builder", String(+p.n)) ? '<span class="small dim"> picked </span>' : '<button class="small go" data-pick="pick:builder:' + (+p.n) + '" title="Let the builder fix and merge PR ' + (+p.n) + '">Pick</button>';
 }
 // ---- My PRs (2.31): one plain status per open PR, shown in Builder > Your PRs ---------------------------------------
 // From the GitHub snapshot (prs, prFollowUp.rows) joined by PR with what the builder knows (builderDetail.openPrs wait and
@@ -1936,7 +1975,7 @@ function builder(x) {
   const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
-  V("bldCtl").html = ctl("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "");
+  V("bldCtl").html = ctl("builder") + modeBlock("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "");
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
   if (!d.job) builder.noteOpen = false; // the note box belongs to one running job
   $("bldNoteRow").hidden = !d.job || !builder.noteOpen;
@@ -2855,7 +2894,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { mode: (a) => `Switching ${PART[a[0]] ?? a[0]} to ${a[1] === "auto" ? "Auto" : "Selective"}…`, pick: (a) => `Picking ${a[1]}…`, unpick: (a) => `Removing ${String(a[1]).split("#").pop()} from your picks…`, "picks-clear": () => "Clearing done picks…", "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();
@@ -2914,6 +2953,33 @@ async function setRule(key, value, revert) {
   if (!(await ask({ title: r.title, body: r.text, yes: "Turn it on", no: "Cancel" }))) { revert?.(); return false; }
   return act("set", [key, value, "confirmed"]);
 }
+async function setModeClick(part, mode) {
+  const m = modeOf(part);
+  if (!m || m.mode === mode || !["auto", "selective"].includes(mode) || notLive()) return;
+  let seed = "empty";
+  if (mode === "selective") {
+    const list = unList(part === "builder" ? "build" : "review");
+    if (list.length) {
+      let empty = false;
+      const answer = ask({ title: `Run ${PART[part] ?? part} Selective?`, body: `${plural(list.length, part === "builder" ? "issue" : "PR")} already ${list.length === 1 ? "waits" : "wait"} in Up next. Keep ${list.length === 1 ? "it" : "them"} as your picks, or start with nothing picked? Running work finishes either way.`, yes: "Keep as picks", no: "Start empty" });
+      const no = $("cfmNo"), close = no.onclick;
+      no.onclick = () => { empty = true; close(); };
+      const keep = await answer;
+      if (!keep && !empty) return;
+      seed = keep ? "keep" : "empty";
+    }
+  }
+  m.mode = mode;
+  m.line = mode === "auto" ? "Auto: starts work on its own whenever there is room." : "Selective: only your picks start. Saving…";
+  render();
+  if (await act("mode", [part, mode, seed])) poll();
+}
+async function pickClick(verb, part, key) {
+  if (!["pick", "unpick", "picks-clear"].includes(verb) || !modeOf(part)) return;
+  const m = modeOf(part);
+  if (verb === "unpick") { m.picks = (m.picks ?? []).filter((p) => String(p.key) !== key); render(); }
+  if (await act(verb, [part, key])) poll();
+}
 function act(verb, args) {
   const key = `${verb}:${args.join(",")}`;
   const switching = ["pause", "resume", "stop"].includes(verb);
@@ -2971,8 +3037,10 @@ function doNextBtn(kind, p) {
   if (!S?.upNext) return ""; // a brain without Up next has no order to put it in
   const n = +p.n;
   if (kind === "review" && (p.status === "active" || repoOf(p.repo) !== repoOf(null))) return "";
-  if (unList(kind)[0]?.n === n && repoOf(unList(kind)[0].repo) === repoOf(p.repo)) return `<span class="small dim">first up</span>`;
-  return `<button class="small go" data-dn="${kind}:${n}" title="Put ${kind === "build" ? "issue" : "PR"} ${n} first in ${kind === "build" ? queueName() : "Up next"}">Do next</button>`;
+  const part = kind === "build" ? "builder" : "reviews";
+  if (isSel(part) && pickedNow(part, kind === "build" ? String(n) : `${p.repo ?? S?.watcher?.repo ?? ""}#${n}`)) return `<span class="small dim">picked</span>`;
+  if (!isSel(part) && unList(kind)[0]?.n === n && repoOf(unList(kind)[0].repo) === repoOf(p.repo)) return `<span class="small dim">first up</span>`;
+  return `<button class="small go" data-dn="${kind}:${n}" title="${isSel(part) ? `Add ${kind === "build" ? "issue" : "PR"} ${n} to your picks` : `Put ${kind === "build" ? "issue" : "PR"} ${n} first in ${kind === "build" ? queueName() : "Up next"}`}">${dnLabel(part)}</button>`;
 }
 // Build queue (2026-12-09): Up next and Next in line as one list, numbered in the order the builder takes the work.
 // Your picks carry up, down and remove; its own picks carry Do next. `when` says when it starts, `what` the reason.
@@ -2992,8 +3060,8 @@ function buildQueueView() {
     const n = r.n != null ? +r.n : null, i = n != null ? picks.indexOf(n) : -1, stuck = r.status === "stuck";
     const what = r.kind === "build" || r.pr == null ? (n != null ? isL(n) : "") : prL(r.pr) + (n != null ? " · " + isL(n) : "");
     const why = r.whyNext && r.status === "queued" ? `<div class="skline dim">${esc(r.whyNext)}</div>` : "";
-    const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${r.source === "you" ? "you picked" : "auto"}</span>`;
-    const btns = r.status === "running" ? "" : i >= 0
+    const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${isSel("builder") && r.kind === "build" && n != null ? (pickedNow("builder", String(n)) ? "picked" : "not picked") : r.source === "you" ? "you picked" : "auto"}</span>`;
+    const btns = r.status === "running" ? "" : isSel("builder") && r.kind === "build" && n != null ? (pickedNow("builder", String(n)) ? `<button class="small ghost" data-pick="unpick:builder:${n}" aria-label="Remove issue ${n} from your picks">Remove</button>` : doNextBtn("build", { n })) : i >= 0
       ? unPos("build", n, i, last + 1) + `<button class="small" data-un="up:build:${n}" aria-label="Move ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:build:${n}" aria-label="Move ${n} down"${i === last ? " disabled" : ""}>↓</button><button class="small ghost" data-un="x:build:${n}" aria-label="Remove ${n} from the queue" title="Remove from your picks">✕</button>`
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
     return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
@@ -3006,7 +3074,7 @@ function upNext(kind) {
   if (kind === "build" && S?.buildQueue) return buildQueueView();
   const box = $(kind === "build" ? "bldUp" : "revUp");
   if (kind === "build") { $("bldUpH").textContent = "Up next"; $("bldUpNote").textContent = "builds you picked, in your order"; }
-  if (kind === "review") { $("revUpBox").hidden = !S?.upNext; $("reviewForm").hidden = !S?.upNext; } else box.closest(".card").hidden = !S?.upNext;
+  if (kind === "review") { $("revUpBox").hidden = !S?.upNext || isSel("reviews"); $("reviewForm").hidden = !S?.upNext; const b = $("reviewForm").querySelector("button[data-act]"); if (b) b.textContent = isSel("reviews") ? "Pick" : "Review next"; } else box.closest(".card").hidden = !S?.upNext;
   if (!S?.upNext) return;
   const L = unList(kind), last = L.length - 1;
   if(kind==="review" && S.reviewCatalog){
@@ -3016,7 +3084,7 @@ function upNext(kind) {
   }
   if (kind === "review" && L.some(u => u.target)) {
     put(box, L.map(u => `<div class="skrow"><div class="skmain">${prL(u.n,u.repo)} · ${esc(u.title)}</div>
-      <div class="skact">${u.target ? `<button data-do="review:${esc(u.target)}">Do next</button><button data-do="review-stop:${esc(u.target)}" title="Reviews again after the next push">Skip this version</button>` : `<span class="dim small">Waiting for its commit</span>`}</div></div>`).join(""));
+      <div class="skact">${u.target ? `<button data-do="review:${esc(u.target)}">${dnLabel("reviews")}</button><button data-do="review-stop:${esc(u.target)}" title="Reviews again after the next push">Skip this version</button>` : `<span class="dim small">Waiting for its commit</span>`}</div></div>`).join(""));
     return;
   }
   put(box, L.length ? L.map((u, i) => `<div class="skrow unrow" draggable="true" data-drag="${kind}:${u.n}"><span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span><span class="qn">${i + 1}</span><div class="skmain"><div class="t" title="${esc(u.title ?? "")}">${kind === "build" ? isL(u.n) : prL(u.n, u.repo)}${u.title ? " · " + esc(u.title) : ""}</div>${(kind === "review" ? holdFor(u) : u.hold) ? holdBlock(kind === "review" ? holdFor(u) : u.hold, { kind, target: u.target ?? String(u.n), n: u.n }) : `<div class="skline"${isStuck(u) ? ' style="color:var(--warn)"' : ""}>${esc(u.why ?? "")}</div>`}</div>`
@@ -3291,7 +3359,7 @@ const skAll = new Set(); // b5: groups (or "waiting:<who>") showing every row, n
 const SK_TOP = 5;
 const skDone = new Map(); // issue -> { verb, at, group }: rows acted on, kept out of the list until the next check shows them changed
 let skSig = "";
-const SK_BTN = { build: ["Do next", "go"], okay: ["Clear hold and queue", "go"], tell: ["Add instructions…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
+const SK_BTN = { get build() { return [dnLabel("builder"), "go"]; }, okay: ["Clear hold and queue", "go"], tell: ["Add instructions…", ""], close: ["Close", "stop"], hide: ["Hide", "ghost"], unhide: ["Unhide", ""] };
 function skRows(list) {
   const gone = new Map(dSentList().map((d) => [+d.issue, d.id]));
   return list.filter((s) => !s.decision || gone.get(+s.issue) !== s.decision.id).map((s) => ({ ...s, group: SKG.some(([g]) => g === s.group) ? s.group : "call", line: s.line || s.reason || "", actions: Array.isArray(s.actions) ? s.actions : [] }))
@@ -3628,8 +3696,10 @@ document.addEventListener("click", async (ev) => {
   if (more) { if (more.dataset.recent) recentAll = more.dataset.recent === "1"; else histAll = more.dataset.hist === "1"; return render(); }
   const at = ev.target.closest("[data-acttech],[data-actday],[data-actrt]");
   if (at) { if (at.dataset.acttech) actTech = !actTech; else if (at.dataset.actrt) { const k = at.dataset.actrt; actRoutineOpen.has(k) ? actRoutineOpen.delete(k) : actRoutineOpen.add(k); } else { const k = at.dataset.actday; actOpenDays.has(k) ? actOpenDays.delete(k) : actOpenDays.add(k); } return activity(S?.extra ?? {}); }
-  const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra]");
+  const t = ev.target.closest("[data-do],[data-act],[data-f],[data-log],[data-set2],[data-meter],[data-days],[data-go],[data-ra],[data-mode],[data-pick]");
   if (!t) return;
+  if (t.dataset.mode) return setModeClick(...t.dataset.mode.split(":"));
+  if (t.dataset.pick) { const [verb, part, ...rest] = t.dataset.pick.split(":"); return pickClick(verb, part, rest.join(":")); }
   if (t.dataset.ra) { // Run anyway / Cancel on a held job
     const [what, kind, target, provider] = t.dataset.ra.split("|");
     if (what === "cancel") { if (await act("run-anyway-cancel", [kind, target])) { anywayLocal.delete(target); render(); } return; }

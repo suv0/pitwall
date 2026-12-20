@@ -60,6 +60,8 @@ jobs:
         run: node core/usage-settings.selftest.mjs
       - name: Team and review focus (filtering, persistence, Do next, the pace brake, refusals)
         run: node core/focus.selftest.mjs
+      - name: Auto and Selective modes (picks, what may start, done picks, refusals, the demo)
+        run: node core/modes.selftest.mjs
       - name: Docs first (which docs PRs a PR waits on, their state, when the wait is over)
         run: node core/docs-wait.selftest.mjs
       - name: One-click update (fast-forward only, local edits kept, refusals)
