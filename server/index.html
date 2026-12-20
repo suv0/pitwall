@@ -1474,7 +1474,7 @@ function reviewRow(p) {
       if (Number.isInteger(t.samples) && t.samples >= 5 && Number.isFinite(t.typicalMin)) info.unshift("Estimate based on the median of " + t.samples + " completed reviews in this repository (" + Math.round(t.typicalMin) + " min).");
     }
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
-    const prioritize=active||p.priority||pickedNow("reviews",p.repo+"#"+p.n)?'':'<button class="small go" data-do="review:'+esc(p.target)+'">'+dnLabel("reviews")+'</button>';
+    const prioritize=active||p.priority||(isSel("reviews")&&pickedNow("reviews",p.repo+"#"+p.n))?'':'<button class="small go" data-do="review:'+esc(p.target)+'">'+dnLabel("reviews")+'</button>';
     const hd=!active&&tr?.state!=="paused"&&holdFor(p);
     const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
     if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
@@ -2958,8 +2958,16 @@ async function setModeClick(part, mode) {
   if (!m || m.mode === mode || !["auto", "selective"].includes(mode) || notLive()) return;
   let seed = "empty";
   if (mode === "selective") {
-    const list = (part === "builder" ? S.control?.buildFirst : S.control?.reviewFirst) ?? [];
-    if (list.length) seed = (await ask({ title: `Run ${PART[part] ?? part} Selective?`, body: `${plural(list.length, part === "builder" ? "issue" : "PR")} already ${list.length === 1 ? "waits" : "wait"} in Up next. Keep ${list.length === 1 ? "it" : "them"} as your picks, or start with nothing picked? Running work finishes either way.`, yes: "Keep as picks", no: "Start empty" })) ? "keep" : "empty";
+    const list = unList(part === "builder" ? "build" : "review");
+    if (list.length) {
+      let empty = false;
+      const answer = ask({ title: `Run ${PART[part] ?? part} Selective?`, body: `${plural(list.length, part === "builder" ? "issue" : "PR")} already ${list.length === 1 ? "waits" : "wait"} in Up next. Keep ${list.length === 1 ? "it" : "them"} as your picks, or start with nothing picked? Running work finishes either way.`, yes: "Keep as picks", no: "Start empty" });
+      const no = $("cfmNo"), close = no.onclick;
+      no.onclick = () => { empty = true; close(); };
+      const keep = await answer;
+      if (!keep && !empty) return;
+      seed = keep ? "keep" : "empty";
+    }
   }
   m.mode = mode;
   m.line = mode === "auto" ? "Auto: starts work on its own whenever there is room." : "Selective: only your picks start. Saving…";
