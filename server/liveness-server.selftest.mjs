@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test("a brain read that takes long keeps the panel live with a calm note and pushes at least every 45 s", { timeout: 120_000 }, async () => {
+test("a brain read that takes long keeps the panel live with a calm note and pushes at least every 45 s", { timeout: 150_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "pitwall-live-"));
   const brain = join(dir, "brain.mjs");
   writeFileSync(brain, [
@@ -17,7 +17,7 @@ test("a brain read that takes long keeps the panel live with a calm note and pus
     "const flag = process.argv[2] + '/answered';",
     "const out = () => console.log(JSON.stringify({ needsYou: [], prs: [] }));",
     "if (!process.argv.includes('--json')) process.exit(0);",
-    "if (!existsSync(flag)) { writeFileSync(flag, '1'); out(); } else setTimeout(out, 90_000);",
+    "if (!existsSync(flag)) { writeFileSync(flag, '1'); out(); } else setTimeout(out, 150_000);",
   ].join("\n"));
   writeFileSync(join(dir, "config.json"), JSON.stringify({ brain: [process.execPath, brain, dir], port: 48000 + Math.floor(Math.random() * 900), priority: { raise: false } }));
   const server = spawn(process.execPath, [join(here, "server.mjs")], { env: { ...process.env, PITWALL_DATA: dir }, stdio: "ignore" });
@@ -31,7 +31,7 @@ test("a brain read that takes long keeps the panel live with a calm note and pus
     const seen = [];
     let buf = "", slowAt = null;
     const start = Date.now();
-    while (Date.now() - start < 75_000 && !(slowAt && Date.now() - slowAt > 46_000)) {
+    while (Date.now() - start < 110_000 && !(slowAt && Date.now() - slowAt > 50_000)) {
       const { value, done } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
