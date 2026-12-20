@@ -1868,7 +1868,7 @@ function savedPatches() {
 }
 // ---- My PRs (2.31): one plain status per open PR, shown in Builder > Your PRs ---------------------------------------
 // From the GitHub snapshot (prs, prFollowUp.rows) joined by PR with what the builder knows (builderDetail.openPrs wait and
-// held, the running job, the build queue). The short state comes from fields, never from a brain's sentence; the brain's
+// held, the running job, the build queue). The short state comes from fields, never from a brain's sentence (except the reviewWait fallback for brains without that field); the brain's
 // own note sits behind "Builder's note".
 const samePr = (a, b) => +a.n === +b.n && (!a.url || !b.url || a.url === b.url);
 const PR_KIND = { fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking" };
@@ -1900,7 +1900,7 @@ function prStatus(r) {
   if (w.kind === "approval") return s("mute", "Needs approval", "Waits for a reviewer to approve the latest commit.", 2);
   if (p.decision === "CHANGES_REQUESTED") return s("warn", "Changes asked", `A reviewer asked for changes${(p.changesBy ?? []).length ? " (" + p.changesBy.join(", ") + ")" : ""}.`, 1);
   if (p.unresolvedThreads > 0) return s("warn", plural(p.unresolvedThreads, "open thread"), "Review threads must be answered and resolved before it can merge.", 1);
-  if (r.state === "ready" && followStatus(r) === "ready" && (local.reviewWait === true || /review feedback still needs|review notes need follow-up|waiting for an independent review notes checker|review notes .*not handled|checking approved review notes|waiting for the full merge checks|waiting for eligible PR analysis provider|queued for PR follow-up/i.test(note)))
+  if (r.state === "ready" && followStatus(r) === "ready" && (local.reviewWait === true || typeof local.reviewWait !== "boolean" && /review feedback still needs|review notes need follow-up|waiting for an independent review notes checker|review notes .*not handled|checking approved review notes|waiting for the full merge checks|waiting for eligible PR analysis provider|queued for PR follow-up/i.test(note)))
     return { ...s("mute", "Waiting for review checks", "The builder must finish checking the review feedback before merging.", 2), reviewWait: true };
   if (r.state === "ready") return followStatus(r) === "ready" ? s("ok", "Ready to merge", "Approved and green. The builder checks again before merging.", 0)
     : s("ok", "Approved and green", "Ready at the last check. It is checked again before any merge.", 0);

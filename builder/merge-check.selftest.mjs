@@ -88,6 +88,13 @@ check("T8 default mode keeps asking for a fresh approval after a fold", !d.plan.
   const p = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).prs[9];
   const brainOut = JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], { ...process.env, BUILDER_CONFIG: cfgFile, PITWALL_DATA: join(root, "pitwall-brain") }).out);
   const row = brainOut.builderDetail.openPrs.find((x) => x.n === 9);
+  const later = { ...paged, "pr view": { ...paged["pr view"], reviews: [rv("ann", "APPROVED", old, "2026-01-01T00:00:00Z")] } };
+  writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", trustedAuthors: ["ann"], dataDir: data, checkout: join(root, "missing"), merge: { enabled: true, laterCommits: "check" } }));
+  writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: { 9: { openedAt: "2026-01-01T00:00:00Z", handledAt: "2099-01-01T00:00:00Z" } } }));
+  gh.setReply({ reply: later });
+  run(join(HERE, "tick.mjs"), ["--config", cfgFile], gh.env({ PITWALL_DATA: join(root, "pitwall") }));
+  const q = JSON.parse(readFileSync(join(data, "state.json"), "utf8")).prs[9];
+  check("T15 the same wait on an approval of an older commit is a review wait too", q.reviewWait === q.wait && /review threads/.test(q.wait ?? ""), q);
   check("T14 an approved, green PR waiting on review threads tells the panel with reviewWait, and no merge starts", p.reviewWait === p.wait && /review threads/.test(p.wait) && row?.reviewWait === true && !gh.calls().some((c) => c.startsWith("pr merge")), { p, row });
 }
 

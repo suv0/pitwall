@@ -103,7 +103,7 @@ assert.equal(st(5, { state: "ready", checkedAt: isoAgo(1), localNote: "Checking 
 const flagged = patchFns({ ...prS, builderDetail: { openPrs: [{ n: 5, wait: "Waiting for all review threads to be verified and resolved", reviewWait: true }] } }).prStatus;
 assert.equal(flagged({ ...base, n: 5, state: "ready" }).label, "Waiting for review checks", "the builder's reviewWait field shows the label without any wording match");
 assert.equal(flagged({ ...base, n: 5, state: "ready", checkedAt: isoAgo(1) }).label, "Approved and green", "reviewWait never hides a stale check");
-assert.equal(patchFns({ ...prS, builderDetail: { openPrs: [{ n: 5, wait: "something else", reviewWait: false }] } }).prStatus({ ...base, n: 5, state: "ready" }).label, "Ready to merge");
+assert.equal(patchFns({ ...prS, builderDetail: { openPrs: [{ n: 5, wait: "Queued for PR follow-up", reviewWait: false }] } }).prStatus({ ...base, n: 5, state: "ready" }).label, "Ready to merge", "a brain that sends reviewWait: false is believed over its wording");
 assert.equal(st(5, { state: "ready", checkedAt: isoAgo(1) }).label, "Approved and green", "an old ready check is not shown as ready");
 assert.equal(st(6).label, "Needs approval");
 assert.equal(st(7).label, "Held"); assert.equal(st(7).note, "Held: waits for a second look.");
