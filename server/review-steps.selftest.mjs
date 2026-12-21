@@ -56,6 +56,8 @@ const noTime = reviewSteps([JSON.stringify({ type: "assistant", message: { conte
 eq("a call with no time is skipped", noTime.steps, []);
 eq("a Step: line inside a note is not a step", reviewSteps([note(0, "Finding 2. Step: the test misses a case\nmore text")], { live: true }).steps, []);
 eq("a wait on a tsc log is a wait", stageOf("Bash", { command: "node wait.mjs $R/tsc-operator.log" }), "wait");
+eq("waits on logs named after tools are waits", ["$R/vitest.log", "$R/jest-out.log", "$R/pnpm-install.log"].map((f) => stageOf("Bash", { command: `node wait.mjs ${f}` })), ["wait", "wait", "wait"]);
+eq("running vitest then waiting is tests", stageOf("Bash", { command: "cd app && pnpm vitest run > $R/t.log; node wait.mjs $R/t.log" }), "tests");
 eq("starting facts then waiting is facts", stageOf("Bash", { command: "mkdir -p $R\nnode facts.mjs 7 > $R/facts.md &\nnode wait.mjs $R/x.log" }), "facts");
 eq("reading codex output is not Codex drafting", stageOf("Bash", { command: "cat $R/codex.log" }), null);
 

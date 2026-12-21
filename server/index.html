@@ -3929,7 +3929,7 @@ function stepsView(p) {
   const rows = p.steps.map((s) => {
     const live = s.state === "running" || s.state === "background";
     const slow = live && !s.endUnseen && s.usualSec && s.sec > s.usualSec * 1.5;
-    const tm = s.sec == null ? "ran in the background" : s.endUnseen ? `started ${mins(s.sec)} ago, end not seen yet` : live ? `${mins(s.sec)} so far${s.usualSec ? `, usually ${mins(s.usualSec)}` : ""}` : `took ${mins(s.sec)}${s.usualSec && s.sec > s.usualSec * 1.5 ? ` (usually ${mins(s.usualSec)})` : ""}`;
+    const tm = s.sec == null ? "ran in the background" : s.endUnseen ? `started ${mins(s.sinceSec)} ago, end not seen yet` : live ? `${mins(s.sec)} so far${s.usualSec ? `, usually ${mins(s.usualSec)}` : ""}` : `took ${mins(s.sec)}${s.usualSec && s.sec > s.usualSec * 1.5 ? ` (usually ${mins(s.usualSec)})` : ""}`;
     return `<li><span class="st ${esc(s.state)}">${esc(STEP_WORD[s.state] ?? s.state)}</span><span class="sl">${esc(s.label)}</span><span class="tm${slow ? " slow" : ""}">${esc(tm)}</span></li>`;
   }).join("");
   box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}</div>` +

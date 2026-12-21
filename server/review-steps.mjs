@@ -23,7 +23,7 @@ export const LABELS = {
   post: "Posting the review",
 };
 
-const STARTS = /\b(ready|facts|ask|codex-draft|shoot|compare|post|record|held)\.mjs\b|stack\.mjs"? (up|release)|\b(vitest|jest|pnpm|npx)\b/;
+const STARTS = /\b(ready|facts|ask|codex-draft|shoot|compare|post|record|held)\.mjs\b|stack\.mjs"? (up|release)|(^|[;&|(]|\n)\s*(\w+=\S*\s+)*(pnpm|npx|vitest|jest|tsc)\b/m;
 const NO_USUAL = new Set(["models", "agents", "start"]);
 
 const STAGES = [
@@ -126,7 +126,7 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
     const known = fg.length > 0 || bgOpen.length < bg.length || going;
     out.push({ key: s.key, label: s.label,
       state: fgOpen && going ? "running" : bgOpen.length && going ? "background" : fgOpen && !finished ? "stopped" : "done",
-      someFailed: s.calls.some((c) => c.failed), endUnseen: going && bgOpen.length > 0 && bgOpen.every((c) => c.detached), sec: known ? Math.round(ms / 1000) : null,
+      someFailed: s.calls.some((c) => c.failed), endUnseen: going && !fgOpen && bgOpen.length > 0 && bgOpen.every((c) => c.detached), sinceSec: bgOpen.length ? Math.max(0, Math.round((now - Math.min(...bgOpen.map((c) => c.start))) / 1000)) : null, sec: known ? Math.round(ms / 1000) : null,
       startedSec: s.firstAt && t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 && s.calls.length ? Math.round((Math.max(...s.calls.map((c) => c.start)) - t0) / 1000) : 0,
       // timings.jsonl counts foreground tool time only, so a step with background work has no fair usual time
       fg: fg.length > 0, usualSec: !bg.length && !NO_USUAL.has(s.key) && Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
