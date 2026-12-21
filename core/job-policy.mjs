@@ -29,3 +29,19 @@ export function runWithFallback(job, { route, run, isLimit: limit = isLimit, max
   }
   return { ok: false, hold: false, why: `tried ${tried.map((t) => t.provider).join(', ')}`, tried, capacity: capacity() };
 }
+
+// A PR review: posts through gh; one that compares screens also needs the design tool. Not a quick family.
+export const REVIEW_FAMILY = { role: 'reviewer', needs: ['write', 'network'] };
+
+// The retry of a review that stalled or hit a provider fault: route(exclude) picks as usual among providers that can run
+// it; a provider that already failed this head is excluded. When none is left, the answer says which case it is:
+// exhausted (every eligible reviewer already failed: show a blocker, never loop) or a wait (others are eligible but have
+// no room now: a bounded wait, retried when room comes back).
+export function reviewRetry({ tried = [], eligible = [], route }) {
+  const plan = route({ exclude: [...tried] });
+  if (plan && !plan.hold && !tried.includes(plan.provider)) return { ...plan, moved: tried.length > 0 };
+  const exhausted = eligible.length > 0 && eligible.every((p) => tried.includes(p));
+  return exhausted
+    ? { hold: true, exhausted: true, why: `every eligible reviewer already failed this head (${tried.join(', ')})` }
+    : { hold: true, exhausted: false, why: `no other eligible reviewer has room now${plan?.why ? ` (${plan.why})` : ''}; it waits for room` };
+}
