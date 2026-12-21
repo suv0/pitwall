@@ -66,6 +66,9 @@ check("8 reading older than lateMinutes: rung 0, first account, not held", r, r.
 r = R({ kind: "build", size: "light" }, usage(acc(0.9, 0.9), acc(0.1, 0.1), NOW - 3 * HOUR));
 check("8b a 3 h old reading still decides: the account with room takes the job", r, r.account === "b" && !r.hold);
 
+r = R({ kind: "build", size: "light" }, usage(acc(0.5, 0.5), acc(0.1, 0.1), NOW - 3 * HOUR), cfg({ reserve: { account: "b", fiveHour: 60, week: 60 } }));
+check("8c a late reading leaves the reserve account out", r, r.account === "a" && !r.hold);
+
 r = R({ kind: "build", size: "light" }, usage({ error: "login expired" }, acc(0.3, 0.3)));
 check("9 unreadable account is skipped", r, r.account === "b" && r.rung === 1);
 

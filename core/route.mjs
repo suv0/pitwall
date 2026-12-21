@@ -47,9 +47,12 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
     {hold:true, rung:5, waitUntil:iso(Math.min(...deadlines)), why:"Reviewer usage limit"});
   // A stale reading used to send every job to the first account for hours while another sat almost unused. Week
   // figures move slowly, so a reading up to lateMinutes old still decides; only an older one (or none) falls back.
-  const fresh = usage?.at && now - Date.parse(usage.at) <= (cfg.lateMinutes ?? 720) * 60_000;
+  const age = usage?.at ? now - Date.parse(usage.at) : Infinity;
+  const fresh = age <= (cfg.lateMinutes ?? 720) * 60_000;
+  // A late reading can't see your own sessions filling the reserve account, so a late reading leaves it out (Run anyway still pins it).
+  const late = age > cfg.staleMinutes * 60_000;
   const pin = typeof runAnyway === "string" ? runAnyway : null;
-  const reads = accounts.filter((acc) => !pin || acc.key === pin).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
+  const reads = accounts.filter((acc) => !pin || acc.key === pin).filter((acc) => pin || !late || acc.key !== cfg.reserve?.account || accounts.length === 1).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
   const readable = reads.filter((x) => x.r);
   if (pin && !reads.length) return { ...base(accounts[0], { why: `Run anyway asked for ${pin}, which is not a configured account` }), rung: 5, hold: true, waitUntil: iso(now + 5 * 60_000) };
   if (!readable.length) return base(reads[0]?.acc ?? accounts[0], { why: `${fresh ? "no account could be read" : "no fresh usage reading"}: first model, first account, no limit check` });
