@@ -13,7 +13,7 @@
   "rulesFile": "~/.pitwall-builder/my-rules.md",
   "blockedLabels": ["blocked"],
   "holds": { "liftOnAnswer": [] },
-  "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80 },
+  "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80, "mergeLane": { "enabled": false, "checkout": "" } },
   "decisions": { "on": false, "command": [], "timeoutSec": 600, "readDirs": [], "askable": {} },
   "caps": {
     "triesPerHead": 2,

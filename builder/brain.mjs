@@ -84,6 +84,7 @@ const CATALOG = [
       check: "Once per commit, the selected model reads the commits since the approval. Fixes for review points, CI fixes, base updates, tests and folded PRs that pass its check: it merges, pinned to the head. New behaviour nobody reviewed: it holds, says why on the PR, and asks the approver to look.",
     } },
   { key: "builder.parallel.maxJobs", section: "Builder caps", label: "Jobs at once", help: "How many builder jobs may run at the same time. Each job past the first needs its own clone, listed in parallel.checkouts of the builder's config file; without them this stays 1.", type: "num", default: 1, min: 1, max: 6, unit: "jobs" },
+  { key: "builder.parallel.mergeLane", section: "Builder caps", label: "Merge lane for approved PRs", help: "An approved PR gets a clone of its own (parallel.mergeLane in the builder's config file), outside Jobs at once, so its review notes, threads, red checks and conflicts never wait behind builds. The merge itself keeps the merge gate. Off pauses the lane; it is switched on in the config file only.", type: "bool", default: true },
   { key: "builder.parallel.cpuPct", section: "Builder caps", label: "CPU limit for another job", help: "A job beside a running one starts only while the PC's CPU is at or under this.", type: "num", default: 80, min: 10, max: 100, unit: "%" },
   { key: "builder.board.on", section: "Project board", label: "Keep my project board rows current", help: "Writes Status, Blocked and Next action on the rows of your GitHub Projects board that are assigned to you, from what the builder knows: only when a value changes, never over a value a person set, never on Done or on statuses listed in board.status.personal. It reads Priority, Due date and Target release for the build order and writes no other field. Switch it on, and name the project, in the builder config file (board); here you can pause and resume it.", type: "bool", default: false },
   { key: "builder.board.dryRun", section: "Project board", label: "Board: plan only (dry run)", help: "On: each pass works out the changes and logs how many, but writes nothing. Run node builder/board.mjs --dry-run to see every change.", type: "bool", default: true },
@@ -98,6 +99,7 @@ function setRule(key, raw) {
   if (!r) say(false, `${key} is not a setting of this brain`);
   if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
   if (k === "builder.board.on" && String(raw) === "true" && !(readJson(cfg.configFile, {}).board?.on === true && cfg.board.owner && cfg.board.number)) say(false, "The project board sync is switched on, and its project named, in the builder config file (board.on, board.owner, board.number), never from the panel");
+  if (k === "builder.parallel.mergeLane" && String(raw) === "true" && !cfg.mergeLaneConfigured) say(false, "The merge lane is switched on, and its clone named, in the builder config file (parallel.mergeLane.enabled and parallel.mergeLane.checkout), never from the panel");
   if (k === "builder.selfHeal.on" && String(raw) === "true" && !cfg.selfHealConfigured) say(false, "Self-heal is switched on, and its agent command set, in the builder config file (selfHeal.on and selfHeal.command), never from the panel");
   const text = String(raw ?? "");
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
@@ -379,7 +381,7 @@ const accounts = meterAccounts();
 
 function jobRow(j) {
   const hb = readJson(`${j.runDir}/heartbeat.json`, null);
-  return { kind: j.kind, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
+  return { kind: j.kind, mergeLane: !!j.mergeLane, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
 }
 const observations = openPrs.map(({n}) => {
   const row = state.prs[n].observation;
@@ -404,7 +406,7 @@ const out = {
   ],
   needsYou,
   ...(issuePriority ? { issuePriority } : {}),
-  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
+  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key === "builder.parallel.mergeLane" ? cfg.parallel?.mergeLane?.enabled === true : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
   ...(cfg.router ? { pacing: pacingNow } : {}),
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },

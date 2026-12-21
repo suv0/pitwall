@@ -93,7 +93,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `dataDir` | Where `state.json`, `builder.log`, `control.json` and `runs/` live. Default: `builder/data`. |
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
-| `parallel.maxJobs`, `parallel.checkouts`, `parallel.cpuPct` | Jobs at once (default 1), one extra clone per extra job, and the CPU limit for a job beside running ones. See [Parallel jobs](#parallel-jobs). |
+| `parallel.maxJobs`, `parallel.checkouts`, `parallel.cpuPct`, `parallel.mergeLane` | Jobs at once (default 1), one extra clone per extra job, the CPU limit for a job beside running ones, and a clone of its own for approved PRs. See [Parallel jobs](#parallel-jobs) and [Merge lane](#merge-lane). |
 | `decisions` | Briefs that turn held issues into decisions on the panel. Off by default; see [Decision briefs](#decision-briefs-for-held-issues). |
 | `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |
@@ -270,6 +270,16 @@ One job at a time is the default. To run more, make one extra clone of the repos
 ```
 
 Each job gets its own clone, so two jobs never share a working tree, and its prompt names the clones the others use. A job beside running ones starts only while a clone is free, the PC's CPU is at or under `cpuPct`, and the router has room for it (a hold waits, as for any job). Two jobs never work on the same PR, and a running build owns its issue and the PR it opens. A check of committed-only work (`checkedBy`) runs in the clone that holds those commits, and no other job takes that clone until it ran. `maxJobs` and `cpuPct` can also be changed in Settings > Builder caps; `checkouts` comes from the config file only, and `maxJobs` never goes past the number of clones. Stop ends every running job.
+
+### Merge lane
+
+An approved PR should not wait behind builds. Give it one more clone of its own:
+
+```json
+"parallel": { "maxJobs": 2, "checkouts": ["~/work/your-repo-builder-2"], "mergeLane": { "enabled": true, "checkout": "~/work/your-repo-builder-merge" } }
+```
+
+The lane takes only fixes of PRs that someone in `trustedAuthors` approved (their last review says APPROVED) and that carry no `blockedLabels` label: review notes, open threads, red checks, conflicts. It sits outside `maxJobs`, so it starts even while every other clone is busy, and it goes before new builds, one start per check. It never merges: once the PR is aligned, the next check merges it through the usual merge gate (approval on the head, green checks, no open thread, holds and docs-first waits). `"enabled": false`, or no `checkout`, turns it off.
 
 ## Decision briefs for held issues
 
