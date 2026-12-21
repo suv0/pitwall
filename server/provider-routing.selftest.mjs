@@ -202,7 +202,7 @@ ui.jobRow = j => "job " + j.target;
 ui.plural = (n, noun) => n + " " + noun + "s";
 const meters = page.slice(page.indexOf("function workMeter("),page.indexOf("function reviewTiming("));
 const header = meters + page.slice(page.indexOf("const isPrWork ="), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function progressNote("),page.indexOf("function followUp()")) + page.slice(page.indexOf("function projectInfo("), page.indexOf('V("bldQueue").html'));
-const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map() });
+const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map(), picksView: () => {} });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
 assert.match(element("bldState").html, /paused: finishes the running job/i);
