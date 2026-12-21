@@ -695,7 +695,13 @@ export function log(kind, id) {
       "  → Edit: src/checkout/cart.spec.ts",
       "  → Bash: npm test -- cart.spec.ts",
       "» 14 passing. Running the typecheck next.",
-    ] };
+    ], ...(kind === "review" ? { live: false, plain: { finished: false, failed: false, elapsedSec: 1140, now: "14 passing. Running the typecheck next.", next: null, steps: [
+      { key: "setup", label: "Getting the PR's code ready", state: "done", sec: 95, usualSec: 48 },
+      { key: "pr", label: "Reading the PR, its threads and linked issues", state: "done", sec: 70, usualSec: null },
+      { key: "models", label: "Codex drafting the review", state: "background", sec: 610, usualSec: 132 },
+      { key: "reading", label: "Reading the code changes", state: "done", sec: 260, usualSec: 48 },
+      { key: "tests", label: "Running the tests and typecheck", state: "running", sec: 85, usualSec: null },
+    ] } } : {}) };
   }
   if (kind === "fix") return { name: id, lines: [`${ago(31)} base refresh: fetch failed (connection reset)`, `${ago(30)} retry 1: same error`, `${ago(26)} removing the cached copy and cloning again`, `${ago(3)} clone 64% (1.2 GB of 1.9 GB)`] };
   if (kind === "builder") return { name: "builder.log", lines: activity(2).filter((r) => r.src === "builder").reverse().map((r) => `${r.t} ${r.text}`) };

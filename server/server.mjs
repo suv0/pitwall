@@ -15,6 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
 import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
+import { reviewSteps, usualMinutes } from "./review-steps.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
@@ -451,6 +452,24 @@ function logFile(kind, id) {
   return null;
 }
 
+// The Review log window's plain steps (review-steps.mjs), with what the watcher says happens next for this PR.
+const usualCache = { at: 0, v: {} };
+function reviewStepsFor(f) {
+  try {
+    if (Date.now() - usualCache.at > 10 * 60_000) {
+      usualCache.at = Date.now();
+      try { usualCache.v = usualMinutes(tailLines(join(WATCHER, "timings.jsonl"), 200, 1_000_000).map((l) => { try { return JSON.parse(l); } catch { return null; } })); } catch { usualCache.v = {}; }
+    }
+    const name = basename(f), n = Number(/-(\d{1,9})\.log$/.exec(name)?.[1]);
+    const rows = (cache.data?.watcher?.prs ?? []).filter((p) => p.n === n);
+    const live = rows.some((p) => p.status === "active" && p.progress?.logFile === name);
+    const r = reviewSteps(tailLines(f, 20_000, 3_000_000), { live, usual: usualCache.v });
+    const row = rows.find((p) => p.status !== "active") ?? rows.find((p) => p.stalled);
+    const next = r.finished && !r.failed ? null : row?.stalled ? "Pitwall stops only this review and retries it once by itself." : row?.step ? String(row.step).slice(0, 300) : null;
+    return { live, plain: { ...r, next } };
+  } catch { return {}; }
+}
+
 // Review and build logs are Claude's stream-json: turn each event into one plain line.
 function readableLog(lines) {
   const out = [];
@@ -611,7 +630,7 @@ const server = http.createServer(async (req, res) => {
       if (!f) return send(res, 404, { error: "no such log" });
       const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
-      return send(res, 200, { name: basename(f), lines });
+      return send(res, 200, { name: basename(f), lines, ...(kind === "review" ? reviewStepsFor(f) : {}) });
     }
     // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
     const fixedBody = async () => {
