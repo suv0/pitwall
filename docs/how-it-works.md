@@ -156,7 +156,7 @@ The Builder page is for the builder. About every five minutes it looks at GitHub
 - **finish**: a brain may also send finish jobs, which ready a PR to be merged.
 - **merge**: merges an approved PR whose checks are green. It is off in the starter builder until you turn it on.
 
-The page has the switch on top and five tabs under it: **Now** (the running job and the Build queue), **Your PRs**, **Issues** (the issues it won't build now, and Priorities and deadlines), **History** (recent jobs) and **Upkeep** (Review base, Docker auto-start, Issue sync and Additional repositories). Its parts:
+The page has the switch on top and five tabs under it: **Now** (the running job and the Build queue), **Your PRs**, **Issues** (per repository, the issues held back or assigned to you, and Priorities and deadlines), **History** (recent jobs) and **Upkeep** (Review base, Docker auto-start, Issue sync and Additional repositories). Its parts:
 
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
 - **The running job**, first on Now, with its log. **Tell this job something** opens a box for an instruction, which the job reads between steps. It is there only while a job runs.

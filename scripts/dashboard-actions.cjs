@@ -168,6 +168,9 @@ async function check(browser, width) {
   assert.match(await page.innerText("#dSentBox"), /3 did not go through[^]*The disk is full/);
   await page.click('[data-dback="42"]:not([data-again])'); await idle();
   assert.equal(await page.locator('[data-row="42"]').count(), 1);
+  sent = posts.length;
+  await page.click('[data-dback="41"][data-again]'); await idle();
+  assert.deepEqual(posts.slice(sent).filter((x) => x.verb !== "decide-list" && x.verb !== "decide-drop"), [{ verb: "decide", args: ["41", "0", "841"] }]);
   await page.evaluate(() => { clearTimeout(dPoll); dPoll = null; dLocal.clear(); dServer = []; });
   await page.evaluate(() => {
     S.builderDetail.skipped = [21,22,23].map(issue => ({ issue, title: "Example", group: "close", actions: ["close"] }));
@@ -204,6 +207,7 @@ async function check(browser, width) {
     await click(); if (confirm) await page.click("#cfmYes"); await idle();
     assert.deepEqual(posts.slice(before).filter((x) => x.verb !== "decide-list"), [want]);
   };
+  assert.ok(await page.locator("#bldSkipCard").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   assert.match(await page.innerText('[data-row="51"]'), /Waits for your okay/);
   assert.doesNotMatch(await page.innerText('[data-row="51"]'), /\[FE\]|skip\.json/);
   await issuePost(() => page.click('[data-row="51"] .isact > [data-sk="okay:51"]'), { verb: "okay", args: ["51"] }, true);
@@ -222,6 +226,16 @@ async function check(browser, width) {
   await page.click('[data-row="55"] details.skmenu [data-sk="tell:55"]');
   await page.fill('[data-skf="55"] input', "Use the small one");
   await issuePost(() => page.click('[data-skf="55"] button'), { verb: "tell", args: ["55", "Use the small one"] });
+  await page.evaluate(() => { S.builderDetail.skipped = [56, 57, 58, 59].map((issue) => ({ issue, title: "Done " + issue, group: "close", actions: ["close"], line: "Nothing left." })); skDone.clear(); skSig = ""; render(); });
+  let closeAt = posts.length;
+  await page.click('#bldSkip summary [data-sk="closeall:0"]');
+  await page.fill("#cfmBody", "All done"); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(closeAt), [56, 57, 58, 59].map((n) => ({ verb: "close", args: [String(n), "All done"] })));
+  await page.evaluate(() => { skDone.clear(); S.builderDetail.skipped = [{ issue: 60, title: "Done 60", group: "close", actions: ["close"], line: "Nothing left." }]; skSig = ""; render(); });
+  closeAt = posts.length;
+  await page.click('[data-row="60"] .isact > [data-sk="close:60"]');
+  await page.fill("#cfmBody", "Done here"); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(closeAt), [{ verb: "close", args: ["60", "Done here"] }]);
   await page.evaluate(() => {
     S.projects = [{ repo: "example/docs", me: "me", mode: "build", branch: "main", base: "main", prs: [], checkedAt: new Date().toISOString(), assigned: [
       { n: 7, title: "[FE] Docs line for the menu", author: "me", updated: new Date().toISOString(), hold: "Blocked" },
@@ -241,9 +255,16 @@ async function check(browser, width) {
   assert.equal(await page.locator('#isOther a.btn[href="https://github.com/example/docs/issues/7"]').count(), 1);
   assert.ok(await page.locator("#bldSkipCard").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   await page.click('#isHead [data-isrepo="main"]');
-  assert.ok(await page.locator("#bldSkip").isVisible());
+  assert.ok(await page.locator("#bldSkip").evaluate((e) => !e.hidden));
   await page.evaluate(() => { location.hash = "#builder/upkeep"; render(); });
   assert.equal(await page.locator('#projectRows a[data-isrepo="example/docs"]').count(), 1);
+  await page.evaluate(() => { $("projectCard").open = true; });
+  await page.click('#projectRows a[data-isrepo="example/docs"]');
+  assert.equal(await page.locator('#isHead [data-isrepo="example/docs"]').getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => { S.projects[0].error = "GitHub did not answer"; skSig = ""; render(); });
+  assert.ok(await page.locator("#bldSkip").evaluate((e) => !e.hidden));
+  await page.evaluate(() => { delete S.projects[0].error; skSig = ""; render(); });
+  assert.ok(await page.locator("#isOther").isVisible());
   assert.equal(await page.evaluate(() => typeof briefRow === "function" && decisionRow.length === 2), true);
   posts.splice(issueStart);
   await page.evaluate(() => { offline = true; });

@@ -3625,7 +3625,7 @@ document.addEventListener("click", async (ev) => {
 // ---- Next in line: what to do with the issues the builder won't build (2026-12-07) -----------------------------
 // The brain sends each skipped issue with a group (what you do), one plain
 // line, a link to whoever it waits on and the buttons that work for it. A brain that sends only { issue, title,
-// reason } still shows: every row lands in "Needs your call" with its reason and no buttons.
+// reason } still shows: every row lands in "Needs your answer" with its reason and no buttons.
 const SKG = [
   ["call", "Needs your answer", "The builder waits for you on these."],
   ["close", "Ready to close", "Nothing is left to build on these."],
@@ -3666,7 +3666,7 @@ function isMeta(repo, n, title, extra = "") {
   const t = isTitle(title);
   return `<div class="ismeta">${isL(n, repo)}${t.area ? ` <span class="isarea">${esc(t.area)}</span>` : ""}${priLabel(repo, n)}${extra}</div>`;
 }
-const isGh = (repo, n, url) => { const u = url ?? linkTo(UI.links?.issue, repo, n); return safeUrl(u) ? `<a class="btn" href="${esc(safeUrl(u))}" target="_blank" rel="noopener">Open on GitHub</a>` : ""; };
+const isGh = (repo, n, url, cls = "btn") => { const u = url ?? linkTo(UI.links?.issue, repo, n); return safeUrl(u) ? `<a class="${cls}" href="${esc(safeUrl(u))}" target="_blank" rel="noopener">Open on GitHub</a>` : ""; };
 function skNote(s, n) {
   const L = s.note?.lines; if (!Array.isArray(L) || !L.length) return "";
   const last = L[L.length - 1];
@@ -3683,7 +3683,7 @@ const dOff = (d) => (d.stale ? ` disabled title="The issue changed. A new sugges
 function briefRow(s) {
   const d = dOf(s), n = +s.issue, open = dOpen.has(n), best = Number.isInteger(d.pick) ? d.options[d.pick] : null, sel = dSel(s, n);
   const acts = s.actions.filter((a) => ["tell", "close", "hide"].includes(a));
-  const menu = priMenu(s.repo, n, null, isGh(s.repo, n) + acts.filter((a) => a !== "tell" || !open).map((a) => `<button class="small" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]}, issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${a === "tell" ? "Write my own answer…" : SK_BTN[a][0]}</button>`).join(""));
+  const menu = priMenu(s.repo, n, null, isGh(s.repo, n) + acts.filter((a) => a !== "tell" || !open).map((a) => `<button class="small" data-sk="${a}:${n}" aria-label="${a === "tell" ? "Write my own answer" : SK_BTN[a][0]}, issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${a === "tell" ? "Write my own answer…" : SK_BTN[a][0]}</button>`).join(""));
   const head = `<div class="isq">${esc(d.question)}</div>${isMeta(s.repo, n, s.title)}<div class="isabout" title="${esc(s.title ?? "")}">${esc(isTitle(s.title).title)}</div>`;
   const note = d.stale ? `<div class="isnote">The issue changed since this was written. A new suggestion is on its way.</div>` : dGateLine(d);
   const tell = acts.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Say what you want instead, in your own words…" aria-label="Your own answer for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Send and build</button></form>` : "";
@@ -3730,7 +3730,7 @@ function skRow(s, shared = { line: "", reason: "" }) {
   const btn = (a, cls = SK_BTN[a][1], small = true) => `<button class="${small ? "small " : ""}${cls}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]}, issue ${n}"${a === "tell" ? ` aria-expanded="${skTellOpen.has(n)}"` : ""}>${SK_BTN[a][0]}</button>`;
   const main = s.group === "waiting" ? null : s.group === "close" && acts.includes("close") ? "close" : ["okay", "build", "unhide"].find((a) => acts.includes(a)) ?? (acts.length === 1 && acts[0] !== "close" ? acts[0] : null);
   const rest = acts.filter((a) => a !== main);
-  const btns = (main ? btn(main, main === "close" ? "" : SK_BTN[main][1] || "", false) : "") + priMenu(s.repo, n, null, isGh(s.repo, n) + rest.map((a) => btn(a, "")).join(""));
+  const btns = (main ? btn(main, "primary", false) : "") + priMenu(s.repo, n, null, isGh(s.repo, n) + rest.map((a) => btn(a, "")).join(""));
   const link = s.link && safeUrl(s.link.url) ? ` ${lk(s.link.url, esc(s.link.label ?? "open"))}` : "";
   const say = isSay(s);
   const tellForm = s.actions.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="${s.actions.includes("okay") ? `Okay issue ${n} with an instruction for the builder…` : `Tell the builder what to do on its next build of issue ${n}…`}" aria-label="Instruction for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">${s.actions.includes("okay") ? "Save and okay it" : "Save and build"}</button></form>` : "";
@@ -3746,7 +3746,7 @@ function skTop(rs, key, sh) {
   return (all ? rs : rs.slice(0, SK_TOP)).map((r) => skRow(r, sh)).join("") + (all ? "" : `<div class="skmore"><button type="button" class="ghost" data-skall="${esc(key)}">Show all ${rs.length}</button></div>`);
 }
 let isRepo = (() => { try { return sessionStorage.getItem("pw.isRepo") || "main"; } catch { return "main"; } })();
-const isRepoName = (r) => { const s = repoShort(r).replace(/^[^-]+-(?=.)/, "").toLowerCase(); return { infrastructure: "Infra", infra: "Infra", monorepo: "Monorepo", docs: "Docs" }[s] ?? s.charAt(0).toUpperCase() + s.slice(1); };
+const isRepoName = (r) => { const s = repoShort(r).replace(/^[^-]+-(?=.)/, "").toLowerCase(); return { infrastructure: "Infra", infra: "Infra", monorepo: "Monorepo", docs: "Docs" }[s] ?? (s ? s.charAt(0).toUpperCase() + s.slice(1) : "This repository"); };
 const IS_OG = [
   ["okay", "Waits for your okay", "The builder starts after you okay it on GitHub: answer on the issue, or take the Needs review label off."],
   ["now", "The builder is on it", "Nothing for you to do."],
@@ -3782,7 +3782,7 @@ function isRepoView(r) {
     const body = (all ? rs : rs.slice(0, SK_TOP)).map((i) => {
       const by = i.author ? ` <span class="by">${i.author === r.p.me ? "you" : esc(i.author)}</span>` : "", url = "https://github.com/" + r.key + "/issues/" + Number(i.n);
       const meta = `<div class="ismeta">${refLink("issue", i.n, r.key, url)}${by}${isTitle(i.title).area ? ` <span class="isarea">${esc(isTitle(i.title).area)}</span>` : ""}${priLabel(r.key, i.n)}${upd(i.updated)}</div>`;
-      return `<div class="isrow" data-row="${esc(r.key)}#${+i.n}"><div class="ismain"><div class="ist" title="${esc(i.title ?? "")}">${esc(isTitle(i.title).title)}</div>${meta}<div class="isline">${esc(i.say)}</div></div><div class="isact">${g === "okay" ? isGh(r.key, i.n, url) : ""}${priMenu(r.key, i.n, null, g === "okay" ? "" : isGh(r.key, i.n, url))}</div></div>`;
+      return `<div class="isrow" data-row="${esc(r.key)}#${+i.n}"><div class="ismain"><div class="ist" title="${esc(i.title ?? "")}">${esc(isTitle(i.title).title)}</div>${meta}<div class="isline">${esc(i.say)}</div></div><div class="isact">${g === "okay" ? isGh(r.key, i.n, url, "btn primary") : ""}${priMenu(r.key, i.n, null, g === "okay" ? "" : isGh(r.key, i.n, url))}</div></div>`;
     }).join("") + (all ? "" : `<div class="skmore"><button type="button" class="ghost" data-skall="${esc(key)}">Show all ${rs.length}</button></div>`);
     return `<details class="skg" data-skg="${esc(key)}"${open ? " open" : ""}><summary><b>${title}</b><span class="pill ${g === "okay" ? "warn" : "mute"}" role="img" aria-label="${plural(rs.length, "issue")}">${rs.length}</span><span class="gd">${gd}</span></summary><div class="skbody">${body}</div></details>`;
   }).join("");
@@ -3795,17 +3795,16 @@ function skips(list) {
   const repos = isRepos();
   $("bldSkipCard").hidden = !rows.length && !sent && !repos.length;
   const by = Object.fromEntries(SKG.map(([g]) => [g, rows.filter((r) => r.group === g)]));
-  if (isRepo !== "main" && !repos.some((r) => r.key === isRepo)) isRepo = "main";
   const need = by.call.length + by.close.length + repos.reduce((t, r) => t + r.need, 0);
   tabMark("builder", "issues", need || "", "warn", need ? `${need} need you` : "");
   const segs = [{ key: "main", name: isRepoName(null), total: rows.length, need: by.call.length + by.close.length }, ...repos.map((r) => ({ key: r.key, name: r.name, total: r.rows.length, need: r.need }))];
-  const cur = repos.find((r) => r.key === isRepo);
+  const cur = repos.find((r) => r.key === isRepo), view = cur ? isRepo : "main";
   const lead = !cur ? [[by.call.length, "need your answer"], [by.close.length, "are ready to close"], [by.waiting.length, "wait on someone else"], [by.notcode.length, "are not code work"], [by.hidden.length, "are hidden"]]
     : IS_OG.map(([g]) => [cur.rows.filter((x) => x.g === g).length, { okay: "wait for your okay", now: "are being built", held: "are on hold on GitHub", free: "the builder can take", other: "are not for the builder" }[g]]);
   const bits = lead.filter(([n]) => n).map(([n, w], i) => (i === 0 && (cur ? cur.need : by.call.length + by.close.length) ? `<b>${n} ${w}</b>` : `${n} ${w}`));
-  V("isHead").html = (segs.length > 1 ? `<div class="seg isseg" role="group" aria-label="Which repository">${segs.map((x) => `<button type="button" class="${x.key === isRepo ? "sel" : ""}" data-isrepo="${esc(x.key)}" aria-pressed="${x.key === isRepo}" aria-label="${esc(x.name)}: ${plural(x.total, "issue")}${x.need ? `, ${x.need} need you` : ""}"><span>${esc(x.name)}</span><span class="isn">${x.total}</span>${x.need ? `<span class="pill warn">${x.need} need you</span>` : ""}</button>`).join("")}</div>` : "")
+  V("isHead").html = (segs.length > 1 ? `<div class="seg isseg" role="group" aria-label="Which repository">${segs.map((x) => `<button type="button" class="${x.key === view ? "sel" : ""}" data-isrepo="${esc(x.key)}" aria-pressed="${x.key === view}" aria-label="${esc(x.name)}: ${plural(x.total, "issue")}${x.need ? `, ${x.need} need you` : ""}"><span>${esc(x.name)}</span><span class="isn">${x.total}</span>${x.need ? `<span class="pill warn">${x.need} need you</span>` : ""}</button>`).join("")}</div>` : "")
     + `<p class="islead">${bits.length ? bits.join(" · ") + "." : `No ${esc(cur ? cur.name : isRepoName(null))} issues are held back.`}</p>`;
-  const sig = JSON.stringify([isRepo, rows, sent, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive(), cur ? [cur.rows, cur.p.work] : null]);
+  const sig = JSON.stringify([view, rows, sent, [...skTellOpen], skOpen, [...skAll], S?.issuePriority?.items ?? null, [...priSent], priOpen, notLive(), cur ? [cur.rows, cur.p.work] : null]);
   const live = cur ? other : box;
   if (sig === skSig || priBusy(live) || live.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
   skSig = sig;
@@ -3907,7 +3906,7 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   // Clear hold and queue changes GitHub (takes the hold label off) and starts a real build, so it asks first.
-  if (verb === "okay" && !(await skConfirm(`Clear the hold on issue ${n}?`, "This takes the Needs review label off the issue on GitHub and puts it next in line for the builder.", "Clear hold and queue"))) return;
+  if (verb === "okay" && !(await skConfirm(`Okay issue ${n} and build it?`, "This takes the Needs review label off the issue on GitHub and puts it next in line for the builder.", "Okay and build"))) return;
   if (verb === "okay" && (notLive() || !skFind(n)?.actions.includes("okay"))) return toast("Check the issue again before clearing the hold.", "bad");
   t.disabled = true;
   const a = await skAct(verb, [String(n)]);
@@ -3943,7 +3942,7 @@ document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const n = +f.dataset.skf, text = f.t.value.replace(/\s+/g, " ").trim();
   if (!text) { toast("Write what the builder should do first.", "bad"); return; }
-  if (skFind(n)?.actions.includes("okay") && !(await skConfirm("Clear the hold on " + refText("issue", n) + "?", "Sending this note also clears the hold and queues the issue for the builder.", "Send and queue"))) return;
+  if (skFind(n)?.actions.includes("okay") && !(await skConfirm("Okay " + refText("issue", n) + " with your note?", "Sending this note also takes the Needs review label off and queues the issue for the builder.", "Send and okay"))) return;
   if (notLive() || !skFind(n)?.actions.includes("tell")) return toast("Refresh the issue list before sending.", "bad");
   f.querySelector("button").disabled = true;
   const a = await skAct("tell", [String(n), text]);
