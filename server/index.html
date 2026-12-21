@@ -303,6 +303,7 @@ svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);fo
 .pill{display:inline-block;font:600 12.5px var(--sans);padding:2px 9px;border-radius:10px;white-space:nowrap}
 .pill::first-letter{text-transform:uppercase}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.info{background:var(--info-bg);color:var(--info)}.pill.mute{background:var(--raise);color:var(--dim)}
+.anr{padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.anr:first-child{border-top:0}.anh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.anbtn{flex:1 1 260px;min-width:0;display:block;justify-content:flex-start;text-align:left;background:none;border:0;padding:0;min-height:0;color:var(--fg);font:inherit;cursor:pointer}.anbtn:hover{color:var(--accent)}.and{margin-top:6px;overflow-wrap:anywhere}.and ul{margin:4px 0 8px 18px;padding:0}.and .skwho{margin-top:6px}.anf{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:8px}
 .by{display:inline-block;font-size:12.5px;color:var(--dim);background:var(--raise);border-radius:4px;padding:0 6px;margin-left:2px;vertical-align:1px}
 /* the pill column fits the longest status ("Changes requested") so it never runs into the title */
 .list>.item{display:grid;grid-template-columns:136px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
@@ -742,6 +743,9 @@ a.qh{width:24px;height:24px}
       <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
         <div id="priList"></div></details>
+      </div>
+      <div class="tabp" data-tab="analysis" data-label="Analysis">
+      <div class="card" id="anCard" hidden><div class="sh"><h2>Issue analysis</h2><a class="qh" href="#help/issue-analysis" aria-label="How Issue analysis works" title="How Issue analysis works">?</a><span class="note" id="anNote"></span><span class="sp"></span><button type="button" class="small" id="anRefresh">Refresh</button></div><div class="sub" id="anHead" style="margin-bottom:8px"></div><div id="anBody"><div class="empty">Open this tab to load the list.</div></div></div>
       </div>
       <div class="tabp" data-tab="history" data-label="History">
       <div class="card" id="bldRecentCard"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
@@ -1997,7 +2001,7 @@ function builder(x) {
     || `<div class="empty">Nothing waiting. Eligible issues appear after a successful check.</div>`;
   skips(d.skipped ?? []);
   issueSync();
-  upNext("build"); priorities();
+  upNext("build"); priorities(); analysisCard();
   // The last 6 jobs show; the older ones open with one button (the choice survives the refresh).
   let t = "", last = "", older = 0, shown = 0;
   for (const r of (x.builds ?? []).filter(j => !isPrWork(j))) {
@@ -3219,6 +3223,103 @@ function priCtl(repo, n, row) {
     + (priOpen === key ? `<input type="date" data-due="${esc(key)}" value="${esc(v.due ?? "")}" aria-label="Deadline of issue ${n}"${off}>${v.due ? `<button type="button" data-dueclear="${esc(key)}"${off}>Remove date</button>` : ""}<button type="button" data-dueclose="1">Cancel</button>`
       : `<button type="button" class="d-${tone}" data-dueopen="${esc(key)}" title="${v.due ? "Change or remove the deadline" : "Set a deadline"}"${off}>${v.due ? esc(dayWords(v.due)) : "Set date"}</button>`) + `</div>`;
 }
+// ---- Issue analysis (2.32): the issues that matter to you, grouped, each with why it is shown. The list and one issue
+// at a time come from the brain on demand (analysis-list, analysis-get), never in the state every few seconds; Re-analyze
+// only saves the click and the brain does it in the background. Nothing here posts on GitHub or starts a build.
+const AN = { list: null, err: "", busy: false, at: 0, open: new Set(), awareOpen: false, detail: new Map(), redo: new Map() };
+const AN_CLASS = { technical: ["ok", "Technical only"], business: ["warn", "Business call"], product: ["warn", "Product call"], "high-risk": ["bad", "High risk"], unclear: ["warn", "Unclear"] };
+const AN_STILL = { yes: "Still true today", no: "No longer true", partly: "Partly true today" };
+function analysisCard() {
+  const a = S?.issueAnalysis, card = $("anCard"); card.hidden = !a;
+  if (!a) return;
+  const c = a.counts, n = c ? Object.values(c).reduce((x, y) => x + y, 0) : 0;
+  $("anNote").textContent = !a.on ? "off in Settings" : c ? `${plural(n, "issue")} · ${a.analysed} analysed${a.running ? " · working" : ""}` : "first screen not done yet";
+  if (!$("tp-builder-analysis")?.hidden && Date.now() - AN.at > 60_000 && !AN.busy) anLoad();
+}
+async function anLoad() {
+  AN.busy = true; AN.at = Date.now();
+  try { const r = await callDo("analysis-list", []); if (r.ok) { AN.list = JSON.parse(r.output); AN.err = ""; } else AN.err = tidy(r.output || "The list could not be read."); }
+  catch (e) { AN.err = e.timeout ? "This PC is busy. Trying again in a minute." : "The panel did not answer."; }
+  AN.busy = false; anDraw();
+}
+const anCls = (c) => c && AN_CLASS[c] ? `<span class="pill ${AN_CLASS[c][0]}">${AN_CLASS[c][1]}</span>` : `<span class="pill mute">Not analysed yet</span>`;
+function anRow(r) {
+  const open = AN.open.has(r.key), d = AN.detail.get(r.key), href = safeUrl(r.url);
+  const flag = r.queued || AN.redo.has(r.key) ? `<span class="pill info">Re-analysing</span>` : r.changed ? `<span class="pill mute" title="The issue changed after this analysis">Changed since</span>` : "";
+  return `<div class="anr">
+    <div class="anh"><button type="button" class="anbtn" data-anopen="${esc(r.key)}" aria-expanded="${open}"><b>${esc(r.key.replace("#", " "))}</b> ${esc(r.title)}</button>${anCls(r.class)}${flag}</div>
+    <div class="dim small">Shown because ${esc(r.why.join(", "))}${r.analysedAt ? ` · analysed ${esc(when(r.analysedAt))}` : ""}${href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">GitHub ↗</a>` : ""}</div>
+    ${r.next ? `<div class="small">${esc(r.next)}</div>` : ""}
+    ${open ? `<div class="sub and">${d ? anDetail(d) : "Loading…"}</div>` : ""}
+  </div>`;
+}
+function anDetail(d) {
+  if (d.error && !d.current) return `<span class="sy-bad">${esc(d.error)}</span>`;
+  const c = d.current, li = (xs, who) => xs?.length ? `<ul>${xs.map((x) => `<li>${esc(x.text)}${who && x.who ? ` <span class="dim">(${esc(x.who)})</span>` : ""}</li>`).join("")}</ul>` : `<div class="dim small">None.</div>`;
+  const redo = AN.redo.get(d.key), busy = d.queued || redo;
+  const btn = `<button type="button" data-anredo="${esc(d.key)}"${notLive() || busy ? " disabled" : ""}>${busy ? "Re-analysing…" : "Re-analyze"}</button>${d.error ? ` <span class="sy-bad">${esc(d.error)}</span>` : ""}`;
+  if (!c) return `<div class="small">Not analysed yet.</div><div class="anf">${btn}</div>`;
+  const moved = d.moved && (d.moved.docs || d.moved.code) ? ` · ${[d.moved.docs && "docs", d.moved.code && "code"].filter(Boolean).join(" and ")} moved since` : "";
+  const src = (c.sources ?? []).map((s) => `<li>${s.ok ? "✓" : "✗ not found:"} “${esc(s.quote)}” <span class="dim">${esc(s.file)}</span></li>`).join("");
+  const hist = (d.history ?? []).map((h) => `<li>${esc(when(h.at))}: ${anCls(h.class)} ${esc(h.summary ?? "")}${h.reason ? ` <span class="dim">(${esc(h.reason)})</span>` : ""}</li>`).join("");
+  return `<div>${esc(c.summary)}</div>
+    <div class="dim small">${esc(AN_STILL[c.still] ?? "Not checked if still true")} · ${anCls(c.class)} ${esc(c.classWhy ?? "")}</div>
+    <div class="skwho">Findings</div>${li(c.findings)}
+    <div class="skwho">Recommended next</div>${li(c.actions, true)}
+    <div class="skwho">Blockers</div>${li(c.blockers, true)}
+    ${src ? `<details><summary class="small">Sources: ${(c.sources ?? []).filter((s) => s.ok).length} of ${(c.sources ?? []).length} found in the files</summary><ul class="small">${src}</ul></details>` : ""}
+    ${hist ? `<details><summary class="small">History (${d.history.length})</summary><ul class="small">${hist}</ul></details>` : ""}
+    <div class="anf">${btn}<span class="dim small">Last analysed ${esc(when(c.at))} by ${esc(c.by ?? "?")}${c.reason ? ` (${esc(c.reason)})` : ""}${moved}. Read only: nothing is posted and no build starts.</span></div>`;
+}
+function anDraw() {
+  const box = $("anBody"); if (!box) return;
+  const L = AN.list;
+  if (!L) { box.innerHTML = `<div class="empty">${esc(AN.err || "Loading…")}</div>`; return; }
+  const cap = L.cap ? `Backfill: ${L.backfilled} of ${L.cap} older issues.` : "Older issues wait for a backfill cap in Settings; new ones are analysed as they appear.";
+  $("anHead").innerHTML = `${L.on ? "" : `<span class="sy-warn">Issue analysis is off in Settings. Saved analyses stay readable.</span> `}${L.screenedAt ? `Screened ${esc(when(L.screenedAt))}. ` : ""}${esc(cap)}${AN.err ? ` <span class="sy-warn">${esc(AN.err)}</span>` : ""}`;
+  box.innerHTML = L.groups.map((g) => {
+    if (!g.rows.length) return "";
+    const done = g.rows.filter((r) => r.analysedAt).length, open = g.id !== "aware" || AN.awareOpen;
+    const rows = [...g.rows].sort((a, b) => (b.analysedAt ? 1 : 0) - (a.analysedAt ? 1 : 0));
+    return `<details class="skips" data-angroup="${esc(g.id)}"${open ? " open" : ""}><summary><b>${esc(g.name)}</b> <span class="dim">${plural(g.rows.length, "issue")} · ${done} analysed</span></summary><div class="list">${rows.slice(0, 150).map(anRow).join("")}${rows.length > 150 ? `<div class="dim small">${rows.length - 150} more not shown.</div>` : ""}</div></details>`;
+  }).join("") || `<div class="empty">No open issue matters to you right now.</div>`;
+}
+async function anOpen(key) {
+  if (AN.open.has(key)) { AN.open.delete(key); anDraw(); return; }
+  AN.open.add(key); anDraw();
+  try { const r = await callDo("analysis-get", [key]), d = r.ok ? JSON.parse(r.output) : null; AN.detail.set(key, d?.ok ? d : { key, error: d?.error || tidy(r.output || "Could not be read.") }); }
+  catch (e) { AN.detail.set(key, { key, error: e.timeout ? "This PC is busy. Open it again in a minute." : "The panel did not answer." }); }
+  anDraw();
+}
+async function anRedo(key) {
+  AN.redo.set(key, "saving"); anDraw();
+  let r; try { r = await callDo("analysis-redo", [key]); } catch (e) { r = { ok: false, output: e.timeout ? "This PC is busy. Try again in a minute." : "The panel did not answer." }; }
+  let j = null; try { j = JSON.parse(r.output); } catch {}
+  const d = AN.detail.get(key) ?? { key };
+  if (r.ok && j?.ok) { AN.redo.set(key, "queued"); d.queued = true; d.error = ""; AN.detail.set(key, d); anWatch(key); }
+  else { AN.redo.delete(key); d.error = tidy(j?.output || r.output || "Not saved."); AN.detail.set(key, d); }
+  anDraw();
+}
+// After Re-analyze, look at that one issue every 20 seconds for up to 15 minutes, until a newer analysis is there.
+function anWatch(key) {
+  const before = AN.detail.get(key)?.current?.at ?? null, end = Date.now() + 15 * 60_000;
+  const step = async () => {
+    try {
+      const r = await callDo("analysis-get", [key]), d = r.ok ? JSON.parse(r.output) : null;
+      if (d?.ok && (d.current?.at ?? null) !== before) { AN.detail.set(key, d); AN.redo.delete(key); anDraw(); anLoad(); return; }
+    } catch {}
+    if (Date.now() < end) setTimeout(step, 20_000); else { AN.redo.delete(key); anDraw(); }
+  };
+  setTimeout(step, 20_000);
+}
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const o = t.closest?.("[data-anopen]"); if (o) { anOpen(o.dataset.anopen); return; }
+  const r = t.closest?.("[data-anredo]"); if (r) { if (!r.disabled) anRedo(r.dataset.anredo); return; }
+  if (t.closest?.("#anRefresh")) { anLoad(); return; }
+  if (t.closest?.('.tab[data-t="analysis"]')) { if (!AN.list || Date.now() - AN.at > 20_000) anLoad(); else anDraw(); }
+});
+document.addEventListener("toggle", (e) => { if (e.target?.dataset?.angroup === "aware") AN.awareOpen = e.target.open; }, true);
 function priorities() {
   const p = S?.issuePriority, card = $("priCard"); card.hidden = !p;
   if (!p) return;

@@ -28,7 +28,7 @@ Six pages and help. "PR follow-up" is merged into Builder: it showed the same PR
 |------|-----------|------|------------------|
 | Overview | Needs you | Running now (idle parts in its heading), This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
 | Reviews | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
-| Builder | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
+| Builder | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
 | Accounts | One sentence, then one row per account | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
 | Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
@@ -41,7 +41,7 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 |------|------------------------------|---------------------|-----------------|
 | Overview | everything | none: one glance | |
 | Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
-| Builder | Issue builder: switch, one state line (it names the running job) | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Builder | Issue builder: switch, one state line (it names the running job) | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
 | Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
 | Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
 | Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
@@ -197,3 +197,12 @@ Never in the page: gate, lane, rung, shadow (say "second review"), slot (say "pl
 - No layout jump on the 10 second refresh; a section is only redrawn when its HTML changed; open Details stay open.
 - A missing field hides its part. Old state files and other brains keep working.
 - The panel decides nothing and runs nothing on the PC: it sends whitelisted verbs only.
+
+## Issue analysis (2.32)
+
+- **Where**: Builder page, its own tab "Analysis" after Issues. Hidden (and the tab with it) when the brain sends no `issueAnalysis`.
+- **Header line**: on or off, when the screen last ran, the backfill count against its cap (or that older issues wait for a cap). A Refresh button.
+- **Groups**, in this order, each folded under a summary with its count and how many are analysed: Your responsibility, Needs your action, Touches your areas, For awareness (folded by default). Analysed rows first. At most 150 rows a group.
+- **Row**: the key and title (a button that opens the detail), the class pill (or "Not analysed yet"), "Re-analysing" or "Changed since" when true; one dim line "Shown because ..." with the analysed time and a GitHub link; one line with the next step or the blocker.
+- **Detail** (inside the row): summary; still true or not, class pill and its reason; Findings, Recommended next (with who), Blockers; Sources and History folded; Re-analyze with the last-analysed time, who analysed it and why it ran, and "docs and code moved since" when they did. The words "Read only: nothing is posted and no build starts" stay next to the button.
+- **Loading**: the list loads when the tab opens and every minute while it is open; a detail loads when its row opens. After Re-analyze the row says Re-analysing and the detail is read again every 20 seconds until a newer analysis is there (at most 15 minutes).

@@ -24,6 +24,8 @@ jobs:
         run: node --test core/issue-priority.selftest.mjs
       - name: Project board sync (three fields only, never over a person's value)
         run: node --test core/project-board.selftest.mjs builder/board.selftest.mjs
+      - name: Issue analysis screen, records and checks
+        run: node core/issue-analysis.selftest.mjs
       - name: GitHub-limit pause selftest
         run: node core/ghlimit.selftest.mjs
       - name: Local efficiency rules and privacy
