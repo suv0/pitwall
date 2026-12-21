@@ -3553,14 +3553,17 @@ const D_ACT = { build: ["Build it", "The builder builds it"], ask: ["Ask", "Asks
 const dOf = (s) => (s?.decision?.question && Array.isArray(s.decision.options) && s.decision.options.length > 1 ? s.decision : null);
 const dBtn = (o) => (o.act === "ask" ? `Ask ${o.whoName ?? o.who ?? "them"}` : D_ACT[o.act]?.[0] ?? "Do it");
 const dSel = (s, n) => { const d = dOf(s), p = dPick.get(n); return p?.id === d.id && d.options[p.i] ? p.i : Number.isInteger(d.pick) ? d.pick : null; };
-const dClear = (s) => { const d = dOf(s); return !!d && !d.stale && d.sure === "high" && Number.isInteger(d.pick); };
+// Clear = the agent is sure AND the hard check passed (gate: doc line on master, no Blocked, no open PR or docs item it waits on,
+// no other owner's part, backend and drawing there). A brain that sends no gate keeps the old meaning.
+const dClear = (s) => { const d = dOf(s); return !!d && !d.stale && d.sure === "high" && Number.isInteger(d.pick) && (!("gate" in d) || d.gate?.clean === true); };
+const dGateLine = (d) => (!("gate" in d) || d.stale || d.sure !== "high" || d.gate?.clean ? "" : `<div class="dw">Not in Build all yet: ${esc(d.gate ? d.gate.missing.join("; ") : "the clean check is still running")}.</div>`);
 const dOff = (d) => (d.stale ? ` disabled title="The issue changed. A new brief is being written."` : "");
 function decisionRow(s) {
   const d = dOf(s), n = +s.issue, open = dOpen.has(n), best = Number.isInteger(d.pick) ? d.options[d.pick] : null, sel = dSel(s, n);
   const acts = s.actions.filter((a) => ["tell", "close", "hide"].includes(a));
   const menu = priMenu(s.repo, n, null, acts.filter((a) => a !== "tell").map((a) => `<button class="small ${a === "close" ? "" : SK_BTN[a][1]}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}">${SK_BTN[a][0]}</button>`).join(""));
   const head = `<div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div><div class="dq">${esc(d.question)}</div>`;
-  const note = d.stale ? `<div class="dw">The issue changed since this was written. A new brief is on its way.</div>` : "";
+  const note = d.stale ? `<div class="dw">The issue changed since this was written. A new brief is on its way.</div>` : dGateLine(d);
   const tell = acts.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Say what you want instead, in your own words…" aria-label="Your own answer for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Send and build</button></form>` : "";
   const opt = (o, i) => `<label class="dopt"><input type="radio" name="d${n}" value="${i}" data-dp="${n}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.title)}</span>${i === d.pick ? `<span class="dtag best">Best</span>` : ""}<span class="dtag act">${esc(o.act === "ask" ? `Asks ${o.whoName ?? o.who ?? ""} on GitHub` : D_ACT[o.act]?.[1] ?? "")}</span><span class="od">${esc(o.what)}</span>${o.risk ? `<span class="or">Cost or risk: ${esc(o.risk)}</span>` : ""}</span></label>`;
   const src = `<details class="dsrc" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary>What was checked${d.sources?.length ? ` (${d.sources.length} quote${d.sources.length === 1 ? "" : "s"})` : ""}</summary>${d.seen ? `<div>Today: ${esc(d.seen)}</div>` : ""}${(d.sources ?? []).map((q) => `<div><q>${esc(q.quote)}</q> ${esc(q.file)}</div>`).join("")}${sel != null && d.options[sel].text ? `<div>${d.options[sel].act === "build" ? "The builder is told" : "Posted on GitHub"}: ${esc(d.options[sel].text)}</div>` : ""}<div>Written by an agent that read the issue, the docs and the code${d.by ? ` (${esc(d.by)})` : ""}. You decide.</div></details>`;
@@ -3592,7 +3595,7 @@ function callBody(rows) {
   const clear = rows.filter(dClear), pick = rows.filter((r) => dOf(r) && !dClear(r)), rest = rows.filter((r) => !dOf(r)), can = clear.filter((r) => dOf(r).options[dOf(r).pick].act === "build");
   const part = (key, t, gd, rs, btn = "") => (rs.length ? `<div class="dsub"><b>${t} (${rs.length})</b><span>${gd}</span>${btn}</div>${skTop(rs, "call:" + key, { line: "", reason: "" })}` : "");
   const sh = skShared(rest);
-  return part("clear", "Clear answer, just say yes", "The docs or the code already settle these.", clear, can.length > 1 ? `<button class="small go" data-dall="1">Build all ${can.length}</button>` : "")
+  return part("clear", "Clear answer, just say yes", "The docs or the code already settle these, and nothing is missing or waiting.", clear, can.length > 1 ? `<button class="small go" data-dall="1">Build all ${can.length}</button>` : "")
     + part("pick", "Your pick", "More than one way is fine. The best one is marked.", pick)
     + (rest.length ? `<div class="dsub"><b>${clear.length + pick.length ? "Others" : "Waiting for you"} (${rest.length})</b><span>${esc(sh.line || sh.reason)}</span></div>${skTop(rest, "call:rest", sh)}` : "");
 }

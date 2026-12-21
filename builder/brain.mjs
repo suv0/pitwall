@@ -230,11 +230,12 @@ ${text}
     if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
     const titleOf = (n) => [...(state.heldRows ?? []), ...(state.lastReport ?? [])].find((x) => Number(x.issue) === n)?.title ?? "";
     const updatedOf = (n) => (state.heldRows ?? []).find((x) => Number(x.issue) === n)?.updatedAt;
-    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf, updatedOf);
+    const r = enqueue(cfg, raw.map(([n, i, id]) => ({ n: Number(n), i: Number(i), id })), titleOf, updatedOf, { all: verb === "decide-all" });
+    const notClean = r.unclean?.length ? ` Not clean any more, so not built: ${r.unclean.map((n) => `issue ${n}`).join(", ")}.` : "";
     for (const n of r.ok) appendLog(cfg, `panel: decision saved for issue ${n}`);
-    if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.`);
+    if (!r.ok.length) say(false, `The brief for issue ${r.bad.join(", ")} changed since you opened the page. Look at it again.${notClean}`);
     kickSender(cfg);
-    say(true, `Saved ${r.ok.length === 1 ? `your decision on issue ${r.ok[0]}` : `${r.ok.length} decisions`}. Sending now.${r.bad.length ? ` ${r.bad.length} changed since you opened the page: look at ${r.bad.map((n) => `issue ${n}`).join(", ")} again.` : ""}`);
+    say(true, `Saved ${r.ok.length === 1 ? `your decision on issue ${r.ok[0]}` : `${r.ok.length} decisions`}. Sending now.${r.bad.length ? ` ${r.bad.length} changed since you opened the page: look at ${r.bad.map((n) => `issue ${n}`).join(", ")} again.` : ""}${notClean}`);
   }
   if (verb === "set") setRule(arg, arg2 ?? "");
   if (verb === "defaults") resetRules();
