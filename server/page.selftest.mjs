@@ -198,5 +198,9 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   assert.ok(!/pickCards\(/.test(page), "no decision card inside Upkeep");
   assert.ok(/textarea,input:not\(\[type=radio\]\)"\) && a\.closest\("#pickRows"\)\) return/.test(pk), "no redraw under a typing cursor");
   assert.ok(/PKD\.set\(slot, \{ pick: j\.pick/.test(pk), "the drafted words show from the draft answer, before the next refresh");
+  assert.ok(/<details class="pkpr" data-review-key="pk:/.test(pk) && /order\.slice\(0, 3\)/.test(pk) && /data-review-key="pkall"/.test(pk), "one closed line per PR, at most three, the rest under Show more");
+  assert.ok(/wait\.slice\(0, 1\)/.test(pk) && /rest\.filter\(busy\)/.test(pk), "an opened PR shows one decision, and never folds one in progress");
+  assert.ok(/<details class="card fold" id="pickArea" hidden>/.test(page) && /box\.open = innerWidth > 600/.test(pk), "Needs you starts closed on a phone");
+  assert.ok(/rows\.slice\(0, cap\)/.test(page) && /data-review-key="bq:more"/.test(page), "the Build queue shows its first jobs and folds the rest");
 }
 console.log("page selftest ok");

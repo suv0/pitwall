@@ -131,7 +131,8 @@ button.go{color:var(--ok);border-color:oklch(0.76 0.14 155 / .45)}
 button.stop{color:var(--bad);border-color:oklch(0.7 0.17 25 / .45)}
 button.ghost{background:transparent}
 button.on{outline:2px solid var(--accent)}
-.pkpr{padding:10px 0;border-top:1px solid var(--line2)}.pkpr:first-child{border-top:0;padding-top:2px}
+.pkpr{border-top:1px solid var(--line2)}.pkpr:first-child{border-top:0}.pkpr>summary{cursor:pointer;list-style:none;padding:8px 0;min-height:40px;box-sizing:border-box}.pkpr>summary::-webkit-details-marker{display:none}.pkpr>summary::before{content:"\25B8";color:var(--dim);width:1em}.pkpr[open]>summary::before{content:"\25BE"}.pkbody{padding:0 0 12px 1.5em}.pkall>summary,.pkmore>summary{padding:8px 0}
+@media (max-width:600px){.pkpr>summary{min-height:44px}.pkbody{padding-left:0}}
 .pkhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pkhead .pkt{font-weight:600;min-width:0;overflow-wrap:anywhere;flex:1 1 260px}
 .pkcard{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);max-width:800px;min-width:0}
 .pkstep{font-size:12.5px;color:var(--dim)}.pkcard .dq{margin-top:4px}.pkcard .dopts{margin-top:10px}
@@ -317,7 +318,7 @@ svg.chart{display:block;width:100%;height:auto}svg.chart text{fill:var(--dim);fo
 .anr{padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.anr:first-child{border-top:0}.anh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.anbtn{flex:1 1 260px;min-width:0;display:block;justify-content:flex-start;text-align:left;background:none;border:0;padding:0;min-height:0;color:var(--fg);font:inherit;cursor:pointer}.anbtn:hover{color:var(--accent)}.and{margin-top:6px;overflow-wrap:anywhere}.and ul{margin:4px 0 8px 18px;padding:0}.and .skwho{margin-top:6px}.anf{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:8px}
 .by{display:inline-block;font-size:12.5px;color:var(--dim);background:var(--raise);border-radius:4px;padding:0 6px;margin-left:2px;vertical-align:1px}
 /* the pill column fits the longest status ("Changes requested") so it never runs into the title */
-.list>.item{display:grid;grid-template-columns:136px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}
+.list>.item{display:grid;grid-template-columns:136px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line2)}.item>.pills{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-self:start}
 .list>.item:first-child{border-top:0;padding-top:2px}
 .list>.item>.pill{justify-self:start}
 .list>.item.wide{grid-template-columns:minmax(0,1fr) auto}
@@ -742,7 +743,7 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-builder">
       <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
-      <div class="card" id="pickArea" hidden><div class="sh"><h2>Needs you</h2><span class="note" id="pickNote"></span></div><div id="pickRows"></div></div>
+      <details class="card fold" id="pickArea" hidden><summary class="sh"><h2>Needs you</h2><span class="note" id="pickNote"></span></summary><div id="pickRows"></div></details>
       <div class="tabs" role="tablist" aria-label="Builder sections" hidden></div>
       <div class="tabp" data-tab="now" data-label="Now">
       <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><div class="list" id="bldJob"></div>
@@ -1514,7 +1515,7 @@ function jobRow(j) {
   const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking" };
   const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
   const lane = j.mergeLane || j.key === "mergeJob" ? ' <span class="pill ok" title="An approved PR in its own slot, so it never waits behind builds">Merge lane</span>' : "";
-  return `<div class="item"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}<div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
+  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub">${jw ? `<b class="who">${esc(jw)}</b> · ` : ""}${esc(j.step ?? "")}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
 function reviewCapacity() {
   const q = S.reviews?.capacity;
@@ -1925,20 +1926,26 @@ function pickCard(key, c, prUrl, at) {
   const ev = (c.evidence ?? []).length ? `<details class="dsrc"><summary>Evidence (${c.evidence.length})</summary>${c.evidence.map((e) => `<div><span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q></div>`).join("")}</details>` : "";
   return `<div class="pkcard">${step}${q}${not}${rows}${own}${ev}<div class="dgo"><button type="button" class="primary" data-pk="${k}" data-pk-act="review" data-pk-sel="${esc(sel ?? "")}"${sel == null ? " disabled" : ""}>Review reply →</button></div></div>`;
 }
-// One block per PR with decisions: "Docs PR 1313 · its title", how many need you, how many are answered, then the cards.
 function pickGroup(p, x, m) {
-  const cards = m.cards, need = cards.filter((c) => pkWait(c, pkMine(m.key, c), m.at)).length, name = refText("pr", x.n, p.repo);
+  const mineOf = (c) => pkMine(m.key, c), cards = m.cards, wait = cards.filter((c) => pkWait(c, mineOf(c), m.at)), need = wait.length, name = refText("pr", x.n, p.repo);
+  const drafts = wait.filter((c) => mineOf(c)?.status === "draft").length, busy = (c) => { const u = pkUid(m.key, c.id); return mineOf(c)?.status === "draft" || ["a-", "w-", "t-", "e-"].some((k) => PK.has(k + u)); };
   const pill = need ? `<span class="pill warn">${plural(need, "decision")} need${need === 1 ? "s" : ""} you</span>` : '<span class="pill ok">All answered</span>';
-  return `<div class="pkpr"><div class="pkhead"><span class="pkt">${lk(x.url, esc(name.charAt(0).toUpperCase() + name.slice(1)))} · ${esc(clipText(x.title, 70).cut)}</span>${pill}<span class="dim small">${cards.length - need} of ${cards.length} answered</span></div>${cards.map((c) => pickCard(m.key, c, x.url, m.at)).join("")}</div>`;
+  const first = wait.slice(0, 1), rest = cards.filter((c) => !first.includes(c)), keep = rest.filter(busy), fold = rest.filter((c) => !keep.includes(c)), foldNeed = fold.filter((c) => wait.includes(c)).length;
+  const more = fold.length ? `<details class="more pkmore" data-review-key="pkmore:${esc(m.key)}"><summary>Show ${fold.length} more${foldNeed && foldNeed < fold.length ? ` (${foldNeed} need you)` : ""}</summary>${fold.map((c) => pickCard(m.key, c, x.url, m.at)).join("")}</details>` : "";
+  const sum = `<summary class="pkhead"><span class="pkt">${esc(name.charAt(0).toUpperCase() + name.slice(1))} · ${esc(clipText(x.title, 70).cut)}</span>${pill}${drafts ? `<span class="pill info">${plural(drafts, "reply", "replies")} ready to post</span>` : ""}<span class="dim small">${cards.length - need} of ${cards.length} answered</span></summary>`;
+  return `<details class="pkpr" data-review-key="pk:${esc(m.key)}">${sum}<div class="pkbody"><div class="small">${lk(x.url, "Open on GitHub")}</div>${[...first, ...keep].map((c) => pickCard(m.key, c, x.url, m.at)).join("")}${more}</div></details>`;
 }
 const pickGroups = () => (S?.projects ?? []).flatMap((p) => (p.moves ? p.prs : []).filter((x) => p.moves[x.n]?.key && p.moves[x.n].cards?.length).map((x) => [p, x, p.moves[x.n]]));
 function picksView(force = false) {
-  const g = pickGroups(), need = g.reduce((s, [, , m]) => s + m.cards.filter((c) => pkWait(c, pkMine(m.key, c), m.at)).length, 0);
-  $("pickArea").hidden = !g.length;
-  $("pickNote").textContent = need ? `${plural(need, "decision")} on your PRs in other repositories` : "Decisions on your PRs in other repositories";
+  const g = pickGroups(), waitN = ([, , m]) => m.cards.filter((c) => pkWait(c, pkMine(m.key, c), m.at)).length, need = g.reduce((s, x) => s + waitN(x), 0), prs = g.filter((x) => waitN(x)).length;
+  const box = $("pickArea"); box.hidden = !g.length;
+  if (g.length && !box.dataset.seen) { box.dataset.seen = "1"; box.open = innerWidth > 600; }
+  $("pickNote").textContent = need ? `${plural(need, "decision")} on ${plural(prs, "PR")} in other repositories` : "Decisions on your PRs in other repositories";
   const a = document.activeElement;
   if (!force && a?.matches?.("textarea,input:not([type=radio])") && a.closest("#pickRows")) return; // never redraw under a typing cursor
-  V("pickRows").html = g.map(([p, x, m]) => pickGroup(p, x, m)).join("");
+  const order = g.map((x, i) => [x, i]).sort((A, B) => (waitN(B[0]) ? 1 : 0) - (waitN(A[0]) ? 1 : 0) || A[1] - B[1]).map(([x]) => x), top = order.slice(0, 3), rest = order.slice(3);
+  const row = ([p, x, m]) => pickGroup(p, x, m);
+  V("pickRows").html = top.map(row).join("") + (rest.length ? `<details class="more pkall" data-review-key="pkall"><summary>Show ${plural(rest.length, "more PR")}${rest.some(waitN) ? ` (${rest.reduce((s, x) => s + waitN(x), 0)} decisions)` : ""}</summary>${rest.map(row).join("")}</details>` : "");
 }
 document.addEventListener("input", (ev) => { const k = ev.target?.dataset?.pkin; if (k) PK.set(k, ev.target.value); });
 document.addEventListener("change", (ev) => { const u = ev.target?.dataset?.pkr; if (u) { PK.set("c-" + u, Number(ev.target.value)); picksView(true); document.querySelector(`input[name="pk-r-${CSS.escape(u)}"]:checked`)?.focus(); } }); // arrow keys keep moving
@@ -2034,7 +2041,8 @@ function savedPatches() {
   const list = S?.builderChecks ?? []; if (!list.length) return "";
   const live = list.filter((x) => !patchOld(x)), old = list.filter(patchOld);
   const oldBlock = old.length ? `<details class="more" data-review-key="patches-old"><summary>${plural(old.length, "saved patch", "saved patches")} no longer used</summary><div class="list">${old.map(checkRow).join("")}</div></details>` : "";
-  return (live.length ? `<h3 style="margin:16px 0 2px;font-size:14px">Started, not finished</h3><div class="small dim" style="margin-bottom:4px">Code saved on this PC. Each one becomes a PR when it is finished and checked.</div><div class="list" aria-label="Started, not finished">${live.map(checkRow).join("")}</div>` : "") + oldBlock;
+  const jobs = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object"), fin = live.filter((x) => jobs.some((j) => j.kind === "build" && +j.target === +x.n)).length;
+  return (live.length ? `<details class="more" data-review-key="patches-live"><summary>${plural(live.length, "job")} started, not finished${fin ? `, ${fin} finishing now` : ""}: code saved on this PC</summary><div class="small dim" style="margin-bottom:4px">Each one becomes a PR when it is finished and checked.</div><div class="list" aria-label="Started, not finished">${live.map(checkRow).join("")}</div></details>` : "") + oldBlock;
 }
 function prPickBtn(p) {
   if (!isSel("builder") || S.monitoring || prStatus(p).rank === -1 || !(S?.builderDetail?.openPrs ?? []).some((x) => samePr(x, p))) return "";
@@ -3188,7 +3196,7 @@ function buildQueueView() {
   const picks = unList("build").map((u) => u.n), last = picks.length - 1;
   // 2026-12-09: rows next to each other with the same reason show it once, above the group, not on every row.
   const lineOf = (r) => (r.status === "stuck" ? "" : (r.when ?? "") + " ") + (r.what ?? "");
-  put(box, Q.length ? Q.map((r, k) => {
+  const rows = Q.map((r, k) => {
     const ln = lineOf(r), same = (j) => Q[j] && lineOf(Q[j]) === ln && Q[j].status !== "running";
     const grouped = r.status !== "running" && (same(k - 1) || same(k + 1));
     let run = 0; if (grouped && !same(k - 1)) for (let j = k; same(j); j++) run++;
@@ -3202,7 +3210,8 @@ function buildQueueView() {
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
     return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
       + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why + `</div>${btns || (n != null && r.kind === "build" && S.issuePriority) ? `<div class="skact">${btns}${n != null && r.kind === "build" ? priMenu(r.repo, n, r) : ""}</div>` : ""}</div>`;
-  }).join("") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
+  }), cap = 6;
+  put(box, Q.length ? rows.slice(0, cap).join("") + (rows.length > cap ? `<details class="more" data-review-key="bq:more"><summary>${rows.length - cap} more in the queue</summary>${rows.slice(cap).join("")}</details>` : "") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
   const typing = document.activeElement?.matches?.(".unpos") && $(kind === "build" ? "bldUp" : "revUp")?.contains(document.activeElement);
