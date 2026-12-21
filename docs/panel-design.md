@@ -161,6 +161,10 @@ When the repository lane leaves a decision on a PR of yours (docs PRs keep only 
 
 Each line is one of three kinds. **Went wrong**: a failure, an alert or a job not handled; it leads its day with a red edge. **Done**: anything a rule does not call routine, so an unknown line always shows. **Routine**: job starts, restarts and wake-ups, the review base, process counts, PRs waiting for checks; they fold into one line per day with their counts and open in place. The day line says how many things got done and how many went wrong.
 
+## Review log: steps first, the technical log folded
+
+The Review log window answers "what is it doing, and is it slow?" before it shows any command. On top: one line with what the review is doing now (or, when it stopped, what failed and what happens next, taken from the review's row), then its steps in order, each with Done, Running, In the background, Failed or Stopped, the time it took, and for a running step the time so far against the usual time (the median of that stage over the last 30 reviews; amber when past one and a half times it). Below, folded, the raw lines as "Technical log". The steps come from the log itself (`server/review-steps.mjs`): known commands map to fixed step names, and a reviewer may write its own `step: ...` line. While the review runs the window refreshes every 10 seconds. Other logs (builder, watcher, fixes) keep the plain view.
+
 ## Settings: find, see what you changed, then groups
 
 A search box finds any setting by its words. You changed lists every setting that differs from its default, with its controls. Each group is one closed line with how many settings it has, how many you changed and its parts. A setting says in one sentence what it does in its current position; the other position and the long text are in Details. Who does the work holds, per role, the pick, its Claude model limit and how many run at once; how Pitwall chooses and the configured providers fold inside it.

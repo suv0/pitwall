@@ -454,6 +454,11 @@ details.pdec{border-top:1px solid var(--line2);padding:7px 0;min-width:0}details
 dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;width:min(900px,94vw);padding:18px}
 dialog pre{max-height:62vh;overflow:auto;font:12.5px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all;margin:12px 0 0}
 dialog::backdrop{background:oklch(0.1 0.005 240 / .75)}
+#dlgSteps{margin-top:12px}#dlgSteps .now{padding:9px 12px;border-radius:var(--r);background:var(--info-bg);color:var(--fg);font-size:14px}#dlgSteps .now.bad{background:var(--bad-bg)}#dlgSteps .now.ok{background:var(--ok-bg)}#dlgSteps .now .next{margin-top:4px;color:var(--dim);font-size:13.5px}
+#dlgSteps ol{list-style:none;margin:10px 0 0;padding:0}#dlgSteps li{display:flex;align-items:baseline;gap:10px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:14px}#dlgSteps li:last-child{border-bottom:0}
+#dlgSteps .st{flex:none;width:118px;font-size:12.5px;font-weight:600}#dlgSteps .st.done{color:var(--ok)}#dlgSteps .st.running,#dlgSteps .st.background{color:var(--info)}#dlgSteps .st.failed,#dlgSteps .st.stopped{color:var(--bad)}#dlgSteps .sl{flex:1;min-width:0}#dlgSteps .tm{flex:none;color:var(--dim);font-size:13px;text-align:right}#dlgSteps .tm.slow{color:var(--warn)}
+@media (max-width:640px){#dlgSteps li{flex-wrap:wrap;gap:2px 10px}#dlgSteps .st{width:auto}#dlgSteps .sl{flex:1 1 60%}#dlgSteps .tm{flex:1 0 100%;text-align:left}}
+#dlgRaw{margin-top:12px}#dlgRaw:not(.fold)>summary{display:none}#dlgRaw>summary{cursor:pointer;color:var(--dim);font-size:13.5px;width:max-content}
 #cfm{width:min(460px,92vw)}#cfm.wide{width:min(520px,94vw)}#cfm p{color:var(--dim);margin:8px 0 14px}#cfm b{font-size:16px}
 
 /* light theme (Settings > Look). Dark stays the default; "auto" follows the system. */
@@ -941,7 +946,7 @@ a.qh{width:24px;height:24px}
 </main>
 </div>
 <div id="toastLive" class="sr" role="status" aria-live="polite"></div>
-<dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><pre id="dlgBody" tabindex="0"></pre></dialog>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><div id="dlgSteps" hidden aria-live="polite"></div><details id="dlgRaw" open><summary>Technical log</summary><pre id="dlgBody" tabindex="0"></pre></details></dialog>
 <dialog id="cfm" aria-labelledby="cfmTitle" aria-describedby="cfmText"><b id="cfmTitle"></b><p id="cfmText"></p><ul id="cfmList" hidden></ul><div id="cfmComment" hidden><label class="small dim" for="cfmBody" id="cfmLabel"></label><textarea id="cfmBody" maxlength="500"></textarea></div><div class="err" id="cfmErr" role="alert"></div><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus></button><button id="cfmYes"></button></div></dialog>
 
 <script>
@@ -3909,6 +3914,28 @@ document.addEventListener("change", (ev) => { const r = ev.target.closest("[data
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
   body: `This ends what is running now (${runningNow(part).join(", ")}). It counts as a failed try and the work in progress is lost. Pause is the gentle option: it lets the job finish first.` });
 // Review and build logs are Claude's stream-json; turn each event into one plain line.
+// The Review log window: plain steps on top (from the server's review-steps.mjs), the raw log folded under "Technical log".
+let dlgToken = 0, dlgTimer = 0;
+const STEP_WORD = { done: "Done", running: "Running", background: "In the background", failed: "Failed", stopped: "Stopped" };
+const mins = (sec) => sec == null ? "" : sec < 60 ? `${sec} s` : `${Math.round(sec / 60)} min`;
+function stepsView(p) {
+  const box = $("dlgSteps"), raw = $("dlgRaw");
+  if (!p || !Array.isArray(p.steps)) { box.hidden = true; box.innerHTML = ""; raw.classList.remove("fold"); raw.open = true; return; }
+  const wasFold = raw.classList.contains("fold");
+  raw.classList.add("fold"); if (!wasFold) raw.open = false;
+  const tone = p.failed ? "bad" : p.finished ? "ok" : "";
+  const head = p.failed ? "What failed: " : p.finished ? "" : "Now: ";
+  const time = p.finished || p.failed ? ` · ran ${mins(p.elapsedSec)}` : ` · running ${mins(p.elapsedSec)}`;
+  const rows = p.steps.map((s) => {
+    const live = s.state === "running" || s.state === "background";
+    const slow = live && s.usualSec && s.sec > s.usualSec * 1.5;
+    const tm = s.sec == null ? "ran in the background" : live ? `${mins(s.sec)} so far${s.usualSec ? `, usually ${mins(s.usualSec)}` : ""}` : `took ${mins(s.sec)}${s.usualSec && s.sec > s.usualSec * 1.5 ? ` (usually ${mins(s.usualSec)})` : ""}`;
+    return `<li><span class="st ${esc(s.state)}">${esc(STEP_WORD[s.state] ?? s.state)}</span><span class="sl">${esc(s.label)}</span><span class="tm${slow ? " slow" : ""}">${esc(tm)}</span></li>`;
+  }).join("");
+  box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}</div>` +
+    (rows ? `<ol>${rows}</ol>` : `<p class="dim small">No steps yet.</p>`);
+  box.hidden = false;
+}
 function readable(lines) {
   const out = [];
   for (const l of lines) {
@@ -3985,10 +4012,19 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.log) {
     ev.preventDefault(); const [kind, id] = t.dataset.log.split(":");
     $("dlgTitle").textContent = (kind === "run" ? "Build log" : kind === "review" ? (/^\d+$/.test(id)?`Review log, PR ${id}`:"Review log") : kind[0].toUpperCase() + kind.slice(1) + " log") + (t.dataset.who ? " · " + t.dataset.who : "");
-    $("dlgBody").textContent = "Loading…"; $("dlg").showModal();
-    try { const j = await (await fetch(`/api/log?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)).json(); $("dlgBody").textContent = j.lines ? readable(j.lines) : (j.error ?? "No log yet."); }
-    catch { $("dlgBody").textContent = "Could not load the log."; }
-    $("dlgBody").scrollTop = 1e9; return;
+    $("dlgBody").textContent = "Loading…"; stepsView(null); $("dlg").showModal();
+    const token = ++dlgToken; let wasLive = false;
+    const load = async () => {
+      let j; try { j = await (await fetch(`/api/log?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)).json(); } catch { j = null; }
+      if (token !== dlgToken || !$("dlg").open) return;
+      const raw = $("dlgBody"), atEnd = raw.scrollTop + raw.clientHeight >= raw.scrollHeight - 30;
+      raw.textContent = !j ? "Could not load the log." : j.lines ? readable(j.lines) : (j.error ?? "No log yet.");
+      stepsView(j?.plain ?? null);
+      if (atEnd) raw.scrollTop = 1e9;
+      if (j ? j.live : wasLive) dlgTimer = setTimeout(load, 10_000); // one failed read keeps a live review refreshing
+      if (j) wasLive = Boolean(j.live);
+    };
+    clearTimeout(dlgTimer); await load(); return;
   }
   if (t.dataset.act === "note") { const n = $("bldNote").value.trim(); if (!n) { $("bldNote").focus(); return toast("Type a note first."); } return submitInput($("bldNote"), "note", [n]); }
   if (t.dataset.act==="review") {
@@ -4254,6 +4290,8 @@ document.addEventListener("click", async (ev) => {
   setupStep(s);
 });
 $("dlgClose").onclick = () => $("dlg").close();
+$("dlgRaw").addEventListener("toggle", () => { if ($("dlgRaw").open) $("dlgBody").scrollTop = 1e9; });
+$("dlg").addEventListener("close", () => { dlgToken++; clearTimeout(dlgTimer); stepsView(null); });
 poll();
 
 // If limits run low: /api/ladder is the brain's `ladder --json` (docs/state-schema.md): the router's dry run per job kind,
