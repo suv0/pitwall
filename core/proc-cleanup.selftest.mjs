@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary, settings, parsePs, cpuTime, jobsFrom, tick } from "./proc-cleanup.mjs";
+import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary, settings, parsePs, parseListen, cpuTime, jobsFrom, tick } from "./proc-cleanup.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))).replace(/\//g, "\\");
 const NOW = Date.parse("2026-12-21T11:00:00Z"), H = 3600_000;
@@ -29,27 +29,38 @@ ok("a busy PC full of processes in use: nothing is stopped", () => {
 
 ok("a finished runner and what it started", () => {
   const procs = [P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-1\\prompt.md C:\\runs\\fix-1\\run.log`, 2), P(503, 500, "bash.exe", "bash -c tsc", 2), P(510, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-2\\prompt.md C:\\runs\\fix-2\\run.log`, 2)];
-  const r = run(procs, { finished: (d) => d === "C:\\runs\\fix-1" });
+  const r = run(procs, { finished: (d) => d === "C:\\runs\\fix-1", listening: [] });
   assert.equal(r[500].verdict, "safe"); assert.equal(r[503].verdict, "safe"); assert.equal(r[510].verdict, "keep");
-  assert.equal(run(procs, { finished: () => true, liveRunDirs: ["C:/runs/fix-1"] })[500].verdict, "keep", "held run folder");
-  assert.equal(run(procs.map((p) => ({ ...p, startMs: NOW - 60_000 })), { finished: () => true })[500].verdict, "keep", "too young");
+  assert.equal(run(procs, { finished: () => true })[500].verdict, "keep", "ports unknown: kept");
+  const withClaude = [procs[0], P(501, 500, "claude.exe", "claude -p", 2), P(502, 501, "node.exe", "node vite --port 5173", 2)];
+  const rc = run(withClaude, { finished: () => true, listening: [502] });
+  assert.equal(rc[501].verdict, "keep", "its child serves a port"); assert.equal(rc[502].verdict, "keep");
+  assert.equal(run(withClaude, { finished: () => true, listening: [] })[501].verdict, "safe", "a hung claude -p of a finished job");
+  assert.equal(run(procs, { finished: () => true, liveRunDirs: ["C:/runs/fix-1"], listening: [] })[500].verdict, "keep", "held run folder");
+  assert.equal(run(procs.map((p) => ({ ...p, startMs: NOW - 60_000 })), { finished: () => true, listening: [] })[500].verdict, "keep", "too young");
 });
 
 ok("helpers of a closed session; the nearest app decides", () => {
   const procs = [P(100, 90, "explorer.exe", "", 80), P(200, 100, "claude.exe", "Claude desktop", 9), P(211, 210, "node.exe", "node C:\\npm\\mcp\\index.js", 2), P(212, 999, "node.exe", `node ${ROOT}\\server\\server.mjs`, 2)];
-  const seen = { 210: { ppid: 205, name: "cmd.exe", startMs: NOW - 3 * H }, 205: { ppid: 200, name: "claude.exe", startMs: NOW - 4 * H }, 999: { ppid: 200, name: "claude.exe", startMs: NOW - 4 * H } };
-  const r = run(procs, { seen });
+  const L = NOW - H;
+  const seen = { 210: { ppid: 205, name: "cmd.exe", startMs: NOW - 3 * H, last: L }, 205: { ppid: 200, name: "claude.exe", startMs: NOW - 4 * H, last: L }, 999: { ppid: 200, name: "claude.exe", startMs: NOW - 4 * H, last: L } };
+  const r = run(procs, { seen, listening: [] });
   assert.equal(r[211].verdict, "safe"); assert.equal(r[211].rule, "closed-session");
   assert.equal(r[212].verdict, "keep", "Pitwall started from a closed session stays");
   assert.deepEqual(chainOf(procs[2], new Map(procs.map((p) => [p.pid, p])), seen).map((x) => [x.pid, x.alive]), [[210, false], [205, false], [200, true], [100, true]]);
-  assert.equal(run([...procs, P(205, 200, "claude.exe", "claude", 4), P(210, 205, "cmd.exe", "cmd", 3)], { seen })[211].verdict, "keep", "session still open");
+  assert.equal(run([...procs, P(205, 200, "claude.exe", "claude", 4), P(210, 205, "cmd.exe", "cmd", 3)], { seen, listening: [] })[211].verdict, "keep", "session still open");
+  assert.equal(run(procs, { seen })[211].verdict, "keep", "ports unknown");
+  assert.equal(run([...procs, P(214, 211, "node.exe", "node next dev", 1.5)], { seen, listening: [214] })[211].verdict, "keep", "a child serves a port");
+  assert.equal(run(procs, { seen: { ...seen, 205: { ...seen[205], last: NOW - 5 * 60_000 } }, listening: [] })[211].verdict, "keep", "closed 5 min ago");
+  assert.notEqual(run(procs, { seen: { ...seen, 205: { ...seen[205], last: NOW - 3.5 * H } }, listening: [] })[211]?.verdict, "safe", "remembered parent gone before the child started: a reused id");
   assert.notEqual(run([P(211, 210, "node.exe", "node x", 2), P(210, 1, "claude.exe", "claude", 0.1)])[211]?.verdict, "safe", "reused parent id");
-  assert.equal(run([P(211, 210, "node.exe", "node C:\\keep-me\\x.js", 2)], { seen, protect: ["keep-me"] })[211].verdict, "keep", "protect words");
+  assert.equal(run([P(211, 210, "node.exe", "node C:\\keep-me\\x.js", 2)], { seen, protect: ["keep-me"], listening: [] })[211].verdict, "keep", "protect words");
 });
 
 ok("heavy and unknown: asked only while busy", () => {
   const x = P(77, 4242, "weird.exe", "C:\\Tools\\weird.exe --loop", 3);
   assert.equal(run([x], { busy: true, cores: new Map([[77, 1.2]]) })[77].verdict, "ask");
+  assert.equal(run([{ ...x, startMs: NOW - 5 * 60_000 }], { busy: true, cores: new Map([[77, 1.2]]) })[77].verdict, "keep", "too young to ask");
   assert.equal(run([x], { busy: false, cores: new Map([[77, 1.2]]) })[77].verdict, "keep");
   assert.equal(run([x], { busy: true, cores: new Map([[77, 0.1]]) })[77], undefined);
   assert.equal(run([{ ...x, memMB: 4000 }], { busy: true })[77].verdict, "ask");
@@ -64,7 +75,10 @@ ok("heavy and unknown: asked only while busy", () => {
   const cache = {};
   const v = await judge(r, { load, ask, cache, now: NOW });
   assert.deepEqual([v.verdict, v.model, calls.join()], ["safe", "opus", "haiku,opus"]);
-  assert.equal((await judge({ ...r, cmd: "weird --pid 99" }, { load, ask, cache, now: NOW })).cached, true);
+  assert.notEqual((await judge({ ...r, cmd: "weird --pid 99" }, { load, ask, cache, now: NOW })).cached, true, "safe is never reused");
+  await judge({ ...r, name: "k.exe" }, { load, ask: async () => '{"verdict":"keep","why":"in use"}', cache, now: NOW });
+  assert.equal((await judge({ ...r, name: "k.exe", cmd: "weird --pid 7" }, { load, ask, cache, now: NOW })).cached, true, "keep is reused");
+  assert.notEqual((await judge({ ...r, name: "k.exe", chain: [{ name: "bash", alive: false }] }, { load, ask, cache, now: NOW })).cached, true, "other parents: asked again");
   assert.equal((await judge({ ...r, name: "o.exe" }, { load, ask: async () => null, cache, now: NOW })).verdict, "unsure");
   assert.equal(signature({ name: "a.exe", cmd: "x 12" }), signature({ name: "A.EXE", cmd: "x 99" }));
 }
@@ -74,10 +88,13 @@ ok("load by owner, settings, ps parsing, job files", () => {
   assert.equal(l.cpuPct, 30); assert.equal(l.byCpu[0].owner, "Docker"); assert.equal(l.byCpu[1].owner, "Browser");
   assert.equal(settings({}).on, false); assert.equal(settings({ cleanup: { on: true } }).live, true); assert.equal(settings({ cleanup: { busyPercent: 5 } }).busyPercent, 30);
   assert.equal(cpuTime("1-02:03:04"), 93784); assert.equal(cpuTime("03:04"), 184);
-  const ps = parsePs(" 12  1  60 00:01:30 20480 /usr/bin/node node server.js\n", NOW);
-  assert.deepEqual([ps[0].pid, ps[0].cpuSec, ps[0].memMB, ps[0].name, ps[0].startMs], [12, 90, 20, "node", NOW - 60_000]);
-  const d = mkdtempSync(join(tmpdir(), "pc-")); writeFileSync(join(d, "s.json"), JSON.stringify({ job: { pid: 5, runDir: "C:/r/1", kind: "fix", target: 3 }, other: 1, list: [1] }));
-  assert.deepEqual(jobsFrom([join(d, "s.json"), join(d, "missing.json")]), { pids: [5], dirs: ["C:/r/1"], names: ["job fix 3"] });
+  const ps = parsePs("   12     1 Mon Dec 21 10:00:00 2026 00:01:30 20480 /usr/bin/node server.js --port 3000\n");
+  assert.deepEqual([ps[0].pid, ps[0].ppid, ps[0].cpuSec, ps[0].memMB, ps[0].name, ps[0].cmd, new Date(ps[0].startMs).getFullYear()], [12, 1, 90, 20, "node", "/usr/bin/node server.js --port 3000", 2026]);
+  assert.equal(parsePs("   12     1 Mon Dec 21 10:00:00 2026 00:01:30 20480 /usr/bin/node a\n")[0].startMs, ps[0].startMs, "same start time on every pass");
+  assert.deepEqual(parseListen('LISTEN 0 511 *:3000 *:* users:(("node",pid=12,fd=20))\nLISTEN 0 5 *:22 *:* users:(("sshd",pid=7,fd=3),("sshd",pid=12,fd=3))', "linux"), [12, 7]);
+  assert.deepEqual(parseListen("p12\nf20\np44\n", "darwin"), [12, 44]);
+  const d = mkdtempSync(join(tmpdir(), "pc-")); writeFileSync(join(d, "s.json"), JSON.stringify({ job: { pid: 5, runDir: "C:/r/1", kind: "fix", target: 3 }, other: 1, list: [1], more: [{ pid: 6, runDir: "C:/r/2", kind: "build", target: 4 }] }));
+  assert.deepEqual(jobsFrom([join(d, "s.json"), join(d, "missing.json")]), { pids: [5, 6], dirs: ["C:/r/1", "C:/r/2"], names: ["job fix 3", "more1 build 4"] });
 });
 
 // tick: two passes; the first only remembers, the second stops (live) or only logs (dry run).
@@ -85,7 +102,7 @@ ok("load by owner, settings, ps parsing, job files", () => {
   const d = mkdtempSync(join(tmpdir(), "pc-")), file = join(d, "proc-cleanup.json"), run1 = join(d, "runs", "fix-9");
   mkdirSync(run1, { recursive: true }); writeFileSync(join(run1, "result.json"), "{}");
   const runner = P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs ${join(run1, "prompt.md")} ${join(run1, "run.log")}`, 2);
-  const list = async () => [runner, P(600, 1, "svchost.exe", "", 50)];
+  const list = async () => Object.assign([runner, P(600, 1, "svchost.exe", "", 50)], { listening: [] });
   const stops = [], logs = [];
   const deps = (live, now) => ({ list, now, file, dataDir: d, log: (m) => logs.push(m), stop: async (pid, start) => { stops.push([pid, start]); return { ok: true }; } });
   await tick({ cleanup: { on: true, live: false } }, deps(false, NOW));

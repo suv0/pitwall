@@ -52,7 +52,7 @@ export function chainOf(p, byPid, seen = {}) {
     const pp = cur.ppid;
     if (!pp || pp === cur.pid) break;
     const live = byPid.get(pp), old = seen[pp];
-    const par = live && live.startMs <= cur.startMs + 1000 ? { ...live, alive: true } : old && old.startMs <= cur.startMs + 1000 && !live ? { pid: pp, ...old, alive: false } : null;
+    const par = live && live.startMs <= cur.startMs + 1000 ? { ...live, alive: true } : old && old.startMs <= cur.startMs + 1000 && (old.last ?? 0) >= cur.startMs && !live ? { pid: pp, ...old, alive: false } : null;
     if (!par) break;
     out.push(par);
     cur = par;
@@ -86,6 +86,12 @@ export function classify(procs, ctx) {
   const liveDirs = new Set((ctx.liveRunDirs ?? []).map(norm));
   const cfg = { heavyPercent: 50, heavyMB: 2048, minAgeMin: 20, ...(ctx.cfg ?? {}) };
   const minAge = cfg.minAgeMin * 60_000;
+  // Listening on a port = a server someone may use (a dev server, a watcher): never stopped by a rule. null = unknown = keep.
+  const listening = ctx.listening ? new Set(ctx.listening.map(Number)) : null;
+  const kids = new Map();
+  for (const p of procs) { if (!kids.has(p.ppid)) kids.set(p.ppid, []); kids.get(p.ppid).push(p); }
+  const descendants = (p) => { const out = [], stack = [p]; while (stack.length && out.length < 200) { const q = stack.pop(); for (const k of kids.get(q.pid) ?? []) if (k.startMs >= q.startMs - 1000) { out.push(k); stack.push(k); } } return out; };
+  const serves = (p) => listening ? [p, ...descendants(p)].some((q) => listening.has(q.pid)) : true;
   const finishedRunner = new Map();
   for (const p of procs) {
     // Matched on the command line as written (case and slashes kept), so the folder check works on every system.
@@ -104,17 +110,28 @@ export function classify(procs, ctx) {
     const keep = (why) => out.push({ ...row, verdict: "keep", why });
     const safe = (why, rule) => out.push({ ...row, verdict: age >= minAge ? "safe" : "keep", rule, why: age >= minAge ? why : `${why}, but younger than ${cfg.minAgeMin} min` });
     if (p.pid === ctx.selfPid) { keep("this server"); continue; }
-    if (SESSION_APPS.test(n) || allow.some((a) => n.startsWith(a))) { keep("a system, Docker, browser or app process"); continue; }
+    // A finished job's runner, and what it started up to the first other app: a hung `claude -p` of a finished job is the usual load.
+    const frIdx = chain.findIndex((x) => x.alive && finishedRunner.has(x.pid));
+    const fromRunner = frIdx >= 0 && !chain.slice(0, frIdx).some((x) => SESSION_APPS.test(base(x.name)) && !/^claude$/.test(base(x.name)));
+    const isProtected = protect.some((w) => c.includes(w));
+    if (SESSION_APPS.test(n) && !(fromRunner && /^claude$/.test(n)) || allow.some((a) => n.startsWith(a))) { keep("a system, Docker, browser or app process"); continue; }
     if (tracked.has(p.pid) || chain.some((x) => x.alive && tracked.has(x.pid))) { keep("part of a running job"); continue; }
+    if (finishedRunner.has(p.pid) || (fromRunner && !isProtected)) {
+      if (serves(p)) { keep("from a finished job, but it serves a port (or ports cannot be checked)"); continue; }
+      safe(finishedRunner.has(p.pid) ? `builder runner of a finished job (${finishedRunner.get(p.pid)})` : `started by the runner of a finished job (${finishedRunner.get(chain[frIdx].pid)})`, "finished-runner"); continue;
+    }
     const nearApp = chain.find((x) => SESSION_APPS.test(base(x.name)));
     if (nearApp?.alive) { keep(`started by ${base(nearApp.name) === "explorer" ? "you (Explorer)" : `an open ${base(nearApp.name)} app or session`}`); continue; }
-    if (finishedRunner.has(p.pid)) { safe(`builder runner of a finished job (${finishedRunner.get(p.pid)})`, "finished-runner"); continue; }
-    const fr = chain.find((x) => finishedRunner.has(x.pid));
-    if (fr) { safe(`started by the runner of a finished job (${finishedRunner.get(fr.pid)})`, "finished-runner"); continue; }
-    if (protect.some((w) => c.includes(w))) { keep("a Pitwall script or a protected command line"); continue; }
-    if (nearApp && SESSION_LEFT.test(base(nearApp.name)) && HELPERS.test(n)) { safe(`left over: the ${base(nearApp.name)} session that started it has closed`, "closed-session"); continue; }
+    if (isProtected) { keep("a Pitwall script or a protected command line"); continue; }
+    if (nearApp && SESSION_LEFT.test(base(nearApp.name)) && HELPERS.test(n)) {
+      if (serves(p)) { keep(listening ? "its session closed, but it (or what it started) serves a port: maybe a dev server" : "its session closed, but its ports cannot be checked"); continue; }
+      if (descendants(p).some((q) => protect.some((w) => norm(q.cmd).includes(w)))) { keep("its session closed, but what it started is protected"); continue; }
+      if (ctx.now - (nearApp.last ?? ctx.now) < minAge) { keep(`its ${base(nearApp.name)} session closed less than ${cfg.minAgeMin} min ago`); continue; }
+      safe(`left over: the ${base(nearApp.name)} session that started it has closed`, "closed-session"); continue;
+    }
     if (!heavy) continue;
-    out.push({ ...row, verdict: ctx.busy ? "ask" : "keep", why: ctx.busy ? "heavy and on no list" : "heavy and on no list, but the PC is not busy", chain: chain.slice(0, 6).map((x) => ({ pid: x.pid, name: x.name, alive: x.alive, cmd: String(x.cmd ?? "").slice(0, 200) })) });
+    const old = age >= minAge;
+    out.push({ ...row, verdict: ctx.busy && old ? "ask" : "keep", why: !old ? `heavy and on no list, but younger than ${cfg.minAgeMin} min` : ctx.busy ? "heavy and on no list" : "heavy and on no list, but the PC is not busy", chain: chain.slice(0, 6).map((x) => ({ pid: x.pid, name: x.name, alive: x.alive, cmd: String(x.cmd ?? "").slice(0, 200) })) });
   }
   return out;
 }
@@ -160,31 +177,53 @@ export function claudeAsk(prompt, model) {
 }
 // The cheap model first; the strong one only when it is unsure. No answer is "unsure": never a stop.
 export async function judge(r, { load, jobs, ask = claudeAsk, cache = {}, now = Date.now(), model = "haiku", strongModel = "opus" } = {}) {
-  const sig = signature(r), hit = cache[sig];
-  if (hit && now - hit.at < 24 * 3600_000) return { ...hit, cached: true };
+  // A saved answer is reused only for keep; a stop always needs a fresh "safe" for this process and its parents.
+  const sig = `${signature(r)}<${(r.chain ?? []).map((x) => `${base(x.name)}:${x.alive ? 1 : 0}`).join(">")}`, hit = cache[sig];
+  if (hit && hit.verdict === "keep" && now - hit.at < 24 * 3600_000) return { ...hit, cached: true };
   const prompt = judgePrompt(r, load, jobs);
   let v = parseVerdict(await ask(prompt, model)), used = model;
   if (!v || v.verdict === "unsure") { const v2 = parseVerdict(await ask(prompt, strongModel)); if (v2) { v = v2; used = strongModel; } }
   const res = v ? { verdict: v.verdict, why: v.why, model: used, at: now } : { verdict: "unsure", why: "the model gave no answer", model: null, at: now };
-  if (v) cache[sig] = res;
+  if (v && v.verdict === "keep") cache[sig] = res;
   return res;
 }
 
 // ---- the process list with CPU time and memory -----------------------------------------------------------------
-const WIN_PS = "$ErrorActionPreference='SilentlyContinue'; @(Get-CimInstance Win32_Process | ForEach-Object { if ($_.CreationDate) { $c = $_.CommandLine; if ($c -and $c.Length -gt 400) { $c = $c.Substring(0,400) }; [pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; c=$c; s=([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(); k=([double]$_.KernelModeTime + [double]$_.UserModeTime); m=[int64]$_.WorkingSetSize } } }) | ConvertTo-Json -Compress";
+const WIN_PS = "$ErrorActionPreference='SilentlyContinue'; $l = $null; try { $l = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique) } catch {}; $p = @(Get-CimInstance Win32_Process | ForEach-Object { if ($_.CreationDate) { $c = $_.CommandLine; if ($c -and $c.Length -gt 400) { $c = $c.Substring(0,400) }; [pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; c=$c; s=([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(); k=([double]$_.KernelModeTime + [double]$_.UserModeTime); m=[int64]$_.WorkingSetSize } } }); @{ procs = $p; listen = $l } | ConvertTo-Json -Compress -Depth 4";
 export function cpuTime(t) { const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(String(t).trim()); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + +m[3] * 60 + +m[4] : 0; }
-export function parsePs(text, now = Date.now()) {
-  return String(text).split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s?(.*)$/.exec(l)).filter(Boolean)
-    .map((m) => ({ pid: +m[1], ppid: +m[2], startMs: now - +m[3] * 1000, cpuSec: cpuTime(m[4]), memMB: Math.round(+m[5] / 1024), name: m[6].split("/").pop(), cmd: `${m[6]} ${m[7]}`.trim() }));
+// `ps -eo pid=,ppid=,lstart=,time=,rss=,args=` (Linux and macOS). lstart is the absolute start ("Mon Dec 21 10:00:00 2026"), so
+// the same process keeps the same start time between passes.
+export function parsePs(text) {
+  return String(text).split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})\s+(\S+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
+    .map((m) => ({ pid: +m[1], ppid: +m[2], startMs: Date.parse(`${m[3]} ${m[4]}, ${m[6]} ${m[5]}`), cpuSec: cpuTime(m[7]), memMB: Math.round(+m[8] / 1024), name: m[9].trim().split(/\s+/)[0].split("/").pop(), cmd: m[9].trim() }))
+    .filter((p) => Number.isFinite(p.startMs));
+}
+// Process ids that listen on a TCP port, or null when that cannot be read.
+export function parseListen(text, platform = process.platform) {
+  const out = new Set();
+  if (platform === "darwin") { for (const l of String(text).split("\n")) if (/^p\d+$/.test(l.trim())) out.add(+l.trim().slice(1)); }
+  else for (const m of String(text).matchAll(/pid=(\d+)/g)) out.add(+m[1]);
+  return [...out];
+}
+function listListening(timeout = 30_000) {
+  return new Promise((resolve) => {
+    const [cmd, args] = process.platform === "darwin" ? ["lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fp"]] : ["ss", ["-ltnpH"]];
+    execFile(cmd, args, { encoding: "utf8", timeout, windowsHide: true }, (err, out) => resolve(err ? null : parseListen(out)));
+  });
 }
 export function listProcs(timeout = 90_000) {
   return new Promise((resolve) => {
     const win = process.platform === "win32";
-    const [cmd, args] = win ? ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WIN_PS]] : ["ps", ["-eo", "pid=,ppid=,etimes=,time=,rss=,comm=,args="]];
-    execFile(cmd, args, { encoding: "utf8", timeout, windowsHide: true, maxBuffer: 50_000_000 }, (err, out) => {
+    const [cmd, args] = win ? ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WIN_PS]] : ["ps", ["-eo", "pid=,ppid=,lstart=,time=,rss=,args="]];
+    execFile(cmd, args, { encoding: "utf8", timeout, windowsHide: true, maxBuffer: 50_000_000, env: { ...process.env, LC_ALL: "C" } }, async (err, out) => {
       if (err) return resolve(null);
-      if (!win) return resolve(parsePs(out));
-      try { const d = JSON.parse(out); resolve((Array.isArray(d) ? d : [d]).map((x) => ({ pid: x.p, ppid: x.pp, name: x.n, cmd: x.c, startMs: x.s, cpuSec: x.k / 1e7, memMB: Math.round((x.m || 0) / 1048576) }))); } catch { resolve(null); }
+      if (!win) { const procs = parsePs(out); procs.listening = await listListening(); return resolve(procs); }
+      try {
+        const d = JSON.parse(out), list = Array.isArray(d.procs) ? d.procs : d.procs ? [d.procs] : [];
+        const procs = list.map((x) => ({ pid: x.p, ppid: x.pp, name: x.n, cmd: x.c, startMs: x.s, cpuSec: x.k / 1e7, memMB: Math.round((x.m || 0) / 1048576) }));
+        procs.listening = d.listen == null ? null : (Array.isArray(d.listen) ? d.listen : [d.listen]).map(Number);
+        resolve(procs);
+      } catch { resolve(null); }
     });
   });
 }
@@ -212,7 +251,8 @@ export function jobsFrom(files) {
   for (const f of files) {
     const s = readJson(f, null);
     if (!s || typeof s !== "object") continue;
-    for (const [k, v] of Object.entries(s)) if (v && typeof v === "object" && !Array.isArray(v) && (Number.isInteger(v.pid) || typeof v.runDir === "string")) {
+    const entries = Object.entries(s).flatMap(([k, v]) => Array.isArray(v) ? v.map((x, i) => [`${k}${i + 1}`, x]) : [[k, v]]); // parallel jobs sit in arrays
+    for (const [k, v] of entries) if (v && typeof v === "object" && !Array.isArray(v) && (Number.isInteger(v.pid) || typeof v.runDir === "string")) {
       if (Number.isInteger(v.pid)) pids.push(v.pid);
       if (v.runDir) dirs.push(v.runDir);
       names.push(`${k} ${v.kind ?? ""} ${v.target ?? ""}`.trim());
@@ -236,13 +276,14 @@ export async function tick(cfg, { log = () => {}, list = listProcs, ask = claude
   load.memUsedPct = Math.round((1 - freemem() / totalmem()) * 1000) / 10;
   const jobs = jobsFrom([join(dataDir, "state.json"), ...s.stateFiles]);
   const busy = load.cpuPct >= s.busyPercent;
-  const rows = classify(procs, { now, selfPid: process.pid, tracked: jobs.pids, liveRunDirs: jobs.dirs, finished: (d) => existsSync(join(d, "result.json")), busy, cfg: s, protect: s.protect, seen, cores });
-  const before = new Set(st.pending ?? []);
-  const toStop = rows.filter((r) => r.verdict === "safe" && before.has(key(r))).map((r) => ({ ...r, by: "rule" }));
+  const rows = classify(procs, { now, selfPid: process.pid, tracked: jobs.pids, liveRunDirs: jobs.dirs, finished: (d) => existsSync(join(d, "result.json")), busy, cfg: s, protect: s.protect, seen, cores, listening: procs.listening ?? null });
+  // Pending keys carry their verdict: SAFE (or ASK) on two passes in a row, never ask then safe.
+  const vkey = (r) => `${r.verdict === "ask" ? "a" : "s"}:${key(r)}`, before = new Set(st.pending ?? []);
+  const toStop = rows.filter((r) => r.verdict === "safe" && before.has(vkey(r))).map((r) => ({ ...r, by: "rule" }));
   const judged = [];
   if (s.askModel) {
     st.cache ??= {};
-    for (const r of rows.filter((x) => x.verdict === "ask" && before.has(key(x))).slice(0, 3)) {
+    for (const r of rows.filter((x) => x.verdict === "ask" && before.has(vkey(x))).slice(0, 3)) {
       const v = await judge(r, { load, jobs: jobs.names.join(", "), ask, cache: st.cache, now, model: s.model, strongModel: s.strongModel });
       judged.push({ pid: r.pid, name: r.name, verdict: v.verdict, why: v.why, model: v.model });
       if (v.verdict === "safe") toStop.push({ ...r, by: v.model, rule: "model", why: `${v.model} judged it safe: ${v.why}` });
@@ -260,7 +301,7 @@ export async function tick(cfg, { log = () => {}, list = listProcs, ask = claude
   for (const p of procs) if (p.cpuSec != null) samples[key(p)] = st.samples?.[key(p)] && now - st.samples[key(p)].t < 2 * 60_000 ? st.samples[key(p)] : { t: now, cpu: p.cpuSec };
   for (const p of procs) seen[p.pid] = { ppid: p.ppid, name: p.name, startMs: p.startMs, cmd: String(p.cmd ?? "").slice(0, 160), last: now };
   const out = { at: new Date(now).toISOString(), live: s.live, load, busy, judged, wouldStop: rows.filter((r) => r.verdict === "safe").map((r) => ({ pid: r.pid, name: r.name, owner: r.owner, why: r.why })),
-    stopped: [...stopped.filter((e) => e.done), ...(st.stopped ?? [])].slice(0, 50), samples, seen, cache: st.cache ?? {}, pending: rows.filter((r) => r.verdict === "safe" || r.verdict === "ask").map(key) };
+    stopped: [...stopped.filter((e) => e.done), ...(st.stopped ?? [])].slice(0, 50), samples, seen, cache: st.cache ?? {}, pending: rows.filter((r) => r.verdict === "safe" || r.verdict === "ask").map(vkey) };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(out));
   if (stopped.some((e) => e.done)) try { appendFileSync(file.replace(/\.json$/, ".jsonl"), stopped.filter((e) => e.done).map((e) => JSON.stringify(e)).join("\n") + "\n"); } catch {}
