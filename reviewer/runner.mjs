@@ -13,7 +13,7 @@ import { killCommandTree } from "../builder/common.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { parseRun } from "./plan.mjs";
-import { jobEnv } from "../core/usage-settings.mjs";
+import { jobEnv, teEnv } from "../core/usage-settings.mjs";
 import { teRan } from "../server/tokeneconomizer.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
 
@@ -65,6 +65,8 @@ function step({ name, command, args, stdin, logFile, minutes, silenceMinutes, cl
 
 const result = { startedAt: new Date().toISOString() };
 const cli = job.builder === "cli", logFile = join(runDir, "run.log");
+// TokenEconomizer on or off for this review (the switch and its holdout share), decided once: the job and its record agree.
+const TE = teEnv(), teRunEnv = { ...process.env, ...TE };
 async function primaryReview() {
   try {
     if (job.builder && !["claude", "cli"].includes(job.builder)) throw new Error("unknown provider execution kind");
@@ -85,7 +87,7 @@ async function primaryReview() {
     if (cli) {
       const invocation = providerInvocation(config, route, { promptFile, runDir, cwd: job.cwd });
       let output = "";
-      const primary = await step({ name: job.provider, command: invocation.file, args: invocation.args, stdin: invocation.stdin ? prompt : undefined, logFile, minutes: Math.min(job.minutes, invocation.timeoutMs / 60_000), silenceMinutes: job.silenceMinutes, cli: true, onOutput: (d) => { output = (output + d.toString()).slice(-400_000); } });
+      const primary = await step({ name: job.provider, command: invocation.file, args: invocation.args, stdin: invocation.stdin ? prompt : undefined, logFile, minutes: Math.min(job.minutes, invocation.timeoutMs / 60_000), silenceMinutes: job.silenceMinutes, cli: true, env: teRunEnv, onOutput: (d) => { output = (output + d.toString()).slice(-400_000); } });
       let answer = "";
       if (primary.reason === "ok") {
         try { const file = join(runDir, "primary.md"); if (statSync(file).size <= 400_000) answer = readFileSync(file, "utf8").trim(); } catch {}
@@ -96,7 +98,7 @@ async function primaryReview() {
       note(logFile, { type: "result", is_error: primary.reason !== "ok" || !answer, result: answer });
       return primary;
     }
-    const env = { ...process.env, ...jobEnv(job.model, job.size) };
+    const env = { ...process.env, ...jobEnv(job.model, job.size, undefined, TE) };
     if (provider?.configDir) env.CLAUDE_CONFIG_DIR = provider.configDir;
     if (provider?.tokenEnv && process.env[provider.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[provider.tokenEnv];
     const reviewTools = config?.providers ? provider.reviewAllowedTools ?? [] : [];
@@ -114,7 +116,7 @@ async function primaryReview() {
 }
 const primary = await primaryReview();
 const agent = cli ? job.provider ?? null : "claude";
-recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted,provider:agent,te:teRan(logFile, agent)});
+recordRun({repo:job.repo,kind:"review",model:job.model,logFile,ok:primary.code===0,assisted:!!job.assisted,provider:agent,te:teRan(logFile, agent, { env: teRunEnv })});
 result.primary = primary;
 if (!cli) result.claude = primary;
 if (primary.reason === "ok" && job.codex) {

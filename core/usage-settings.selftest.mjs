@@ -24,6 +24,13 @@ check("5 defaults resets only these keys and keeps a copy", (() => { const gone 
 const d = { "jobs.advisor": "critical", "jobs.pinSubagents": true };
 check("6 job env: no advisor outside critical work, subagents on the job's model", (() => { const a = U.jobEnv("sonnet", "light", d), b = U.jobEnv("opus", "critical", d), c = U.jobEnv("opus", "light", { ...d, "jobs.advisor": "always", "jobs.pinSubagents": false }); return a.CLAUDE_CODE_DISABLE_ADVISOR_TOOL === "1" && a.CLAUDE_CODE_SUBAGENT_MODEL === "sonnet" && !b.CLAUDE_CODE_DISABLE_ADVISOR_TOOL && !c.CLAUDE_CODE_DISABLE_ADVISOR_TOOL && !c.CLAUDE_CODE_SUBAGENT_MODEL; })());
 check("6b TokenEconomizer off for jobs: TE_DISABLE=1; on: nothing added", U.jobEnv("opus", "light", { ...d, "jobs.tokenEconomizer": false }).TE_DISABLE === "1" && !U.jobEnv("opus", "light", { ...d, "jobs.tokenEconomizer": true }).TE_DISABLE);
+check("6c holdout: the share of jobs without TokenEconomizer runs with TE_DISABLE=1, the rest without it, 0 keeps it in every job, off wins",
+  U.teEnv({ ...d, "jobs.tokenEconomizer": true, "jobs.tokenEconomizerHoldout": 20 }, () => 0.1).TE_DISABLE === "1"
+  && !U.teEnv({ ...d, "jobs.tokenEconomizer": true, "jobs.tokenEconomizerHoldout": 20 }, () => 0.5).TE_DISABLE
+  && !U.teEnv({ ...d, "jobs.tokenEconomizer": true, "jobs.tokenEconomizerHoldout": 0 }, () => 0).TE_DISABLE
+  && U.teEnv({ ...d, "jobs.tokenEconomizer": false, "jobs.tokenEconomizerHoldout": 0 }, () => 0.99).TE_DISABLE === "1");
+check("6d one decision per job: jobEnv uses the answer it is given", U.jobEnv("opus", "light", { ...d, "jobs.tokenEconomizer": true }, { TE_DISABLE: "1" }).TE_DISABLE === "1" && !U.jobEnv("opus", "light", { ...d, "jobs.tokenEconomizer": true }, {}).TE_DISABLE);
+check("6e holdout defaults to 20%, shows only while TokenEconomizer is on, and refuses more than 50", U.usageValues()["jobs.tokenEconomizerHoldout"] === 20 && U.USAGE_CATALOG.find((r) => r.key === "jobs.tokenEconomizerHoldout").showWhen.key === "jobs.tokenEconomizer" && refused("jobs.tokenEconomizerHoldout", "60"));
 check("7 the builder's busy marker: set, read back, cleared", (() => { U.markBuilderBusy({ kind: "build", target: 12 }); const on = U.builderBusy(); U.markBuilderBusy(null); return on?.kind === "build" && on.target === "12" && U.builderBusy() === null; })());
 check("8 an old busy marker counts as idle", (() => { writeFileSync(U.builderBusyFile(), JSON.stringify({ kind: "fix", at: new Date(Date.now() - 20 * 60_000).toISOString() })); return U.builderBusy() === null; })());
 const cfg = { codex: { enabled: true, weekCap: 90 } };

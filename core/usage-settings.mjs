@@ -24,6 +24,9 @@ export const USAGE_CATALOG = [
     help: "Claude Code's advisor tool sends the whole conversation to a stronger model on every call, without the prompt cache, so it costs a lot in long unattended jobs. Critical work only: builds, fixes and reviews on the critical lane keep it; every other background job runs without it." },
   { key: "jobs.tokenEconomizer", section: SECTION, type: "bool", default: true, label: "Use TokenEconomizer in background jobs",
     help: "When Microsoft's TokenEconomizer plugin is installed (AI efficiency on the Limits page), the jobs Pitwall starts use it like your own sessions do; prune proposals stay proposals. Off: jobs run with TE_DISABLE=1. It was tested with Claude Code 2.1.300 to 2.1.329 and fails open, so a newer Claude Code only loses its help." },
+  { key: "jobs.tokenEconomizerHoldout", section: SECTION, type: "num", default: 20, min: 0, max: 50, unit: "%", label: "Jobs that run without TokenEconomizer, to compare",
+    showWhen: { key: "jobs.tokenEconomizer", is: [true] },
+    help: "While TokenEconomizer is on, this share of background jobs, picked at random, runs without it (TE_DISABLE=1). AI efficiency on the Limits page then has runs with and without it for each job kind, so you can see whether it saves anything. 0: every job uses it." },
   { key: "jobs.pinSubagents", section: SECTION, type: "bool", default: true, label: "Subagents use the job's model",
     help: "Agents a background job starts (checks, cross-checks, challenges) run on the model the router picked for the job, never a stronger one." },
 ];
@@ -52,13 +55,22 @@ export function usageConfig(file) {
   for (const [k, v] of Object.entries(s)) if (k.startsWith("allowance.")) allowance[k.slice(10)] = v;
   return { allowance, ...("route.buildsFirst" in s ? { buildsFirst: s["route.buildsFirst"] } : {}) };
 }
-// The environment a background Claude job adds (jobs.advisor, jobs.pinSubagents). size: the job's lane.
-export function jobEnv(model, size, values = usageValues()) {
+// TokenEconomizer for one job, on every provider: off when the switch is off, and off in the holdout share of jobs
+// while it is on (jobs.tokenEconomizerHoldout), so the AI efficiency records hold runs without it to compare with.
+// Decide it once per job and pass the same result to jobEnv and to the run's record.
+export function teEnv(values = usageValues(), rand = Math.random) {
+  if (values["jobs.tokenEconomizer"] === false) return { TE_DISABLE: "1" };
+  const share = Number(values["jobs.tokenEconomizerHoldout"] ?? 0);
+  return share > 0 && rand() * 100 < share ? { TE_DISABLE: "1" } : {};
+}
+
+// The environment a background Claude job adds (jobs.advisor, jobs.pinSubagents, TokenEconomizer). size: the job's lane.
+export function jobEnv(model, size, values = usageValues(), te = teEnv(values)) {
   const env = {};
   const adv = values["jobs.advisor"];
   if (adv === "never" || (adv !== "always" && size !== "critical")) env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL = "1";
   if (values["jobs.pinSubagents"] !== false && model) env.CLAUDE_CODE_SUBAGENT_MODEL = String(model);
-  if (values["jobs.tokenEconomizer"] === false) env.TE_DISABLE = "1";
+  if (te?.TE_DISABLE === "1") env.TE_DISABLE = "1";
   return env;
 }
 

@@ -11,7 +11,7 @@ import { noPushEnv } from "./jobkit.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation, providersFor } from "../core/providers.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
-import { jobEnv } from "../core/usage-settings.mjs";
+import { jobEnv, teEnv } from "../core/usage-settings.mjs";
 import { teRan } from "../server/tokeneconomizer.mjs";
 
 const [promptFile, logFile, model, cwd, requestedBuilder = "claude", kind, size, providerId, pushMode, repo, assistance] = process.argv.slice(2);
@@ -35,9 +35,11 @@ function findOnWindows(cmd) {
   return null;
 }
 const quote = (a) => (/^[\w@+=:,./\-]+$/.test(a) ? a : `"${String(a).replace(/"/g, '""')}"`);
+// TokenEconomizer on or off for this job (the switch and its holdout share), decided once: the job and its record agree.
+const TE = teEnv();
 function launch() {
   if (!["claude", "cli"].includes(builder)) throw new Error("unknown provider execution kind");
-  const opts = { cwd: cwd || process.cwd(), windowsHide: true, env: { ...process.env }, shell: false };
+  const opts = { cwd: cwd || process.cwd(), windowsHide: true, env: { ...process.env, ...TE }, shell: false };
   // checkedBy: only the job's own process refuses pushes; this runner's env (and the tick it starts next) stays clean.
   if (pushMode === "nopush") Object.assign(opts.env, noPushEnv(opts.env));
   const config = provider || builder === "cli" ? loadRouteConfig() : null;
@@ -56,7 +58,7 @@ function launch() {
     if (/\.(cmd|bat)$/i.test(file)) throw new Error("provider batch shims require a shell; configure node and the CLI's script or a native executable");
     return { child: spawn(file, invocation.args, opts), stdin: invocation.stdin, timeoutMs: Math.min(invocation.timeoutMs, (c.caps.jobMinutes[kind] ?? 60) * 60_000) };
   }
-  Object.assign(opts.env, jobEnv(model, size));
+  Object.assign(opts.env, jobEnv(model, size, undefined, TE));
   if (selected?.configDir) opts.env.CLAUDE_CONFIG_DIR = selected.configDir;
   if (selected?.tokenEnv && process.env[selected.tokenEnv]) opts.env.CLAUDE_CODE_OAUTH_TOKEN = process.env[selected.tokenEnv];
   if (process.platform !== "win32") return { child: spawn(c.claudeCommand, args, opts), stdin: true };
@@ -77,7 +79,7 @@ function finish(code) {
   if (builder === "cli") logLine({ type: "result", is_error: code !== 0 });
   logLine({ type: "runner_exit", code });
   const agent = builder === "cli" ? provider || null : "claude";
-  recordRun({repo,kind,model,logFile,ok:code===0,assisted:assistance==="assisted",provider:agent,te:teRan(logFile, agent)});
+  recordRun({repo,kind,model,logFile,ok:code===0,assisted:assistance==="assisted",provider:agent,te:teRan(logFile, agent, { env: { ...process.env, ...TE } })});
   // A new tick right away instead of waiting for the scheduler (tick.mjs has its own lock, so a double start just exits).
   try { spawn(process.execPath, [join(HERE, "tick.mjs")], { detached: true, stdio: "ignore", windowsHide: true, env: process.env }).unref(); } catch {}
   setTimeout(() => process.exit(0), 500);

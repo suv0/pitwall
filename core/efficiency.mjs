@@ -82,10 +82,12 @@ export function analyze(log) {
     passed:[...passed].filter(t=>!failed.has(t)), failed:[...failed]};
 }
 
+export const KEEP_RUNS=2000;
 function history(dir,prune=false) {
   const root=join(dir,"efficiency-runs");
   const files=readdirSync(root).filter(f=>/^\d{13}-[a-f0-9]{24}\.json$/.test(f)).sort().reverse();
-  const valid=files.filter(f=>Number(f.slice(0,13))>=Date.now()-30*86400000).slice(0,200);
+  // 30 days, up to 2000 runs: about 70 jobs a day filled the old 200 in three days, too short to compare a week.
+  const valid=files.filter(f=>Number(f.slice(0,13))>=Date.now()-30*86400000).slice(0,KEEP_RUNS);
   if(prune) {
     for(const f of files.slice(valid.length)) try { unlinkSync(join(root,f)); } catch {}
     return;
