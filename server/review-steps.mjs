@@ -23,10 +23,11 @@ export const LABELS = {
   post: "Posting the review",
 };
 
+const STARTS = /\b(ready|facts|ask|codex-draft|shoot|compare|post|record|held)\.mjs\b|stack\.mjs"? (up|release)|(^|[;&|(]|\n)\s*(\w+=\S*\s+)*(pnpm|npx|vitest|jest|tsc)\b/m;
 const NO_USUAL = new Set(["models", "agents", "start"]);
 
 const STAGES = [
-  ["wait", /\bwait\.mjs\b|^\s*sleep\b/],
+  ["wait", /\bwait\.mjs\b|^\s*sleep\b/m],
   ["setup", /\bready\.mjs\b/],
   ["facts", /\bfacts\.mjs\b/],
   ["models", /other-models\/ask\.mjs|\bask\.mjs"? |codex-draft\.mjs/],
@@ -45,7 +46,10 @@ export function stageOf(name, input) {
   if (["Read", "Grep", "Glob"].includes(name)) return /allchrono-docs|design\.md|[\\/]docs[\\/]/.test(String(input?.file_path ?? input?.path ?? "")) ? "docs" : "reading";
   if (name !== "Bash") return null;
   const cmd = String(input?.command ?? "");
-  return STAGES.find(([, re]) => re.test(cmd))?.[0] ?? null;
+  const stage = STAGES.find(([key, re]) => key !== "wait" && re.test(cmd))?.[0] ?? null;
+  // a wait names the logs it waits on (tsc.log, codex.log): it is a wait unless the same command also starts real work
+  if (STAGES[0][1].test(cmd) && !STARTS.test(cmd)) return "wait";
+  return stage;
 }
 
 const at = (e) => { const t = Date.parse(e.timestamp ?? e.written_at ?? ""); return Number.isFinite(t) ? t : null; };
@@ -122,7 +126,7 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
     const known = fg.length > 0 || bgOpen.length < bg.length || going;
     out.push({ key: s.key, label: s.label,
       state: fgOpen && going ? "running" : bgOpen.length && going ? "background" : fgOpen && !finished ? "stopped" : "done",
-      someFailed: s.calls.some((c) => c.failed), sec: known ? Math.round(ms / 1000) : null,
+      someFailed: s.calls.some((c) => c.failed), endUnseen: going && !fgOpen && bgOpen.length > 0 && bgOpen.every((c) => c.detached), sinceSec: bgOpen.length ? Math.max(0, Math.round((now - Math.min(...bgOpen.map((c) => c.start))) / 1000)) : null, sec: known ? Math.round(ms / 1000) : null,
       startedSec: s.firstAt && t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 && s.calls.length ? Math.round((Math.max(...s.calls.map((c) => c.start)) - t0) / 1000) : 0,
       // timings.jsonl counts foreground tool time only, so a step with background work has no fair usual time
       fg: fg.length > 0, usualSec: !bg.length && !NO_USUAL.has(s.key) && Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
