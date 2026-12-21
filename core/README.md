@@ -164,7 +164,7 @@ Usage values are fractions from 0 to 1, reset times are epoch milliseconds, and 
 
 A routed builder with explicit providers remembers an actual quota rejection until one minute past the reported reset, even if the cached meter says there is room. The other providers remain eligible. A fixed pick still waits unless fallback is enabled, and a queued check waits for its named checker. A legacy pause without an account holds all Claude accounts, not the CLI peers. Manual pauses, GitHub limits and router-off behavior stay separate.
 
-`caps` sets percentage limits (`fiveHour`, `week`, optional `byModel`), and `reserve` can preserve room on an account for your own sessions. `staleMinutes` limits reading age. Weekly pacing spreads remaining allowance toward a target at reset and can prefer a provider whose allowance would expire unused. It does not change the job's required tier or tools.
+`caps` sets percentage limits (`fiveHour`, `week`, optional `byModel`), and `reserve` can preserve room on an account for your own sessions. `staleMinutes` limits reading age: peer providers and the other builder ignore an older reading. On the default Claude route an older reading is late: it still decides up to `lateMinutes` (default 720), but leaves out the `reserve` account, whose use by your own sessions it cannot see. Weekly pacing spreads remaining allowance toward a target at reset and can prefer a provider whose allowance would expire unused. It does not change the job's required tier or tools.
 
 ## CLI execution
 
