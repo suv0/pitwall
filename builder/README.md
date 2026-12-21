@@ -279,7 +279,7 @@ An approved PR should not wait behind builds. Give it one more clone of its own:
 "parallel": { "maxJobs": 2, "checkouts": ["~/work/your-repo-builder-2"], "mergeLane": { "enabled": true, "checkout": "~/work/your-repo-builder-merge" } }
 ```
 
-The lane takes only fixes of PRs that someone in `trustedAuthors` approved (their last review says APPROVED) and that carry no `blockedLabels` label: review notes, open threads, red checks, conflicts. It sits outside `maxJobs`, so it starts even while every other clone is busy, and it goes before new builds, one start per check. It never merges: once the PR is aligned, the next check merges it through the usual merge gate (approval on the head, green checks, no open thread, holds and docs-first waits). `"enabled": false`, or no `checkout`, turns it off.
+The lane takes only fixes of PRs that someone in `trustedAuthors` approved (their last review says APPROVED) and that carry no `blockedLabels` label: review notes, open threads, red checks, conflicts. It sits outside `maxJobs`, so it starts even while every other clone is busy, and it goes before new builds, one start per check. Its job works the PR out like any fix (the reviewer's point, the root cause of a red check or a conflict) on the model the router picks. When the right fix is large or needs your decision, it stops, adds your first `blockedLabels` label and raises a card instead. It never merges: once the PR is aligned, the next check merges it through the usual merge gate (approval on the head, green checks, no open thread, holds and docs-first waits). `"enabled": false`, or no `checkout`, turns it off.
 
 ## Decision briefs for held issues
 
