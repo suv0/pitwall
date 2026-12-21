@@ -3229,12 +3229,14 @@ function priCtl(repo, n, row) {
 const AN = { list: null, err: "", busy: false, at: 0, open: new Set(), awareOpen: false, detail: new Map(), redo: new Map() };
 const AN_CLASS = { technical: ["ok", "Technical only"], business: ["warn", "Business call"], product: ["warn", "Product call"], "high-risk": ["bad", "High risk"], unclear: ["warn", "Unclear"] };
 const AN_STILL = { yes: "Still true today", no: "No longer true", partly: "Partly true today" };
+// Only while the Analysis tab is really on screen: the panel exists, is not hidden, and its page is the one shown.
+const anVisible = () => { const tp = $("tp-builder-analysis"); return !!tp && !tp.hidden && tp.offsetParent !== null; };
 function analysisCard() {
   const a = S?.issueAnalysis, card = $("anCard"); card.hidden = !a;
   if (!a) return;
   const c = a.counts, n = c ? Object.values(c).reduce((x, y) => x + y, 0) : 0;
   $("anNote").textContent = !a.on ? "off in Settings" : c ? `${a.analysed} of ${plural(n, "issue")} analysed${a.running ? " · working" : a.paused ? " · waiting" : ""}` : "first screen not done yet";
-  if (!$("tp-builder-analysis")?.hidden && Date.now() - AN.at > 60_000 && !AN.busy) anLoad();
+  if (anVisible() && Date.now() - AN.at > 60_000 && !AN.busy) anLoad();
 }
 async function anLoad() {
   AN.busy = true; AN.at = Date.now();
@@ -3321,7 +3323,7 @@ function anWatch(key) {
   const step = async () => {
     try {
       const r = await callDo("analysis-get", [key]), d = r.ok ? JSON.parse(r.output) : null;
-      if (d?.ok && (d.current?.at ?? null) !== before) { AN.detail.set(key, d); AN.redo.delete(key); anDraw(); anLoad(); return; }
+      if (d?.ok && (d.current?.at ?? null) !== before) { AN.detail.set(key, d); AN.redo.delete(key); anDraw(); if (anVisible()) anLoad(); return; }
     } catch {}
     if (Date.now() < end) setTimeout(step, 20_000); else { AN.redo.delete(key); anDraw(); }
   };
