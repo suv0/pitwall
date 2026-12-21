@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
-import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
+import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const checks = [];
@@ -18,6 +18,13 @@ let t = 0;
 const fake = () => { t += 1; return [{ times: { user: 100 * t, nice: 0, sys: 0, idle: 300 * t, irq: 0 } }]; };
 check("W5 the CPU is the busy share of the sampled window", cpuPct(1, fake) === 25 && cpuPct(1, () => { throw Error("no"); }) === null);
 check("W6 a running build owns its issue and the PR it opens", ownedByBuild([{ target: 5 }], 9, { issue: 5 }) && ownedByBuild([{ target: 5 }], 9, { branch: "feat/issue-5" }) && !ownedByBuild([{ target: 5 }], 9, { branch: "feat/issue-55" }));
+
+const lc = { checkout: "a", parallel: { maxJobs: 3, checkouts: ["b"], mergeLane: { enabled: true, checkout: "m" } } };
+check("W7 the merge lane is one more slot after the clones, outside the cap; off unless enabled with a checkout", laneSlotOf(lc) === 2 && capOf(lc) === 2 && laneCheckoutOf(lc) === "m" && laneSlotOf({ checkout: "a", parallel: { mergeLane: { checkout: "m" } } }) === null && laneSlotOf({ checkout: "a", parallel: { mergeLane: { enabled: true } } }) === null);
+const who = (a) => a.login !== "me", R = (login, state) => ({ author: { login }, state });
+check("W8 approved = someone else's last say is APPROVED", approvedByOthers([R("sam", "APPROVED")], who) && !approvedByOthers([R("me", "APPROVED")], who) && !approvedByOthers([R("sam", "APPROVED"), R("sam", "DISMISSED")], who) && approvedByOthers([R("kim", "CHANGES_REQUESTED"), R("sam", "APPROVED")], who));
+const lane = { on: true, approved: true };
+check("W9 the lane takes plain fixes of approved, unblocked PRs, one at a time", mergeLaneTakes({ kind: "fix" }, lane).ok && !mergeLaneTakes({ kind: "fix" }, { ...lane, approved: false }).ok && !mergeLaneTakes({ kind: "fix" }, { ...lane, blocked: true }).ok && !mergeLaneTakes({ kind: "fix" }, { ...lane, busy: true }).ok && !mergeLaneTakes({ kind: "fix" }, { ...lane, on: false }).ok && !mergeLaneTakes({ kind: "build" }, lane).ok && !mergeLaneTakes({ kind: "merge" }, lane).ok && !mergeLaneTakes({ kind: "fix", unstick: "x" }, lane).ok);
 
 // ---- the real tick ----
 const root = tempDir("workers-selftest"), data = join(root, "data"), cfgFile = join(root, "builder.config.json"), main = join(root, "main"), runDir = join(root, "run1");
@@ -55,6 +62,12 @@ check("T5 a PR whose committed fix waits for its check gets no other job", x.st.
 
 x = tick({ parallel: { maxJobs: 2, checkouts: [second], cpuPct: 100 }, state: { job: null, checks: [{ kind: "build", target: "7", checkout: second, madeBy: "p/m", checkBy: { provider: "p", model: "m" }, at: "2026-01-01T00:00:00Z" }] } });
 check("T6 a check runs in the clone that holds its commits, even when the first one is free", /parallel\.checkouts\[0\]/.test(x.st.waiting ?? "") && !x.st.job, { waiting: x.st.waiting, job: x.st.job });
+
+const laneDir = join(root, "lane-missing");
+x = tick({ parallel: { maxJobs: 1, mergeLane: { enabled: true, checkout: laneDir } } });
+check("T7 every slot busy, merge lane on: the tick still reads GitHub for an approved PR, and starts nothing else", x.r.code === 0 && x.calls.some((c) => c.startsWith("api graphql")) && x.st.job?.pid === process.pid && !x.st.more?.length, { waiting: x.st.waiting, calls: x.calls, err: x.r.err.slice(0, 400) });
+x = tick({ parallel: { maxJobs: 1, mergeLane: { enabled: false, checkout: laneDir } } });
+check("T8 merge lane off: a running job ends the tick before any GitHub call, as before", x.r.code === 0 && x.calls.length === 0, { calls: x.calls });
 
 // ---- the brain ----
 writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel: { checkouts: [second] } }));

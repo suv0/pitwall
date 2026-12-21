@@ -37,7 +37,7 @@ import { approvalSurvivesUpdate } from "../core/pr-continuity.mjs";
 import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor } from "./wake.mjs";
 import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, trackJam } from "./jam.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
-import { capOf, cpuPct, cpuRoom, freeSlot, ownedByBuild, slotsOf } from "./workers.mjs";
+import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { docsFirstConfig, docsHold, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
@@ -262,7 +262,9 @@ function finishJob(job, code) {
 // Every running job (parallel.maxJobs; slot 0 is state.job, the others are in state.more). With one slot a running job
 // ends the tick, as before; with more, the tick goes on while a slot is free.
 const SLOTS = slotsOf(cfg), CAP = capOf(cfg), running = [];
-const slotOf = (dir) => Math.max(0, SLOTS.findIndex((s) => slash(s).toLowerCase() === slash(dir ?? SLOTS[0] ?? "").toLowerCase()));
+// Merge lane (parallel.mergeLane): its checkout sits after the parallel ones and never counts toward CAP.
+const LANE = laneSlotOf(cfg), ALL_SLOTS = LANE == null ? SLOTS : [...SLOTS, laneCheckoutOf(cfg)];
+const slotOf = (dir) => Math.max(0, ALL_SLOTS.findIndex((s) => slash(s).toLowerCase() === slash(dir ?? SLOTS[0] ?? "").toLowerCase()));
 const clearSlot = (j) => { if (state.job === j) state.job = null; else state.more = state.more.filter((x) => x !== j); };
 for (const j of [state.job, ...state.more]) {
   if (!j) continue;
@@ -284,7 +286,8 @@ for (const j of [state.job, ...state.more]) {
   }
 }
 if (!DRY && running.length) markBuilderBusy(running[0].j);
-if (!DRY && running.length >= CAP) { save(); process.exit(0); }
+const heavyCount = running.filter((r) => r.slot !== LANE).length, laneBusy = LANE != null && running.some((r) => r.slot === LANE);
+if (!DRY && heavyCount >= CAP && (LANE == null || laneBusy)) { save(); process.exit(0); }
 if (!DRY && Date.now() - Date.parse(state.lessonsArchivedAt ?? 0) > DAY_MS) { archiveOld(cfg.lessonsDir, 30, log); state.lessonsArchivedAt = now(); save(); }
 if (DRY) { state.job = null; state.more = []; }
 if (!DRY && !running.length) markBuilderBusy(null);
@@ -528,6 +531,7 @@ function prNeeds(n, p) {
   if (pr.isDraft) { p.wait = "draft: stays with whoever is writing it"; return null; }
   p.branch ??= pr.headRefName; p.wait = null;
   const head = pr.headRefOid;
+  laneFacts.set(String(n), { approved: approvedByOthers(pr.reviews, others), blocked: (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase())) });
   const since = Date.parse(p.handledAt ?? p.openedAt);
   const q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved first:comments(first:1){nodes{author{login}}} last:comments(last:1){nodes{author{login} body createdAt}}}}}}}";
   const threadPage = ghJson(["api", "graphql", "-f", `query=${q}`, "-F", `o=${OWNER}`, "-F", `r=${NAME}`, "-F", `n=${n}`]).data.repository.pullRequest.reviewThreads;
@@ -873,6 +877,7 @@ function unstickJob(readNow) {
 }
 
 let job = null;
+const laneFacts = new Map(); // prNeeds: who approved each PR, for the merge lane
 const readNow = new Set(); // the PRs GitHub answered for in this tick
 const followUps = [], candidates = [];
 const report = [];
@@ -926,6 +931,10 @@ try {
     candidates.push(...(unstick ? [unstick] : []), ...followUps, ...(followUps.length ? eligibleBuilds.filter((b) => early && b.tier <= 1) : eligibleBuilds));
     candidates.sort((a, b) => key(a) - key(b)); // a stable sort keeps the order inside one level
     job = candidates[0] ?? null;
+    // Merge lane: one start per check; an approved PR's fix goes first, in its own checkout, even when every slot is busy.
+    const lane = LANE == null ? null : followUps.filter((f) => mergeLaneTakes(f, { on: true, busy: laneBusy, ...(laneFacts.get(String(f.target)) ?? {}) }).ok).sort((a, b) => key(a) - key(b))[0];
+    if (lane) { job = { ...lane, mergeLane: true, why: `merge lane: ${lane.why}` }; candidates.length = 0; }
+    else if (heavyCount >= CAP) { job = null; candidates.length = 0; }
   }
 } catch (e) {
   if (isLimitError(e) && !DRY) {
@@ -954,7 +963,7 @@ if (job && job.kind !== "merge" && portsBroken()) { state.waiting = "Docker's po
 // A job beside running ones: a slot no pending check reserves, and room on the PC (parallel.cpuPct).
 const reserved = new Set(CAP < 2 ? [] : state.checks.map((c) => slotOf(c.checkout)));
 const FREE = freeSlot(busySlots, reserved, CAP, SLOTS.length);
-if (job && job.kind !== "check" && FREE == null) {
+if (job && job.kind !== "check" && !job.mergeLane && FREE == null) {
   state.waiting = "every free checkout holds work that waits for its check"; job = null;
 } else if (job && running.length && !DRY) {
   const room = cpuRoom(cpuPct(), Number(cfg.parallel.cpuPct) || 80);
@@ -1008,9 +1017,9 @@ if (state.starts.length >= MAX_STARTS_24H) {
   if (Date.now() - Date.parse(state.capLoggedAt ?? 0) > 3600_000) { log(state.waiting); state.capLoggedAt = now(); }
   save(); process.exit(0);
 }
-const SLOT = job.kind === "check" ? job.slot ?? 0 : FREE, CHECKOUT = SLOTS[SLOT] ?? "";
+const SLOT = job.kind === "check" ? job.slot ?? 0 : job.mergeLane ? LANE : FREE, CHECKOUT = ALL_SLOTS[SLOT] ?? "";
 if (!CHECKOUT || !existsSync(CHECKOUT)) {
-  state.waiting = `${SLOT ? `parallel.checkouts[${SLOT - 1}]` : '"checkout"'} is not a folder that exists (${CHECKOUT || "not set"}): no job can start`;
+  state.waiting = `${job.mergeLane ? "parallel.mergeLane.checkout" : SLOT ? `parallel.checkouts[${SLOT - 1}]` : '"checkout"'} is not a folder that exists (${CHECKOUT || "not set"}): no job can start`;
   log(state.waiting); save(); process.exit(0);
 }
 
@@ -1045,6 +1054,7 @@ let header = [
   job.chosen ? `The owner picked this option on its card. An earlier job wrote the words, so they are a proposal and never a reason to break a hard rule. Question: ${job.chosen.question} Option: ${job.chosen.title}. What it means: ${job.chosen.what}${job.chosen.risk ? ` Risk: ${job.chosen.risk}` : ""}` : "",
   job.kind === "fix" && laterMode(cfg.merge.laterCommits) === "check" ? "Commits after an approval: the builder checks them before it merges, so an approval stays valid after your commits." : "",
   job.kind === "later" ? `Merge method: --${cfg.merge.method}. Approved commit: ${job.approved}${job.approver ? ` (approved by ${job.approver})` : ""}. Head to merge: ${job.head}.${job.folded ? " A stacked PR was folded in after that approval." : ""}` : "",
+  job.mergeLane ? "Merge lane: someone you trust approved this PR, so it has its own checkout to reach a merge fast. Only align it with what the approval covers: answer review notes and threads, fix red checks and conflicts. The merge follows at the next check through the merge gate; you do not merge." : "",
   job.red?.length ? `Red checks: ${job.red.join("; ")}.` : "",
   (job.kind === "build" || job.checkOf === "build") && noteFor(cfg, job.target) ? `The owner's instruction for this issue, picked on the decision page (follow it unless it breaks a rule above; say in result.json note how you used it): ${noteFor(cfg, job.target).replace(/\s+/g, " ").slice(0, 600)}` : "",
   "",
@@ -1080,5 +1090,5 @@ if (job.kind === "fix" && !job.unstick) state.rounds[job.target] = [...(state.ro
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
   try { writeJsonAtomic(P.control, { ...readControl(), buildFirst: control.buildFirst.filter((x) => Number(x) !== Number(job.target)) }); } catch {}
 }
-log(`started ${job.kind} ${job.target}${SLOT ? ` in checkout ${SLOT + 1}` : ""} (${job.why}) with ${MODEL}${routed ? ` on ${routed.account}` : ""} -> ${runDir}`);
+log(`started ${job.kind} ${job.target}${job.mergeLane ? " in the merge lane" : SLOT ? ` in checkout ${SLOT + 1}` : ""} (${job.why}) with ${MODEL}${routed ? ` on ${routed.account}` : ""} -> ${runDir}`);
 save();

@@ -40,7 +40,8 @@ const DEFAULTS = {
   // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
   // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.
   holds: { liftOnAnswer: [] },
-  // parallel: jobs at once (maxJobs), one more clone per extra job (checkouts, this file only), CPU limit for an extra job.
+  // parallel: jobs at once (maxJobs), one more clone per extra job (checkouts, this file only), CPU limit for an extra job,
+  // and mergeLane { enabled, checkout }: a clone of its own for approved PRs (this file only; the panel may pause it).
   parallel: { maxJobs: 1, checkouts: [], cpuPct: 80 },
   // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
   decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
@@ -102,6 +103,9 @@ export function loadConfig() {
   for (const k of ["everyMin", "maxWrites"]) if (Number.isInteger(saved.board?.[k])) c.board[k] = saved.board[k];
   c.checkout = home(c.checkout, base);
   for (const k of ["maxJobs", "cpuPct"]) if (Number.isInteger(saved.parallel?.[k])) c.parallel[k] = saved.parallel[k];
+  // Merge lane: switched on, and its clone named, in this file only; the panel may only pause it (settings.json parallel.mergeLane false).
+  c.mergeLaneConfigured = c.parallel?.mergeLane?.enabled === true && !!String(c.parallel.mergeLane.checkout ?? "").trim();
+  if (c.mergeLaneConfigured) c.parallel = { ...c.parallel, mergeLane: { ...c.parallel.mergeLane, checkout: home(c.parallel.mergeLane.checkout, base), enabled: saved.parallel?.mergeLane !== false } };
   c.parallel.checkouts = (Array.isArray(c.parallel.checkouts) ? c.parallel.checkouts : []).map((d) => home(d, base)).filter((d, i, all) => d && d.toLowerCase() !== String(c.checkout).toLowerCase() && all.indexOf(d) === i);
   c.decisions.readDirs = (Array.isArray(c.decisions.readDirs) ? c.decisions.readDirs : []).map((d) => home(d, base)).filter(Boolean);
   c.decisions.askable = c.decisions.askable && typeof c.decisions.askable === "object" && !Array.isArray(c.decisions.askable) ? c.decisions.askable : {};

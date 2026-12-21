@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Approved PRs get a merge lane of their own.** With `parallel.mergeLane` in the builder config file (`enabled` and a `checkout` clone), a PR someone you trust approved no longer waits behind builds: its review notes, threads, red checks and conflicts go to that clone, outside Jobs at once and before new builds. The merge itself still goes through the merge gate. Settings > Builder caps can pause it, and the Builder page marks its job "Merge lane". On 21 December an approved PR with review notes waited behind two fix jobs.
+
 - **AI efficiency can tell whether TokenEconomizer saves anything.** A new setting under Usage, "Jobs that run without TokenEconomizer, to compare" (default 20%), runs that share of background jobs without it, on every provider, while it is on. Each job decides once, so its record says truthfully whether it ran. AI efficiency also keeps up to 2000 runs from the last 30 days instead of 200, which a busy PC filled in three days. On 21 December the 200 kept records reached back only to 18 December, and every one had it on, so there was nothing to compare with.
 
 - **Reviews now says where the other PRs are.** Under the waiting list, one line counts the PRs you reviewed that wait on their authors and the ones you approved, with a link to Team, so a short queue no longer looks like missing work.
