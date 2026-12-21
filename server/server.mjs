@@ -21,6 +21,7 @@ import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { liveness } from "./liveness.mjs";
 import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
 import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
+import { settings as cleanupSettings, tick as cleanupTick } from "../core/proc-cleanup.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -767,6 +768,7 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
+if (!DEMO && cleanupSettings(CFG).on) { let cleanBusy = false; const clean = () => { if (cleanBusy) return; cleanBusy = true; cleanupTick(CFG, { log: (m) => console.log(m), dataDir: DATA }).catch((e) => console.log(`cleanup: ${e.message}`)).finally(() => { cleanBusy = false; }); }; setTimeout(clean, 60_000).unref(); setInterval(clean, 5 * 60_000).unref(); }
 if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports = () => { if (portsBusy) return; portsBusy = true; dockerPortsTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker ports: ${e.message}`)).finally(() => { portsBusy = false; }); }; ports(); setInterval(ports, 60_000).unref(); }
 if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
