@@ -698,7 +698,7 @@ export function log(kind, id) {
     ], ...(kind === "review" ? { live: false, plain: { finished: false, failed: false, elapsedSec: 1140, now: "14 passing. Running the typecheck next.", next: null, steps: [
       { key: "setup", label: "Getting the PR's code ready", state: "done", sec: 95, usualSec: 48 },
       { key: "pr", label: "Reading the PR, its threads and linked issues", state: "done", sec: 70, usualSec: null },
-      { key: "models", label: "Codex drafting the review", state: "background", sec: 610, usualSec: 132 },
+      { key: "models", label: "Codex drafting the review", state: "background", sec: 610, usualSec: null },
       { key: "reading", label: "Reading the code changes", state: "done", sec: 260, usualSec: 48 },
       { key: "tests", label: "Running the tests and typecheck", state: "running", sec: 85, usualSec: null },
     ] } } : {}) };

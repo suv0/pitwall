@@ -461,11 +461,12 @@ function reviewStepsFor(f) {
       try { usualCache.v = usualMinutes(tailLines(join(WATCHER, "timings.jsonl"), 200, 1_000_000).map((l) => { try { return JSON.parse(l); } catch { return null; } })); } catch { usualCache.v = {}; }
     }
     const name = basename(f), n = Number(/-(\d{1,9})\.log$/.exec(name)?.[1]);
-    const rows = (cache.data?.watcher?.prs ?? []).filter((p) => p.n === n);
-    const live = rows.some((p) => p.status === "active" && p.progress?.logFile === name);
+    const all = cache.data?.watcher?.prs, rows = (all ?? []).filter((p) => p.n === n);
+    // before the first state read (just after a restart) a log written in the last 2 minutes counts as running
+    const live = Array.isArray(all) ? rows.some((p) => p.status === "active" && p.progress?.logFile === name) : Date.now() - statSync(f).mtimeMs < 120_000;
     const r = reviewSteps(tailLines(f, 20_000, 3_000_000), { live, usual: usualCache.v });
     const row = rows.find((p) => p.status !== "active") ?? rows.find((p) => p.stalled);
-    const next = r.finished && !r.failed ? null : row?.stalled ? "Pitwall stops only this review and retries it once by itself." : row?.step ? String(row.step).slice(0, 300) : null;
+    const next = r.finished && !r.failed ? null : row?.step ? String(row.step).slice(0, 300) : null; // the watcher's own words
     return { live, plain: { ...r, next } };
   } catch { return {}; }
 }

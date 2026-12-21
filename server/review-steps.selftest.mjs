@@ -26,7 +26,7 @@ const base = [
 ];
 const live = reviewSteps(base, { live: true, now: Date.parse(T(10)), usual: { setup: 1, models: 15 } });
 eq("live steps", view(live), [["Getting the PR's code ready", "done", 120], ["Reading the PR, its threads and linked issues", "done", 60], ["Codex drafting the review", "background", 360], ["Reading the code changes", "done", 120]]);
-eq("usual time", live.steps.map((s) => s.usualSec), [60, null, 900, null]);
+eq("usual time, none for background work", live.steps.map((s) => s.usualSec), [60, null, null, null]);
 eq("now is the newest note", live.now, "The cart is cleared in two places.");
 eq("elapsed", live.elapsedSec, 600);
 
@@ -47,6 +47,15 @@ eq("stopped mid-step fails that step", [stopped.failed, stopped.steps.at(-1).lab
 const ended = reviewSteps([...base, result(8, false)], { live: false });
 eq("result error", [ended.failed, ended.now], [true, 'Ended without finishing during "Reading the code changes": ran out of turns.']);
 eq("background command never seen to end", ended.steps.find((s) => s.key === "models").sec, null);
+
+const bgRun = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7"), res(2, "p")], { live: true, now: Date.parse(T(5)) });
+eq("run_in_background is background, not running", [bgRun.steps[0].state, bgRun.now], ["background", "Thinking about what it read."]);
+const bgEnd = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7"), res(2, "p"), result(3)], { live: false });
+eq("finished review: an unseen background end is not a stop", [bgEnd.steps.map((s) => s.state), bgEnd.failed], [["done", "done"], false]);
+const noTime = reviewSteps([JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "q", name: "Bash", input: { command: "gh pr view 1" } }] } })], { live: false });
+eq("a call with no time is skipped", noTime.steps, []);
+eq("a Step: line inside a note is not a step", reviewSteps([note(0, "Finding 2. Step: the test misses a case\nmore text")], { live: true }).steps, []);
+eq("reading codex output is not Codex drafting", stageOf("Bash", { command: "cat $R/codex.log" }), null);
 
 eq("usual minutes", usualMinutes([{ ok: true, stagesMin: { setup: 1 } }, { ok: true, stagesMin: { setup: 3 } }, { ok: true, stagesMin: { setup: 2, tests: 4 } }, { ok: false, stagesMin: { setup: 50 } }]), { setup: 2 });
 eq("empty log", reviewSteps([], { live: true }).steps, []);

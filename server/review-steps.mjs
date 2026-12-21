@@ -23,11 +23,13 @@ export const LABELS = {
   post: "Posting the review",
 };
 
+const NO_USUAL = new Set(["models", "agents", "start"]);
+
 const STAGES = [
   ["wait", /\bwait\.mjs\b|^\s*sleep\b/],
   ["setup", /\bready\.mjs\b/],
   ["facts", /\bfacts\.mjs\b/],
-  ["models", /other-models\/ask\.mjs|\bask\.mjs"? |codex-draft\.mjs|\bcodex\b/],
+  ["models", /other-models\/ask\.mjs|\bask\.mjs"? |codex-draft\.mjs/],
   ["app", /stack\.mjs"? (up|release)/],
   ["screens", /\bshoot\.mjs\b|\bcompare\.mjs\b|login-shoot\.mjs/],
   ["tests", /\bvitest\b|\bjest\b|\btsc\b|typecheck/],
@@ -86,12 +88,12 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
     if (e.type !== "assistant") continue;
     for (const c of e.message?.content ?? []) {
       if (c.type === "text" && String(c.text ?? "").trim()) {
-        const m = /^\s*(?:»\s*)?step:\s*(.+)$/im.exec(c.text);
+        const m = /^[ \t]*(?:»[ \t]*)?step:[ \t]*(\S.{0,100})$/m.exec(c.text);
         if (m) { const label = oneLine(m[1], 80); current = "m:" + label.toLowerCase(); step(current, label, t ?? lastT); narration = { text: label + ".", t: t ?? lastT }; }
         else narration = { text: oneLine(c.text, 200), t: t ?? lastT };
         continue;
       }
-      if (c.type !== "tool_use") continue;
+      if (c.type !== "tool_use" || (t ?? lastT) === null) continue; // a call with no time can't be timed
       const key = stageOf(c.name, c.input);
       const background = c.input?.run_in_background === true;
       if (key === "wait") { calls.set(c.id, { start: t ?? lastT, waitOnly: true }); waiting = { t: t ?? lastT }; continue; }
@@ -112,17 +114,18 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
       if (s.key === current && live && !finished && s.firstAt) out.push({ key: s.key, label: s.label, state: "running", someFailed: false, sec: Math.max(0, Math.round((now - s.firstAt) / 1000)), startedSec: t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 ? Math.round((s.firstAt - t0) / 1000) : 0, fg: true, usualSec: null });
       continue;
     }
-    const fg = s.calls.filter((c) => !c.detached), bg = s.calls.filter((c) => c.detached);
+    const fg = s.calls.filter((c) => !c.detached && !c.background), bg = s.calls.filter((c) => c.detached || c.background);
     const fgOpen = fg.some((c) => c.end === null), bgOpen = bg.filter((c) => c.end === null);
     const going = live && !finished;
     let ms = fg.reduce((a, c) => a + Math.max(0, end(c) - c.start), 0) + bg.filter((c) => c.end !== null).reduce((a, c) => a + Math.max(0, c.end - c.start), 0);
     if (going && bgOpen.length) ms += Math.max(0, now - Math.min(...bgOpen.map((c) => c.start)));
     const known = fg.length > 0 || bgOpen.length < bg.length || going;
     out.push({ key: s.key, label: s.label,
-      state: fgOpen && going ? "running" : bgOpen.length && going ? "background" : fgOpen ? "stopped" : "done",
+      state: fgOpen && going ? "running" : bgOpen.length && going ? "background" : fgOpen && !finished ? "stopped" : "done",
       someFailed: s.calls.some((c) => c.failed), sec: known ? Math.round(ms / 1000) : null,
       startedSec: s.firstAt && t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 && s.calls.length ? Math.round((Math.max(...s.calls.map((c) => c.start)) - t0) / 1000) : 0,
-      fg: fg.length > 0, usualSec: Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
+      // timings.jsonl counts foreground tool time only, so a step with background work has no fair usual time
+      fg: fg.length > 0, usualSec: !bg.length && !NO_USUAL.has(s.key) && Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
   }
   out.sort((a, b) => a.startedSec - b.startedSec);
   const failed = finished ? !result.ok : !live && out.length > 0;

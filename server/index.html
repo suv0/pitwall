@@ -4013,7 +4013,7 @@ document.addEventListener("click", async (ev) => {
     ev.preventDefault(); const [kind, id] = t.dataset.log.split(":");
     $("dlgTitle").textContent = (kind === "run" ? "Build log" : kind === "review" ? (/^\d+$/.test(id)?`Review log, PR ${id}`:"Review log") : kind[0].toUpperCase() + kind.slice(1) + " log") + (t.dataset.who ? " · " + t.dataset.who : "");
     $("dlgBody").textContent = "Loading…"; stepsView(null); $("dlg").showModal();
-    const token = ++dlgToken;
+    const token = ++dlgToken; let wasLive = false;
     const load = async () => {
       let j; try { j = await (await fetch(`/api/log?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)).json(); } catch { j = null; }
       if (token !== dlgToken || !$("dlg").open) return;
@@ -4021,7 +4021,8 @@ document.addEventListener("click", async (ev) => {
       raw.textContent = !j ? "Could not load the log." : j.lines ? readable(j.lines) : (j.error ?? "No log yet.");
       stepsView(j?.plain ?? null);
       if (atEnd) raw.scrollTop = 1e9;
-      if (j?.live) dlgTimer = setTimeout(load, 10_000);
+      if (j ? j.live : wasLive) dlgTimer = setTimeout(load, 10_000); // one failed read keeps a live review refreshing
+      if (j) wasLive = Boolean(j.live);
     };
     clearTimeout(dlgTimer); await load(); return;
   }
@@ -4289,6 +4290,7 @@ document.addEventListener("click", async (ev) => {
   setupStep(s);
 });
 $("dlgClose").onclick = () => $("dlg").close();
+$("dlgRaw").addEventListener("toggle", () => { if ($("dlgRaw").open) $("dlgBody").scrollTop = 1e9; });
 $("dlg").addEventListener("close", () => { dlgToken++; clearTimeout(dlgTimer); stepsView(null); });
 poll();
 
