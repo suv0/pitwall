@@ -60,5 +60,9 @@ try {
   assert(!recordRun({...ctx,repo:"../../bad",logFile:join(dir,"1.log")}));
   utimesSync(join(dir,"1.log"),1,1);
   assert(!recordRun({...ctx,logFile:join(dir,"1.log")}));
+  const before=summary(dir).runs, keep=join(dir,"efficiency-runs"), base=Date.now();
+  for(let i=0;i<260;i++)writeFileSync(join(keep,`${base-(i+1)*1000}-${String(i).padStart(24,"0")}.json`),JSON.stringify({repo:ctx.repo,kind:ctx.kind,model:"m",complete:true,total:1,errors:0,repeats:0,tokens:1,cache:0,cost:0,offered:[],used:[],passed:[],failed:[],at:base-(i+1)*1000,assisted:false,provider:"claude",te:false}));
+  assert(record(14));
+  assert.equal(summary(dir).runs,before+261,"more than 200 recent runs are kept for a week's comparison");
   console.log("Efficiency privacy, isolation, tool protections and accounting passed");
 } finally { rmSync(dir,{recursive:true,force:true}); }

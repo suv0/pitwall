@@ -82,22 +82,31 @@ export function analyze(log) {
     passed:[...passed].filter(t=>!failed.has(t)), failed:[...failed]};
 }
 
+export const KEEP_RUNS=2000;
+const parsed=new Map();
 function history(dir,prune=false) {
   const root=join(dir,"efficiency-runs");
   const files=readdirSync(root).filter(f=>/^\d{13}-[a-f0-9]{24}\.json$/.test(f)).sort().reverse();
-  const valid=files.filter(f=>Number(f.slice(0,13))>=Date.now()-30*86400000).slice(0,200);
+  const valid=files.filter(f=>Number(f.slice(0,13))>=Date.now()-30*86400000).slice(0,KEEP_RUNS);
   if(prune) {
     for(const f of files.slice(valid.length)) try { unlinkSync(join(root,f)); } catch {}
     return;
   }
+  const keep=new Set(valid.map(f=>root+"|"+f));
+  for(const k of parsed.keys()) if(k.startsWith(root+"|")&&!keep.has(k)) parsed.delete(k);
   return valid.flatMap(f=>{
+    const key=root+"|"+f;
+    if(parsed.has(key)) return parsed.get(key);
+    let rows=[];
     try {
       const file=join(root,f);
-      if(statSync(file).size>8192) return [];
-      const r=JSON.parse(readFileSync(file,"utf8"));
-      if(!repoOK(r.repo)||!kinds.includes(r.kind)||!["passed","failed","offered","used"].every(k=>Array.isArray(r[k])))return [];
-      return [r];
-    }catch { return []; }
+      if(statSync(file).size<=8192) {
+        const r=JSON.parse(readFileSync(file,"utf8"));
+        if(repoOK(r.repo)&&kinds.includes(r.kind)&&["passed","failed","offered","used"].every(k=>Array.isArray(r[k]))) rows=[r];
+      }
+    }catch {}
+    parsed.set(key,rows);
+    return rows;
   });
 }
 
