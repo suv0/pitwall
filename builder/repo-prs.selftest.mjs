@@ -160,6 +160,9 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   // ...and ones he already answered under the old rule (a comment of his after them) do not come back.
   const done={decisions:["A?"],decisionsAt:ago(2)};cardsFromStrings(done,T,{...base,comments:[{by:"me",at:ago(1),body:"go"}]},"me");
   assert.equal(done.cards[0].status,"answered");assert.equal(done.decisions,undefined);
+  // A string left while the rule was off joins the existing cards when it goes back on.
+  const mixed={cards:[{...cardOf("X?",T),status:"posted"}],decisions:["Y?"],decisionsAt:ago(1)};
+  assert.equal(cardsFromStrings(mixed,T),true);assert.deepEqual(mixed.cards.map(c=>c.status),["posted","open"]);assert.equal(decide(base,mixed,{...o,...C2}).on,"you");
   // With the rule off, a job's decisions stay plain strings: no cards are made.
   r=await run({...base,reviews:[asks]});finish(r.st,{outcome:"fixed",decisions:[q1]},T);assert.equal(r.st.prs["org/any#1"].cards,undefined);
   // An okayed pick runs one job; the same words never run twice on the same commit; edited words after the okay don't count.
@@ -174,6 +177,8 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   // A failed pick never holds the PR: new review points still start a fix round.
   assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).do,"fix");
   assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).apply,undefined);
+  // The same words okayed again after a failure run again (a new okay time).
+  assert.equal(decide(base,{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:{[id]:{...pick[id],okAt:"later"}}}).do,"fix");
   assert.equal(decide(base,s3,{...o,picks:pick}).on,"you");
   // pass: an apply job takes the claim, is not a fix round, and its finish leaves the cards alone.
   r=await run(base,{policy:async()=>({base:"main",cards:true}),picks:()=>pick},{prs:{"org/any#1":structuredClone(s3)}});

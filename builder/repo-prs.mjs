@@ -54,7 +54,7 @@ export function decide(pr,s={},options={}){
   // A pick that did not go through on this commit does not hold the PR: review points and the rest carry on, and the
   // card says it failed, so you can change the answer (a new pick runs again) or answer on GitHub.
   const cardsOn=o.cards===true&&(s.cards?.length??0)>0,mine=cardsOn?okayed(s,o.picks):[];
-  const applyKey=mine.length?"apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash).join(","):null,stuck=!!applyKey&&(s.applyTried?.[applyKey]??0)>=1;
+  const applyKey=mine.length?"apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash+"@"+(p.okAt??"")).join(","):null,stuck=!!applyKey&&(s.applyTried?.[applyKey]??0)>=1;
   if(mine.length&&!stuck)return {do:"fix",apply:mine.map(p=>p.id),key:applyKey,why:"Writing your pick"+(mine.length>1?"s ("+mine.length+")":"")+" into the PR and answering on GitHub"};
   if(points.length||hard){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
@@ -244,11 +244,13 @@ export function mergeCards(old=[],fresh=[]){
 export const openCards=s=>(s?.cards??[]).filter(c=>c.status==="open");
 const sync=s=>{const left=openCards(s).map(c=>c.point);if(left.length)s.decisions=left;else{delete s.decisions;delete s.decisionsAt}};
 // Old state: decisions as plain strings and no cards yet. Each string becomes a card with no options (only a typed answer).
+// Also any string a job left while the rule was off, when cards already exist: no decision is ever dropped.
 export function cardsFromStrings(s,now=Date.now(),pr=null,me=null){
-  if(s.cards||!s.decisions?.length)return false;
-  const t=Date.parse(s.decisionsAt)||now;
+  const t=Date.parse(s.decisionsAt)||now,have=new Set((s.cards??[]).map(c=>c.id));
+  const add=(s.decisions??[]).map(d=>cardOf(d,t)).filter(c=>c&&!have.has(c.id));
+  if(!add.length)return false;
   const spoke=pr&&me?[...pr.comments,...pr.reviews,...pr.threads.flatMap(c=>c.comments)].find(x=>x.by===me&&at(x)>t):null;
-  s.cards=s.decisions.map(d=>cardOf(d,t)).filter(Boolean).map(c=>spoke?{...c,status:"answered",answer:"Answered before pick buttons",judged:{at:new Date(now).toISOString(),answered:true,why:"A comment of yours came after it (the old rule)",url:spoke.url??null}}:c);
+  s.cards=[...(s.cards??[]),...add.map(c=>spoke?{...c,status:"answered",answer:"Answered before pick buttons",judged:{at:new Date(now).toISOString(),answered:true,why:"A comment of yours came after it (the old rule)",url:spoke.url??null}}:c)];
   if(spoke)sync(s);
   return true;
 }

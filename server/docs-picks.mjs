@@ -69,7 +69,7 @@ export function handlePick(dir,body,{now=Date.now(),checker=null}={}){
     if(!was)return {code:200,body:{ok:true,output:"Nothing to cancel."}};
     if(was.status==="okayed"){const c=cardIn(dir,key,id);if(c.error)return {code:409,body:{ok:false,output:c.error}}}
     delete mine[id];if(!Object.keys(mine).length)delete data.picks[key];save(dir,data);
-    return {code:200,body:{ok:true,output:"Cancelled. Nothing was posted."}};
+    return {code:200,body:{ok:true,output:was.status==="okayed"?"Taken back. If the lane had already posted it, the card shows Posted.":"Cancelled. Nothing was posted."}};
   }
   const c=cardIn(dir,key,id);if(c.error)return {code:409,body:{ok:false,output:c.error}};
   let pick;
