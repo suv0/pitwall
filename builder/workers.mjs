@@ -8,8 +8,10 @@ export const slotsOf = (cfg) => [cfg.checkout || "", ...(cfg.parallel?.checkouts
 // Merge lane (parallel.mergeLane.checkout, off when unset): one more checkout, outside maxJobs, only for PRs someone you
 // trust approved. It aligns them (review notes, threads, red checks, conflicts) so an approved PR never waits behind
 // builds; the merge itself keeps the merge gate. Its slot index comes after every parallel checkout.
-export const laneCheckoutOf = (cfg) => (cfg.parallel?.mergeLane?.enabled === true ? String(cfg.parallel.mergeLane.checkout ?? "").trim() : "");
+// The lane clone keeps its slot while the lane is paused, so a check queued on it still finds its commits there.
+export const laneCheckoutOf = (cfg) => String(cfg.parallel?.mergeLane?.checkout ?? "").trim();
 export const laneSlotOf = (cfg) => (laneCheckoutOf(cfg) ? slotsOf(cfg).length : null);
+export const laneOnOf = (cfg) => cfg.parallel?.mergeLane?.enabled === true && !!laneCheckoutOf(cfg);
 export const capOf = (cfg) => Math.max(1, Math.min(slotsOf(cfg).length, Math.floor(Number(cfg.parallel?.maxJobs)) || 1));
 
 // The slot a new job may take: the lowest one no job runs in and no pending check reserves, while fewer than the cap run.

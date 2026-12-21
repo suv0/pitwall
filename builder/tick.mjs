@@ -37,7 +37,7 @@ import { approvalSurvivesUpdate } from "../core/pr-continuity.mjs";
 import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor } from "./wake.mjs";
 import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, trackJam } from "./jam.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
-import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
+import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { docsFirstConfig, docsHold, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
@@ -263,7 +263,7 @@ function finishJob(job, code) {
 // ends the tick, as before; with more, the tick goes on while a slot is free.
 const SLOTS = slotsOf(cfg), CAP = capOf(cfg), running = [];
 // Merge lane (parallel.mergeLane): its checkout sits after the parallel ones and never counts toward CAP.
-const LANE = laneSlotOf(cfg), ALL_SLOTS = LANE == null ? SLOTS : [...SLOTS, laneCheckoutOf(cfg)];
+const LANE = laneSlotOf(cfg), LANE_ON = laneOnOf(cfg), ALL_SLOTS = LANE == null ? SLOTS : [...SLOTS, laneCheckoutOf(cfg)];
 const slotOf = (dir) => Math.max(0, ALL_SLOTS.findIndex((s) => slash(s).toLowerCase() === slash(dir ?? SLOTS[0] ?? "").toLowerCase()));
 const clearSlot = (j) => { if (state.job === j) state.job = null; else state.more = state.more.filter((x) => x !== j); };
 for (const j of [state.job, ...state.more]) {
@@ -286,8 +286,10 @@ for (const j of [state.job, ...state.more]) {
   }
 }
 if (!DRY && running.length) markBuilderBusy(running[0].j);
-const heavyCount = running.filter((r) => r.slot !== LANE).length, laneBusy = LANE != null && running.some((r) => r.slot === LANE);
-if (!DRY && heavyCount >= CAP && (LANE == null || laneBusy)) { save(); process.exit(0); }
+// The lane is busy while a job runs in it or a check waits on commits only its clone holds.
+const heavyCount = running.filter((r) => r.slot !== LANE).length;
+const laneBusy = LANE != null && (running.some((r) => r.slot === LANE) || (state.checks ?? []).some((c) => slotOf(c.checkout) === LANE));
+if (!DRY && heavyCount >= CAP && (!LANE_ON || laneBusy)) { save(); process.exit(0); }
 if (!DRY && Date.now() - Date.parse(state.lessonsArchivedAt ?? 0) > DAY_MS) { archiveOld(cfg.lessonsDir, 30, log); state.lessonsArchivedAt = now(); save(); }
 if (DRY) { state.job = null; state.more = []; }
 if (!DRY && !running.length) markBuilderBusy(null);
@@ -894,6 +896,8 @@ const report = [];
   const c = state.checks[0], at = c ? slotOf(c.checkout) : -1;
   // A check runs in the checkout that holds the unpushed commits; while that one is busy, the check waits.
   if (c && !backoffFor(c.kind, c.target) && !busySlots.has(at)) job = { slot: at, kind: "check", checkOf: c.kind, target: c.target, title: c.title, size: c.size, branch: c.branch, head: c.head, issueUpdatedAt: c.issueUpdatedAt, checkBy: c.checkBy, madeBy: c.madeBy, madeRun: c.madeRun, red: c.red, ...(c.unstick ? { unstick: c.unstick, chosen: c.chosen } : {}), why: `check ${c.madeBy}'s committed ${c.kind} before it is pushed` };
+  // Past the cap only the merge lane may start (the tick goes on for it): a check in another clone waits.
+  if (job?.kind === "check" && job.slot !== LANE && heavyCount >= CAP) job = null;
 }
 try {
   adoptOwnPrs();
@@ -932,7 +936,7 @@ try {
     candidates.sort((a, b) => key(a) - key(b)); // a stable sort keeps the order inside one level
     job = candidates[0] ?? null;
     // Merge lane: one start per check; an approved PR's fix goes first, in its own checkout, even when every slot is busy.
-    const lane = LANE == null ? null : followUps.filter((f) => mergeLaneTakes(f, { on: true, busy: laneBusy, ...(laneFacts.get(String(f.target)) ?? {}) }).ok).sort((a, b) => key(a) - key(b))[0];
+    const lane = !LANE_ON ? null : followUps.filter((f) => mergeLaneTakes(f, { on: true, busy: laneBusy, ...(laneFacts.get(String(f.target)) ?? {}) }).ok).sort((a, b) => key(a) - key(b))[0];
     if (lane) { job = { ...lane, mergeLane: true, why: `merge lane: ${lane.why}` }; candidates.length = 0; }
     else if (heavyCount >= CAP) { job = null; candidates.length = 0; }
   }
@@ -962,7 +966,7 @@ state.waiting = job ? null : "nothing to start";
 if (job && job.kind !== "merge" && portsBroken()) { state.waiting = "Docker's port proxy is broken: jobs wait for the heal"; job = null; }
 // A job beside running ones: a slot no pending check reserves, and room on the PC (parallel.cpuPct).
 const reserved = new Set(CAP < 2 ? [] : state.checks.map((c) => slotOf(c.checkout)));
-const FREE = freeSlot(busySlots, reserved, CAP, SLOTS.length);
+const FREE = freeSlot(new Set([...busySlots].filter((s) => s !== LANE)), reserved, CAP, SLOTS.length); // the lane is outside the cap
 if (job && job.kind !== "check" && !job.mergeLane && FREE == null) {
   state.waiting = "every free checkout holds work that waits for its check"; job = null;
 } else if (job && running.length && !DRY) {

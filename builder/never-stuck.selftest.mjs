@@ -185,6 +185,17 @@ test("a PR that others wait on is fixed first, also with priorities off", () => 
   }
   assert.equal(plan({ stuck: { blockersFirst: false } }).wouldStart.target, "3"); assert.equal(plan({}, false).wouldStart.target, "3");
 });
+test("an approved PR's fix goes to the merge lane first; unapproved, blocked or with the lane off it does not", () => {
+  const ok = { author: { login: "sam" }, state: "APPROVED", commit: { oid: A } };
+  const lane = { trustedAuthors: ["sam"], parallel: { mergeLane: { enabled: true, checkout: root } } };
+  const plan = (cfg, four = {}) => tick({ dry: true, cfg, views: [prView(3), prView(4, four)], prs: { 3: rec(), 4: rec() } }).wouldStart;
+  const w = plan(lane, { reviews: [ok] });
+  assert.equal(w?.target, "4"); assert.equal(w?.mergeLane, true);
+  assert.equal(plan({ ...lane, parallel: { mergeLane: { enabled: false, checkout: root } } }, { reviews: [ok] })?.mergeLane, undefined, "off: no lane");
+  assert.notEqual(plan(lane, { reviews: [{ ...ok, author: { login: "stranger" } }] })?.mergeLane, true, "an approval from someone not trusted does not count");
+  assert.notEqual(plan(lane, { reviews: [ok, { ...ok, state: "DISMISSED" }] })?.mergeLane, true, "a dismissed approval does not count");
+  assert.notEqual(plan(lane, { reviews: [ok], labels: [{ name: "blocked" }] })?.mergeLane, true, "a blocked PR stays out");
+});
 test("a stacked PR that can't be folded makes its parent go first", () => {
   const p = tick({ dry: true, views: [prView(3), prView(4, { baseRefName: "piece-5" }), prView(5)], prs: { 3: rec(), 4: tried(), 5: rec({ branch: "piece-5" }) } });
   assert.equal(p.wouldStart.target, "5");
