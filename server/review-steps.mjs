@@ -167,3 +167,20 @@ export function usualMinutes(rows, last = 30) {
   }
   return out;
 }
+
+// Step watchdog (2026-12-22): the PR watcher reads the same steps and usual times as the Review log window, so the time
+// it acts on is the time Shuvo sees. A running step past max(factor x usual, usual + plusMin) gets one heal and restart
+// ("heal"); past twice that, the tests step is skipped (CI runs them) and any other step stops the review so it is
+// requeued ("requeue"). A tests step still running past three times the limit after the skip is requeued too.
+// level: what the watcher already did for this step (0 nothing, 1 healed, 2 skipped).
+export function stepLimitSec(usualSec, { factor = 3, plusMin = 8 } = {}) {
+  return Math.max(usualSec * factor, usualSec + plusMin * 60);
+}
+export function watchdogAction(step, level = 0, opts = {}) {
+  if (!step || step.state !== "running" || !Number.isFinite(step.usualSec) || !Number.isFinite(step.sec)) return "none";
+  const lim = stepLimitSec(step.usualSec, opts);
+  if (level === 0) return step.sec > lim ? "heal" : "none";
+  if (level === 1 && step.sec > lim * 2) return step.key === "tests" ? "skip" : "requeue";
+  if (level >= 2 && step.sec > lim * 3) return "requeue";
+  return "none";
+}

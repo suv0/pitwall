@@ -1,5 +1,5 @@
 // node server/review-steps.selftest.mjs: checks the Review log window's plain steps on made-up log lines. No files, no network.
-import { reviewSteps, usualMinutes, stageOf } from "./review-steps.mjs";
+import { reviewSteps, usualMinutes, stageOf, stepLimitSec, watchdogAction } from "./review-steps.mjs";
 
 let bad = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) { bad++; console.error(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`); } };
@@ -63,6 +63,15 @@ eq("reading codex output is not Codex drafting", stageOf("Bash", { command: "cat
 
 eq("usual minutes", usualMinutes([{ ok: true, stagesMin: { setup: 1 } }, { ok: true, stagesMin: { setup: 3 } }, { ok: true, stagesMin: { setup: 2, tests: 4 } }, { ok: false, stagesMin: { setup: 50 } }]), { setup: 2 });
 eq("empty log", reviewSteps([], { live: true }).steps, []);
+
+// Step watchdog: the limit is max(3x usual, usual + 8 min); heal once, then skip tests or requeue the rest.
+eq("watchdog limit", [stepLimitSec(120), stepLimitSec(600), stepLimitSec(60, { factor: 2, plusMin: 1 })], [600, 1800, 120]);
+const run = (key, sec, usualSec = 120) => ({ key, state: "running", sec, usualSec });
+eq("watchdog actions", [
+  watchdogAction(run("screens", 500), 0), watchdogAction(run("screens", 700), 0), watchdogAction(run("screens", 900), 1), watchdogAction(run("screens", 1300), 1),
+  watchdogAction(run("tests", 1300), 1), watchdogAction(run("tests", 1500), 2), watchdogAction(run("tests", 1900), 2),
+  watchdogAction({ ...run("screens", 5000), state: "background" }, 0), watchdogAction(run("models", 5000, null), 0),
+], ["none", "heal", "none", "requeue", "skip", "none", "requeue", "none", "none"]);
 
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("review-steps selftest: all passed");
