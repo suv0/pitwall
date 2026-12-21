@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 // node builder/selftest.mjs: checks of the builder's GitHub reads, limit pause and settings. Calls no real GitHub and
 // starts no claude job: `gh` is a fake (core/fakegh.cjs) that answers from a file. Exits 1 on any failure.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
@@ -41,6 +41,17 @@ check("2 no `issue list` call; the query filters by assignee and label", !calls.
   const rp = run(TICK, ["--dry", "--config", cfgFile], env({ PITWALL_DOCKER_PORTS_FILE: portsFile }));
   let pp = {}; try { pp = JSON.parse(rp.out.slice(rp.out.indexOf("{"))); } catch {}
   check("1b Docker's port proxy broken: no build starts while it is healed", rp.code === 0 && pp.wouldStart === null && pp.report?.length === 2, { code: rp.code, out: rp.out.slice(0, 300) });
+}
+{
+  // 1c: build 5 waits for Docker (it ended on Docker while the engine was down). It stays parked while the engine is
+  // down and starts once the engine has been back for 3 minutes; issue 9 is picked meanwhile.
+  const engineFile = join(root, "docker-engine-down.json"), t = Date.now();
+  const seed = () => mkdirSync(data, { recursive: true }) && 0 || writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", prs: {}, retry: { "build:5": { n: 0, docker: true, since: t - 10 * 60_000, until: new Date(t + 12 * 3600_000).toISOString(), reason: "waiting for Docker" } } }));
+  const pick = (engine) => { seed(); writeFileSync(engineFile, JSON.stringify(engine)); const r = run(TICK, ["--dry", "--config", cfgFile], env({ PITWALL_DOCKER_ENGINE_FILE: engineFile })); try { return JSON.parse(r.out.slice(r.out.indexOf("{"))).wouldStart?.target ?? null; } catch { return `bad: ${r.err.slice(0, 200)}`; } };
+  const down = pick({ status: "down", checkedAt: t, since: t - 10 * 60_000, episodes: [{ from: t - 10 * 60_000, to: null }] });
+  const back = pick({ status: "up", checkedAt: t, upAt: t - 5 * 60_000, episodes: [{ from: t - 30 * 60_000, to: t - 5 * 60_000 }] });
+  check("1c a build waiting for Docker stays parked while it is down and starts once it is back", down === "9" && back === "5", { down, back });
+  rmSync(join(data, "state.json"), { force: true });
 }
 
 gh.clearCalls();

@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { settings, record, isDown, excuse, readyAfterWait, decide, parseStopCause, pitwallStopNear, parseAnswer, ORDER, brief, tick, readState, START_AFTER_MS, REVIVE_AFTER_MS, TRY_GAP_MS, TRY_WINDOW_MS, AFTER_DOCTOR_GAP_MS, DOCTOR_STUCK_MS, STALE_MS } from "./docker-engine.mjs";
+import { settings, record, isDown, excuse, readyAfterWait, decide, parseStopCause, pitwallStopNear, parseAnswer, ORDER, brief, tick, readState, doctor, runAsk, desktopState, waitOver, START_AFTER_MS, REVIVE_AFTER_MS, TRY_GAP_MS, TRY_WINDOW_MS, AFTER_DOCTOR_GAP_MS, DOCTOR_STUCK_MS, STALE_MS } from "./docker-engine.mjs";
 
 const MIN = 60_000, T0 = Date.UTC(2026, 11, 21, 19, 27);
-const ctx = (o) => ({ up: false, recover: true, busy: false, desktopRunning: true, doctorOn: true, doctorEndAt: 0, ...o });
+const ctx = (o) => ({ up: false, recover: true, desktopRunning: true, doctorOn: true, doctorEndAt: 0, ...o });
 
 test("settings: off by default; the doctor needs an argument list from the local config; at most 20 minutes", () => {
   assert.equal(settings({}).on, false);
@@ -27,6 +27,9 @@ test("a job that ended on Docker inside an outage is excused; a code failure is 
   assert.equal(excuse(s, { startedAt: T0 + 100 * MIN, now: T0 + 110 * MIN, text: "Docker not reachable: Docker Desktop is not running" }), true);
   assert.equal(excuse(s, { startedAt: T0 + 100 * MIN, now: T0 + 110 * MIN, text: "tests failed" }), false);
   assert.equal(excuse(s, { startedAt: T0 + 300 * MIN, now: T0 + 310 * MIN, text: "Docker not reachable" }), false);
+  const open = { status: "down", checkedAt: T0, episodes: [{ from: T0, to: null }] };
+  assert.equal(excuse(open, { startedAt: T0 + MIN, now: T0 + 2 * MIN, text: "Docker not reachable" }), true, "open and fresh");
+  assert.equal(excuse(open, { startedAt: T0 + 600 * MIN, now: T0 + 610 * MIN, text: "Docker not reachable" }), false, "open but stale: the server stopped mid-outage");
 });
 test("a parked job waits while down and for 3 minutes of up; never on a stale file; never past 12 hours", () => {
   const e = { since: T0 };
@@ -47,7 +50,6 @@ test("recovery order: start or quit-and-start, 15 minutes apart, both counted; d
   r = decide(r.rec, ctx({ now: t2 + AFTER_DOCTOR_GAP_MS, doctorEndAt: t2 + TRY_WINDOW_MS + 15 * MIN })); assert.equal(r.action, "revive");
   r = decide(r.rec, ctx({ now: t2 + AFTER_DOCTOR_GAP_MS + MIN, up: true })); assert.equal(r.action, "recovered"); assert.equal(r.rec.tries, 0);
   assert.equal(decide({}, ctx({ now: T0 + REVIVE_AFTER_MS, recover: false })).action, "off");
-  assert.equal(decide({ downSince: T0 }, ctx({ now: T0 + REVIVE_AFTER_MS, busy: true })).action, "wait");
 });
 test("a doctor that never reports: one message, then hourly tries; doctor off: one message, then hourly tries", () => {
   let r = decide({ downSince: T0, tries: 2, lastTryAt: T0, doctorAt: T0 + 10 * MIN }, ctx({ now: T0 + 11 * MIN + DOCTOR_STUCK_MS }));
@@ -76,7 +78,7 @@ function fakeIo({ upAt = Infinity, desktop = true, answer = '{"cause":"c","actio
   const io = {
     now: () => clock, sleep: async (ms) => { clock += ms; },
     docker: async (args) => { if (args[0] === "info") return { ok: clock >= upAt, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; },
-    desktopRunning: async () => desktop, moveRunFolder: () => { did.push("move"); return "moved"; }, logText: () => logs,
+    desktopStatus: async () => (desktop ? "running" : "stopped"), moveRunFolder: () => { did.push("move"); return "moved"; }, logText: () => logs,
     ask: async (cmd, prompt) => { did.push(`ask ${cmd[0]}`); return { ok: true, out: answer }; }, evidence: () => "ev",
   };
   return { io, did, tickAt: (t) => { clock = t; } };
@@ -90,14 +92,58 @@ test("tick: records the stop's cause, starts, quits-and-starts with a stop recor
     assert.equal(readState(file).lastStop.cause, "quit");
     tickAt(T0 + START_AFTER_MS); await tick(cfg, { io, now: T0 + START_AFTER_MS, file, log: (m) => logs.push(m) });
     assert.deepEqual(did, ["desktop start"]);
-    io.desktopRunning = async () => true;
+    io.desktopStatus = async () => "running";
     const t2 = T0 + START_AFTER_MS + TRY_GAP_MS; tickAt(t2); await tick(cfg, { io, now: t2, file, log: (m) => logs.push(m) });
     assert.deepEqual(did.slice(1), ["desktop stop", "move", "desktop start"]);
     assert.equal(readState(file).stops.at(-1).who, "docker-engine revive");
     const t3 = t2 + TRY_WINDOW_MS; tickAt(t3); await tick(cfg, { io, now: t3, file, log: (m) => logs.push(m) });
     assert.ok(did.includes("ask fake-doctor"));
+    assert.deepEqual(did.slice(-2), ["desktop stop", "desktop start"], "the doctor's quit is always followed by a start");
     const st = readState(file); assert.ok(st.doctor && st.doctor.endAt >= st.recovery.doctorAt); assert.equal(st.stops.at(-1).who, "docker-engine doctor");
     assert.ok(logs.some((l) => /doctor could not bring the engine back/.test(l)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test("tick: off does nothing", async () => { assert.equal((await tick({}, {})).action, "disabled"); });
+
+test("docker desktop status is read from its text; no Desktop means no recovery", () => {
+  assert.equal(desktopState({ out: "Name    Value\nStatus  running\n" }), "running");
+  assert.equal(desktopState({ out: "Status  stopped\n" }), "stopped");
+  assert.equal(desktopState({ out: "", errText: "docker: 'desktop' is not a docker command.", err: new Error("x") }), "missing");
+  assert.equal(desktopState({ out: "", err: Object.assign(new Error("x"), { code: "ENOENT" }) }), "missing");
+});
+test("the doctor never leaves Docker quit, even out of time, and never quits an engine that came back", async () => {
+  const cfg = { dockerEngine: { on: true, doctor: { on: true, command: ["x"], timeoutMin: 20 } } };
+  let { io, did } = fakeIo();
+  io.ask = async () => { await io.sleep(9 * MIN); return { ok: true, out: '{"cause":"c","actions":["wait","stop-desktop"]}' }; };
+  const r = await doctor(cfg, { io });
+  if (did.includes("desktop stop")) assert.ok(did.indexOf("desktop start") > did.indexOf("desktop stop"), `quit and never started: ${JSON.stringify(r.actions)}`);
+  assert.ok(r.endAt - r.at <= 20 * MIN, `took ${(r.endAt - r.at) / MIN} min`);
+  ({ io, did } = fakeIo({ upAt: T0 + 5 * MIN }));
+  io.ask = async () => ({ ok: true, out: '{"cause":"busy","actions":["wait","stop-desktop","start-desktop"]}' });
+  const r2 = await doctor(cfg, { io });
+  assert.equal(r2.up, true); assert.equal(did.includes("desktop stop"), false, JSON.stringify(did));
+});
+test("tick keeps the state fresh while a try runs, so parked jobs stay parked", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pw-hb-")), file = join(dir, "s.json");
+  try {
+    const { io } = fakeIo({ desktop: false });
+    io.docker = async (args) => { if (args[0] === "info") return { ok: false, out: "" }; await new Promise((r) => setTimeout(r, 400)); return { ok: true, out: "" }; };
+    const cfg = { dockerEngine: { on: true } };
+    const t1 = Date.now() - 10 * MIN;
+    await tick(cfg, { io, now: t1, file });
+    const p = tick(cfg, { io, now: t1 + START_AFTER_MS + MIN, file, beatMs: 50 });
+    await new Promise((r) => setTimeout(r, 250));
+    const mid = readState(file);
+    await p;
+    assert.ok(mid.checkedAt > t1 + START_AFTER_MS + MIN, "the heartbeat wrote while the try ran");
+    assert.equal(waitOver({ since: t1 }, mid.checkedAt + 1000, file), false, "a parked job stays parked");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test("the doctor command is killed at its time limit, and a doctor that ignores stdin cannot crash anything", async () => {
+  const t0 = Date.now();
+  const slow = await runAsk([process.execPath, "-e", "setInterval(()=>{},1000)"], "x".repeat(2 << 20), 800);
+  assert.equal(slow.ok, false); assert.ok(Date.now() - t0 < 8000);
+  const quick = await runAsk([process.execPath, "-e", "process.exit(0)"], "x".repeat(2 << 20), 5000);
+  assert.equal(typeof quick.ok, "boolean");
+  assert.equal((await runAsk(["pitwall-no-such-doctor-cmd"], "x", 2000)).ok, false);
+});

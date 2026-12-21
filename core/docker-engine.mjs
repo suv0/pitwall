@@ -50,8 +50,12 @@ export function record(st0, { now, up }) {
 }
 export function isDown(s, now = Date.now()) { if (!s || !s.checkedAt || now - s.checkedAt > STALE_MS) return null; return s.status === "down"; }
 const overlaps = (eps, from, to) => (eps ?? []).some((e) => e.from <= to && (e.to ?? to) >= from);
+// An outage nobody closed (the server stopped mid-outage) counts only while the file is fresh, so an old open episode
+// cannot excuse every later job.
 export function excuse(s, { startedAt, now = Date.now(), text = "", infra = false, count = 0 }) {
-  return count < MAX_EXCUSED && overlaps(s?.episodes, startedAt, now) && (infra || ENGINE_FAIL_RE.test(String(text)));
+  const fresh = isDown(s, now) !== null;
+  const eps = (s?.episodes ?? []).filter((e) => e.to != null || fresh);
+  return count < MAX_EXCUSED && overlaps(eps, startedAt, now) && (infra || ENGINE_FAIL_RE.test(String(text)));
 }
 export function readyAfterWait(entry, s, now = Date.now()) {
   if (!entry) return true;
@@ -63,12 +67,11 @@ export function readyAfterWait(entry, s, now = Date.now()) {
 
 // ---- recovery order (pure) -----------------------------------------------------------------------------------
 export function decide(rec0, ctx) {
-  const { now, up, recover = true, busy = false, desktopRunning = false, doctorOn = false, doctorEndAt = 0 } = ctx;
+  const { now, up, recover = true, desktopRunning = false, doctorOn = false, doctorEndAt = 0 } = ctx;
   const rec = { downSince: null, tries: 0, lastTryAt: 0, lastTry: null, doctorAt: null, ...rec0 };
   if (up) { const was = rec.downSince; return { rec: { downSince: null, tries: 0, lastTryAt: 0, lastTry: null, doctorAt: null, lastOutage: was ? { from: was, to: now, tries: rec.tries, doctor: !!rec.doctorAt } : rec.lastOutage ?? null }, action: was ? "recovered" : "none" }; }
   rec.downSince ??= now;
   if (!recover) return { rec, action: "off" };
-  if (busy) return { rec, action: "wait" };
   const down = now - rec.downSince, sinceTry = now - (rec.lastTryAt ?? 0);
   if (rec.doctorAt != null && !(doctorEndAt >= rec.doctorAt)) {
     if (now - rec.doctorAt <= DOCTOR_STUCK_MS) return { rec, action: "wait" };
@@ -147,55 +150,90 @@ export function writeState(st, file = stateFile()) {
 export const downNow = (now = Date.now(), file = stateFile()) => isDown(readState(file), now) === true;
 export const waitOver = (entry, now = Date.now(), file = stateFile()) => readyAfterWait(entry, readState(file), now);
 export const excusedNow = (opts, file = stateFile()) => excuse(readState(file), opts);
-const run = (cmd, args, timeout, input = null) => new Promise((resolve) => {
-  const c = execFile(cmd, args, { timeout, windowsHide: true, encoding: "utf8", maxBuffer: 16 << 20 }, (err, stdout) => resolve({ ok: !err, out: String(stdout ?? ""), err }));
-  if (input != null) { c.stdin.end(input); }
+const run = (cmd, args, timeout) => new Promise((resolve) => {
+  execFile(cmd, args, { timeout, windowsHide: true, encoding: "utf8", maxBuffer: 16 << 20 }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout ?? ""), errText: String(stderr ?? ""), err }));
 });
+// The doctor: text in on stdin, text out. Resolves on exit or at the time limit, when the whole process tree is killed
+// (a CLI that starts children keeps the output pipe open after only its parent is killed). A doctor that exits without
+// reading stdin must not crash the server (EPIPE).
+export function runAsk(command, input, timeoutMs) {
+  return new Promise((resolve) => {
+    let out = "", done = false;
+    const win = platform() === "win32";
+    let c; try { c = spawn(command[0], command.slice(1), { windowsHide: true, detached: !win, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { resolve({ ok: false, out: "", err: e }); return; }
+    const end = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
+    const kill = () => { try { if (win) execFile("taskkill", ["/PID", String(c.pid), "/T", "/F"], { windowsHide: true, timeout: 20_000 }, () => {}); else process.kill(-c.pid, "SIGKILL"); } catch {} };
+    const timer = setTimeout(() => { kill(); end({ ok: false, out, err: new Error("timed out") }); }, timeoutMs);
+    c.stdout.on("data", (b) => { out += b; if (out.length > 1 << 20) out = out.slice(-(1 << 20)); });
+    c.stdin.on("error", () => {});
+    c.on("error", (e) => end({ ok: false, out, err: e }));
+    c.on("exit", (code) => end({ ok: code === 0, out, err: code === 0 ? null : new Error(`exit ${code}`) }));
+    c.stdin.end(input);
+  });
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function tail(file, bytes) { try { const size = statSync(file).size, n = Math.min(size, bytes), b = Buffer.alloc(n), fd = openSync(file, "r"); readSync(fd, b, 0, n, size - n); closeSync(fd); return b.toString("utf8"); } catch { return ""; } }
 export function logText(bytes = 2 << 20) {
   const dir = platform() === "win32" ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "Docker", "log", "host") : platform() === "darwin" ? join(homedir(), "Library", "Containers", "com.docker.docker", "Data", "log", "host") : join(homedir(), ".docker", "desktop", "log", "host");
   let files = []; try { files = readdirSync(dir); } catch { return ""; }
-  const byAge = (a, b) => statSync(join(dir, b)).mtimeMs - statSync(join(dir, a)).mtimeMs;
+  const mt = (f) => { try { return statSync(join(dir, f)).mtimeMs; } catch { return 0; } };
+  const byAge = (a, b) => mt(b) - mt(a);
   return [...files.filter((f) => /^com\.docker\.backend(\.exe)?\.log/.test(f)).sort(byAge).slice(0, 2), ...files.filter((f) => /^Docker Desktop.*\.log$/.test(f))].map((f) => tail(join(dir, f), bytes)).join("\n");
+}
+export function desktopState(r) {
+  const all = `${r.out ?? ""}\n${r.errText ?? ""}`;
+  if (r.err?.code === "ENOENT" || /unknown command|is not a docker command|unknown flag/i.test(all)) return "missing";
+  return /Status\s+running/i.test(r.out ?? "") ? "running" : "stopped";
 }
 export const realIo = {
   docker: (args, timeout) => run("docker", args, timeout),
-  desktopRunning: async () => (await run("docker", ["desktop", "status"], 20_000)).ok,
+  // "running", "stopped", or "missing" (plain Docker Engine with no Desktop: nothing here can start it). Judged by the
+  // printed status, not the exit code.
+  desktopStatus: async () => desktopState(await run("docker", ["desktop", "status"], 20_000)),
   moveRunFolder: () => {
     if (platform() !== "win32") return "no socket folder to move on this system";
-    const dir = join(process.env.LOCALAPPDATA ?? "", "Docker", "run");
+    const dir = join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "Docker", "run");
     if (!existsSync(dir)) return "no socket folder to move";
     try { const aside = `${dir}-stale-${new Date().toISOString().slice(0, 16).replace(/[:T-]/g, "")}`; renameSync(dir, aside); return `moved the socket folder aside: ${aside}`; } catch (e) { return `could not move the socket folder: ${e.message}`; }
   },
   logText,
-  ask: (command, prompt, timeoutMs) => run(command[0], command.slice(1), timeoutMs, prompt),
-  evidence: () => `Memory: ${Math.round(freemem() / 1048576)} MB free of ${Math.round(totalmem() / 1048576)} MB\n\n## Docker's logs (newest last)\n${logText(1 << 20).split(/\r?\n/).filter(Boolean).slice(-150).join("\n")}`,
+  ask: (command, prompt, timeoutMs) => runAsk(command, prompt, timeoutMs),
+  evidence: () => `Memory: ${Math.round(freemem() / 1048576)} MB free of ${Math.round(totalmem() / 1048576)} MB\n\n## Docker's logs (newest last)\n${logText(1 << 20).split(/\r?\n/).filter(Boolean).slice(-150).map((l) => l.slice(0, 400)).join("\n")}`,
   sleep, now: () => Date.now(),
 };
 async function waitUp(io, ms) { const t0 = io.now(); while (io.now() - t0 < ms) { if ((await io.docker(["info", "--format", "{{.ServerVersion}}"], 15_000)).ok) return true; await io.sleep(10_000); } return false; }
 function noteStop(st, who, why, now) { st.stops = [...(st.stops ?? []), { at: now, by: "pitwall", who, why }].slice(-50); }
 export async function act(name, io, log) {
-  if (name === "wait") { await waitUp(io, 10 * 60_000); return "waited"; }
+  if (name === "wait") return (await waitUp(io, ACT_MS.wait)) ? "the engine answered" : "waited";
   if (name === "stop-desktop") { const r = await io.docker(["desktop", "stop", "--force", "--timeout", "120"], 3 * 60_000); return r.ok ? "quit Docker Desktop" : "docker desktop stop failed"; }
   if (name === "move-run-folder") return io.moveRunFolder();
   if (name === "start-desktop") { const r = await io.docker(["desktop", "start", "--timeout", "300"], 6 * 60_000); return r.ok ? "started Docker Desktop" : "docker desktop start failed"; }
   log(`docker engine: ${name} is not on the menu`); return "skipped";
 }
+const ACT_MS = { "wait": 10 * 60_000, "stop-desktop": 3 * 60_000, "move-run-folder": 10_000, "start-desktop": 6 * 60_000 };
 export async function doctor(cfg, { io = realIo, log = () => {}, onStop = () => {} } = {}) {
   const s = settings(cfg), t0 = io.now(), hard = s.doctor.timeoutMin * 60_000;
-  const answer = await io.ask(s.doctor.command, brief(io.evidence()), Math.max(60_000, hard - 8 * 60_000));
+  // The answer gets what is left after the longest possible quit-and-start and a final check.
+  const answer = await io.ask(s.doctor.command, brief(io.evidence()), Math.max(60_000, hard - ACT_MS["stop-desktop"] - ACT_MS["start-desktop"] - 2 * 60_000));
   const plan = answer.ok ? parseAnswer(answer.out) : null;
   const done = [];
-  for (const a of plan?.actions ?? []) { if (io.now() - t0 > hard - 6 * 60_000) { done.push(`${a}: skipped, out of time`); continue; } if (a === "stop-desktop") onStop(); done.push(`${a}: ${await act(a, io, log)}`); }
-  const up = await waitUp(io, Math.min(6 * 60_000, Math.max(0, hard - (io.now() - t0) - 60_000)));
-  const r = { at: t0, endAt: io.now(), up, cause: plan?.cause ?? null, actions: done, forYou: plan?.forYou ?? "", error: plan ? null : answer.ok ? "the doctor's answer was not usable" : "the doctor command failed" };
+  let stopped = false, up = false;
+  for (const a of plan?.actions ?? []) {
+    const mustStart = a === "start-desktop" && stopped; // never leave Docker quit
+    const reserve = stopped && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0;
+    if (!mustStart && io.now() - t0 + ACT_MS[a] + reserve > hard - 60_000) { done.push(`${a}: skipped, out of time`); continue; }
+    if (a === "stop-desktop") { onStop(); stopped = true; }
+    const r = await act(a, io, log);
+    done.push(`${a}: ${r}`);
+    if (a === "wait" && r === "the engine answered") { up = true; break; } // never quit an engine that came back
+  }
+  if (!up) up = await waitUp(io, Math.min(6 * 60_000, Math.max(0, hard - (io.now() - t0) - 30_000)));
+  const r = { at: t0, endAt: io.now(), up, cause: plan?.cause ?? null, actions: done, forYou: plan?.forYou ?? "", error: plan ? null : answer.ok ? "the doctor's answer was not usable" : `the doctor command failed (${answer.err?.message ?? "no answer"})` };
   log(`docker engine: doctor ${up ? "brought the engine back" : "could not bring the engine back"}: ${r.cause ?? r.error}${done.length ? `; did ${done.join("; ")}` : ""}${!up && r.forYou ? `; for you: ${r.forYou}` : ""}`);
   return r;
 }
 
-let busy = false;
-export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(), file = stateFile() } = {}) {
+export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(), file = stateFile(), beatMs = 60_000 } = {}) {
   const s = settings(cfg);
   if (!s.on) return { action: "disabled" };
   const prev = readState(file);
@@ -206,20 +244,23 @@ export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(),
     st.lastStop = mine ? { at: now, by: "pitwall", who: mine.who } : (() => { const c = parseStopCause(io.logText(), now); return { at: now, by: "outside", cause: c.kind, why: c.say, line: c.line }; })();
     log(st.lastStop.by === "pitwall" ? `docker engine: stopped by Pitwall (${st.lastStop.who})` : `docker engine: stopped, not by Pitwall: ${st.lastStop.why}${st.lastStop.line ? ` (${st.lastStop.line})` : ""}`);
   }
-  const desktopRunning = up || (await io.desktopRunning());
-  const { rec, action } = decide(st.recovery ?? {}, { now, up, recover: s.recover, busy, desktopRunning, doctorOn: s.doctor.on, doctorEndAt: st.doctor?.endAt ?? 0 });
+  const desk = up ? "running" : await io.desktopStatus();
+  if (desk === "missing" && !up && st.said !== "no-desktop") { st.said = "no-desktop"; log("docker engine: down, and this Docker has no `docker desktop` command; start the engine yourself (jobs that need it wait)"); }
+  const { rec, action } = decide(st.recovery ?? {}, { now, up, recover: s.recover && desk !== "missing", desktopRunning: desk === "running", doctorOn: s.doctor.on, doctorEndAt: st.doctor?.endAt ?? 0 });
   st.recovery = rec;
   if (action === "recovered") log(`docker engine: up again after ${Math.round((now - (prev.recovery?.downSince ?? now)) / 60_000)} min`);
   if (action === "gave-up" || action === "doctor-stuck") log("docker engine: still down after two tries; start Docker yourself (one more try comes each hour)");
   if (["start", "revive", "doctor"].includes(action)) {
     if (action === "revive") noteStop(st, "docker-engine revive", "the engine stopped answering: quit, clear the socket folder, start", now);
     writeState(st, file);
-    busy = true;
+    // While a try or the doctor runs (minutes), the next tick waits; keep the file fresh so parked jobs stay parked.
+    const beat = setInterval(() => { const s2 = readState(file); if (s2.status === "down") { s2.checkedAt = Date.now(); writeState(s2, file); } }, beatMs);
+    beat.unref?.();
     try {
       if (action === "start") log(`docker engine: try ${rec.tries}: ${await act("start-desktop", io, log)}`);
       if (action === "revive") { const steps = []; for (const a of ["stop-desktop", "move-run-folder", "start-desktop"]) steps.push(await act(a, io, log)); log(`docker engine: try ${rec.tries}: ${steps.join("; ")}`); }
       if (action === "doctor") { log("docker engine: two tries failed: the doctor looks"); const r = await doctor(cfg, { io, log, onStop: () => { const s2 = readState(file); noteStop(s2, "docker-engine doctor", "the doctor chose to quit Docker Desktop", io.now()); writeState(s2, file); } }); const after = readState(file); after.doctor = r; writeState(after, file); }
-    } finally { busy = false; }
+    } finally { clearInterval(beat); }
     return { action, status: st.status };
   }
   writeState(st, file);

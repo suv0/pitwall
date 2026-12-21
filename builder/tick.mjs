@@ -28,7 +28,7 @@ import { missingToolsPrompt, localDecision } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
 import { brokenNow as portsBroken, excuse as portsExcuse, readState as portsState } from "../core/docker-ports.mjs";
-import { excusedNow as engineExcused, waitOver as dockerWaitOver } from "../core/docker-engine.mjs";
+import { excusedNow as engineExcused, waitOver as dockerWaitOver, ENGINE_FAIL_RE } from "../core/docker-engine.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
@@ -199,7 +199,7 @@ function finishJob(job, code) {
   }
   // Docker's engine was down during the job: it waits for Docker (no try used, no timer) and starts again once it is back.
   const prevD = state.dockerExcused?.[pkey], dockerN = prevD && Date.now() - Date.parse(prevD.at) < 6 * 3600_000 ? prevD.n : 0;
-  if (end && !stopped && engineExcused({ startedAt: Date.parse(j.startedAt) || Date.now(), text: `${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`, infra: /docker/i.test(end.reason ?? ""), count: dockerN })) {
+  if (end && !stopped && engineExcused({ startedAt: Date.parse(j.startedAt) || Date.now(), text: `${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`, infra: ENGINE_FAIL_RE.test(end.reason ?? ""), count: dockerN })) {
     (state.dockerExcused ??= {})[pkey] = { n: dockerN + 1, at: now() };
     state.retry[pkey] = { n: state.retry[pkey]?.n ?? 0, docker: true, since: Date.now(), until: new Date(Date.now() + 12 * 3600_000).toISOString(), reason: "waiting for Docker" };
     log(`${j.kind} ${j.target} ended: waiting for Docker (the engine was down); no try used, it starts again once Docker is back`);
