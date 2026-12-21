@@ -132,7 +132,7 @@ button.stop{color:var(--bad);border-color:oklch(0.7 0.17 25 / .45)}
 button.ghost{background:transparent}
 button.on{outline:2px solid var(--accent)}
 .pkpr{border-top:1px solid var(--line2)}.pkpr:first-child{border-top:0}.pkpr>summary{cursor:pointer;list-style:none;padding:8px 0;min-height:40px;box-sizing:border-box}.pkpr>summary::-webkit-details-marker{display:none}.pkpr>summary::before{content:"\25B8";color:var(--dim);width:1em}.pkpr[open]>summary::before{content:"\25BE"}.pkbody{padding:0 0 12px 1.5em}.pkall>summary,.pkmore>summary{padding:8px 0}
-@media (max-width:600px){.pkpr>summary{min-height:44px}.pkbody{padding-left:0}}
+@media (max-width:600px){.pkpr>summary{min-height:44px}.pkbody{padding-left:0}.pkall>summary,.pkmore>summary,#bldUp>details.more>summary,#bldPatches>details.more>summary{min-height:44px;display:flex;align-items:center;box-sizing:border-box}}
 .pkhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pkhead .pkt{font-weight:600;min-width:0;overflow-wrap:anywhere;flex:1 1 260px}
 .pkcard{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);max-width:800px;min-width:0}
 .pkstep{font-size:12.5px;color:var(--dim)}.pkcard .dq{margin-top:4px}.pkcard .dopts{margin-top:10px}
@@ -1928,7 +1928,7 @@ function pickCard(key, c, prUrl, at) {
 }
 function pickGroup(p, x, m) {
   const mineOf = (c) => pkMine(m.key, c), cards = m.cards, wait = cards.filter((c) => pkWait(c, mineOf(c), m.at)), need = wait.length, name = refText("pr", x.n, p.repo);
-  const drafts = wait.filter((c) => mineOf(c)?.status === "draft").length, busy = (c) => { const u = pkUid(m.key, c.id); return mineOf(c)?.status === "draft" || ["a-", "w-", "t-", "e-"].some((k) => PK.has(k + u)); };
+  const drafts = wait.filter((c) => mineOf(c)?.status === "draft").length, busy = (c) => { const u = pkUid(m.key, c.id), st = mineOf(c)?.status; return st === "draft" || st === "okayed" || !!c.stuck || PKD.has(m.key + "|" + c.id) || PK.has("c-" + u) || PK.get("e-" + u) === true || ["a-", "w-", "t-"].some((k) => String(PK.get(k + u) ?? "").trim()); };
   const pill = need ? `<span class="pill warn">${plural(need, "decision")} need${need === 1 ? "s" : ""} you</span>` : '<span class="pill ok">All answered</span>';
   const first = wait.slice(0, 1), rest = cards.filter((c) => !first.includes(c)), keep = rest.filter(busy), fold = rest.filter((c) => !keep.includes(c)), foldNeed = fold.filter((c) => wait.includes(c)).length;
   const more = fold.length ? `<details class="more pkmore" data-review-key="pkmore:${esc(m.key)}"><summary>Show ${fold.length} more${foldNeed && foldNeed < fold.length ? ` (${foldNeed} need you)` : ""}</summary>${fold.map((c) => pickCard(m.key, c, x.url, m.at)).join("")}</details>` : "";
@@ -1943,7 +1943,7 @@ function picksView(force = false) {
   $("pickNote").textContent = need ? `${plural(need, "decision")} on ${plural(prs, "PR")} in other repositories` : "Decisions on your PRs in other repositories";
   const a = document.activeElement;
   if (!force && a?.matches?.("textarea,input:not([type=radio])") && a.closest("#pickRows")) return; // never redraw under a typing cursor
-  const order = g.map((x, i) => [x, i]).sort((A, B) => (waitN(B[0]) ? 1 : 0) - (waitN(A[0]) ? 1 : 0) || A[1] - B[1]).map(([x]) => x), top = order.slice(0, 3), rest = order.slice(3);
+  const order = g.map((x, i) => [x, i]).sort((A, B) => (waitN(B[0]) ? 1 : 0) - (waitN(A[0]) ? 1 : 0) || A[1] - B[1]).map(([x]) => x), isOpen = ([, , m]) => !!document.querySelector(`#pickRows details[data-review-key="pk:${CSS.escape(m.key)}"][open]`), top = order.filter((x, i) => i < 3 || isOpen(x)), rest = order.filter((x) => !top.includes(x));
   const row = ([p, x, m]) => pickGroup(p, x, m);
   V("pickRows").html = top.map(row).join("") + (rest.length ? `<details class="more pkall" data-review-key="pkall"><summary>Show ${plural(rest.length, "more PR")}${rest.some(waitN) ? ` (${rest.reduce((s, x) => s + waitN(x), 0)} decisions)` : ""}</summary>${rest.map(row).join("")}</details>` : "");
 }
@@ -3210,8 +3210,10 @@ function buildQueueView() {
       : r.source === "auto" && r.kind === "build" && n != null ? doNextBtn("build", { n }) : "";
     return head + `<div class="skrow unrow${r.status === "running" ? " bqrun" : ""}"${i >= 0 && r.status !== "running" ? ` draggable="true" data-drag="build:${n}"` : ""}>${i >= 0 && r.status !== "running" ? '<span class="ungrip" aria-hidden="true" title="Drag to move">⠿</span>' : ""}<span class="qn" title="${r.pos != null ? "Runs as number " + r.pos : "Can't start yet"}">${r.pos ?? "–"}</span><div class="skmain"><div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
       + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why + `</div>${btns || (n != null && r.kind === "build" && S.issuePriority) ? `<div class="skact">${btns}${n != null && r.kind === "build" ? priMenu(r.repo, n, r) : ""}</div>` : ""}</div>`;
-  }), cap = 6;
-  put(box, Q.length ? rows.slice(0, cap).join("") + (rows.length > cap ? `<details class="more" data-review-key="bq:more"><summary>${rows.length - cap} more in the queue</summary>${rows.slice(cap).join("")}</details>` : "") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
+  });
+  let cap = 6; while (cap < Q.length && Q[cap].status !== "running" && lineOf(Q[cap]) === lineOf(Q[cap - 1]) && Q[cap - 1].status !== "running") cap++;
+  const fk = box.contains(document.activeElement) ? String(document.activeElement.dataset?.un ?? document.activeElement.dataset?.unpos ?? "").split(":").pop() : "", into = fk && Q.findIndex((r) => String(r.n) === fk) >= cap;
+  put(box, Q.length ? rows.slice(0, cap).join("") + (rows.length > cap ? `<details class="more" data-review-key="bq:more"${into ? " open" : ""}><summary>${rows.length - cap} more in the queue</summary>${rows.slice(cap).join("")}</details>` : "") : `<div class="skempty">Nothing to build. New issues assigned to you show up here at the next check; press Do next on any issue to put it first.</div>`);
 }
 function upNext(kind) {
   const typing = document.activeElement?.matches?.(".unpos") && $(kind === "build" ? "bldUp" : "revUp")?.contains(document.activeElement);
