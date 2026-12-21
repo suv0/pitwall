@@ -11,8 +11,9 @@
 //   4. SAFE  a builder runner whose run folder has result.json and that no job holds, and what it started.
 //   5. KEEP  anything running a Pitwall script, or with one of your `cleanup.protect` words in its command line.
 //   6. SAFE  a helper (node, cmd, bash, python, npx...) whose Claude or Codex session has closed: a leftover MCP server or shell.
-//   7. ASK   a heavy process that matched nothing, while the PC is busy: a cheap model judges it (a stronger one when it is
-//            unsure); it is stopped only on a clear "safe". Otherwise it is only logged.
+//   7. ASK   a heavy process that matched nothing, while the PC is busy: the router picks who judges it, the same way it
+//            picks for every quick job (room, pace, cost, tier; a provider that fails is set aside for the next). A second
+//            opinion from another provider when the first is unsure; it is stopped only on a clear "safe". Otherwise logged.
 // A SAFE process must be seen on two passes in a row and be at least 20 minutes old; at most 5 stops a pass. A stop checks
 // the process still has the same start time (never a reused id) and never stops the whole tree.
 import { execFile, spawnSync, execFileSync } from "node:child_process";
@@ -20,6 +21,10 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, sta
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir, cpus, totalmem, freemem } from "node:os";
+import { loadRouteConfig } from "./config.mjs";
+import { providerInvocation } from "./providers.mjs";
+import { route } from "./route.mjs";
+import { familyOf, isLimit, runWithFallback } from "./job-policy.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const stateFile = () => process.env.PITWALL_PROC_CLEANUP_FILE || join(homedir(), ".claude", "control-panel", "proc-cleanup.json");
@@ -40,7 +45,7 @@ export function settings(cfg = {}) {
   const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
   return { on: c.on === true, live: c.live !== false, askModel: c.askModel !== false, busyPercent: num(c.busyPercent, 75, 30, 100), heavyPercent: num(c.heavyPercent, 50, 10, 1200),
     heavyMB: num(c.heavyMB, 2048, 256, 65536), protect: Array.isArray(c.protect) ? c.protect.map(String).filter((s) => s.trim().length >= 3) : [],
-    stateFiles: Array.isArray(c.stateFiles) ? c.stateFiles.map(String) : [], minAgeMin: 20, maxStops: 5, model: c.model ?? "haiku", strongModel: c.strongModel ?? "opus" };
+    stateFiles: Array.isArray(c.stateFiles) ? c.stateFiles.map(String) : [], minAgeMin: 20, maxStops: 5, model: c.model ?? null, strongModel: c.strongModel ?? null };
 }
 
 // Walk up the parents: live processes first, then ones remembered from earlier passes (`seen`). A parent younger than
@@ -179,20 +184,55 @@ export function judgePrompt(r, load, jobs) {
     'Answer with one line of JSON only: {"verdict":"safe"|"keep"|"unsure","why":"<one short sentence>"}',
   ].join("\n");
 }
-// The Claude CLI with no tools. Returns the answer text or null (not installed, timed out, refused).
+// One routed provider answers the prompt: a CLI provider through its configured command, a Claude account through the
+// claude command with no tools. Returns { ok, out } or { ok: false, error, refused }.
+const ENV_KEEP = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ComSpec", "PATHEXT"];
+function runJudgePlan(rcfg, plan, prompt, dataDir) {
+  const dir = join(dataDir, "proc-judge"); mkdirSync(dir, { recursive: true });
+  let x;
+  if (plan.builder === "cli") {
+    const promptFile = join(dir, "prompt.md"); writeFileSync(promptFile, prompt);
+    const inv = providerInvocation(rcfg, plan, { promptFile, runDir: dir, cwd: dir });
+    x = spawnSync(inv.file, inv.args, { cwd: dir, shell: false, windowsHide: true, encoding: "utf8", ...(inv.stdin ? { input: prompt } : {}), timeout: Math.min(180_000, inv.timeoutMs), maxBuffer: 8 << 20 });
+  } else {
+    const env = Object.fromEntries(ENV_KEEP.filter((k) => process.env[k] != null).map((k) => [k, process.env[k]]));
+    if (plan.configDir) env.CLAUDE_CONFIG_DIR = plan.configDir;
+    x = spawnSync(process.platform === "win32" ? "claude.exe" : "claude", ["-p", "--model", plan.model, "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--permission-mode", "dontAsk"], { cwd: dir, env, input: prompt, encoding: "utf8", timeout: 180_000, windowsHide: true, maxBuffer: 8 << 20 });
+  }
+  const text = `${x.stderr ?? ""} ${x.stdout ?? ""}`;
+  if (x.error || x.status !== 0) { const error = String(x.error?.message ?? `exit ${x.status}: ${String(x.stderr || x.stdout).trim().split(/\r?\n/).at(-1) ?? ""}`).slice(0, 200); return { ok: false, error, refused: isLimit(text) }; }
+  let out = x.stdout; try { const j = JSON.parse(x.stdout); if (j && typeof j === "object" && "result" in j) out = j.is_error ? "" : String(j.result ?? ""); } catch {}
+  return parseVerdict(out) ? { ok: true, out } : { ok: false, error: "no verdict in the answer" };
+}
+// ask(prompt, step, { avoid }) on the routed path: step "first" = a small quick job, "second" = a large one that skips the
+// provider of the first look. Returns { text, who, provider } or null (no provider, all failed): "unsure", never a stop.
+export function routedAsk(prompt, step = "first", { avoid = [] } = {}, { routeFn = route, run = runJudgePlan, rcfg = null, dataDir = join(homedir(), ".claude", "control-panel") } = {}) {
+  let rc; try { rc = rcfg ?? loadRouteConfig(); } catch { return null; }
+  const f = familyOf(step === "second" ? "proc-judge-second" : "proc-judge");
+  const r = runWithFallback({ role: f.role, kind: "brief", size: step === "second" ? "large" : "small", needs: f.needs }, {
+    route: (job) => routeFn({ ...job, exclude: [...new Set([...avoid, ...(job.exclude ?? [])])] }, { config: rc }),
+    run: (plan) => run(rc, plan, prompt, dataDir),
+    maxTries: 3,
+  });
+  return r.ok ? { text: r.out, who: `${r.plan.provider} ${r.plan.model ?? ""}`.trim(), provider: r.plan.provider } : null;
+}
+// The Claude CLI with no tools, for models pinned in config.json (cleanup.model, cleanup.strongModel). Text or null.
 export function claudeAsk(prompt, model) {
   const x = spawnSync(process.platform === "win32" ? "claude.exe" : "claude", ["-p", "--model", model, "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--permission-mode", "dontAsk"], { input: prompt, encoding: "utf8", windowsHide: true, timeout: 120_000, maxBuffer: 4 << 20 });
   if (x.status !== 0) return null;
   try { const j = JSON.parse(x.stdout); return j.is_error ? null : j.result; } catch { return null; }
 }
-// The cheap model first; the strong one only when it is unsure. No answer is "unsure": never a stop.
-export async function judge(r, { load, jobs, ask = claudeAsk, cache = {}, now = Date.now(), model = "haiku", strongModel = "opus" } = {}) {
+// A first look, then a second opinion only when it is unsure. No answer is "unsure": never a stop. ask(prompt, step, opts)
+// returns text or { text, who, provider }; the provider of the first look is avoided for the second.
+export async function judge(r, { load, jobs, ask = routedAsk, cache = {}, now = Date.now() } = {}) {
   // A saved answer is reused only for keep; a stop always needs a fresh "safe" for this process and its parents.
   const sig = `${signature(r)}<${(r.chain ?? []).map((x) => `${base(x.name)}:${x.alive ? 1 : 0}`).join(">")}`, hit = cache[sig];
   if (hit && hit.verdict === "keep" && now - hit.at < 24 * 3600_000) return { ...hit, cached: true };
   const prompt = judgePrompt(r, load, jobs);
-  let v = parseVerdict(await ask(prompt, model)), used = model;
-  if (!v || v.verdict === "unsure") { const v2 = parseVerdict(await ask(prompt, strongModel)); if (v2) { v = v2; used = strongModel; } }
+  const one = async (step, opts) => { const a = await ask(prompt, step, opts); const o = a && typeof a === "object"; return { v: parseVerdict(o ? a.text : a), who: (o && a.who) || (step === "second" ? "second opinion" : "first look"), provider: o ? a.provider ?? null : null }; };
+  const first = await one("first", {});
+  let { v, who: used } = first;
+  if (!v || v.verdict === "unsure") { const b = await one("second", { avoid: first.provider ? [first.provider] : [] }); if (b.v) { v = b.v; used = b.who; } }
   const res = v ? { verdict: v.verdict, why: v.why, model: used, at: now } : { verdict: "unsure", why: "the model gave no answer", model: null, at: now };
   if (v && v.verdict === "keep") cache[sig] = res;
   return res;
@@ -275,7 +315,7 @@ export function jobsFrom(files) {
   }
   return { pids, dirs, names };
 }
-export async function tick(cfg, { log = () => {}, list = listProcs, ask = claudeAsk, stop = stopProc, now = Date.now(), file = stateFile(), dataDir = join(homedir(), ".claude", "control-panel") } = {}) {
+export async function tick(cfg, { log = () => {}, list = listProcs, ask = null, stop = stopProc, now = Date.now(), file = stateFile(), dataDir = join(homedir(), ".claude", "control-panel") } = {}) {
   const s = settings(cfg);
   if (!s.on) return null;
   const procs = await list();
@@ -309,7 +349,9 @@ export async function tick(cfg, { log = () => {}, list = listProcs, ask = claude
   if (s.askModel) {
     st.cache ??= {};
     for (const r of rows.filter((x) => x.verdict === "ask" && before.has(vkey(x))).slice(0, 3)) {
-      const v = await judge(r, { load, jobs: jobs.names.join(", "), ask, cache: st.cache, now, model: s.model, strongModel: s.strongModel });
+      // A model pinned in config.json (cleanup.model / strongModel) keeps the claude command; otherwise the router picks.
+      const pinned = s.model ? (p, step) => claudeAsk(p, step === "second" ? s.strongModel ?? s.model : s.model) : null;
+      const v = await judge(r, { load, jobs: jobs.names.join(", "), ask: ask ?? pinned ?? ((p, step, o) => routedAsk(p, step, o, { dataDir })), cache: st.cache, now });
       judged.push({ pid: r.pid, name: r.name, verdict: v.verdict, why: v.why, model: v.model });
       if (v.verdict === "safe" && stopped.length < s.maxStops) await stopOne({ ...r, by: v.model, rule: "model", why: `${v.model} judged it safe: ${v.why}` });
       else log(`cleanup: ${r.name} ${r.pid} is busy and on no list; ${v.verdict === "keep" ? "kept" : "not sure, left alone"} (${v.why})`);

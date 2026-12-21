@@ -7,6 +7,7 @@ export const FAMILIES = {
   judge: { role: 'quick', needs: [] },
   'picks-judge': { role: 'quick', needs: [] },
   'proc-judge': { role: 'quick', needs: [] },
+  'proc-judge-second': { role: 'quick', needs: [] },
 };
 export const familyOf = (name) => FAMILIES[name] ?? { role: 'quick', needs: [] };
 
