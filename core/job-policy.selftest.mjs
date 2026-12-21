@@ -44,3 +44,15 @@ p = go({ ...job, exclude: ['main', 'cx'] }); assert.equal(p.hold, true);
 p = go({ role: 'quick', kind: 'brief', needs: [], exclude: ['main', 'cx'] }); assert.equal(p.provider, 'blind');
 assert.equal(route({ ...job, exclude: 'main' }, { config, usage: { providers: {} }, history: [] }).hold, true);
 console.log('job-policy selftest: ok');
+
+{ // review retries: another eligible reviewer, a wait when none has room, a blocker only when every one failed
+  const { reviewRetry } = await import('./job-policy.mjs');
+  const route = (rooms) => ({ exclude }) => { const p = rooms.find((x) => !exclude.includes(x)); return p ? { provider: p } : { hold: true, why: 'no room' }; };
+  const a = reviewRetry({ tried: ['claude-a'], eligible: ['claude-a', 'claude-b'], route: route(['claude-a', 'claude-b']) });
+  if (a.provider !== 'claude-b' || !a.moved) throw new Error('review retry should move to the other eligible reviewer');
+  const b = reviewRetry({ tried: ['claude-a'], eligible: ['claude-a', 'claude-b'], route: route(['claude-a']) });
+  if (!b.hold || b.exhausted) throw new Error('no room elsewhere is a wait, not a blocker');
+  const c = reviewRetry({ tried: ['claude-a', 'claude-b'], eligible: ['claude-a', 'claude-b'], route: route(['claude-a', 'claude-b']) });
+  if (!c.hold || !c.exhausted) throw new Error('every eligible reviewer failed: a blocker');
+  console.log('ok   review retry: moves, waits, or blocks');
+}
