@@ -28,6 +28,7 @@ import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/
 import { activeFocus, focusDecision, names, readFocus } from "../core/focus.mjs";
 import { docsFirstConfig, docsHold, docsOutcome, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { brokenNow as portsBroken, excuse as portsExcuse, readState as portsState } from "../core/docker-ports.mjs";
+import { excusedNow as engineExcused, waitOver as dockerWaitOver } from "../core/docker-engine.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH. Add the usual folders so gh, git and claude are found.
 if (process.platform !== "win32") {
@@ -167,6 +168,14 @@ function failed(j, st, why, extra, minutes) {
     log(`review ${key} ended while Docker's port proxy was broken: it runs again after the heal, not counted as a try`);
     return;
   }
+  // Docker's engine was down during the run (core/docker-engine.mjs): it waits for Docker, no try used, no timer.
+  const dockerN = st.dockerExcused?.head === j.head ? st.dockerExcused.n : 0;
+  if (engineExcused({ startedAt: Date.parse(j.startedAt) || Date.now(), text: `${why} ${extra}`, infra: /^(hard time limit|silent for|no review came back)/.test(why), count: dockerN })) {
+    st.dockerExcused = { head: j.head, n: dockerN + 1 };
+    st.retry = { head: j.head, n: st.retry?.head === j.head ? st.retry.n : 0, docker: true, since: Date.now(), until: new Date(Date.now() + 12 * 3600_000).toISOString(), reason: "waiting for Docker" };
+    log(`review ${key} ended while Docker's engine was down: it waits for Docker and runs again once it is back, not counted as a try`);
+    return;
+  }
   const n = (st.retry?.head === j.head ? st.retry.n : 0) + 1;
   st.retry = { head: j.head, n, until: new Date(Date.now() + backoffMin(n) * 60_000).toISOString(), reason: why };
   log(`review ${key} ended: failed (${why}${extra ? `: ${extra}` : ""}) after ${minutes} min, retry ${n} of ${MAX_RETRIES} in ${backoffMin(n)} min`);
@@ -241,6 +250,7 @@ for (const repo of cfg.repos) {
     // The time the wait ended stays the same across retries of the re-review, so a post that reached GitHub on an earlier
     // try is still found (publishReview since) and never sent twice; a review held before that time does not count.
     if (docsBack && !PLAN) { log(`${key}: the docs PR it waited on is merged or picked anyway; reviewed again`); st.lastHead = null; delete st.docsWait; st.docsBackAt = now(); }
+    if (st?.retry?.docker && dockerWaitOver({ since: st.retry.since })) delete st.retry; // Docker is back: the review that waited for it may start
     const e = eligibility(pr, docsBack ? { ...st, lastHead: null } : st, cfg, Date.now(), { picked: matches(first, repo, pr.number, pr.headRefOid) }); // Do next beats a retry wait
     const author = String(pr.author?.login ?? pr.author ?? "");
     const fd = e.ok ? focusDecision({ focus, author, pickedAt: pickedAt(repo, pr.number, pr.headRefOid) }) : { ok: true };

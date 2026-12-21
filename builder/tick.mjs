@@ -28,6 +28,7 @@ import { missingToolsPrompt, localDecision } from "../core/providers.mjs";
 import { archiveOld, ingestLessons, lessonsSection } from "./lessons.mjs";
 import { classifyEnd, backoffMin, MAX_RETRYABLE_IN_ROW, assemblePrompt, buildReceipt, withoutNoPush } from "./jobkit.mjs";
 import { brokenNow as portsBroken, excuse as portsExcuse, readState as portsState } from "../core/docker-ports.mjs";
+import { excusedNow as engineExcused, waitOver as dockerWaitOver } from "../core/docker-engine.mjs";
 import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
@@ -126,7 +127,12 @@ if (!DRY) try { const { tickBuilder } = await import("../core/self-heal.mjs"); t
 // ---- 1. the running job: still going, over its cap, or done ---------------------------------------------------------
 // Retry back-off per job target: a retryable end (a limit, Docker or the network down, a runner that died silently, a time cap
 // with a draft pushed, or a job that set "retry" in result.json) uses no try and waits 15, 30, 60 minutes.
-const backoffFor = (kind, target) => { const r = state.retry[kind + ":" + target]; return r && Date.parse(r.until) > Date.now() ? r : null; };
+// A job that waits for Docker (core/docker-engine.mjs) is ready once the engine has answered for 3 minutes, not on a timer.
+const backoffFor = (kind, target) => {
+  const k = kind + ":" + target, r = state.retry[k];
+  if (r?.docker) { if (!dockerWaitOver({ since: r.since })) return r; delete state.retry[k]; return null; }
+  return r && Date.parse(r.until) > Date.now() ? r : null;
+};
 // A retryable end takes back what the start marked, so the same news is handled again.
 function undoStart(j) {
   const p = state.prs[j.target];
@@ -188,6 +194,15 @@ function finishJob(job, code) {
   if (end && !stopped && portsExcuse(portsState(), { startedAt: Date.parse(j.startedAt) || Date.now(), text: `${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`, infra: /docker/i.test(end.reason ?? ""), count: excusedN })) {
     (state.portsExcused ??= {})[pkey] = { n: excusedN + 1, at: now() };
     log(`${j.kind} ${j.target}: Docker's port proxy was broken during the job; it runs again after the heal, not counted as a try [retryable: Docker port proxy]`);
+    undoStart(j);
+    return;
+  }
+  // Docker's engine was down during the job: it waits for Docker (no try used, no timer) and starts again once it is back.
+  const prevD = state.dockerExcused?.[pkey], dockerN = prevD && Date.now() - Date.parse(prevD.at) < 6 * 3600_000 ? prevD.n : 0;
+  if (end && !stopped && engineExcused({ startedAt: Date.parse(j.startedAt) || Date.now(), text: `${result?.note ?? ""} ${result?.alert ?? ""} ${result?.retry ?? ""} ${tail.slice(-6000)}`, infra: /docker/i.test(end.reason ?? ""), count: dockerN })) {
+    (state.dockerExcused ??= {})[pkey] = { n: dockerN + 1, at: now() };
+    state.retry[pkey] = { n: state.retry[pkey]?.n ?? 0, docker: true, since: Date.now(), until: new Date(Date.now() + 12 * 3600_000).toISOString(), reason: "waiting for Docker" };
+    log(`${j.kind} ${j.target} ended: waiting for Docker (the engine was down); no try used, it starts again once Docker is back`);
     undoStart(j);
     return;
   }

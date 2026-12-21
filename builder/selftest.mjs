@@ -10,6 +10,7 @@ import { pidUp } from "./common.mjs";
 import { NO_PUSH_HELPER, noPushEnv } from "./jobkit.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 process.env.PITWALL_DOCKER_PORTS_FILE = join(tmpdir(), `pitwall-no-docker-ports-${process.pid}.json`);
+process.env.PITWALL_DOCKER_ENGINE_FILE = join(tmpdir(), `pitwall-no-docker-engine-${process.pid}.json`);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TICK = join(HERE, "tick.mjs"), BRAIN = join(HERE, "brain.mjs");
@@ -22,7 +23,7 @@ const cfgFile = join(root, "builder.config.json");
 const writeCfg = (extra = {}) => writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", label: "builder", dataDir: data, ...extra }));
 writeCfg();
 const gh = fakeGh(root);
-const env = (more = {}) => gh.env({ PITWALL_DATA: join(root, "pitwall"), PITWALL_DOCKER_PORTS_FILE: join(root, "no-docker-ports.json"), ...more });
+const env = (more = {}) => gh.env({ PITWALL_DATA: join(root, "pitwall"), PITWALL_DOCKER_PORTS_FILE: join(root, "no-docker-ports.json"), PITWALL_DOCKER_ENGINE_FILE: join(root, "no-docker-engine.json"), ...more });
 const issue = (n, over = {}) => ({ number: n, title: `issue ${n}`, updatedAt: "2026-01-01T00:00:00Z", author: { login: "me" }, labels: { nodes: [{ name: "builder" }] }, ...over });
 const page = (nodes, next = null) => ({ data: { repository: { issues: { pageInfo: { hasNextPage: Boolean(next), endCursor: next }, nodes } } } });
 

@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 process.env.PITWALL_DOCKER_PORTS_FILE = join(tmpdir(), `pitwall-no-docker-ports-${process.pid}.json`);
+process.env.PITWALL_DOCKER_ENGINE_FILE = join(tmpdir(), `pitwall-no-docker-engine-${process.pid}.json`);
 
 const checks = [];
 const check = (name, ok, got) => checks.push({ name, ok: Boolean(ok), got });
