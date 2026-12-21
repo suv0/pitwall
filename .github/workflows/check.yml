@@ -48,6 +48,8 @@ jobs:
         run: node core/steer.selftest.mjs
       - name: Provider peer routing selftest
         run: node core/providers.selftest.mjs
+      - name: Job policy selftest
+        run: node core/job-policy.selftest.mjs
       - name: Seats (providers without a meter)
         run: node core/seats.selftest.mjs
       - name: Seat credits estimate

@@ -12,8 +12,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gh, isTrusted, loadConfig, readJson, slash } from "./common.mjs";
+import { loadRouteConfig } from "../core/config.mjs";
+import { providerInvocation } from "../core/providers.mjs";
+import { route } from "../core/route.mjs";
+import { familyOf, isLimit, runWithFallback } from "../core/job-policy.mjs";
 
-const SELF = fileURLToPath(import.meta.url), H = 3600_000, VERSION = 1, TRIES = 5;
+const SELF = fileURLToPath(import.meta.url), H = 3600_000, VERSION = 1, TRIES = 5, CAPACITY_WAIT = 20 * 60_000;
 export const MARK = "<!-- pitwall-builder -->";
 export const ACTS = ["build", "ask", "close", "later"];
 const LIVE = /\b(production|prod|live (?:site|data|database)|secrets?|api keys?|tokens?|passwords?|payments?|refunds?|charges?|payouts?|billing|invoices?|migrations?|drop (?:the )?(?:table|column)|delete (?:the )?(?:data|rows|users))\b/i;
@@ -21,7 +25,8 @@ const line = (v, n) => String(v ?? "").replace(/[\u2014\u2013]/g, ",").replace(/
 const put = (f, d) => { writeFileSync(f + ".tmp", JSON.stringify(d, null, 1)); renameSync(f + ".tmp", f); };
 
 export const dirsOf = (cfg) => ({ dir: join(cfg.dataDir, "decisions"), sent: join(cfg.dataDir, "decisions", "sent"), notes: join(cfg.dataDir, "notes") });
-export const decisionsOn = (cfg) => cfg.decisions?.on === true && Array.isArray(cfg.decisions.command) && cfg.decisions.command.length > 0;
+const providersOn = () => { try { return loadRouteConfig().providers?.length > 0; } catch { return false; } };
+export const decisionsOn = (cfg) => cfg.decisions?.on === true && ((Array.isArray(cfg.decisions.command) && cfg.decisions.command.length > 0) || providersOn());
 export const readDirsOf = (cfg) => (cfg.decisions?.readDirs?.length ? cfg.decisions.readDirs : [cfg.checkout]).filter(Boolean).map((d) => resolve(d));
 
 // The brief for the panel (state-schema "decision"), or null. stale: the issue changed after the brief was made.
@@ -104,8 +109,10 @@ Answer with ONE JSON object and nothing else:
 Rules: plain words, no file names or code in what, question, options and why. Options must really differ. "ask" only for these logins: ${who || "(nobody: don't use ask)"}. A change to anything live, money or stored data is never "high". "close" only when you saw that nothing is left to do. "high" only when a quoted line settles it.`;
 }
 
-// Runs decisions.command with no shell, the prompt on stdin. The command and its folders come from the config file only.
-export function runAgent(cfg, prompt) {
+// With decisions.command set: runs that command with no shell, the prompt on stdin. The command and its folders come from
+// the config file only. Without it, the router picks a provider for a read-only quick job, and a provider that fails or
+// gives an unusable answer is set aside for the next one that can run it (core/job-policy.mjs).
+function runCommand(cfg, prompt) {
   const [cmd, ...args] = cfg.decisions.command.map(String);
   if (process.platform === "win32" && /\.(cmd|bat)$/i.test(cmd)) return { error: "a .cmd or .bat command needs a shell; use node or an .exe" };
   const r = spawnSync(cmd, args, { input: prompt, encoding: "utf8", shell: false, windowsHide: true, cwd: readDirsOf(cfg)[0] ?? cfg.dataDir, timeout: Math.max(30, Number(cfg.decisions.timeoutSec) || 600) * 1000, maxBuffer: 32 << 20 });
@@ -113,18 +120,58 @@ export function runAgent(cfg, prompt) {
   if (r.status !== 0) return { error: `exit ${r.status}: ${String(r.stderr || r.stdout).trim().split(/\r?\n/).at(-1)?.slice(0, 200) ?? ""}` };
   return { out: r.stdout };
 }
+const ENV_KEEP = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "ComSpec", "PATHEXT"];
+// One routed provider runs the prompt. Returns { ok, out } or { ok: false, error, refused }.
+function runPlan(cfg, rcfg, plan, prompt) {
+  const timeout = Math.max(30, Number(cfg.decisions.timeoutSec) || 600) * 1000, cwd = readDirsOf(cfg)[0] ?? cfg.dataDir;
+  let x;
+  if (plan.builder === "cli") {
+    const dir = join(cfg.dataDir, "decisions", "run");
+    mkdirSync(dir, { recursive: true });
+    const promptFile = join(dir, "prompt.md");
+    writeFileSync(promptFile, prompt);
+    const inv = providerInvocation(rcfg, plan, { promptFile, runDir: dir, cwd });
+    x = spawnSync(inv.file, inv.args, { cwd, shell: false, windowsHide: true, encoding: "utf8", ...(inv.stdin ? { input: prompt } : {}), timeout: Math.min(timeout, inv.timeoutMs), maxBuffer: 32 << 20 });
+  } else {
+    const env = Object.fromEntries(ENV_KEEP.filter((k) => process.env[k] != null).map((k) => [k, process.env[k]]));
+    if (plan.configDir) env.CLAUDE_CONFIG_DIR = plan.configDir;
+    x = spawnSync("claude", ["-p", "--model", plan.model, "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--add-dir", ...readDirsOf(cfg), "--strict-mcp-config", "--no-session-persistence", "--output-format", "json"],
+      { cwd, env, shell: false, windowsHide: true, encoding: "utf8", input: prompt, timeout, maxBuffer: 32 << 20 });
+  }
+  const text = `${x.stderr ?? ""} ${x.stdout ?? ""}`;
+  if (x.error) { const error = String(x.error.code === "ETIMEDOUT" ? "timed out" : x.error.message).slice(0, 200); return { ok: false, error, refused: isLimit(error) }; }
+  if (x.status !== 0) return { ok: false, error: `exit ${x.status}: ${String(x.stderr || x.stdout).trim().split(/\r?\n/).at(-1)?.slice(0, 200) ?? ""}`, refused: isLimit(text) };
+  return { ok: true, out: x.stdout };
+}
+export function runRouted(cfg, prompt, { routeFn = route, run = runPlan, rcfg = null } = {}) {
+  const f = familyOf("brief"), rc = rcfg ?? loadRouteConfig(), ask = { askable: cfg.decisions.askable ?? {}, roots: readDirsOf(cfg) };
+  const r = runWithFallback({ role: f.role, kind: "brief", needs: f.needs }, {
+    route: (job) => routeFn(job, { config: rc }),
+    run: (plan) => {
+      const x = run(cfg, rc, plan, prompt);
+      if (!x.ok) return x;
+      return shapeBrief(jsonIn(x.out), ask) ? { ...x, by: plan.provider } : { ok: false, error: "the answer had no usable options" };
+    },
+  });
+  if (r.ok) return { out: r.out, by: r.by };
+  const error = r.tried.length ? r.tried.map((t) => `${t.provider}: ${t.error}`).join("; ").slice(0, 300) : `no provider can run it now: ${String(r.why ?? "").slice(0, 160)}`;
+  return { error, capacity: r.capacity };
+}
+export function runAgent(cfg, prompt) {
+  return Array.isArray(cfg.decisions.command) && cfg.decisions.command.length ? runCommand(cfg, prompt) : runRouted(cfg, prompt);
+}
 export function makeBrief(cfg, n, updatedAt, { read = (a) => JSON.parse(gh(a)), agent = runAgent } = {}) {
   const { dir } = dirsOf(cfg);
   mkdirSync(dir, { recursive: true });
-  let why;
+  let why, capacity = false;
   try {
     const iss = read(["issue", "view", String(n), "-R", cfg.repo, "--json", "number,title,body,labels,comments,author"]);
     const r = agent(cfg, promptOf(cfg, iss));
     const b = r.error ? null : shapeBrief(jsonIn(r.out), { roots: readDirsOf(cfg), askable: cfg.decisions.askable ?? {} });
-    if (b) { put(join(dir, `${n}.json`), { v: VERSION, updatedAt, madeAt: new Date().toISOString(), by: basename(String(cfg.decisions.command[0])), ...b }); rmSync(join(dir, `${n}.failed.json`), { force: true }); return { ok: true }; }
-    why = r.error ?? "the answer had no usable options";
+    if (b) { put(join(dir, `${n}.json`), { v: VERSION, updatedAt, madeAt: new Date().toISOString(), by: r.by ?? basename(String(cfg.decisions.command?.[0] ?? "")), ...b }); rmSync(join(dir, `${n}.failed.json`), { force: true }); return { ok: true }; }
+    why = r.error ?? "the answer had no usable options"; capacity = !!r.capacity;
   } catch (e) { why = String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 300); }
-  put(join(dir, `${n}.failed.json`), { updatedAt, at: new Date().toISOString(), why });
+  put(join(dir, `${n}.failed.json`), { updatedAt, at: new Date().toISOString(), why, ...(capacity ? { capacity: true } : {}) });
   return { ok: false, error: why };
 }
 // From the tick: the held rows that need a brief (none yet, an older one, or a failure over 6 hours old). One detached worker.
@@ -133,7 +180,7 @@ export function kickBriefs(cfg, rows, { start = true } = {}) {
   const { dir } = dirsOf(cfg), lock = join(dir, ".running");
   const todo = rows.filter((x) => x.held && x.updatedAt && !decidedFor(cfg, x.issue, x.updatedAt)).filter((x) => {
     const b = readJson(join(dir, `${x.issue}.json`), null), f = readJson(join(dir, `${x.issue}.failed.json`), null);
-    return !(b?.updatedAt === x.updatedAt && b.v === VERSION) && !(f?.updatedAt === x.updatedAt && Date.now() - Date.parse(f.at) < 6 * H);
+    return !(b?.updatedAt === x.updatedAt && b.v === VERSION) && !(f?.updatedAt === x.updatedAt && Date.now() - Date.parse(f.at) < (f.capacity ? CAPACITY_WAIT : 6 * H));
   }).slice(0, 10).map((x) => ({ issue: x.issue, updatedAt: x.updatedAt }));
   if (!todo.length || !start) return todo;
   if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs < 20 * 60_000) return [];

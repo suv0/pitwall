@@ -294,3 +294,5 @@ On the Builder page, under the builder. Every open PR the brain reports gets one
 - **Reviews** looks at other people's eligible pull requests and shows review work in progress.
 - **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in Your PRs instead of starting the same issue again.
 - **Your PRs** checks open pull requests outside the issue queue. It tells you if a draft, a review, checks or conflicts are blocking the PR. If data is missing, it says so. It can show a fix or merge job already planned by your brain, but it does not start that job, approve anything, or merge anything.
+
+Quick jobs such as decision briefs say what they need, the router picks a provider that can run it, and when that provider fails or gives an unusable answer the job moves to the next provider that can, holding only when none is left (`core/job-policy.mjs`).
