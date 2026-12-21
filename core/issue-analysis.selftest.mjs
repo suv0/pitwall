@@ -75,6 +75,8 @@ try {
   assert.equal(A.queueOf({ rows: rowsQ, records: A.allRecords(dir), since: "2026-12-22T00:00:00Z", cap: 0, batch: 10 }).length, 3, "cap 0 is no limit");
   const ord = [{ ...row, key: "mono#5", n: 5, group: "aware" }, { ...row, key: "mono#6", n: 6, group: "direct" }, { ...row, key: "mono#7", n: 7, group: "module", labels: ["Blocked"] }, { ...row, key: "mono#8", n: 8, group: "action" }];
   assert.deepEqual(A.queueOf({ rows: ord, records: [], since: "2026-12-22T00:00:00Z", batch: 4 }).map((x) => x.key), ["mono#8", "mono#7", "mono#6", "mono#5"], "action, blocked, own, areas, awareness");
+  const same = [{ ...row, key: "mono#9", n: 9, group: "direct", updatedAt: "2026-12-01T00:00:00Z" }, { ...row, key: "mono#10", n: 10, group: "direct", updatedAt: "2026-12-20T00:00:00Z" }];
+  assert.deepEqual(A.queueOf({ rows: same, records: [], since: "2026-12-22T00:00:00Z", batch: 2 }).map((x) => x.key), ["mono#10", "mono#9"], "newest first within a group");
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
 console.log("issue-analysis: all pass");
