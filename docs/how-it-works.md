@@ -163,7 +163,7 @@ The page has the switch on top and five tabs under it: **Now** (the running job 
 - **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
 - **Docker port proxy** (`dockerPorts` in `config.json`, off by default): Docker can answer while every forwarded localhost port resets the connection, so apps and screen checks fail although every container is up. The server notices that from a few ports that answered before, restarts Docker Desktop, and lets builds and reviews retry without counting a try.
-- **PC cleanup** (`cleanup` in `config.json`, off by default): a slow PC is rarely "too many node processes"; a build starts dozens for a minute and all are in use, while a VM or a desktop app is the real load. The server measures CPU and memory by owner and stops only what it can prove is left over (a finished job's runner, helpers of a closed Claude or Codex session). A busy program on no list is judged by a cheap model, then a stronger one when it is unsure, and stopped only on a clear safe. Anything you started, running jobs, Docker and the apps you work in are never touched.
+- **PC cleanup** (`cleanup` in `config.json`, off by default): a slow PC is rarely "too many node processes"; a build starts dozens for a minute and all are in use, while a VM or a desktop app is the real load. The server measures CPU and memory by owner and stops only what it can prove is left over (a finished job's runner, helpers of a closed Claude or Codex session). A busy program on no list is judged by whichever provider the router picks for a quick job (room, pace, cost, tier; one that fails is set aside for the next), then by another provider unless the first says keep, and stopped only when both say safe. Anything you started, running jobs, Docker and the apps you work in are never touched.
 
 A job that fails for a code reason gets a couple of tries, then waits until the issue or PR changes. A job that ends because of a limit or a network problem waits 15, 30, then 60 minutes and tries again. The starter builder also stops starting jobs after 20 starts in 24 hours (Settings > Builder caps), so a loop can't run all day; the page then says when the next job can start. A brain may have no such cap (0 means no limit), and then the page shows none.
 
@@ -182,6 +182,18 @@ Turn off "Urgent and Do next builds go before routine PR fixes" in Settings to p
 Each row says when it starts and why. Your own picks are tagged "you picked" and have arrows to move them and a cross to remove them. The builder's own picks have **Do next**, which puts one first. A pick that will not start as things are is shown last, in amber, with the reason. A running job is never stopped by reordering.
 
 If a brain does not send a build queue, the page shows two lists instead: Up next for your picks, and Next in line for the builder's order.
+
+## Issue analysis
+
+The Analysis tab on the Builder page lists the open issues that matter to you, from every connected repository, and what each one needs. It only reads: nothing is posted on GitHub, no label changes and no build starts.
+
+**Which issues, and why.** A screen with no model runs every few minutes. An issue is kept when it is assigned to you or you opened it (Your responsibility), it mentions you (Needs your action), it carries a label or names an area your team table gives you, or depends on one in its text (Touches your areas), or it links to one of your open issues or PRs (For awareness). Each issue sits in the first group that fits, and the row says every reason. Who owns what comes from your team table and label map, never from Pitwall.
+
+**The analysis.** A read-only model reads the issue, its comments and the state of what it links, then checks the latest code and docs. Open a row to see the summary, whether the problem is still true today, the findings, the recommended next steps with who should do them, the blockers, the class and its reason, and the quoted lines. Every quote is looked up in the files; a "technical only" class needs at least one quote that was found, and anything about money, live data, secrets or migrations is never technical only.
+
+**When it runs again.** New issues are analysed as they appear. An issue runs again when it changes, when something it links opens or closes, when a file it quoted changes, or when you press Re-analyze. Docs or code moving on their own never re-run it; the row then says they moved since. **Light first, deep where it pays.** Each issue first gets a light pass: the issue, its comments and what it links, with at most two files opened. A deep pass, which checks the code and docs in full, runs only when the light pass says it would change the next step, and never for awareness-only issues. Re-analyze always runs the deep pass.
+
+**Backfill.** Older issues are analysed a batch at a time, your action first, then blocked issues, your own, your areas and awareness last. The backfill waits while the builder runs a job, leaves Claude to reviews that are waiting, and carries on by itself when a provider has room. Only plan and subscription providers run it; a run on a paid provider stops it and the header says so. The header shows coverage, light and deep counts, what is left and the cost. Each run keeps the one before it under History, with the reason it ran again.
 
 ## Priority and deadlines
 

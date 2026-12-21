@@ -16,6 +16,7 @@ import { loadRouteConfig } from "../core/config.mjs";
 import { providerInvocation } from "../core/providers.mjs";
 import { route } from "../core/route.mjs";
 import { familyOf, isLimit, runWithFallback } from "../core/job-policy.mjs";
+import { gateFor, kickGates } from "./clean-gate.mjs";
 
 const SELF = fileURLToPath(import.meta.url), H = 3600_000, VERSION = 1, TRIES = 5, CAPACITY_WAIT = 20 * 60_000;
 export const MARK = "<!-- pitwall-builder -->";
@@ -32,7 +33,9 @@ export const readDirsOf = (cfg) => (cfg.decisions?.readDirs?.length ? cfg.decisi
 // The brief for the panel (state-schema "decision"), or null. stale: the issue changed after the brief was made.
 export function briefFor(cfg, n, updatedAt) {
   const b = readJson(join(dirsOf(cfg).dir, `${n}.json`), null);
-  return b?.options?.length >= 2 ? { ...b, id: String(Date.parse(b.madeAt)), stale: !!updatedAt && b.updatedAt !== updatedAt } : null;
+  if (!(b?.options?.length >= 2)) return null;
+  const stale = !!updatedAt && b.updatedAt !== updatedAt;
+  return { ...b, id: String(Date.parse(b.madeAt)), stale, gate: stale ? null : gateFor(cfg, n, b.updatedAt, b) };
 }
 // What you did with it: "ask" and "later" leave your list until the issue changes after that.
 export function decidedFor(cfg, n, updatedAt) {
@@ -51,6 +54,14 @@ export function quoteStands(e, roots) {
   }
   return false;
 }
+// The facts the hard check needs (clean-gate.mjs), as the agent found them. Unknown stays unknown, never "fine".
+export function checksOf(c) {
+  if (!c || typeof c !== "object") c = {}; // always an object, so a brief without checks is not remade on every tick
+  const pick = (v, ok) => (ok.includes(v) ? v : "unknown");
+  const q = c.docLine && typeof c.docLine === "object" ? { quote: line(c.docLine.quote, 300), file: line(c.docLine.file, 160) } : null;
+  return { docLine: q, owner: /^[A-Za-z0-9-]{1,39}$/.test(String(c.owner ?? "")) ? String(c.owner) : "", backend: pick(c.backend, ["exists", "missing", "none"]), backendFile: line(c.backendFile, 200),
+    frame: pick(c.frame, ["drawn", "missing", "none"]), frameId: /^[A-Za-z0-9_-]{2,40}$/.test(String(c.frameId ?? "")) ? String(c.frameId) : "" };
+}
 // The agent's answer, cleaned. Anything it can't prove or that can't be carried out is dropped; under two options is no brief.
 export function shapeBrief(a, { roots = [], askable = {} } = {}) {
   const keep = [];
@@ -64,7 +75,7 @@ export function shapeBrief(a, { roots = [], askable = {} } = {}) {
   const sources = (Array.isArray(a.sources) ? a.sources : []).filter((e) => quoteStands(e, roots)).slice(0, 4).map((e) => ({ quote: line(e.quote, 240), file: line(e.file, 160) }));
   const live = at >= 0 && LIVE.test(`${options[at].title} ${options[at].what} ${options[at].text}`);
   const sure = at < 0 ? "low" : live ? "medium" : a.sure === "high" && sources.length ? "high" : a.sure === "low" ? "low" : "medium";
-  return { what: line(a.what, 260), seen: line(a.seen, 200), question: line(a.question, 220), why: line(a.why, 300), sure, pick: at < 0 ? null : at, live, options: options.map(({ i, ...o }) => o), sources };
+  return { checks: checksOf(a.checks), what: line(a.what, 260), seen: line(a.seen, 200), question: line(a.question, 220), why: line(a.why, 300), sure, pick: at < 0 ? null : at, live, options: options.map(({ i, ...o }) => o), sources };
 }
 // The answer may be bare JSON, or wrapped by the CLI ({ "result": "<text>" }); the object is the outermost {...}.
 export function jsonIn(out) {
@@ -104,9 +115,12 @@ Answer with ONE JSON object and nothing else:
  "pick": 0,
  "why": "why that one is best, naming the rule or fact that decides it, at most 40 words",
  "sure": "high | medium | low",
- "sources": [{ "quote": "exact words copied from a file, 12 to 200 characters", "file": "path inside one of the folders" }]
+ "sources": [{ "quote": "exact words copied from a file, 12 to 200 characters", "file": "path inside one of the folders" }],
+ "checks": { "docLine": { "quote": "the exact words in the first folder that say what the picked option builds", "file": "path inside the first folder" },
+   "owner": "login of another person whose part the picked option needs, or empty", "backend": "exists | missing | none", "backendFile": "for exists: path of the route or service it uses",
+   "frame": "drawn | missing | none (none when no screen changes)", "frameId": "for drawn: the frame id" }
 }
-Rules: plain words, no file names or code in what, question, options and why. Options must really differ. "ask" only for these logins: ${who || "(nobody: don't use ask)"}. A change to anything live, money or stored data is never "high". "close" only when you saw that nothing is left to do. "high" only when a quoted line settles it.`;
+Rules: plain words, no file names or code in what, question, options and why. Options must really differ. "ask" only for these logins: ${who || "(nobody: don't use ask)"}. A change to anything live, money or stored data is never "high". "close" only when you saw that nothing is left to do. "high" only when a quoted line settles it. Fill checks honestly: a doc line, backend or drawing you did not find is "missing" or empty; that keeps the issue out of the one-click list, which is right.`;
 }
 
 // With decisions.command set: runs that command with no shell, the prompt on stdin. The command and its folders come from
@@ -180,8 +194,10 @@ export function kickBriefs(cfg, rows, { start = true } = {}) {
   const { dir } = dirsOf(cfg), lock = join(dir, ".running");
   const todo = rows.filter((x) => x.held && x.updatedAt && !decidedFor(cfg, x.issue, x.updatedAt)).filter((x) => {
     const b = readJson(join(dir, `${x.issue}.json`), null), f = readJson(join(dir, `${x.issue}.failed.json`), null);
-    return !(b?.updatedAt === x.updatedAt && b.v === VERSION) && !(f?.updatedAt === x.updatedAt && Date.now() - Date.parse(f.at) < (f.capacity ? CAPACITY_WAIT : 6 * H));
+    const clearNoChecks = b?.updatedAt === x.updatedAt && b.sure === "high" && b.options?.[b.pick]?.act === "build" && !b.checks; // briefs from before the gate: only the clear ones are remade
+    return (!(b?.updatedAt === x.updatedAt && b.v === VERSION) || clearNoChecks) && !(f?.updatedAt === x.updatedAt && Date.now() - Date.parse(f.at) < (f.capacity ? CAPACITY_WAIT : 6 * H));
   }).slice(0, 10).map((x) => ({ issue: x.issue, updatedAt: x.updatedAt }));
+  kickGates(cfg, rows.filter((x) => x.held && x.updatedAt && readJson(join(dir, `${x.issue}.json`), null)?.options), { start });
   if (!todo.length || !start) return todo;
   if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs < 20 * 60_000) return [];
   mkdirSync(dir, { recursive: true });
@@ -195,18 +211,20 @@ export function kickBriefs(cfg, rows, { start = true } = {}) {
 const sentFile = (cfg, n) => join(dirsOf(cfg).sent, `${n}.json`);
 const sentAll = (cfg) => { try { return readdirSync(dirsOf(cfg).sent).filter((f) => /^\d+\.json$/.test(f)).map((f) => readJson(join(dirsOf(cfg).sent, f), null)).filter(Boolean); } catch { return []; } };
 // picks: [{ n, i, id }]. A pick for a brief that changed, or is stale, is refused; a second click is not a second send.
-export function enqueue(cfg, picks, titleOf = () => "", updatedOf = () => undefined) {
+// all: Build all, which takes only what passes the hard check (unclean lists those it refused for that).
+export function enqueue(cfg, picks, titleOf = () => "", updatedOf = () => undefined, { all = false } = {}) {
   mkdirSync(dirsOf(cfg).sent, { recursive: true });
-  const ok = [], bad = [];
+  const ok = [], bad = [], unclean = [];
   for (const { n, i, id } of picks) {
     const b = briefFor(cfg, n, updatedOf(n)), was = readJson(sentFile(cfg, n), null);
     if (["waiting", "sending", "done"].includes(was?.status) && was.id === String(id)) { ok.push(n); continue; }
     const o = b && !b.stale && b.id === String(id) ? b.options[i] : null;
     if (!o) { bad.push(n); continue; }
+    if (all && !b.gate?.clean) { unclean.push(n); continue; }
     put(sentFile(cfg, n), { issue: n, id: b.id, updatedAt: b.updatedAt, title: titleOf(n), option: o, status: "waiting", at: new Date().toISOString(), tries: 0, text: "" });
     ok.push(n);
   }
-  return { ok, bad };
+  return { ok, bad, unclean };
 }
 export function kickSender(cfg) {
   const lock = join(dirsOf(cfg).dir, ".sending");

@@ -2,7 +2,8 @@
 // Started detached by tick.mjs. Reads <run folder>/job.json and runs, in order:
 //   1. the selected local provider's review, log in run.log
 //   2. optionally one `codex exec` second look (read-only sandbox), answer in codex.md, log in codex.log
-// Each step has a hard time limit and is killed after `silenceMinutes` without any output. A heartbeat file is
+// Each step has a hard time limit and is killed after `silenceMinutes` without real progress (progress.mjs: heartbeats
+// and repeated lines don't count). A heartbeat file is
 // written every 20 seconds. At the end it writes done.json; the next tick reads it.
 import { recordRun } from "../core/efficiency.mjs";
 import { guidance } from '../core/guidance.mjs';
@@ -16,6 +17,7 @@ import { parseRun } from "./plan.mjs";
 import { jobEnv, teEnv } from "../core/usage-settings.mjs";
 import { teRan } from "../server/tokeneconomizer.mjs";
 import { requirementFor } from "../core/peer-route.mjs";
+import { tracker } from "./progress.mjs";
 
 const runDir = process.argv[2];
 const job = JSON.parse(readFileSync(join(runDir, "job.json"), "utf8"));
@@ -48,17 +50,22 @@ function launch(command, args, opts, cli = false) {
 // One step: stdin text in, output appended to logFile. Resolves { code, reason } where reason is ok, timeout, silence or error.
 function step({ name, command, args, stdin, logFile, minutes, silenceMinutes, cli = false, env = process.env, onOutput }) {
   return new Promise((resolve) => {
-    let reason = null, child, last = Date.now();
+    let reason = null, child, settled = false;
+    const track = tracker();
     try { child = launch(command, args, { cwd: job.cwd, windowsHide: true, env, shell: false }, cli); }
     catch (e) { note(logFile, { type: "runner_error", step: name, message: String(e.message) }); return resolve({ code: 127, reason: "error" }); }
     const stop = (why) => { if (reason) return; reason = why; note(logFile, { type: "runner_kill", step: name, reason: why }); if (child.pid) killCommandTree(child.pid); };
     const limit = setTimeout(() => stop("timeout"), minutes * 60_000);
-    const watch = setInterval(() => { if (Date.now() - last > silenceMinutes * 60_000) stop("silence"); }, 30_000);
-    const out = (d) => { last = Date.now(); try { appendFileSync(logFile, d); } catch {} };
-    child.stdout?.on("data", (d) => { out(d); onOutput?.(d); }); child.stderr?.on("data", out);
+    const watch = setInterval(() => { if (track.idleMs() > silenceMinutes * 60_000) stop("silence"); }, 30_000);
+    const out = (d) => { try { appendFileSync(logFile, d); } catch {} };
+    child.stdout?.on("data", (d) => { track.feed(String(d)); out(d); onOutput?.(d); }); child.stderr?.on("data", (d) => { track.feed(String(d)); out(d); });
     child.stdin?.on("error", () => {});
     child.on("error", (e) => { note(logFile, { type: "runner_error", step: name, message: String(e.message) }); stop("error"); });
-    child.on("close", (code) => { clearTimeout(limit); clearInterval(watch); resolve({ code, reason: reason ?? (code === 0 ? "ok" : "error") }); });
+    // Settle on close, or 45 s after the process exits: a leftover process that inherited the output pipe can keep it
+    // open for a long time, and the step must not wait on it.
+    const settle = (code) => { if (settled) return; settled = true; clearTimeout(limit); clearInterval(watch); resolve({ code, reason: reason ?? (code === 0 ? "ok" : "error") }); };
+    child.on("exit", (code) => { setTimeout(() => { if (!settled) { note(logFile, { type: "runner_drain", step: name, reason: "output stayed open after the process ended" }); try { child.stdout?.destroy(); child.stderr?.destroy(); } catch {} settle(code); } }, 45_000).unref(); });
+    child.on("close", (code) => settle(code));
     try { child.stdin?.end(stdin); } catch {}
   });
 }
