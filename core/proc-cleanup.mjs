@@ -92,6 +92,10 @@ export function classify(procs, ctx) {
   for (const p of procs) { if (!kids.has(p.ppid)) kids.set(p.ppid, []); kids.get(p.ppid).push(p); }
   const descendants = (p) => { const out = [], stack = [p]; while (stack.length && out.length < 200) { const q = stack.pop(); for (const k of kids.get(q.pid) ?? []) if (k.startMs >= q.startMs - 1000) { out.push(k); stack.push(k); } } return out; };
   const serves = (p) => listening ? [p, ...descendants(p)].some((q) => listening.has(q.pid)) : true;
+  // Quiet = it and everything it started used (almost) no CPU over the last check; unknown CPU is not quiet.
+  const quiet = (p) => [p, ...descendants(p)].every((q) => { const c = ctx.cores?.get(q.pid); return c != null && c < 0.05; });
+  // A runner whose claude still has a tool running (bash, node, docker...) is working, not hung.
+  const runsTool = (runner) => descendants(runner).some((q) => !/^(claude|cmd|conhost)$/.test(base(q.name)));
   const finishedRunner = new Map();
   for (const p of procs) {
     // Matched on the command line as written (case and slashes kept), so the folder check works on every system.
@@ -100,6 +104,7 @@ export function classify(procs, ctx) {
     const dir = m[1].replace(/[\\/]run\.log$/i, "").replace(/[\\/]+$/, "");
     if (!liveDirs.has(norm(dir)) && !tracked.has(p.pid) && ctx.finished?.(dir)) finishedRunner.set(p.pid, dir);
   }
+  for (const [pid] of [...finishedRunner]) if (runsTool(byPid.get(pid))) finishedRunner.delete(pid);
   const out = [];
   for (const p of procs) {
     if (!p.pid || p.pid <= 4) continue;
@@ -126,8 +131,13 @@ export function classify(procs, ctx) {
     if (nearApp && SESSION_LEFT.test(base(nearApp.name)) && HELPERS.test(n)) {
       if (serves(p)) { keep(listening ? "its session closed, but it (or what it started) serves a port: maybe a dev server" : "its session closed, but its ports cannot be checked"); continue; }
       if (descendants(p).some((q) => protect.some((w) => norm(q.cmd).includes(w)))) { keep("its session closed, but what it started is protected"); continue; }
-      if (ctx.now - (nearApp.last ?? ctx.now) < minAge) { keep(`its ${base(nearApp.name)} session closed less than ${cfg.minAgeMin} min ago`); continue; }
-      safe(`left over: the ${base(nearApp.name)} session that started it has closed`, "closed-session"); continue;
+      if (descendants(p).some((q) => !HELPERS.test(base(q.name)))) { keep("its session closed, but it runs a program (maybe a watcher or a build)"); continue; }
+      if (!quiet(p) && !heavy) { keep("its session closed, but it is still doing something"); continue; }
+      if (quiet(p)) {
+        if (ctx.now - (nearApp.last ?? ctx.now) < minAge) { keep(`its ${base(nearApp.name)} session closed less than ${cfg.minAgeMin} min ago`); continue; }
+        safe(`left over: the ${base(nearApp.name)} session that started it has closed`, "closed-session"); continue;
+      }
+      // Busy and heavy: not a rule's call; the model step below judges it.
     }
     if (!heavy) continue;
     const old = age >= minAge;
@@ -287,7 +297,7 @@ export async function tick(cfg, { log = () => {}, list = listProcs, ask = claude
   const judged = [], stopped = [];
   const files = [join(dataDir, "state.json"), ...s.stateFiles];
   // Re-checked right before each stop: a job may have taken the run folder since the list was read.
-  const stillSafe = (r) => r.rule !== "finished-runner" || (!jobsFrom(files).dirs.map(norm).includes(norm(r.dir ?? "")) && finishedDir(r.dir ?? ""));
+  const stillSafe = (r) => { const j = jobsFrom(files); if (r.rule === "finished-runner") return !j.dirs.map(norm).includes(norm(r.dir ?? "")) && finishedDir(r.dir ?? ""); return !j.pids.includes(r.pid) && !(r.chain ?? []).some((x) => x.alive && j.pids.includes(x.pid)); };
   const stopOne = async (r) => {
     const res = !stillSafe(r) ? { ok: false, why: "no longer safe at stop time" } : s.live ? await stop(r.pid, r.startMs) : { ok: false, why: "dry run" };
     const e = { at: new Date(now).toISOString(), pid: r.pid, name: r.name, owner: r.owner, rule: r.rule, by: r.by, why: r.why, cmd: r.cmd.slice(0, 200), done: !!res.ok, ...(res.ok ? {} : { notDone: res.why }) };

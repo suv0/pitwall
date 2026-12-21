@@ -9,7 +9,7 @@ import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))).replace(/\//g, "\\");
 const NOW = Date.parse("2026-12-21T11:00:00Z"), H = 3600_000;
 const P = (pid, ppid, name, cmd, ageH = 3, extra = {}) => ({ pid, ppid, name, cmd, startMs: NOW - ageH * H, cpuSec: 0, memMB: 50, ...extra });
-const run = (procs, ctx = {}) => Object.fromEntries(classify(procs, { now: NOW, selfPid: 1, tracked: [], liveRunDirs: [], finished: () => false, busy: false, seen: {}, cfg: {}, ...ctx }).map((r) => [r.pid, r]));
+const run = (procs, ctx = {}) => Object.fromEntries(classify(procs, { now: NOW, selfPid: 1, cores: new Map(procs.map((p) => [p.pid, 0])), tracked: [], liveRunDirs: [], finished: () => false, busy: false, seen: {}, cfg: {}, ...ctx }).map((r) => [r.pid, r]));
 let n = 0; const ok = (name, fn) => { fn(); n++; };
 
 ok("a busy PC full of processes in use: nothing is stopped", () => {
@@ -28,14 +28,14 @@ ok("a busy PC full of processes in use: nothing is stopped", () => {
 });
 
 ok("a finished runner and what it started", () => {
-  const procs = [P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-1\\prompt.md C:\\runs\\fix-1\\run.log`, 2), P(503, 500, "bash.exe", "bash -c tsc", 2), P(510, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-2\\prompt.md C:\\runs\\fix-2\\run.log`, 2)];
+  const procs = [P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-1\\prompt.md C:\\runs\\fix-1\\run.log`, 2), P(503, 500, "cmd.exe", "cmd /c claude -p", 2), P(510, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\fix-2\\prompt.md C:\\runs\\fix-2\\run.log`, 2)];
   const r = run(procs, { finished: (d) => d === "C:\\runs\\fix-1", listening: [] });
   assert.equal(r[500].verdict, "safe"); assert.equal(r[503].verdict, "safe"); assert.equal(r[510].verdict, "keep");
   assert.equal(run(procs, { finished: () => true })[500].verdict, "keep", "ports unknown: kept");
   const withClaude = [procs[0], P(501, 500, "claude.exe", "claude -p", 2), P(502, 501, "node.exe", "node vite --port 5173", 2)];
   const rc = run(withClaude, { finished: () => true, listening: [502] });
   assert.equal(rc[501].verdict, "keep", "its child serves a port"); assert.equal(rc[502].verdict, "keep");
-  assert.equal(run(withClaude, { finished: () => true, listening: [] })[501].verdict, "safe", "a hung claude -p of a finished job");
+  assert.equal(run(withClaude.slice(0, 2), { finished: () => true, listening: [] })[501].verdict, "safe", "a hung claude -p of a finished job"); assert.equal(run(withClaude, { finished: () => true, listening: [] })[501].verdict, "keep", "with a tool still running it is working");
   assert.equal(run(procs, { finished: () => true, liveRunDirs: ["C:/runs/fix-1"], listening: [] })[500].verdict, "keep", "held run folder");
   assert.equal(run(procs.map((p) => ({ ...p, startMs: NOW - 60_000 })), { finished: () => true, listening: [] })[500].verdict, "keep", "too young");
 });
@@ -95,6 +95,18 @@ ok("load by owner, settings, ps parsing, job files", () => {
   assert.deepEqual(parseListen("p12\nf20\np44\n", "darwin"), [12, 44]);
   const d = mkdtempSync(join(tmpdir(), "pc-")); writeFileSync(join(d, "s.json"), JSON.stringify({ job: { pid: 5, runDir: "C:/r/1", kind: "fix", target: 3 }, other: 1, list: [1], more: [{ pid: 6, runDir: "C:/r/2", kind: "build", target: 4 }] }));
   assert.deepEqual(jobsFrom([join(d, "s.json"), join(d, "missing.json")]), { pids: [5, 6], dirs: ["C:/r/1", "C:/r/2"], names: ["job fix 3", "more1 build 4"] });
+});
+
+ok("a working job, a watcher wrapper, a busy leftover", () => {
+  const procs = [P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs C:\\runs\\s\\prompt.md C:\\runs\\s\\run.log`, 2), P(502, 500, "claude.exe", "claude -p", 2), P(503, 502, "bash.exe", "bash -c test", 0.5), P(504, 503, "node.exe", "node vitest run", 0.5)];
+  const r = run(procs, { finished: () => true, listening: [] });
+  for (const id of [500, 502, 503, 504]) assert.notEqual(r[id]?.verdict, "safe", `tool running: ${id}`);
+  const L = NOW - H, seen = { 210: { ppid: 205, name: "cmd.exe", startMs: NOW - 3 * H, last: L }, 205: { ppid: 200, name: "claude.exe", startMs: NOW - 4 * H, last: L } };
+  const base = [P(200, 100, "claude.exe", "Claude desktop", 9), P(100, 90, "explorer.exe", "", 80)];
+  assert.match(run([...base, P(211, 210, "bash.exe", "bash -c watch", 2), P(215, 211, "docker.exe", "docker compose watch", 2)], { seen, listening: [] })[211].why, /runs a program/);
+  assert.equal(run([...base, P(211, 210, "node.exe", "node mcp.js", 2)], { seen, listening: [], cores: new Map([[211, 0.3]]) })[211].verdict, "keep");
+  assert.equal(run([...base, P(211, 210, "node.exe", "node mcp.js", 2)], { seen, listening: [], busy: true, cores: new Map([[211, 1.5]]) })[211].verdict, "ask");
+  assert.equal(run([...base, P(211, 210, "node.exe", "node mcp.js", 2)], { seen, listening: [], cores: new Map() })[211].verdict, "keep", "CPU unknown");
 });
 
 // tick: two passes; the first only remembers, the second stops (live) or only logs (dry run).
