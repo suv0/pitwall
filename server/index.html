@@ -131,9 +131,16 @@ button.go{color:var(--ok);border-color:oklch(0.76 0.14 155 / .45)}
 button.stop{color:var(--bad);border-color:oklch(0.7 0.17 25 / .45)}
 button.ghost{background:transparent}
 button.on{outline:2px solid var(--accent)}
-.pkcard{margin:6px 0 10px 12px;padding:8px 10px;border-left:2px solid var(--line)}.pkcard .row{margin:4px 0}
-.pkcard textarea,.pkcard input{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;margin:4px 0}
-.pkpre{white-space:pre-wrap;font:inherit;margin:4px 0;padding:6px 8px;background:var(--raise);border-radius:6px}
+.pkpr{padding:10px 0;border-top:1px solid var(--line2)}.pkpr:first-child{border-top:0;padding-top:2px}
+.pkhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pkhead .pkt{font-weight:600;min-width:0;overflow-wrap:anywhere;flex:1 1 260px}
+.pkcard{margin:10px 0 0;padding:12px 14px;border:1px solid var(--line2);border-radius:8px;background:var(--raise);max-width:800px;min-width:0}
+.pkstep{font-size:12.5px;color:var(--dim)}.pkcard .dq{margin-top:4px}.pkcard .dopts{margin-top:10px}
+.pkownl{margin-top:8px;font-size:13.5px}.pkown{margin-top:8px}
+.pkcard textarea,.pkcard input:not([type=radio]){width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;margin:4px 0}
+.pkpre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px 12px;background:var(--panel);border:1px solid var(--line2);border-radius:6px;font-size:14px;line-height:1.5}
+.pknote{font-size:13.5px;margin-top:6px}.pknote.bad{color:var(--bad)}.pknote.warn{color:var(--warn)}
+.pkdone{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;padding:8px 12px;border:1px solid var(--line2);border-radius:8px;font-size:13.5px;max-width:800px}
+.pkdone .pkdl{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.pkic{font-weight:700;width:1em;text-align:center}.pkdone.ok .pkic{color:var(--ok)}.pkdone.bad .pkic{color:var(--bad)}.pkdone.info .pkic{color:var(--info)}
 button.stop:hover{background:var(--bad-bg)}
 button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 a.btn{color:var(--fg)}
@@ -730,6 +737,7 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-builder">
       <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
+      <div class="card" id="pickArea" hidden><div class="sh"><h2>Needs you</h2><span class="note" id="pickNote"></span></div><div id="pickRows"></div></div>
       <div class="tabs" role="tablist" aria-label="Builder sections" hidden></div>
       <div class="tabp" data-tab="now" data-label="Now">
       <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><div class="list" id="bldJob"></div>
@@ -1852,49 +1860,116 @@ function followUp() {
     + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")
     || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
-// Docs PR pick buttons (2026-12-21): each decision the lane left on a PR of yours, with its options (your pick marked),
-// the evidence, and a box for your own answer. A pick shows the reply's exact words; nothing posts until you okay them,
-// and the okay posts once (server/docs-picks.mjs, builder/repo-prs.mjs). Typed text survives a redraw (PK).
-const PK = new Map();
+// Docs PR decision cards (2026-12-21, redrawn the same day for one clear next action; docs/panel-design.md "A decision
+// on your PR in another repository"). Builder > Needs you, above the tabs: one header per PR, then each decision in two
+// steps: the question with its options, then the reply's exact words with Post reply. Done ones shrink to one line.
+// The rules underneath stay in server/docs-picks.mjs and builder/repo-prs.mjs: nothing posts before the okay, and once.
+const PK = new Map(); // typed text, the selected option, an open answer box, edit mode: survive the 5-second redraw
 const pkVal = (k, d = "") => PK.has(k) ? PK.get(k) : d;
-function pickCard(key, c) {
-  const id = esc(c.id), m = c.mine, tags = (c.raisedBy ?? []).map((x) => "@" + esc(x)).join(" ");
-  const head = `<div class="sub"><b>${esc(c.label || "Decision")}</b> · ${esc(c.question)}${c.link ? ` · ${lk(c.link, "thread")}` : ""}${tags ? ` · raised by ${tags}` : ""}</div>`;
-  if (c.status === "posted") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Posted</span> your pick${c.posted?.url ? ` · ${lk(c.posted.url, "reply")}` : ""}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}</div></div>`;
-  if (c.status === "answered") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Answered on GitHub</span> ${esc(c.answer ?? "")}${c.judged?.url ? ` · ${lk(c.judged.url, "your reply")}` : ""}</div></div>`;
-  const not = c.judged && !c.judged.answered ? `<div class="sub"><span class="pill warn">Still open</span> Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
-  if (m?.status === "okayed") return `<div class="pkcard">${head}<div class="sub"><span class="pill info">Okayed</span> Pitwall writes it into the PR, then posts these words once:</div><pre class="pkpre">${esc(m.words)}</pre>${c.stuck ? `<div class="sub"><span class="pill bad">Did not go through</span> ${esc(c.stuck)}</div>` : ""}<div class="row"><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-cancel>Change my answer</button></div></div>`;
-  const opts = (c.options ?? []).map((o, i) => `<button type="button" class="small${i === c.pick ? " go" : ""}${m?.choice === i ? " on" : ""}" data-pk="${esc(key)}|${id}" data-pk-choice="${i}" title="${esc(o.why ?? "")}">${esc(o.text)}${i === c.pick ? " (my pick)" : ""}</button>`).join(" ");
-  const ev = (c.evidence ?? []).map((e) => `<div class="sub dim"><span class="mono">${esc(e.path)}${e.line ? ":" + e.line : ""}</span> "${esc(e.quote)}"</div>`).join("");
-  const why = c.pick != null && c.why ? `<div class="sub dim">Why the pick: ${esc(c.why)}</div>` : "";
-  const draft = m?.status === "draft" ? `<div class="pkwords"><label class="small dim" for="pk-t-${id}">These words post as you, in the thread:</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + c.id, m.words))}</textarea>${m.check ? `<div class="sub"><span class="pill bad">Voice check</span> ${esc(m.check)}</div>` : ""}<div class="row"><button type="button" class="small go" data-pk="${esc(key)}|${id}" data-pk-ok="${esc(m.hash)}"${m.check ? " disabled" : ""}>Post these words</button><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-save>Save my edit</button><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-cancel>Cancel</button></div><div class="sub dim">Pitwall also writes the decision into the PR and adds the commit to the reply.</div></div>` : "";
-  return `<div class="pkcard">${head}${not}${opts ? `<div class="row">${opts}</div>${c.derived ? '<div class="sub dim">Options read from the job\'s note.</div>' : ""}` : ""}${why}${ev}<div class="pkown"><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="2" placeholder="Or type your own answer" aria-label="Your own answer">${esc(pkVal("a-" + c.id))}</textarea><input id="pk-w-${id}" data-pkin="w-${id}" placeholder="Why (optional)" aria-label="Why" value="${esc(pkVal("w-" + c.id))}"><button type="button" class="small" data-pk="${esc(key)}|${id}" data-pk-custom>Use my answer</button></div>${draft}</div>`;
+const PKD = new Map(); // "key|id" -> { pick, at }: the server's answer, shown at once until the state catches up
+function pkMine(key, c) {
+  const o = PKD.get(key + "|" + c.id); if (!o) return c.mine;
+  const caught = o.pick ? c.mine?.hash === o.pick.hash && c.mine?.status === o.pick.status : !c.mine;
+  if (caught || Date.now() - o.at > 120_000) { PKD.delete(key + "|" + c.id); return c.mine; }
+  return o.pick;
 }
-const pickCards = (m) => m?.key && m.cards?.length ? m.cards.map((c) => pickCard(m.key, c)).join("") : "";
+// The request each button sends. Post reply sends only the hash of the words on screen: the box is read-only there, and
+// an edit is saved first with Save words, so the server never sees an unsaved edit.
+function pkBody(act, key, id, a = {}, val = pkVal) {
+  if (act === "review") return a.sel === "own" ? { key, id, verb: "draft", answer: val("a-" + id), why: val("w-" + id) } : { key, id, verb: "draft", choice: Number(a.sel) };
+  if (act === "save") return { key, id, verb: "words", words: val("t-" + id, a.words ?? "") };
+  if (act === "ok") return { key, id, verb: "ok", hash: String(a.hash ?? "") };
+  if (act === "cancel") return { key, id, verb: "cancel" };
+  if (act === "redraft") return a.choice != null ? { key, id, verb: "draft", choice: Number(a.choice) } : { key, id, verb: "draft", answer: String(a.answer ?? ""), why: String(a.why ?? "") };
+  return null;
+}
+const pkAt = (x) => when(x).replace(/^today /, "");
+const pkLabel = (c) => c.label || clipText(c.question, 70).cut;
+const pkWait = (c, m) => c.status === "open" && !(m?.status === "okayed" && !c.stuck);
+function pickCard(key, c, prUrl) {
+  const id = esc(c.id), k = `${esc(key)}|${id}`, m = pkMine(key, c), label = esc(pkLabel(c));
+  const done = (icon, tone, text, url, act = "") => `<div class="pkdone ${tone}"><span class="pkic" aria-hidden="true">${icon}</span><span class="pkdl"><b>${label}</b> <span class="dim">· ${text}</span>${url ? ` · ${lk(url, "View on GitHub")}` : ""}</span>${act}</div>`;
+  if (c.status === "posted") return done("✓", "ok", `posted ${esc(pkAt(c.posted?.at ?? c.at))}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}`, c.posted?.url);
+  if (c.status === "answered") return done("✓", "ok", `answered on GitHub ${esc(pkAt(c.judged?.at ?? c.at))}`, c.judged?.url);
+  if (m?.status === "okayed") return c.stuck
+    ? done("✕", "bad", `Did not go through: ${esc(c.stuck)}`, null, `<button type="button" class="small" data-pk="${k}" data-pk-act="retry">Try again</button>`)
+    : done("…", "info", "Posting… Pitwall writes it into the PR and posts it on its next pass, in about 10 minutes", null, `<button type="button" class="small ghost" data-pk="${k}" data-pk-act="cancel">Cancel</button>`);
+  const q = `<div class="dq">${esc(c.question)}</div>`;
+  if (m?.status === "draft") {
+    const edit = PK.get("e-" + c.id) === true;
+    const words = edit ? `<label class="sr" for="pk-t-${id}">The reply's words</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + c.id, m.words))}</textarea>` : `<div class="pkpre">${esc(m.words)}</div>`;
+    const check = m.check ? `<div class="pknote bad">Pitwall's voice check refuses these words: ${esc(m.check)}. Edit them first.</div>` : "";
+    const btns = edit
+      ? `<button type="button" class="primary" data-pk="${k}" data-pk-act="save">Save words</button><button type="button" class="ghost" data-pk="${k}" data-pk-act="noedit">Cancel edit</button>`
+      : `<button type="button" class="primary" data-pk="${k}" data-pk-act="ok" data-pk-hash="${esc(m.hash)}"${m.check ? " disabled" : ""}>Post reply</button><button type="button" class="ghost" data-pk="${k}" data-pk-act="edit">Edit words</button><button type="button" class="ghost" data-pk="${k}" data-pk-act="cancel">Back</button>`;
+    return `<div class="pkcard"><div class="pkstep">Step 2 of 2 · this posts as you on GitHub, and Pitwall commits the change</div>${q}${words}${check}<div class="dgo">${btns}</div></div>`;
+  }
+  const opts = c.options ?? [], has = opts.length > 0, tags = (c.raisedBy ?? []).map((x) => "@" + esc(x)).join(" ");
+  const sel = PK.has("c-" + c.id) ? PK.get("c-" + c.id) : !has ? "own" : Number.isInteger(c.pick) ? c.pick : null;
+  const step = `<div class="pkstep">Step 1 of 2${tags ? ` · asked by ${tags}` : ""} · ${lk(c.link || prUrl, c.link ? "open thread" : "open PR")}</div>`;
+  const not = c.judged && !c.judged.answered ? `<div class="pknote warn">Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
+  const why = (o, i) => i === c.pick ? c.why || o.why : null;
+  const rows = has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${k}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>` : "";
+  const own = sel === "own"
+    ? `<div class="pkown"><label class="sr" for="pk-a-${id}">Your answer</label><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="3" placeholder="Your answer">${esc(pkVal("a-" + c.id))}</textarea><label class="sr" for="pk-w-${id}">Why (optional)</label><input id="pk-w-${id}" data-pkin="w-${id}" placeholder="Why (optional)" value="${esc(pkVal("w-" + c.id))}"></div>`
+    : `<button type="button" class="lnk pkownl" data-pk="${k}" data-pk-act="own">Write my own answer</button>`;
+  const ev = (c.evidence ?? []).length ? `<details class="dsrc"><summary>Evidence (${c.evidence.length})</summary>${c.evidence.map((e) => `<div><span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q></div>`).join("")}</details>` : "";
+  return `<div class="pkcard">${step}${q}${not}${rows}${own}${ev}<div class="dgo"><button type="button" class="primary" data-pk="${k}" data-pk-act="review" data-pk-sel="${esc(sel ?? "")}"${sel == null ? " disabled" : ""}>Review reply →</button></div></div>`;
+}
+// One block per PR with decisions: "Docs PR 1313 · its title", how many need you, how many are answered, then the cards.
+function pickGroup(p, x, m) {
+  const cards = m.cards, need = cards.filter((c) => pkWait(c, pkMine(m.key, c))).length, name = refText("pr", x.n, p.repo);
+  const pill = need ? `<span class="pill warn">${plural(need, "decision")} need${need === 1 ? "s" : ""} you</span>` : '<span class="pill ok">All answered</span>';
+  return `<div class="pkpr"><div class="pkhead"><span class="pkt">${lk(x.url, esc(name.charAt(0).toUpperCase() + name.slice(1)))} · ${esc(clipText(x.title, 70).cut)}</span>${pill}<span class="dim small">${cards.length - need} of ${cards.length} answered</span></div>${cards.map((c) => pickCard(m.key, c, x.url)).join("")}</div>`;
+}
+const pickGroups = () => (S?.projects ?? []).flatMap((p) => (p.moves ? p.prs : []).filter((x) => p.moves[x.n]?.key && p.moves[x.n].cards?.length).map((x) => [p, x, p.moves[x.n]]));
+function picksView(force = false) {
+  const g = pickGroups(), need = g.reduce((s, [, , m]) => s + m.cards.filter((c) => pkWait(c, pkMine(m.key, c))).length, 0);
+  $("pickArea").hidden = !g.length;
+  $("pickNote").textContent = need ? `${plural(need, "decision")} on your PRs in other repositories` : "Decisions on your PRs in other repositories";
+  const a = document.activeElement;
+  if (!force && a?.matches?.("textarea,input:not([type=radio])") && a.closest("#pickRows")) return; // never redraw under a typing cursor
+  V("pickRows").html = g.map(([p, x, m]) => pickGroup(p, x, m)).join("");
+}
 document.addEventListener("input", (ev) => { const k = ev.target?.dataset?.pkin; if (k) PK.set(k, ev.target.value); });
+document.addEventListener("change", (ev) => { const r = ev.target?.dataset?.pkr; if (r) { PK.set("c-" + r.split("|")[1], Number(ev.target.value)); picksView(true); } });
+async function pkSend(body) {
+  const r = await fetch("/api/docs-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!(r.ok && j.ok)) throw Error(j.output || "Failed: HTTP " + r.status);
+  return j;
+}
+function pkFind(key, id) { for (const [, , m] of pickGroups()) if (m.key === key) { const c = m.cards.find((x) => x.id === id); if (c) return c; } return null; }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pk]"); if (!b || b.disabled) return;
-  const [key, id] = b.dataset.pk.split("|"), body = { key, id };
-  if (b.hasAttribute("data-pk-choice")) Object.assign(body, { verb: "draft", choice: Number(b.dataset.pkChoice) });
-  else if (b.hasAttribute("data-pk-custom")) Object.assign(body, { verb: "draft", answer: pkVal("a-" + id), why: pkVal("w-" + id) });
-  else if (b.hasAttribute("data-pk-save")) Object.assign(body, { verb: "words", words: pkVal("t-" + id, $("pk-t-" + id)?.value ?? "") });
-  else if (b.hasAttribute("data-pk-ok")) Object.assign(body, { verb: "ok", hash: b.dataset.pkOk, words: $("pk-t-" + id)?.value ?? "" });
-  else if (b.hasAttribute("data-pk-cancel")) body.verb = "cancel";
-  else return;
+  const [key, id] = b.dataset.pk.split("|"), act = b.dataset.pkAct, slot = key + "|" + id, c = pkFind(key, id), m = c ? pkMine(key, c) : null;
+  if (act === "own") { PK.set("c-" + id, "own"); picksView(true); $("pk-a-" + id)?.focus(); return; }
+  if (act === "edit") { PK.set("e-" + id, true); picksView(true); $("pk-t-" + id)?.focus(); return; }
+  if (act === "noedit") { PK.delete("e-" + id); PK.delete("t-" + id); picksView(true); return; }
   b.disabled = true;
   try {
-    const r = await fetch("/api/docs-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    toast(j.output || (r.ok ? "Done." : "Failed: HTTP " + r.status), r.ok && j.ok ? "ok" : "bad");
-    if (r.ok && j.ok) { PK.delete("t-" + id); if (body.verb === "draft" && body.answer != null) { PK.delete("a-" + id); PK.delete("w-" + id); } }
-  } catch (e) { toast(failText(e), "bad"); }
-  finally { b.disabled = false; poll(); }
+    if (act === "retry") { // the lane retries a new okay: take the old one back, draft the same answer, show step 2 again
+      await pkSend(pkBody("cancel", key, id));
+      let j = await pkSend(pkBody("redraft", key, id, m ?? {}));
+      if (m?.edited) j = await pkSend(pkBody("save", key, id, { words: m.words }, (_, d) => d));
+      PKD.set(slot, { pick: j.pick, at: Date.now() });
+    } else {
+      const body = pkBody(act, key, id, { sel: b.dataset.pkSel, hash: b.dataset.pkHash, words: $("pk-t-" + id)?.value }); if (!body) return;
+      const j = await pkSend(body);
+      if (act === "ok") { PKD.set(slot, { pick: { ...m, status: "okayed" }, at: Date.now() }); for (const p of ["c-", "a-", "w-", "t-", "e-"]) PK.delete(p + id); toast(j.output, "ok"); }
+      else if (act === "cancel") { PKD.set(slot, { pick: null, at: Date.now() }); PK.delete("e-" + id); PK.delete("t-" + id); if (m?.status === "okayed") toast(j.output, "ok"); }
+      else { PKD.set(slot, { pick: j.pick, at: Date.now() }); PK.delete("e-" + id); PK.delete("t-" + id); }
+    }
+  } catch (e) { toast(e?.message || failText(e), "bad"); }
+  finally { b.disabled = false; picksView(true); poll(); }
 });
+// The lane's wait reason in plain words where it shows on the PR's row.
+const pkWhy = (t) => String(t ?? "").replace(/^(\d+) fix rounds in 24 h: waits for you$/, "Paused after $1 fix rounds in a day: it waits for your answers");
 // Your open PRs in an added repository: what happens next with each, and whose move it is, from the lane's last check.
 function projectMoves(p){
   return (p.moves?p.prs:[]).map(x=>{
     const m=p.moves[x.n],mine=m?.on==="you",tone=mine?"warn":m?.on==="job"?"info":"mute",label=!m?"New":mine?"Needs you":m.ready?"Ready":m.on==="job"?"Moving":"Waiting";
-    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why??"Looked at on the next check")+'</div>'+pickCards(m);
+    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why!=null?pkWhy(m.why):"Looked at on the next check")+(m?.cards?.length?' · '+(n=>n?plural(n,"decision")+" for you in Needs you, at the top of this page":"decisions answered, see Needs you at the top")(m.cards.filter(c=>pkWait(c,pkMine(m.key,c))).length):'')+'</div>';
   }).join("");
 }
 function projectInfo(p, compact = false){
@@ -2017,6 +2092,7 @@ function builder(x) {
   V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
   if (!(document.activeElement?.matches?.("input,textarea") && document.activeElement.closest("#projectRows"))) V("projectRows").html=(S.projects??[]).map(projectInfo).join(""); // never redraw under a typing cursor
+  picksView();
   $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.
