@@ -113,6 +113,10 @@ The page has these parts:
 - **Up next**: the reviews you picked, in your order. The arrows move one, the cross removes it. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
 - **Review history**: every verdict posted, grouped by PR (the PR reviewed last comes first). A PR reviewed more than once shows each round ("Round 4: changes requested"). Each row links to the PR.
 
+A step that runs far past its usual time is noticed by itself. Usual times are the ones the Review log shows. When a running step passes three times its usual time, and at least 8 minutes more than usual, the watcher checks that step's setup (for screenshots: the design app and the review's test app), stops the stuck command once and lets the review run that step again. If the step overruns again (twice that limit), the tests step is skipped, because CI runs the tests, and any other step stops the review and puts it back in the queue with the step named in the reason. Nothing about this is written on GitHub. Settings: **Step watchdog**, **Step watchdog: times usual**, **Step watchdog: extra minutes**.
+
+When the review watcher's own code changes, it reloads at once and the new watcher picks up the reviews that are still running, so free places keep starting reviews. If something cannot be handed over (a draft from another provider, or a review whose process could not be identified yet), the Reviews headline says the new code is waiting and what it waits behind. Setting: **Hand running reviews to new code** (off: new code waits until every running review ends).
+
 The starter reviewer only ever posts a comment, and only when its `post` setting is on. Until then it is a dry run.
 
 ### Reviewer scorecard
