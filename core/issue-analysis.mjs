@@ -1,6 +1,5 @@
-// Issue analysis, the parts with no GitHub and no model in them (2026-12-21). Kept identical in the Pitwall repo as
-// core/issue-analysis.mjs. The brain's runner fetches the issues, asks a read-only model and answers the panel's
-// analysis-list, analysis-get and analysis-redo with these shapes.
+// Issue analysis, the parts with no GitHub and no model in them (2026-12-21). A brain's runner fetches the issues, asks a
+// read-only model and answers the panel's analysis-list, analysis-get and analysis-redo with these shapes.
 //
 // 1. Screen: which open issues matter to you and why. No model. Ownership comes from your team table (a markdown table
 //    "| Name | login | Owns |") and an optional label map ("payments -> `Payment Module`"), never from this file.
@@ -94,7 +93,7 @@ export function screen({ me, team, labelMap = {}, issues, mine = { items: new Se
     const at = (g, w) => { why.push(w); if (!group || GROUPS.indexOf(g) < GROUPS.indexOf(group)) group = g; };
     if ((x.assignees ?? []).some((a) => a.toLowerCase() === lc)) at("direct", "assigned to you");
     if (String(x.author ?? "").toLowerCase() === lc) at("direct", "you opened it");
-    if (mentioned.has(id) || new RegExp(`@${me}\\b`, "i").test(text)) at("action", "it mentions you");
+    if (mentioned.has(id) || new RegExp(`@${me}(?![\\w-])`, "i").test(text)) at("action", "it mentions you");
     if (!excluded) {
       for (const l of x.labels ?? []) if (labelOwners(l, team, labelMap).some((o) => o.toLowerCase() === lc)) at("module", `labelled ${l}`);
       const inTitle = keys.find((k) => hasPhrase(x.title, k));
@@ -103,7 +102,7 @@ export function screen({ me, team, labelMap = {}, issues, mine = { items: new Se
     } else if (why.length === 0) why.push(`about ${excluded}, which is not yours`);
     for (const r of refsIn(x.body, x.repo, repos)) if (mine.items.has(r) && r !== id) { at("aware", `links to your ${keyOf(r.split("#")[0], r.split("#")[1], prefix).replace("#", " ")}`); break; }
     const pr = mine.prRefs.get(id); if (pr) at("aware", `your ${pr} names it`);
-    if (group) out.push({ id, repo: x.repo, n: x.number, title: clean(x.title, 160), url: x.url, group, why: [...new Set(why)], createdAt: x.createdAt, updatedAt: x.updatedAt, labels: x.labels ?? [], assignees: x.assignees ?? [], author: x.author ?? null });
+    if (group) out.push({ id, key: keyOf(x.repo, x.number, prefix), repo: x.repo, n: x.number, title: clean(x.title, 160), url: x.url, group, why: [...new Set(why)], createdAt: x.createdAt, updatedAt: x.updatedAt, labels: x.labels ?? [], assignees: x.assignees ?? [], author: x.author ?? null });
   }
   return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
@@ -161,17 +160,22 @@ export function shapeAnalysis(a, { stands = () => false } = {}) {
 export const nextLine = (c) => clean(c?.blockers?.[0] ? `Blocked: ${c.blockers[0].text}` : c?.actions?.[0]?.text ?? "", 160);
 
 // ---- queue ------------------------------------------------------------------------------------------------------
+// Backfill order: your action first, then blocked issues, your own, your areas, then awareness only; newest first within.
+const RANK = { action: 0, direct: 2, module: 3, aware: 4 };
+export const rankOf = (r) => (r.group !== "action" && (r.labels ?? []).some((l) => /^(blocked|blocker)$/i.test(l)) ? 1 : RANK[r.group] ?? 5);
 // What to analyse this pass, in order: your Re-analyze clicks, new issues (opened after `since`), changed ones that
-// already have a record, then the backfill of older issues while it is under `cap` (0 = no backfill), `batch` a pass.
-export function queueOf({ rows, records, asked = [], since, cap = 0, batch = 10, backfilled = 0, quotedChanged = new Set(), newMax = 10 }) {
+// already have a record, then the backfill of older issues in rankOf order, `batch` a pass. backfill false = none;
+// cap = most older issues in all, 0 = no limit.
+export function queueOf({ rows, records, asked = [], since, backfill = true, cap = 0, batch = 10, backfilled = 0, quotedChanged = new Set(), newMax = 10 }) {
   const rec = new Map(records.map((r) => [r.key, r])), seen = new Set(), out = [];
   const add = (row, reason) => { if (!seen.has(row.key)) { seen.add(row.key); out.push({ ...row, reason }); } };
   for (const k of asked) { const row = rows.find((r) => r.key === k) ?? (rec.get(k) && { key: k, repo: rec.get(k).repo, n: rec.get(k).n, title: rec.get(k).title, url: rec.get(k).url, group: rec.get(k).group, why: rec.get(k).why }); if (row) add(row, "you asked for it"); }
   let fresh = 0;
   for (const r of rows) if (!rec.has(r.key) && since && Date.parse(r.createdAt) > Date.parse(since) && fresh < newMax) { add(r, "a new issue"); fresh++; }
   for (const r of rows) { const x = rec.get(r.key); if (!x) continue; const why = needsRun(x, { issueUpdatedAt: r.updatedAt, linked: r.linked ?? null }, { quotedChanged: quotedChanged.has(r.key) }); if (why) add(r, why); }
-  let room = Math.max(0, Math.min(batch, cap - backfilled));
-  for (const r of rows) { if (room <= 0) break; if (!rec.has(r.key) && !seen.has(r.key)) { add(r, "backfill"); room--; } }
+  let room = !backfill ? 0 : Math.max(0, Math.min(batch, cap > 0 ? cap - backfilled : batch));
+  const order = [...rows].sort((a, b) => rankOf(a) - rankOf(b) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  for (const r of order) { if (room <= 0) break; if (!rec.has(r.key) && !seen.has(r.key)) { add(r, "backfill"); room--; } }
   return out;
 }
 export const backfillCount = (records) => records.filter((r) => [r.current, ...(r.history ?? [])].some((c) => c?.reason === "backfill")).length;

@@ -3278,8 +3278,9 @@ function anProgress(L) {
   if (!L.on) parts.push(`<span class="sy-warn">Issue analysis is off in Settings. Saved analyses stay readable.</span>`);
   if (st) {
     const pct = st.relevant ? Math.round(100 * st.analysed / st.relevant) : 0;
-    parts.push(`<b>${st.analysed} of ${st.relevant} analysed (${pct}%)</b>: ${st.light} light, ${st.deep} deep. ${plural(st.remaining, "issue")} left.`);
-    parts.push(st.paidRuns ? `<span class="sy-bad">${plural(st.paidRuns, "run")} went to a paid provider (${money(st.paidUsd)}); the backfill stopped.</span>` : `Cost: ${money(0)} paid; ${plural(st.runs, "run")} on plans and subscriptions (${money(st.listUsd)} at list price).`);
+    const num = (v) => Number(v) || 0;
+    parts.push(`<b>${num(st.analysed)} of ${num(st.relevant)} analysed (${num(pct)}%)</b>: ${num(st.light)} light, ${num(st.deep)} deep. ${plural(num(st.remaining), "issue")} left.`);
+    parts.push(num(st.paidRuns) ? `<span class="sy-bad">${plural(num(st.paidRuns), "run")} went to a paid provider (${money(st.paidUsd)}); the backfill stopped.</span>` : `Cost: ${money(0)} paid; ${plural(num(st.runs), "run")} on plans and subscriptions (${money(st.listUsd)} at list price).`);
   }
   const back = !L.backfill ? "Backfill is off in Settings; new issues are still analysed." : L.paused ? `Backfill ${esc(L.paused)}.` : L.running ? "Backfill is running." : st?.remaining ? "Backfill carries on in the next pass." : "Every relevant issue is analysed.";
   parts.push(back + (L.screenedAt ? ` Screened ${esc(when(L.screenedAt))}.` : ""));
@@ -3291,8 +3292,8 @@ function anDraw() {
   const L = AN.list;
   if (!L) { box.innerHTML = `<div class="empty">${esc(AN.err || "Loading…")}</div>`; return; }
   $("anHead").innerHTML = anProgress(L);
-  box.innerHTML = L.groups.map((g) => {
-    if (!g.rows.length) return "";
+  box.innerHTML = (Array.isArray(L.groups) ? L.groups : []).map((g) => {
+    if (!Array.isArray(g?.rows) || !g.rows.length) return "";
     const done = g.rows.filter((r) => r.analysedAt).length, open = g.id !== "aware" || AN.awareOpen;
     const rows = [...g.rows].sort((a, b) => (b.analysedAt ? 1 : 0) - (a.analysedAt ? 1 : 0));
     return `<details class="skips" data-angroup="${esc(g.id)}"${open ? " open" : ""}><summary><b>${esc(g.name)}</b> <span class="dim">${plural(g.rows.length, "issue")} · ${done} analysed</span></summary><div class="list">${rows.slice(0, 150).map(anRow).join("")}${rows.length > 150 ? `<div class="dim small">${rows.length - 150} more not shown.</div>` : ""}</div></details>`;
