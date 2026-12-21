@@ -16,7 +16,7 @@
 // A SAFE process must be seen on two passes in a row and be at least 20 minutes old; at most 5 stops a pass. A stop checks
 // the process still has the same start time (never a reused id) and never stops the whole tree.
 import { execFile, spawnSync, execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir, cpus, totalmem, freemem } from "node:os";
@@ -108,7 +108,7 @@ export function classify(procs, ctx) {
     const heavy = (cores != null && cores * 100 >= cfg.heavyPercent) || (p.memMB ?? 0) >= cfg.heavyMB;
     const row = { pid: p.pid, startMs: p.startMs, name: p.name, cmd: String(p.cmd ?? "").slice(0, 300), owner: ownerOf(p, chain), cores, memMB: p.memMB ?? null, heavy, ageMin: Math.round(age / 60_000) };
     const keep = (why) => out.push({ ...row, verdict: "keep", why });
-    const safe = (why, rule) => out.push({ ...row, verdict: age >= minAge ? "safe" : "keep", rule, why: age >= minAge ? why : `${why}, but younger than ${cfg.minAgeMin} min` });
+    const safe = (why, rule, extra = {}) => out.push({ ...row, ...extra, verdict: age >= minAge ? "safe" : "keep", rule, why: age >= minAge ? why : `${why}, but younger than ${cfg.minAgeMin} min` });
     if (p.pid === ctx.selfPid) { keep("this server"); continue; }
     // A finished job's runner, and what it started up to the first other app: a hung `claude -p` of a finished job is the usual load.
     const frIdx = chain.findIndex((x) => x.alive && finishedRunner.has(x.pid));
@@ -118,7 +118,7 @@ export function classify(procs, ctx) {
     if (tracked.has(p.pid) || chain.some((x) => x.alive && tracked.has(x.pid))) { keep("part of a running job"); continue; }
     if (finishedRunner.has(p.pid) || (fromRunner && !isProtected)) {
       if (serves(p)) { keep("from a finished job, but it serves a port (or ports cannot be checked)"); continue; }
-      safe(finishedRunner.has(p.pid) ? `builder runner of a finished job (${finishedRunner.get(p.pid)})` : `started by the runner of a finished job (${finishedRunner.get(chain[frIdx].pid)})`, "finished-runner"); continue;
+      safe(finishedRunner.has(p.pid) ? `builder runner of a finished job (${finishedRunner.get(p.pid)})` : `started by the runner of a finished job (${finishedRunner.get(chain[frIdx].pid)})`, "finished-runner", { dir: finishedRunner.get(finishedRunner.has(p.pid) ? p.pid : chain[frIdx].pid) }); continue;
     }
     const nearApp = chain.find((x) => SESSION_APPS.test(base(x.name)));
     if (nearApp?.alive) { keep(`started by ${base(nearApp.name) === "explorer" ? "you (Explorer)" : `an open ${base(nearApp.name)} app or session`}`); continue; }
@@ -246,6 +246,11 @@ export async function stopProc(pid, startMs, { list = listProcs, kill = (p) => (
 
 // ---- one pass (the server runs it every 5 minutes) -----------------------------------------------------------------
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
+// A run is over when result.json exists AND run.log has been quiet for 15 minutes (a runner whose model still talks is not).
+export const QUIET_MS = 15 * 60_000;
+export function finishedDir(dir, now = Date.now()) {
+  try { if (!existsSync(join(dir, "result.json"))) return false; const f = existsSync(join(dir, "run.log")) ? join(dir, "run.log") : join(dir, "result.json"); return now - statSync(f).mtimeMs >= QUIET_MS; } catch { return false; }
+}
 export function jobsFrom(files) {
   const pids = [], dirs = [], names = [];
   for (const f of files) {
@@ -274,28 +279,31 @@ export async function tick(cfg, { log = () => {}, list = listProcs, ask = claude
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const load = loadSummary(procs, cores, cpus().length || 1, (p) => ownerOf(p, chainOf(p, byPid, seen)));
   load.memUsedPct = Math.round((1 - freemem() / totalmem()) * 1000) / 10;
-  const jobs = jobsFrom([join(dataDir, "state.json"), ...s.stateFiles]);
+  const jobs = jobsFrom([join(dataDir, "state.json"), ...s.stateFiles]); // (the stop step re-reads them)
   const busy = load.cpuPct >= s.busyPercent;
-  const rows = classify(procs, { now, selfPid: process.pid, tracked: jobs.pids, liveRunDirs: jobs.dirs, finished: (d) => existsSync(join(d, "result.json")), busy, cfg: s, protect: s.protect, seen, cores, listening: procs.listening ?? null });
+  const rows = classify(procs, { now, selfPid: process.pid, tracked: jobs.pids, liveRunDirs: jobs.dirs, finished: (d) => finishedDir(d), busy, cfg: s, protect: s.protect, seen, cores, listening: procs.listening ?? null });
   // Pending keys carry their verdict: SAFE (or ASK) on two passes in a row, never ask then safe.
   const vkey = (r) => `${r.verdict === "ask" ? "a" : "s"}:${key(r)}`, before = new Set(st.pending ?? []);
-  const toStop = rows.filter((r) => r.verdict === "safe" && before.has(vkey(r))).map((r) => ({ ...r, by: "rule" }));
-  const judged = [];
+  const judged = [], stopped = [];
+  const files = [join(dataDir, "state.json"), ...s.stateFiles];
+  // Re-checked right before each stop: a job may have taken the run folder since the list was read.
+  const stillSafe = (r) => r.rule !== "finished-runner" || (!jobsFrom(files).dirs.map(norm).includes(norm(r.dir ?? "")) && finishedDir(r.dir ?? ""));
+  const stopOne = async (r) => {
+    const res = !stillSafe(r) ? { ok: false, why: "no longer safe at stop time" } : s.live ? await stop(r.pid, r.startMs) : { ok: false, why: "dry run" };
+    const e = { at: new Date(now).toISOString(), pid: r.pid, name: r.name, owner: r.owner, rule: r.rule, by: r.by, why: r.why, cmd: r.cmd.slice(0, 200), done: !!res.ok, ...(res.ok ? {} : { notDone: res.why }) };
+    stopped.push(e);
+    log(`cleanup: ${s.live ? (res.ok ? "stopped" : "could not stop") : "would stop"} ${r.name} ${r.pid} (${r.owner}): ${r.why}${res.ok || !s.live ? "" : ` (${res.why})`}`);
+  };
+  // Rule stops first (before any slow model call), newest first: children before the runner that started them.
+  for (const r of rows.filter((x) => x.verdict === "safe" && before.has(vkey(x))).sort((a, b) => b.startMs - a.startMs).slice(0, s.maxStops)) await stopOne({ ...r, by: "rule" });
   if (s.askModel) {
     st.cache ??= {};
     for (const r of rows.filter((x) => x.verdict === "ask" && before.has(vkey(x))).slice(0, 3)) {
       const v = await judge(r, { load, jobs: jobs.names.join(", "), ask, cache: st.cache, now, model: s.model, strongModel: s.strongModel });
       judged.push({ pid: r.pid, name: r.name, verdict: v.verdict, why: v.why, model: v.model });
-      if (v.verdict === "safe") toStop.push({ ...r, by: v.model, rule: "model", why: `${v.model} judged it safe: ${v.why}` });
+      if (v.verdict === "safe" && stopped.length < s.maxStops) await stopOne({ ...r, by: v.model, rule: "model", why: `${v.model} judged it safe: ${v.why}` });
       else log(`cleanup: ${r.name} ${r.pid} is busy and on no list; ${v.verdict === "keep" ? "kept" : "not sure, left alone"} (${v.why})`);
     }
-  }
-  const stopped = [];
-  for (const r of toStop.slice(0, s.maxStops)) {
-    const res = s.live ? await stop(r.pid, r.startMs) : { ok: false, why: "dry run" };
-    const e = { at: new Date(now).toISOString(), pid: r.pid, name: r.name, owner: r.owner, rule: r.rule, by: r.by, why: r.why, cmd: r.cmd.slice(0, 200), done: !!res.ok, ...(res.ok ? {} : { notDone: res.why }) };
-    stopped.push(e);
-    log(`cleanup: ${s.live ? (res.ok ? "stopped" : "could not stop") : "would stop"} ${r.name} ${r.pid} (${r.owner}): ${r.why}${res.ok || !s.live ? "" : ` (${res.why})`}`);
   }
   const samples = {};
   for (const p of procs) if (p.cpuSec != null) samples[key(p)] = st.samples?.[key(p)] && now - st.samples[key(p)].t < 2 * 60_000 ? st.samples[key(p)] : { t: now, cpu: p.cpuSec };

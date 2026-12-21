@@ -1,10 +1,10 @@
 // node core/proc-cleanup.selftest.mjs: the PC cleanup rules on fixture process lists.
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, utimesSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary, settings, parsePs, parseListen, cpuTime, jobsFrom, tick } from "./proc-cleanup.mjs";
+import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary, settings, parsePs, parseListen, cpuTime, jobsFrom, tick, finishedDir, QUIET_MS } from "./proc-cleanup.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))).replace(/\//g, "\\");
 const NOW = Date.parse("2026-12-21T11:00:00Z"), H = 3600_000;
@@ -100,7 +100,10 @@ ok("load by owner, settings, ps parsing, job files", () => {
 // tick: two passes; the first only remembers, the second stops (live) or only logs (dry run).
 {
   const d = mkdtempSync(join(tmpdir(), "pc-")), file = join(d, "proc-cleanup.json"), run1 = join(d, "runs", "fix-9");
-  mkdirSync(run1, { recursive: true }); writeFileSync(join(run1, "result.json"), "{}");
+  mkdirSync(run1, { recursive: true }); writeFileSync(join(run1, "result.json"), "{}"); writeFileSync(join(run1, "run.log"), "x");
+  assert.equal(finishedDir(run1), false, "run.log written just now: the run may still be going");
+  const old = (Date.now() - QUIET_MS - 60_000) / 1000; utimesSync(join(run1, "run.log"), old, old); utimesSync(join(run1, "result.json"), old, old);
+  assert.equal(finishedDir(run1), true);
   const runner = P(500, 8889, "node.exe", `node ${ROOT}\\builder\\runner.mjs ${join(run1, "prompt.md")} ${join(run1, "run.log")}`, 2);
   const list = async () => Object.assign([runner, P(600, 1, "svchost.exe", "", 50)], { listening: [] });
   const stops = [], logs = [];
