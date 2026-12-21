@@ -201,7 +201,7 @@ Never in the page: gate, lane, rung, shadow (say "second review"), slot (say "pl
 ## Issue analysis (2.32)
 
 - **Where**: Builder page, its own tab "Analysis" after Issues. Hidden (and the tab with it) when the brain sends no `issueAnalysis`.
-- **Header line**: on or off, when the screen last ran, the backfill count against its cap (or that older issues wait for a cap). A Refresh button.
+- **Header line**: coverage in bold (analysed of relevant, percent), light and deep counts, issues left; cost (paid, and list price on plans; red when anything went to a paid provider); what the backfill does or waits on; when the screen last ran. A Refresh button.
 - **Groups**, in this order, each folded under a summary with its count and how many are analysed: Your responsibility, Needs your action, Touches your areas, For awareness (folded by default). Analysed rows first. At most 150 rows a group.
 - **Row**: the key and title (a button that opens the detail), the class pill (or "Not analysed yet"), "Re-analysing" or "Changed since" when true; one dim line "Shown because ..." with the analysed time and a GitHub link; one line with the next step or the blocker.
 - **Detail** (inside the row): summary; still true or not, class pill and its reason; Findings, Recommended next (with who), Blockers; Sources and History folded; Re-analyze with the last-analysed time, who analysed it and why it ran, and "docs and code moved since" when they did. The words "Read only: nothing is posted and no build starts" stay next to the button.

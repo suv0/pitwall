@@ -3233,7 +3233,7 @@ function analysisCard() {
   const a = S?.issueAnalysis, card = $("anCard"); card.hidden = !a;
   if (!a) return;
   const c = a.counts, n = c ? Object.values(c).reduce((x, y) => x + y, 0) : 0;
-  $("anNote").textContent = !a.on ? "off in Settings" : c ? `${plural(n, "issue")} · ${a.analysed} analysed${a.running ? " · working" : ""}` : "first screen not done yet";
+  $("anNote").textContent = !a.on ? "off in Settings" : c ? `${a.analysed} of ${plural(n, "issue")} analysed${a.running ? " · working" : a.paused ? " · waiting" : ""}` : "first screen not done yet";
   if (!$("tp-builder-analysis")?.hidden && Date.now() - AN.at > 60_000 && !AN.busy) anLoad();
 }
 async function anLoad() {
@@ -3271,12 +3271,26 @@ function anDetail(d) {
     ${hist ? `<details><summary class="small">History (${d.history.length})</summary><ul class="small">${hist}</ul></details>` : ""}
     <div class="anf">${btn}<span class="dim small">Last analysed ${esc(when(c.at))} by ${esc(c.by ?? "?")}${c.reason ? ` (${esc(c.reason)})` : ""}${moved}. Read only: nothing is posted and no build starts.</span></div>`;
 }
+// Coverage, what is left, what it cost and what the backfill waits on.
+function anProgress(L) {
+  const st = L.stats, money = (v) => "$" + (Number(v) || 0).toFixed(2);
+  const parts = [];
+  if (!L.on) parts.push(`<span class="sy-warn">Issue analysis is off in Settings. Saved analyses stay readable.</span>`);
+  if (st) {
+    const pct = st.relevant ? Math.round(100 * st.analysed / st.relevant) : 0;
+    parts.push(`<b>${st.analysed} of ${st.relevant} analysed (${pct}%)</b>: ${st.light} light, ${st.deep} deep. ${plural(st.remaining, "issue")} left.`);
+    parts.push(st.paidRuns ? `<span class="sy-bad">${plural(st.paidRuns, "run")} went to a paid provider (${money(st.paidUsd)}); the backfill stopped.</span>` : `Cost: ${money(0)} paid; ${plural(st.runs, "run")} on plans and subscriptions (${money(st.listUsd)} at list price).`);
+  }
+  const back = !L.backfill ? "Backfill is off in Settings; new issues are still analysed." : L.paused ? `Backfill ${esc(L.paused)}.` : L.running ? "Backfill is running." : st?.remaining ? "Backfill carries on in the next pass." : "Every relevant issue is analysed.";
+  parts.push(back + (L.screenedAt ? ` Screened ${esc(when(L.screenedAt))}.` : ""));
+  if (AN.err) parts.push(`<span class="sy-warn">${esc(AN.err)}</span>`);
+  return parts.join(" ");
+}
 function anDraw() {
   const box = $("anBody"); if (!box) return;
   const L = AN.list;
   if (!L) { box.innerHTML = `<div class="empty">${esc(AN.err || "Loading…")}</div>`; return; }
-  const cap = L.cap ? `Backfill: ${L.backfilled} of ${L.cap} older issues.` : "Older issues wait for a backfill cap in Settings; new ones are analysed as they appear.";
-  $("anHead").innerHTML = `${L.on ? "" : `<span class="sy-warn">Issue analysis is off in Settings. Saved analyses stay readable.</span> `}${L.screenedAt ? `Screened ${esc(when(L.screenedAt))}. ` : ""}${esc(cap)}${AN.err ? ` <span class="sy-warn">${esc(AN.err)}</span>` : ""}`;
+  $("anHead").innerHTML = anProgress(L);
   box.innerHTML = L.groups.map((g) => {
     if (!g.rows.length) return "";
     const done = g.rows.filter((r) => r.analysedAt).length, open = g.id !== "aware" || AN.awareOpen;
