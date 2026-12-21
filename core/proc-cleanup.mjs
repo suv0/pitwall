@@ -202,7 +202,9 @@ function runJudgePlan(rcfg, plan, prompt, dataDir) {
   const text = `${x.stderr ?? ""} ${x.stdout ?? ""}`;
   if (x.error || x.status !== 0) { const error = String(x.error?.message ?? `exit ${x.status}: ${String(x.stderr || x.stdout).trim().split(/\r?\n/).at(-1) ?? ""}`).slice(0, 200); return { ok: false, error, refused: isLimit(text) }; }
   let out = x.stdout; try { const j = JSON.parse(x.stdout); if (j && typeof j === "object" && "result" in j) out = j.is_error ? "" : String(j.result ?? ""); } catch {}
-  return parseVerdict(out) ? { ok: true, out } : { ok: false, error: "no verdict in the answer" };
+  // A CLI may echo the prompt, and the process's own command line is in it: read only the LAST verdict line of the output.
+  const last = String(out).trim().split(/\r?\n/).reverse().find((l) => /"verdict"\s*:/.test(l));
+  return last && parseVerdict(last) ? { ok: true, out: last } : { ok: false, error: "no verdict in the answer" };
 }
 // ask(prompt, step, { avoid }) on the routed path: step "first" = a small quick job, "second" = a large one that skips the
 // provider of the first look. Returns { text, who, provider } or null (no provider, all failed): "unsure", never a stop.
@@ -222,8 +224,9 @@ export function claudeAsk(prompt, model) {
   if (x.status !== 0) return null;
   try { const j = JSON.parse(x.stdout); return j.is_error ? null : j.result; } catch { return null; }
 }
-// A first look, then a second opinion only when it is unsure. No answer is "unsure": never a stop. ask(prompt, step, opts)
-// returns text or { text, who, provider }; the provider of the first look is avoided for the second.
+// A first look; unless it says keep, a second opinion from another provider. A stop needs both to say safe (the cheapest
+// qualified provider may be a weak one); keep from the second keeps; anything else is "unsure", never a stop.
+// ask(prompt, step, opts) returns text or { text, who, provider }; the provider of the first look is avoided for the second.
 export async function judge(r, { load, jobs, ask = routedAsk, cache = {}, now = Date.now() } = {}) {
   // A saved answer is reused only for keep; a stop always needs a fresh "safe" for this process and its parents.
   const sig = `${signature(r)}<${(r.chain ?? []).map((x) => `${base(x.name)}:${x.alive ? 1 : 0}`).join(">")}`, hit = cache[sig];
@@ -231,8 +234,14 @@ export async function judge(r, { load, jobs, ask = routedAsk, cache = {}, now = 
   const prompt = judgePrompt(r, load, jobs);
   const one = async (step, opts) => { const a = await ask(prompt, step, opts); const o = a && typeof a === "object"; return { v: parseVerdict(o ? a.text : a), who: (o && a.who) || (step === "second" ? "second opinion" : "first look"), provider: o ? a.provider ?? null : null }; };
   const first = await one("first", {});
-  let { v, who: used } = first;
-  if (!v || v.verdict === "unsure") { const b = await one("second", { avoid: first.provider ? [first.provider] : [] }); if (b.v) { v = b.v; used = b.who; } }
+  let v = first.v, used = first.who;
+  if (!v || v.verdict !== "keep") {
+    const b = await one("second", { avoid: first.provider ? [first.provider] : [] });
+    const same = !!first.provider && first.provider === b.provider;
+    if (v?.verdict === "safe" && b.v?.verdict === "safe" && !same) { used = `${first.who} + ${b.who}`; v = { verdict: "safe", why: `${v.why} / ${b.v.why}` }; }
+    else if (b.v?.verdict === "keep") { v = b.v; used = b.who; }
+    else v = { verdict: "unsure", why: b.v ? (v?.verdict === "safe" || b.v.verdict === "safe" ? "only one provider said safe" : b.v.why) : v?.why ?? "no answer" };
+  }
   const res = v ? { verdict: v.verdict, why: v.why, model: used, at: now } : { verdict: "unsure", why: "the model gave no answer", model: null, at: now };
   if (v && v.verdict === "keep") cache[sig] = res;
   return res;

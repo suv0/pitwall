@@ -74,7 +74,10 @@ ok("heavy and unknown: asked only while busy", () => {
   const calls = [], ask = async (p, step, o = {}) => { calls.push(step + (o.avoid?.length ? `-avoid:${o.avoid}` : "")); return step === "first" ? { text: '{"verdict":"unsure","why":"?"}', who: "claude-a haiku", provider: "claude-a" } : { text: '{"verdict":"safe","why":"finished"}', who: "codex gpt-x", provider: "codex" }; };
   const cache = {};
   const v = await judge(r, { load, ask, cache, now: NOW });
-  assert.deepEqual([v.verdict, v.model, calls.join()], ["safe", "codex gpt-x", "first,second-avoid:claude-a"], "no fixed model names; the second opinion skips the first provider");
+  assert.deepEqual([v.verdict, calls.join()], ["unsure", "first,second-avoid:claude-a"], "one safe is not a stop; the second opinion skips the first provider");
+  const both = async (p, step) => step === "first" ? { text: '{"verdict":"safe","why":"a"}', who: "qwen q", provider: "qwen" } : { text: '{"verdict":"safe","why":"b"}', who: "codex gpt-x", provider: "codex" };
+  assert.deepEqual(((x) => [x.verdict, x.model])(await judge({ ...r, name: "two.exe" }, { load, ask: both, cache: {}, now: NOW })), ["safe", "qwen q + codex gpt-x"], "two providers agree");
+  assert.equal((await judge({ ...r, name: "same.exe" }, { load, ask: async () => ({ text: '{"verdict":"safe","why":"x"}', provider: "qwen" }), cache: {}, now: NOW })).verdict, "unsure", "one provider twice");
   // the routed path: the router's pick answers; a failing provider is set aside for the next; the second skips the first
   const plans = { small: ["claude-a", "codex"], large: ["claude-a", "codex", "qwen"] }, seen = [];
   const routeFn = (job) => { const p = plans[job.size].find((x) => !(job.exclude ?? []).includes(x)); seen.push(`${job.size}:${p ?? "none"}`); return p ? { provider: p, model: "m", builder: "cli" } : { hold: true, why: "nobody" }; };
