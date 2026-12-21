@@ -135,6 +135,7 @@ A row is its state and title, then what happens next or who must act. Everything
 The owner has not read the issue. So the row asks one question in everyday words, names the best answer and why, and has one button that does it. Everything else folds: the options (2 to 4, what happens and what it costs), what was checked, and the exact words that go out.
 
 - **Order:** answers the docs or code already settle (one click, or Build all), then real choices, then the others (no brief yet, or a failed build).
+- **Build all means clean, not only sure.** A row joins it only when the hard check passes too: nothing it waits on is still open (a PR, a docs item, Blocked), the doc line is there, no other owner's part, and the backend and drawing exist. A sure row that misses a point stays one click on its own row and names what is missing.
 - **The button says what happens** ("Build it", "Ask Maya", "Close it"), never "OK". Building starts on one click because the hold can be put back; anything posted on GitHub shows its exact words and asks first.
 - **No pick, no default:** when the agent is not sure enough to pick, nothing is preselected and the button waits for a choice.
 - **Own words** stay one click away (Something else…).

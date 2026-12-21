@@ -3553,14 +3553,17 @@ const D_ACT = { build: ["Build it", "The builder builds it"], ask: ["Ask", "Asks
 const dOf = (s) => (s?.decision?.question && Array.isArray(s.decision.options) && s.decision.options.length > 1 ? s.decision : null);
 const dBtn = (o) => (o.act === "ask" ? `Ask ${o.whoName ?? o.who ?? "them"}` : D_ACT[o.act]?.[0] ?? "Do it");
 const dSel = (s, n) => { const d = dOf(s), p = dPick.get(n); return p?.id === d.id && d.options[p.i] ? p.i : Number.isInteger(d.pick) ? d.pick : null; };
-const dClear = (s) => { const d = dOf(s); return !!d && !d.stale && d.sure === "high" && Number.isInteger(d.pick); };
+// Clear = the agent is sure AND the hard check passed (gate: the doc line is in the docs folder, no Blocked, no open PR or docs item it waits on,
+// no other owner's part, backend and drawing there). A brain that sends no gate keeps the old meaning.
+const dClear = (s) => { const d = dOf(s); return !!d && !d.stale && d.sure === "high" && Number.isInteger(d.pick) && (!("gate" in d) || d.gate?.clean === true); };
+const dGateLine = (d) => (!("gate" in d) || d.stale || d.sure !== "high" || d.gate?.clean ? "" : `<div class="dw">Not in Build all yet: ${esc(d.gate ? d.gate.missing.join("; ") : "the clean check is still running")}.</div>`);
 const dOff = (d) => (d.stale ? ` disabled title="The issue changed. A new brief is being written."` : "");
 function decisionRow(s) {
   const d = dOf(s), n = +s.issue, open = dOpen.has(n), best = Number.isInteger(d.pick) ? d.options[d.pick] : null, sel = dSel(s, n);
   const acts = s.actions.filter((a) => ["tell", "close", "hide"].includes(a));
   const menu = priMenu(s.repo, n, null, acts.filter((a) => a !== "tell").map((a) => `<button class="small ${a === "close" ? "" : SK_BTN[a][1]}" data-sk="${a}:${n}" aria-label="${SK_BTN[a][0]} issue ${n}">${SK_BTN[a][0]}</button>`).join(""));
   const head = `<div class="t" title="${esc(s.title ?? "")}">${isL(n)}${priLabel(s.repo, n)} · ${esc(s.title ?? "")}</div><div class="dq">${esc(d.question)}</div>`;
-  const note = d.stale ? `<div class="dw">The issue changed since this was written. A new brief is on its way.</div>` : "";
+  const note = d.stale ? `<div class="dw">The issue changed since this was written. A new brief is on its way.</div>` : dGateLine(d);
   const tell = acts.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Say what you want instead, in your own words…" aria-label="Your own answer for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Send and build</button></form>` : "";
   const opt = (o, i) => `<label class="dopt"><input type="radio" name="d${n}" value="${i}" data-dp="${n}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.title)}</span>${i === d.pick ? `<span class="dtag best">Best</span>` : ""}<span class="dtag act">${esc(o.act === "ask" ? `Asks ${o.whoName ?? o.who ?? ""} on GitHub` : D_ACT[o.act]?.[1] ?? "")}</span><span class="od">${esc(o.what)}</span>${o.risk ? `<span class="or">Cost or risk: ${esc(o.risk)}</span>` : ""}</span></label>`;
   const src = `<details class="dsrc" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary>What was checked${d.sources?.length ? ` (${d.sources.length} quote${d.sources.length === 1 ? "" : "s"})` : ""}</summary>${d.seen ? `<div>Today: ${esc(d.seen)}</div>` : ""}${(d.sources ?? []).map((q) => `<div><q>${esc(q.quote)}</q> ${esc(q.file)}</div>`).join("")}${sel != null && d.options[sel].text ? `<div>${d.options[sel].act === "build" ? "The builder is told" : "Posted on GitHub"}: ${esc(d.options[sel].text)}</div>` : ""}<div>Written by an agent that read the issue, the docs and the code${d.by ? ` (${esc(d.by)})` : ""}. You decide.</div></details>`;
@@ -3592,7 +3595,7 @@ function callBody(rows) {
   const clear = rows.filter(dClear), pick = rows.filter((r) => dOf(r) && !dClear(r)), rest = rows.filter((r) => !dOf(r)), can = clear.filter((r) => dOf(r).options[dOf(r).pick].act === "build");
   const part = (key, t, gd, rs, btn = "") => (rs.length ? `<div class="dsub"><b>${t} (${rs.length})</b><span>${gd}</span>${btn}</div>${skTop(rs, "call:" + key, { line: "", reason: "" })}` : "");
   const sh = skShared(rest);
-  return part("clear", "Clear answer, just say yes", "The docs or the code already settle these.", clear, can.length > 1 ? `<button class="small go" data-dall="1">Build all ${can.length}</button>` : "")
+  return part("clear", "Clear answer, just say yes", "The docs or the code already settle these, and nothing is missing or waiting.", clear, can.length > 1 ? `<button class="small go" data-dall="1">Build all ${can.length}</button>` : "")
     + part("pick", "Your pick", "More than one way is fine. The best one is marked.", pick)
     + (rest.length ? `<div class="dsub"><b>${clear.length + pick.length ? "Others" : "Waiting for you"} (${rest.length})</b><span>${esc(sh.line || sh.reason)}</span></div>${skTop(rest, "call:rest", sh)}` : "");
 }
@@ -3780,15 +3783,16 @@ document.addEventListener("toggle", (ev) => {
 // checks the brief's id itself.
 let dPoll = null, dPollEnd = 0;
 function dDraw() { skSig = ""; skips(S?.builderDetail?.skipped ?? []); }
-async function dSend(picks) {
+async function dSend(picks, all = false) {
   for (const { s, i } of picks) { const d = dOf(s), o = d.options[i]; dLocal.set(+s.issue, { issue: +s.issue, title: s.title, choice: o.title, act: o.act, whoName: o.whoName, id: d.id, i, status: "saving", text: "", at: new Date().toISOString() }); dOpen.delete(+s.issue); }
   dDraw(); $("dSentBox")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const ids = picks.map(({ s, i }) => `${+s.issue}:${i}:${dLocal.get(+s.issue).id}`), one = picks.length === 1;
   const key = "decide:" + ids.join(); issueRequests.add(key);
-  let r; try { r = one ? await callDo("decide", ids[0].split(":")) : await callDo("decide-all", [ids.join(",")]); } catch (e) { r = { ok: false, late: !!e.timeout, output: e.timeout ? "" : "The panel did not answer. Check that it is running." }; } finally { issueRequests.delete(key); }
+  let r; try { r = one && !all ? await callDo("decide", ids[0].split(":")) : await callDo("decide-all", [ids.join(",")]); } catch (e) { r = { ok: false, late: !!e.timeout, output: e.timeout ? "" : "The panel did not answer. Check that it is running." }; } finally { issueRequests.delete(key); }
   const bad = new Set(r.ok ? [...String(r.output ?? "").matchAll(/changed since[^:]*: look at (.*) again/g)].flatMap((m) => m[1].match(/\d+/g) ?? []).map(Number) : []);
+  const unclean = new Set([...String(r.output ?? "").matchAll(/Not clean any more, so not built: ([^.]*)\./g)].flatMap((m) => m[1].match(/\d+/g) ?? []).map(Number));
   for (const { s } of picks) { const d = dLocal.get(+s.issue); if (!d) continue;
-    if (r.late) d.text = "This PC is busy. Still saving."; else if (!r.ok || bad.has(+s.issue)) { d.status = "failed"; d.text = r.ok ? "The answer changed since you opened the page. Put it back and look again." : tidy(r.output || "It was not saved."); } else d.status = "waiting"; }
+    if (r.late) d.text = "This PC is busy. Still saving."; else if (unclean.has(+s.issue)) { d.status = "failed"; d.text = "Not clean any more, so it was not built. Put it back to see what is missing."; } else if (!r.ok || bad.has(+s.issue)) { d.status = "failed"; d.text = r.ok ? "The answer changed since you opened the page. Put it back and look again." : tidy(r.output || "It was not saved."); } else d.status = "waiting"; }
   dDraw(); dWatch();
 }
 // While something is on its way, ask for just these states every few seconds: the whole page can take a minute on a busy PC.
@@ -3819,7 +3823,7 @@ document.addEventListener("click", async (ev) => {
   const all = ev.target.closest("[data-dall]"); if (!all) return;
   const rows = skRows(S?.builderDetail?.skipped ?? []).filter((r) => r.group === "call" && dClear(r) && dOf(r).options[dOf(r).pick].act === "build");
   if (!rows.length || !(await ask({ title: `Build these ${rows.length}, each the best way?`, body: "Each hold comes off on GitHub and the builder takes them one by one.", yes: `Build all ${rows.length}`, list: rows.map((r) => `<li>${isL(r.issue)} · <b>${esc(dOf(r).options[dOf(r).pick].title)}</b><div class="small dim">${esc(dOf(r).question)}</div></li>`).join("") }))) return;
-  await dSend(rows.map((s) => ({ s, i: dOf(s).pick })));
+  await dSend(rows.map((s) => ({ s, i: dOf(s).pick })), true);
 });
 document.addEventListener("change", (ev) => { const r = ev.target.closest("[data-dp]"); if (!r) return; const n = +r.dataset.dp, d = dOf(skFind(n)); if (!d) return; dPick.set(n, { id: d.id, i: +r.value }); r.blur(); skSig = ""; skips(S?.builderDetail?.skipped ?? []); document.querySelector(`[data-dp="${n}"]:checked`)?.focus(); });
 const confirmStop = (part) => ask({ title: part === "all" ? "Stop everything?" : `Stop ${who([part])}?`, danger: true, yes: part === "all" ? "Stop everything" : "Stop now", no: "Keep running",
