@@ -28,7 +28,7 @@ Six pages and help. "PR follow-up" is merged into Builder: it showed the same PR
 |------|-----------|------|------------------|
 | Overview | Needs you | Running now (idle parts in its heading), This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
 | Reviews | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (one line per person), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
-| Builder | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
+| Builder | The switch with its one-line state, then the mode and (Selective) Your picks, then Needs you (decisions on your PRs in other repositories) | Tabs: Now (the running job, Build queue with Build next), Your PRs (needs you, moving; two lines each), Issues (the issues it won't build now, your call first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
 | Accounts | One sentence, then one row per account | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
 | Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
@@ -41,7 +41,7 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 |------|------------------------------|---------------------|-----------------|
 | Overview | everything | none: one glance | |
 | Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
-| Builder | Issue builder: switch, one state line (it names the running job) | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Builder | Issue builder: switch, one state line (it names the running job); Needs you, when a PR of yours in another repository has a decision for you | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (issues it won't build now, Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many are your call. Upkeep: "Paused" or "Stopped" when a switch is not On |
 | Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
 | Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
 | Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
@@ -76,6 +76,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | Each open PR's state, and whose move it is (yours, the builder's, or a named person's) | Builder, Your PRs | Overview: "Your open PRs: …" |
 | An approved, green PR the builder still checks review feedback on | Builder, Your PRs: "Waiting for review checks" on its row, from the builder's `reviewWait`, only while the last check is fresh (an old check reads "Approved and green") | none |
 | Jobs queued on PRs | Builder, Build queue | The PR row says "Fix queued, number 3 in line" |
+| A decision on your PR in another repository | Builder, Needs you (above the tabs) | Upkeep, Additional repositories: one line on the PR's row that points there |
 | Account use, reset, landing at reset | Accounts, This week | Overview, This week (the same rows, compact) |
 | Account steering, caps and sign-in | Accounts, that account's row (opened) | none |
 | A choice the owner made (an account off, a part paused) | That account's row or that part's switch | none: a choice is not news, so it never shows in the band or Needs you |
@@ -144,11 +145,16 @@ The owner has not read the issue. So the row asks one question in everyday words
 
 ## A decision on your PR in another repository
 
-When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), the PR's row in Additional repositories shows it as a card: the question with a link to its thread, who raised it, 2 to 4 options with the lane's pick marked, the evidence lines, and a box for your own answer.
+When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), it shows in **Needs you** at the top of the Builder page, above the tabs, so it is seen on every tab. The PR's row in Upkeep, Additional repositories keeps one line that points there. The card is built for one clear next action and few controls.
 
-- **Words first.** A pick or your own answer shows the reply's exact words, which you can edit. Nothing is written or posted until you press Post these words.
+- **One header per PR.** "Docs PR 1313 · <its title, cut at a word>", a pill "2 decisions need you" (or "All answered"), and "0 of 2 answered". The lane's own wait reason is not repeated there.
+- **Step 1, the question.** A small line: "Step 1 of 2 · asked by @aerfan · open thread" (the thread link, else the PR). The question in one sentence. The options are radio rows; the lane's pick carries a "Suggested" pill with its one-line reason under it, muted, and starts selected. "Write my own answer" opens the answer box and the optional Why box; a decision with no options shows the box open. One button: Review reply →.
+- **Step 2, the reply.** "Step 2 of 2 · this posts as you on GitHub, and Pitwall commits the change". The exact words, read-only, in a quiet box. Buttons: Post reply (the one main button), Edit words (the box becomes editable; Save words keeps the edit, and Post reply comes back with the saved words), and Back (cancels the draft). When the voice check refuses the words, it says why and Post reply waits for an edit.
+- **Words first.** Nothing is written or posted until you press Post reply. The words show the moment the draft returns, not on the next refresh.
 - **Once.** The okay is saved; a second click changes nothing. The lane writes the decision into the PR, pushes one commit and posts the words once, with a hidden marker, so the reply is never read as a second answer.
-- **GitHub counts too.** A reply you write on GitHub is read by a cheap model; the card clears only when it really answers the question, and otherwise says why it is still open.
+- **After.** The card is one line: a check mark, a short label, "posted 23:40 · commit abc1234" (Bangladesh time) and View on GitHub. Okayed and not yet posted: "Posting…" with Cancel. A pick that did not go through: one line of why, with Try again (it takes the okay back, drafts the same answer and opens step 2 for a fresh Post reply; if the decision changed meanwhile, it opens step 1 and says why). A new okay after Try again shows Posting… until the lane's next pass.
+- **GitHub counts too.** A reply you write on GitHub is read by a cheap model; the card clears only when it really answers the question, and otherwise says why it is still open, on step 1.
+- **Never under the cursor.** Typing, the selected option, an open answer box and edit mode survive the 5-second refresh.
 - **GitHub is the record.** The posted reply carries the decision, the reason and the evidence; the card only shows where it went. Off switch: rule builder.docsPicks.
 
 ## Activity: what happened, not a log

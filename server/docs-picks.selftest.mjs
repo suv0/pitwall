@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdtempSync,writeFileSync,readFileSync} from "node:fs";
 import {join} from "node:path";
+import vm from "node:vm";
 import {tmpdir} from "node:os";
 import {handlePick,wordsFor,readPicks} from "./docs-picks.mjs";
 import {pickCards} from "./projects.mjs";
@@ -54,4 +55,24 @@ assert.equal(handlePick(dir,{verb:"ok",key:KEY,id:card.id,hash:r.body.pick.hash}
 // The page gets open cards first, each with your pick.
 const shown=pickCards({cards:[{...card,id:"aaaaaaaa",status:"posted",posted:{at:new Date().toISOString()}},card,{...card,id:"bbbbbbbb",status:"answered",judged:{at:"2020-01-01T00:00:00Z"}}]},{[card.id]:{status:"draft"}});
 assert.deepEqual(shown.map(c=>c.status),["open","posted"]);assert.equal(shown[0].mine.status,"draft");
+// The page's buttons send what the server accepts (the redrawn card, 2026-12-21). Post reply sends only the hash: the
+// box is read-only then, so sending its text would read as an unsaved edit. Try again is cancel, the same draft, the edit.
+{
+  const page=readFileSync(new URL("./index.html",import.meta.url),"utf8");
+  const pkBody=vm.runInNewContext("("+page.slice(page.indexOf("function pkBody("),page.indexOf("const pkAt ="))+")",{pkVal:(k,d="")=>d});
+  const PK=new Map(),val=(k,d="")=>PK.has(k)?PK.get(k):d,go=(act,a={},v=val)=>call(pkBody(act,KEY,card.id,a,v));
+  call({verb:"cancel"});lane();
+  let x=go("review",{sel:"0"});assert.equal(x.code,200,x.body.output);assert.equal(x.body.pick.choice,0);
+  assert.equal(go("ok",{hash:x.body.pick.hash}).code,200,"Post reply from the read-only box goes through");
+  assert.equal(pkBody("ok",KEY,card.id,{hash:"h"}).words,undefined);
+  call({verb:"cancel"});
+  PK.set("a-"+card.id,"Add it on the phone only");PK.set("w-"+card.id,"the frame");
+  x=go("review",{sel:"own"});assert.equal(x.code,200);assert.equal(x.body.pick.answer,"Add it on the phone only");
+  PK.set("t-"+card.id,"@aerfan adding it on the phone only.");x=go("save");assert.equal(x.code,200);assert.equal(x.body.pick.edited,true);
+  assert.equal(go("ok",{hash:x.body.pick.hash}).code,200,"an edit saved with Save words posts");
+  const was=readPicks(dir).picks[KEY][card.id];assert.equal(was.status,"okayed");
+  assert.equal(go("cancel").code,200);x=go("redraft",was);assert.equal(x.code,200);
+  x=go("save",{words:was.words},(_,d)=>d);assert.equal(x.body.pick.words,was.words);assert.equal(x.body.pick.status,"draft");
+  call({verb:"cancel"});
+}
 console.log("Docs pick checks passed");
