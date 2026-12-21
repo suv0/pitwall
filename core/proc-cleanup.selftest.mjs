@@ -78,6 +78,7 @@ ok("heavy and unknown: asked only while busy", () => {
   const both = async (p, step) => step === "first" ? { text: '{"verdict":"safe","why":"a"}', who: "qwen q", provider: "qwen" } : { text: '{"verdict":"safe","why":"b"}', who: "codex gpt-x", provider: "codex" };
   assert.deepEqual(((x) => [x.verdict, x.model])(await judge({ ...r, name: "two.exe" }, { load, ask: both, cache: {}, now: NOW })), ["safe", "qwen q + codex gpt-x"], "two providers agree");
   assert.equal((await judge({ ...r, name: "same.exe" }, { load, ask: async () => ({ text: '{"verdict":"safe","why":"x"}', provider: "qwen" }), cache: {}, now: NOW })).verdict, "unsure", "one provider twice");
+  assert.equal((await judge({ ...r, name: "pin.exe" }, { load, ask: async () => '{"verdict":"safe","why":"x"}', cache: {}, now: NOW })).verdict, "unsure", "pinned models (provider unknown) never stop alone");
   // the routed path: the router's pick answers; a failing provider is set aside for the next; the second skips the first
   const plans = { small: ["claude-a", "codex"], large: ["claude-a", "codex", "qwen"] }, seen = [];
   const routeFn = (job) => { const p = plans[job.size].find((x) => !(job.exclude ?? []).includes(x)); seen.push(`${job.size}:${p ?? "none"}`); return p ? { provider: p, model: "m", builder: "cli" } : { hold: true, why: "nobody" }; };

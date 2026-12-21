@@ -237,8 +237,9 @@ export async function judge(r, { load, jobs, ask = routedAsk, cache = {}, now = 
   let v = first.v, used = first.who;
   if (!v || v.verdict !== "keep") {
     const b = await one("second", { avoid: first.provider ? [first.provider] : [] });
-    const same = !!first.provider && first.provider === b.provider;
-    if (v?.verdict === "safe" && b.v?.verdict === "safe" && !same) { used = `${first.who} + ${b.who}`; v = { verdict: "safe", why: `${v.why} / ${b.v.why}` }; }
+    // Two opinions = two known, different providers; an answer whose provider is unknown (a pinned model) never counts.
+    const two = !!first.provider && !!b.provider && first.provider !== b.provider;
+    if (v?.verdict === "safe" && b.v?.verdict === "safe" && two) { used = `${first.who} + ${b.who}`; v = { verdict: "safe", why: `${v.why} / ${b.v.why}` }; }
     else if (b.v?.verdict === "keep") { v = b.v; used = b.who; }
     else v = { verdict: "unsure", why: b.v ? (v?.verdict === "safe" || b.v.verdict === "safe" ? "only one provider said safe" : b.v.why) : v?.why ?? "no answer" };
   }
