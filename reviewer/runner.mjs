@@ -65,7 +65,6 @@ function step({ name, command, args, stdin, logFile, minutes, silenceMinutes, cl
 
 const result = { startedAt: new Date().toISOString() };
 const cli = job.builder === "cli", logFile = join(runDir, "run.log");
-// TokenEconomizer on or off for this review (the switch and its holdout share), decided once: the job and its record agree.
 const TE = teEnv(), teRunEnv = { ...process.env, ...TE };
 async function primaryReview() {
   try {

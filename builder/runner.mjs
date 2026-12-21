@@ -35,7 +35,6 @@ function findOnWindows(cmd) {
   return null;
 }
 const quote = (a) => (/^[\w@+=:,./\-]+$/.test(a) ? a : `"${String(a).replace(/"/g, '""')}"`);
-// TokenEconomizer on or off for this job (the switch and its holdout share), decided once: the job and its record agree.
 const TE = teEnv();
 function launch() {
   if (!["claude", "cli"].includes(builder)) throw new Error("unknown provider execution kind");
