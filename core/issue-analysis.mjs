@@ -43,7 +43,7 @@ export function parseLabelMap(md) {
 }
 const STOP = /\b(with|from|shared|taking|gradually|too|assignee|everything|only|any|held|decisions?|see below|no longer|go to|backend issue)\b/i;
 const TAIL = /\s+(app|frontend|integration|module|backend|pieces?)$/i;
-// The areas a person's "Owns" cell names, and the ones it keeps out ("except the PayPal integration").
+// The areas a person's "Owns" cell names, and the ones it keeps out ("except the Express courier").
 export function areasOf(owns) {
   const text = String(owns).replace(/\d{4}-\d{2}-\d{2}/g, " ");
   const except = [...text.matchAll(/\bexcept (?:the )?([A-Za-z][A-Za-z ]{1,40}?)(?=[,;.)]|\s+incl\b|$)/gi)].map((x) => x[1].replace(TAIL, "").trim().toLowerCase());
