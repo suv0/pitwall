@@ -19,6 +19,7 @@
   "preload": null,
   "priority": { "raise": true, "lower": [] },
   "dockerPorts": { "on": false, "heal": true, "maxPerHour": 2 },
+  "cleanup": { "on": false, "live": true, "askModel": true, "busyPercent": 75, "heavyPercent": 50, "heavyMB": 2048, "protect": [] },
   "phone": {
     "tailscaleIp": "100.x.y.z",
     "hostNames": ["my-pc", "my-pc.tailnet-name.ts.net"],
