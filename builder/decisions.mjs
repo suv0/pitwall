@@ -54,7 +54,6 @@ export function quoteStands(e, roots) {
   }
   return false;
 }
-// The agent's answer, cleaned. Anything it can't prove or that can't be carried out is dropped; under two options is no brief.
 // The facts the hard check needs (clean-gate.mjs), as the agent found them. Unknown stays unknown, never "fine".
 export function checksOf(c) {
   if (!c || typeof c !== "object") c = {}; // always an object, so a brief without checks is not remade on every tick
@@ -63,6 +62,7 @@ export function checksOf(c) {
   return { docLine: q, owner: /^[A-Za-z0-9-]{1,39}$/.test(String(c.owner ?? "")) ? String(c.owner) : "", backend: pick(c.backend, ["exists", "missing", "none"]), backendFile: line(c.backendFile, 200),
     frame: pick(c.frame, ["drawn", "missing", "none"]), frameId: /^[A-Za-z0-9_-]{2,40}$/.test(String(c.frameId ?? "")) ? String(c.frameId) : "" };
 }
+// The agent's answer, cleaned. Anything it can't prove or that can't be carried out is dropped; under two options is no brief.
 export function shapeBrief(a, { roots = [], askable = {} } = {}) {
   const keep = [];
   (Array.isArray(a?.options) ? a.options : []).forEach((o, i) => {
@@ -220,11 +220,11 @@ export function enqueue(cfg, picks, titleOf = () => "", updatedOf = () => undefi
     if (["waiting", "sending", "done"].includes(was?.status) && was.id === String(id)) { ok.push(n); continue; }
     const o = b && !b.stale && b.id === String(id) ? b.options[i] : null;
     if (!o) { bad.push(n); continue; }
-    if (all && !b.gate?.clean) { bad.push(n); unclean.push(n); continue; }
+    if (all && !b.gate?.clean) { unclean.push(n); continue; }
     put(sentFile(cfg, n), { issue: n, id: b.id, updatedAt: b.updatedAt, title: titleOf(n), option: o, status: "waiting", at: new Date().toISOString(), tries: 0, text: "" });
     ok.push(n);
   }
-  return { ok, bad };
+  return { ok, bad, unclean };
 }
 export function kickSender(cfg) {
   const lock = join(dirsOf(cfg).dir, ".sending");

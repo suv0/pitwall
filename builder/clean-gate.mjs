@@ -43,18 +43,18 @@ export function briefPoints(cfg, b, roots = rootsOf(cfg)) {
   const miss = [], c = b?.checks;
   if (!c) return ["not checked yet (a new brief is on its way)"];
   if (!c.docLine || !standsIn(roots.docs, c.docLine)) miss.push("no doc line that says what to build");
-  if (c.owner && c.owner !== meOf(cfg)) miss.push(`part of it is ${c.owner}'s`);
+  if (c.owner && c.owner.toLowerCase() !== String(meOf(cfg)).toLowerCase()) miss.push(`part of it is ${c.owner}'s`);
   if (c.backend === "missing") miss.push("a backend route it needs is missing");
   else if (c.backend === "exists" && !(c.backendFile && existsSync(inside(roots.code, c.backendFile) ?? ""))) miss.push("the backend file it names is not there");
   else if (!["exists", "none"].includes(c.backend)) miss.push("backend not checked");
   if (c.frame === "missing") miss.push("the screen is not drawn");
-  else if (c.frame === "drawn") { let ok = !!c.frameId; if (ok && roots.design) { try { ok = readFileSync(roots.design, "utf8").includes(c.frameId); } catch { ok = false; } } if (!ok) miss.push("the drawn frame it names is not in the design file"); }
+  else if (c.frame === "drawn") { if (!roots.design) miss.push("no design file set (decisions.designFile), so the drawing can't be checked"); else { let ok = false; try { ok = !!c.frameId && readFileSync(roots.design, "utf8").includes(c.frameId); } catch {} if (!ok) miss.push("the drawn frame it names is not in the design file"); } }
   else if (c.frame !== "none") miss.push("drawing not checked");
   return miss;
 }
 export function gateFor(cfg, n, updatedAt, brief) {
   const g = readJson(join(gateDir(cfg), `${n}.json`), null);
-  if (!g || g.updatedAt !== updatedAt) return null;
+  if (!g || g.updatedAt !== updatedAt || !(Date.now() - Date.parse(g.at) <= 2 * FRESH)) return null; // a reading over an hour old proves nothing
   const missing = [...g.github, ...briefPoints(cfg, brief)];
   return { clean: missing.length === 0, missing, at: g.at };
 }
@@ -82,7 +82,8 @@ export function kickGates(cfg, rows, { start = true } = {}) {
 }
 if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === SELF.toLowerCase() && process.argv[2] === "run") {
   const { loadConfig } = await import("./common.mjs");
-  const cfg = loadConfig(), lock = join(gateDir(cfg), ".running");
+  let cfg; try { cfg = loadConfig(); } catch { process.exit(1); }
+  const lock = join(gateDir(cfg), ".running");
   try { for (const n of String(process.argv.at(-1)).split(",").map(Number).filter(Boolean)) { writeFileSync(lock, new Date().toISOString()); try { checkOne(cfg, n); } catch {} } }
   finally { rmSync(lock, { force: true }); }
 }
