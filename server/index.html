@@ -1876,28 +1876,32 @@ function pkMine(key, c) {
 // The request each button sends. Post reply sends only the hash of the words on screen: the box is read-only there, and
 // an edit is saved first with Save words, so the server never sees an unsaved edit.
 function pkBody(act, key, id, a = {}, val = pkVal) {
-  if (act === "review") return a.sel === "own" ? { key, id, verb: "draft", answer: val("a-" + id), why: val("w-" + id) } : { key, id, verb: "draft", choice: Number(a.sel) };
-  if (act === "save") return { key, id, verb: "words", words: val("t-" + id, a.words ?? "") };
+  const u = a.uid ?? id;
+  if (act === "review") return a.sel === "own" ? { key, id, verb: "draft", answer: val("a-" + u), why: val("w-" + u) } : { key, id, verb: "draft", choice: Number(a.sel) };
+  if (act === "save") return { key, id, verb: "words", words: val("t-" + u, a.words ?? "") };
   if (act === "ok") return { key, id, verb: "ok", hash: String(a.hash ?? "") };
   if (act === "cancel") return { key, id, verb: "cancel" };
   if (act === "redraft") return a.choice != null ? { key, id, verb: "draft", choice: Number(a.choice) } : { key, id, verb: "draft", answer: String(a.answer ?? ""), why: String(a.why ?? "") };
   return null;
 }
-const pkAt = (x) => when(x).replace(/^today /, "");
+const pkAt = (x) => x ? " " + when(x).replace(/^today /, "") : "";
+const pkUid = (key, id) => String(key).replace(/\W/g, "_") + "_" + String(id).replace(/\W/g, "");
+// A failed pick stays failed only for the okay the lane last tried: a new okay after Try again waits for the next pass.
+const pkStuck = (c, m, at) => !!c.stuck && !(m?.okAt && at && Date.parse(m.okAt) > Date.parse(at));
 const pkLabel = (c) => c.label || clipText(c.question, 70).cut;
-const pkWait = (c, m) => c.status === "open" && !(m?.status === "okayed" && !c.stuck);
-function pickCard(key, c, prUrl) {
-  const id = esc(c.id), k = `${esc(key)}|${id}`, m = pkMine(key, c), label = esc(pkLabel(c));
+const pkWait = (c, m, at) => c.status === "open" && !(m?.status === "okayed" && !pkStuck(c, m, at));
+function pickCard(key, c, prUrl, at) {
+  const u = pkUid(key, c.id), id = esc(u), k = `${esc(key)}|${esc(c.id)}`, m = pkMine(key, c), label = esc(pkLabel(c));
   const done = (icon, tone, text, url, act = "") => `<div class="pkdone ${tone}"><span class="pkic" aria-hidden="true">${icon}</span><span class="pkdl"><b>${label}</b> <span class="dim">· ${text}</span>${url ? ` · ${lk(url, "View on GitHub")}` : ""}</span>${act}</div>`;
-  if (c.status === "posted") return done("✓", "ok", `posted ${esc(pkAt(c.posted?.at ?? c.at))}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}`, c.posted?.url);
-  if (c.status === "answered") return done("✓", "ok", `answered on GitHub ${esc(pkAt(c.judged?.at ?? c.at))}`, c.judged?.url);
-  if (m?.status === "okayed") return c.stuck
+  if (c.status === "posted") return done("✓", "ok", `posted${esc(pkAt(c.posted?.at ?? c.at))}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}`, c.posted?.url);
+  if (c.status === "answered") return done("✓", "ok", `answered on GitHub${esc(pkAt(c.judged?.at ?? c.at))}`, c.judged?.url);
+  if (m?.status === "okayed") return pkStuck(c, m, at)
     ? done("✕", "bad", `Did not go through: ${esc(c.stuck)}`, null, `<button type="button" class="small" data-pk="${k}" data-pk-act="retry">Try again</button>`)
     : done("…", "info", "Posting… Pitwall writes it into the PR and posts it on its next pass, in about 10 minutes", null, `<button type="button" class="small ghost" data-pk="${k}" data-pk-act="cancel">Cancel</button>`);
   const q = `<div class="dq">${esc(c.question)}</div>`;
   if (m?.status === "draft") {
-    const edit = PK.get("e-" + c.id) === true;
-    const words = edit ? `<label class="sr" for="pk-t-${id}">The reply's words</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + c.id, m.words))}</textarea>` : `<div class="pkpre">${esc(m.words)}</div>`;
+    const edit = PK.get("e-" + u) === true;
+    const words = edit ? `<label class="sr" for="pk-t-${id}">The reply's words</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + u, m.words))}</textarea>` : `<div class="pkpre">${esc(m.words)}</div>`;
     const check = m.check ? `<div class="pknote bad">Pitwall's voice check refuses these words: ${esc(m.check)}. Edit them first.</div>` : "";
     const btns = edit
       ? `<button type="button" class="primary" data-pk="${k}" data-pk-act="save">Save words</button><button type="button" class="ghost" data-pk="${k}" data-pk-act="noedit">Cancel edit</button>`
@@ -1905,26 +1909,26 @@ function pickCard(key, c, prUrl) {
     return `<div class="pkcard"><div class="pkstep">Step 2 of 2 · this posts as you on GitHub, and Pitwall commits the change</div>${q}${words}${check}<div class="dgo">${btns}</div></div>`;
   }
   const opts = c.options ?? [], has = opts.length > 0, tags = (c.raisedBy ?? []).map((x) => "@" + esc(x)).join(" ");
-  const sel = PK.has("c-" + c.id) ? PK.get("c-" + c.id) : !has ? "own" : Number.isInteger(c.pick) ? c.pick : null;
-  const step = `<div class="pkstep">Step 1 of 2${tags ? ` · asked by ${tags}` : ""} · ${lk(c.link || prUrl, c.link ? "open thread" : "open PR")}</div>`;
+  const sel = PK.has("c-" + u) ? PK.get("c-" + u) : !has ? "own" : Number.isInteger(c.pick) ? c.pick : null;
+  const step = `<div class="pkstep">Step 1 of 2${tags ? ` · asked by ${tags}` : ""} · ${safeUrl(c.link) ? lk(c.link, "open thread") : lk(prUrl, "open PR")}</div>`;
   const not = c.judged && !c.judged.answered ? `<div class="pknote warn">Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
   const why = (o, i) => i === c.pick ? c.why || o.why : null;
-  const rows = has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${k}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>` : "";
+  const rows = has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${id}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>` : "";
   const own = sel === "own"
-    ? `<div class="pkown"><label class="sr" for="pk-a-${id}">Your answer</label><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="3" placeholder="Your answer">${esc(pkVal("a-" + c.id))}</textarea><label class="sr" for="pk-w-${id}">Why (optional)</label><input id="pk-w-${id}" data-pkin="w-${id}" placeholder="Why (optional)" value="${esc(pkVal("w-" + c.id))}"></div>`
+    ? `<div class="pkown"><label class="sr" for="pk-a-${id}">Your answer</label><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="3" placeholder="Your answer">${esc(pkVal("a-" + u))}</textarea><label class="sr" for="pk-w-${id}">Why (optional)</label><input id="pk-w-${id}" data-pkin="w-${id}" placeholder="Why (optional)" value="${esc(pkVal("w-" + u))}"></div>`
     : `<button type="button" class="lnk pkownl" data-pk="${k}" data-pk-act="own">Write my own answer</button>`;
   const ev = (c.evidence ?? []).length ? `<details class="dsrc"><summary>Evidence (${c.evidence.length})</summary>${c.evidence.map((e) => `<div><span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q></div>`).join("")}</details>` : "";
   return `<div class="pkcard">${step}${q}${not}${rows}${own}${ev}<div class="dgo"><button type="button" class="primary" data-pk="${k}" data-pk-act="review" data-pk-sel="${esc(sel ?? "")}"${sel == null ? " disabled" : ""}>Review reply →</button></div></div>`;
 }
 // One block per PR with decisions: "Docs PR 1313 · its title", how many need you, how many are answered, then the cards.
 function pickGroup(p, x, m) {
-  const cards = m.cards, need = cards.filter((c) => pkWait(c, pkMine(m.key, c))).length, name = refText("pr", x.n, p.repo);
+  const cards = m.cards, need = cards.filter((c) => pkWait(c, pkMine(m.key, c), m.at)).length, name = refText("pr", x.n, p.repo);
   const pill = need ? `<span class="pill warn">${plural(need, "decision")} need${need === 1 ? "s" : ""} you</span>` : '<span class="pill ok">All answered</span>';
-  return `<div class="pkpr"><div class="pkhead"><span class="pkt">${lk(x.url, esc(name.charAt(0).toUpperCase() + name.slice(1)))} · ${esc(clipText(x.title, 70).cut)}</span>${pill}<span class="dim small">${cards.length - need} of ${cards.length} answered</span></div>${cards.map((c) => pickCard(m.key, c, x.url)).join("")}</div>`;
+  return `<div class="pkpr"><div class="pkhead"><span class="pkt">${lk(x.url, esc(name.charAt(0).toUpperCase() + name.slice(1)))} · ${esc(clipText(x.title, 70).cut)}</span>${pill}<span class="dim small">${cards.length - need} of ${cards.length} answered</span></div>${cards.map((c) => pickCard(m.key, c, x.url, m.at)).join("")}</div>`;
 }
 const pickGroups = () => (S?.projects ?? []).flatMap((p) => (p.moves ? p.prs : []).filter((x) => p.moves[x.n]?.key && p.moves[x.n].cards?.length).map((x) => [p, x, p.moves[x.n]]));
 function picksView(force = false) {
-  const g = pickGroups(), need = g.reduce((s, [, , m]) => s + m.cards.filter((c) => pkWait(c, pkMine(m.key, c))).length, 0);
+  const g = pickGroups(), need = g.reduce((s, [, , m]) => s + m.cards.filter((c) => pkWait(c, pkMine(m.key, c), m.at)).length, 0);
   $("pickArea").hidden = !g.length;
   $("pickNote").textContent = need ? `${plural(need, "decision")} on your PRs in other repositories` : "Decisions on your PRs in other repositories";
   const a = document.activeElement;
@@ -1932,7 +1936,7 @@ function picksView(force = false) {
   V("pickRows").html = g.map(([p, x, m]) => pickGroup(p, x, m)).join("");
 }
 document.addEventListener("input", (ev) => { const k = ev.target?.dataset?.pkin; if (k) PK.set(k, ev.target.value); });
-document.addEventListener("change", (ev) => { const r = ev.target?.dataset?.pkr; if (r) { PK.set("c-" + r.split("|")[1], Number(ev.target.value)); picksView(true); } });
+document.addEventListener("change", (ev) => { const u = ev.target?.dataset?.pkr; if (u) { PK.set("c-" + u, Number(ev.target.value)); picksView(true); document.querySelector(`input[name="pk-r-${CSS.escape(u)}"]:checked`)?.focus(); } }); // arrow keys keep moving
 async function pkSend(body) {
   const r = await fetch("/api/docs-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -1942,10 +1946,10 @@ async function pkSend(body) {
 function pkFind(key, id) { for (const [, , m] of pickGroups()) if (m.key === key) { const c = m.cards.find((x) => x.id === id); if (c) return c; } return null; }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pk]"); if (!b || b.disabled) return;
-  const [key, id] = b.dataset.pk.split("|"), act = b.dataset.pkAct, slot = key + "|" + id, c = pkFind(key, id), m = c ? pkMine(key, c) : null;
-  if (act === "own") { PK.set("c-" + id, "own"); picksView(true); $("pk-a-" + id)?.focus(); return; }
-  if (act === "edit") { PK.set("e-" + id, true); picksView(true); $("pk-t-" + id)?.focus(); return; }
-  if (act === "noedit") { PK.delete("e-" + id); PK.delete("t-" + id); picksView(true); return; }
+  const i = b.dataset.pk.lastIndexOf("|"), key = b.dataset.pk.slice(0, i), id = b.dataset.pk.slice(i + 1), u = pkUid(key, id), act = b.dataset.pkAct, slot = key + "|" + id, c = pkFind(key, id), m = c ? pkMine(key, c) : null;
+  if (act === "own") { PK.set("c-" + u, "own"); picksView(true); $("pk-a-" + u)?.focus(); return; }
+  if (act === "edit") { PK.set("e-" + u, true); picksView(true); $("pk-t-" + u)?.focus(); return; }
+  if (act === "noedit") { PK.delete("e-" + u); PK.delete("t-" + u); picksView(true); return; }
   b.disabled = true;
   try {
     if (act === "retry") { // the lane retries a new okay: take the old one back, draft the same answer, show step 2 again
@@ -1954,11 +1958,11 @@ document.addEventListener("click", async (ev) => {
       if (m?.edited) j = await pkSend(pkBody("save", key, id, { words: m.words }, (_, d) => d));
       PKD.set(slot, { pick: j.pick, at: Date.now() });
     } else {
-      const body = pkBody(act, key, id, { sel: b.dataset.pkSel, hash: b.dataset.pkHash, words: $("pk-t-" + id)?.value }); if (!body) return;
+      const body = pkBody(act, key, id, { uid: u, sel: b.dataset.pkSel, hash: b.dataset.pkHash, words: $("pk-t-" + u)?.value }); if (!body) return;
       const j = await pkSend(body);
-      if (act === "ok") { PKD.set(slot, { pick: { ...m, status: "okayed" }, at: Date.now() }); for (const p of ["c-", "a-", "w-", "t-", "e-"]) PK.delete(p + id); toast(j.output, "ok"); }
-      else if (act === "cancel") { PKD.set(slot, { pick: null, at: Date.now() }); PK.delete("e-" + id); PK.delete("t-" + id); if (m?.status === "okayed") toast(j.output, "ok"); }
-      else { PKD.set(slot, { pick: j.pick, at: Date.now() }); PK.delete("e-" + id); PK.delete("t-" + id); }
+      if (act === "ok") { PKD.set(slot, { pick: { ...m, status: "okayed", okAt: new Date().toISOString() }, at: Date.now() }); for (const p of ["c-", "a-", "w-", "t-", "e-"]) PK.delete(p + u); toast(j.output, "ok"); }
+      else if (act === "cancel") { PKD.set(slot, { pick: null, at: Date.now() }); PK.delete("e-" + u); PK.delete("t-" + u); if (m?.status === "okayed") toast(j.output, "ok"); }
+      else { PKD.set(slot, { pick: j.pick, at: Date.now() }); PK.delete("e-" + u); PK.delete("t-" + u); }
     }
   } catch (e) { toast(e?.message || failText(e), "bad"); }
   finally { b.disabled = false; picksView(true); poll(); }
@@ -1969,7 +1973,7 @@ const pkWhy = (t) => String(t ?? "").replace(/^(\d+) fix rounds in 24 h: waits f
 function projectMoves(p){
   return (p.moves?p.prs:[]).map(x=>{
     const m=p.moves[x.n],mine=m?.on==="you",tone=mine?"warn":m?.on==="job"?"info":"mute",label=!m?"New":mine?"Needs you":m.ready?"Ready":m.on==="job"?"Moving":"Waiting";
-    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why!=null?pkWhy(m.why):"Looked at on the next check")+(m?.cards?.length?' · '+(n=>n?plural(n,"decision")+" for you in Needs you, at the top of this page":"decisions answered, see Needs you at the top")(m.cards.filter(c=>pkWait(c,pkMine(m.key,c))).length):'')+'</div>';
+    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why!=null?pkWhy(m.why):"Looked at on the next check")+(m?.cards?.length?' · '+(n=>n?plural(n,"decision")+" for you in Needs you, at the top of this page":"decisions answered, see Needs you at the top")(m.cards.filter(c=>pkWait(c,pkMine(m.key,c),m.at)).length):'')+'</div>';
   }).join("");
 }
 function projectInfo(p, compact = false){
