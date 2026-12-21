@@ -212,13 +212,15 @@ Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. 
 
 ## Issues the builder holds back
 
-They are on the Builder's **Issues** tab, which counts the ones that are your call. One line sums them up, for example "99 assigned issues it won't build now · 22 your call · 1 to close · 72 waiting", and the issues follow, sorted by what you do about them; Needs your call comes first and open:
+They are on the Builder's **Issues** tab, which counts the ones that need you. A switch on top picks the repository (for example Monorepo, Docs, Infra), each with its count and how many need you, and one line under it sums up the rest, for example "19 need your answer · 68 wait on someone else · 3 are not code work". Each issue says what it is, where it stands and what you can do, with one main button; everything else is under **More** (Open on GitHub, Close issue, Hide from the builder, your own words, priority and date). The groups, in this order:
 
-- **Needs your call**: only you can decide. The "Needs review" label holds an issue here until you look. **Okay it** takes the label off and puts the issue next in line. Failed issues land here too. Some rows carry a short hint written by a cheap model; it is a hint, and you decide.
-- **Close it, nothing left to build**: the work is already done. **Close** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
-- **Waiting on someone**: another person, PR or docs question acts first. The rows are grouped by whom they wait on.
+- **Needs your answer**: only you can decide. A question leads the row, then the suggested answer and why; **Build it** (or **Ask** someone) takes it, **Other answers** shows every option. The "Needs review" label holds an issue here until you look; **Okay and build** takes the label off and puts the issue next in line. Failed issues land here too. Your answers sit above, in one line once they all went through.
+- **Ready to close**: the work is already done. **Close issue** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
+- **Waiting on someone else**: another person, PR or docs question acts first. The rows are grouped by whom they wait on, and their buttons are under More.
 - **Not code work**: a run, a setting or a bot report. There is no code to write.
-- **Hidden**: issues you hid from the builder. **Unhide** lets it build them again.
+- **Hidden from the builder**: issues you hid. **Unhide** lets it build them again.
+
+Docs, Infra and any other repository you added show the issues assigned to you there: **Waits for your okay** (answer on the issue, or take Needs review off, and the builder starts; **Open on GitHub** is the button), **The builder is on it**, **On hold on GitHub** (a label such as Blocked), **The builder can take these** and **Not for the builder** (a PR is already open, or it needs the design app). A repository with none says so.
 
 **Hide** adds an issue to the builder's skip list. Each button asks the brain, and the brain checks the issue on GitHub again and refuses anything that no longer fits, for example an issue that is already closed.
 
