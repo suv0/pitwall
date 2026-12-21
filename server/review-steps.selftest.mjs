@@ -55,6 +55,8 @@ eq("finished review: an unseen background end is not a stop", [bgEnd.steps.map((
 const noTime = reviewSteps([JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "q", name: "Bash", input: { command: "gh pr view 1" } }] } })], { live: false });
 eq("a call with no time is skipped", noTime.steps, []);
 eq("a Step: line inside a note is not a step", reviewSteps([note(0, "Finding 2. Step: the test misses a case\nmore text")], { live: true }).steps, []);
+eq("a wait on a tsc log is a wait", stageOf("Bash", { command: "node wait.mjs $R/tsc-operator.log" }), "wait");
+eq("starting facts then waiting is facts", stageOf("Bash", { command: "mkdir -p $R\nnode facts.mjs 7 > $R/facts.md &\nnode wait.mjs $R/x.log" }), "facts");
 eq("reading codex output is not Codex drafting", stageOf("Bash", { command: "cat $R/codex.log" }), null);
 
 eq("usual minutes", usualMinutes([{ ok: true, stagesMin: { setup: 1 } }, { ok: true, stagesMin: { setup: 3 } }, { ok: true, stagesMin: { setup: 2, tests: 4 } }, { ok: false, stagesMin: { setup: 50 } }]), { setup: 2 });
