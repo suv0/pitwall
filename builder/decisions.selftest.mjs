@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
-import { briefFor, decidedFor, enqueue, jsonIn, kickBriefs, makeBrief, noteFor, promptOf, runAgent, sendOne, sentView, shapeBrief, MARK } from "./decisions.mjs";
+import { briefFor, decidedFor, enqueue, jsonIn, kickBriefs, makeBrief, noteFor, promptOf, runAgent, runRouted, sendOne, sentView, shapeBrief, MARK } from "./decisions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const checks = [];
@@ -52,6 +52,22 @@ const saved = briefFor(cfg, 5, "2026-01-05T00:00:00Z");
 check("D10 a brief is written and read back with an id; a newer issue makes it stale", mb.ok && saved?.id && saved.stale === false && briefFor(cfg, 5, "2026-02-01T00:00:00Z").stale === true, { mb, saved });
 check("D11 off in the config: nothing is started", kickBriefs({ ...cfg, decisions: { ...cfg.decisions, on: false } }, [{ issue: 6, held: true, updatedAt: "x" }], { start: false }).length === 0);
 check("D12 only held rows without a current brief need one", JSON.stringify(kickBriefs(cfg, [{ issue: 5, held: true, updatedAt: "2026-01-05T00:00:00Z" }, { issue: 6, held: true, updatedAt: "2026-01-05T00:00:00Z" }, { issue: 7, updatedAt: "x" }], { start: false })) === JSON.stringify([{ issue: 6, updatedAt: "2026-01-05T00:00:00Z" }]));
+
+// ---- no fixed command: the router picks, and a failing provider hands over to the next ----
+const noCmd = { ...cfg, decisions: { ...cfg.decisions, command: undefined } };
+const rtPlans = ["a", "b", "c"].map((provider) => ({ provider, model: "m", builder: "cli", hold: false }));
+const rtRoute = (job) => rtPlans.find((p) => !job.exclude.includes(p.provider)) ?? { hold: true, why: "none left" };
+const seenJobs = [];
+const rr = runRouted(noCmd, "p", { rcfg: {}, routeFn: (job) => (seenJobs.push(job), rtRoute(job)), run: (c, rc, plan) => plan.provider === "a" ? { ok: false, error: "usage limit reached", refused: true } : plan.provider === "b" ? { ok: true, out: "not json" } : { ok: true, out: JSON.stringify(answer) } });
+check("D14 a refusing provider and an unusable answer each hand over to the next provider", !rr.error && rr.by === "c" && seenJobs.length === 3 && seenJobs[0].role === "quick" && seenJobs[0].needs[0] === "read" && seenJobs[2].exclude.join() === "a,b", { rr, seenJobs });
+const rl = runRouted(noCmd, "p", { rcfg: {}, routeFn: rtRoute, run: () => ({ ok: false, error: "usage limit reached", refused: true }) });
+check("D15 when every provider hit a limit the failure is marked capacity", rl.capacity === true && /a:/.test(rl.error), rl);
+check("D16 a fixed decisions.command still wins", !runAgent(cfg, "x").error);
+mkdirSync(join(data, "decisions"), { recursive: true });
+writeFileSync(join(data, "decisions", "9.failed.json"), JSON.stringify({ updatedAt: "u", at: new Date(Date.now() - 30 * 60_000).toISOString(), capacity: true }));
+writeFileSync(join(data, "decisions", "10.failed.json"), JSON.stringify({ updatedAt: "u", at: new Date(Date.now() - 30 * 60_000).toISOString() }));
+const retry = kickBriefs(cfg, [9, 10].map((issue) => ({ issue, held: true, updatedAt: "u" })), { start: false }).map((x) => x.issue);
+check("D17 a capacity failure is retried after 20 minutes, another after 6 hours", retry.join() === "9", retry);
 
 // ---- deciding and sending ----
 check("D13 a pick for another brief id is refused", enqueue(cfg, [{ n: 5, i: 0, id: "1" }]).bad[0] === 5);

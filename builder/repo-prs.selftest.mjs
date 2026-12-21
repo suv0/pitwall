@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {decide,newWords,samePatch,pass,finish} from "./repo-prs.mjs";
+import {decide,newWords,samePatch,pass,finish,cardOf,mergeCards,cardsFromStrings,hashText,replyCandidates,applyVerdicts,markPosted,PICK_MARK} from "./repo-prs.mjs";
 const T=Date.parse("2026-01-02T12:00:00Z"),ago=h=>new Date(T-h*3600000).toISOString();
 const H="a".repeat(40),OLD="b".repeat(40);
 const base={n:1,title:"Fix menu",head:H,base:"main",draft:false,fork:false,labels:[],mergeable:"MERGEABLE",state:"CLEAN",requested:[],
@@ -122,4 +122,87 @@ assert.equal(decide(base,open1,o).on,"you");
 assert.equal(decide({...base,...C},open1,o).do,"update");
 assert.equal(decide({...base,comments:[{by:"ann",at:ago(-1),body:"And a typo here"}]},open1,{...o,now:T+2*3600000}).do,"fix");
 assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first name"}]},open1,o).do,"merge");
+// Docs PR pick buttons (2026-12-21): cards with options, one decision clears at a time, a pick is written once.
+{
+  const C2={cards:true},q1={point:"S1: add the exception?",question:"Should the notes add the exception?",label:"S1 exception",link:"https://github.com/o/r/pull/1#discussion_r11",
+    options:[{text:"Add it",why:"line 4076 drops the row"},{text:"Leave it"}],pick:0,evidence:[{path:"design.md",line:4076,quote:"drops the row"},{path:"",quote:"x"}],raisedBy:["@aerfan","bad name!"]};
+  const card=cardOf(q1,T);
+  assert.equal(card.options.length,2);assert.equal(card.pick,0);assert.equal(card.evidence.length,1);assert.deepEqual(card.raisedBy,["aerfan"]);assert.equal(card.status,"open");
+  assert.equal(cardOf(q1,T+5).id,card.id);assert.notEqual(cardOf({...q1,point:"Other"},T).id,card.id);
+  assert.equal(cardOf({point:"One option only",options:["a"],pick:0}).options.length,0);assert.equal(cardOf({point:"x",options:["a","b"],pick:5}).pick,null);
+  for(const bad of [null,""," ",3,true])assert.equal(cardOf(bad),null);
+  assert.equal(cardOf("Plain old string").options.length,0);
+  // The old string form keeps working: decisions stay strings, cards sit beside them.
+  r=await run({...base,reviews:[asks]});
+  end=finish(r.st,{outcome:"fixed",decisions:[q1,"Keep the limit?"]},T,C2);
+  let st=r.st.prs["org/any#1"];
+  assert.deepEqual(end.decisions,["S1: add the exception?","Keep the limit?"]);assert.deepEqual(st.decisions,end.decisions);assert.equal(st.cards.length,2);
+  // Off switch: exactly the old wait, cleared by any comment of yours.
+  assert.match(decide(base,st,o).why,/Your decisions \(2\)/);
+  assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"ok"}]},st,o).do,"merge");
+  // On: a comment of yours alone clears nothing; only a judged answer or a posted pick does, one card at a time.
+  assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"ok"}]},st,{...o,...C2}).on,"you");
+  const [c1,c2]=st.cards;
+  markPosted(st,c1.id,{url:"u",commit:"c"});assert.deepEqual(st.decisions,["Keep the limit?"]);
+  assert.match(decide(base,st,{...o,...C2}).why,/^Your decision: Keep the limit\?$/);
+  applyVerdicts(st,[{id:c2.id,answered:false,why:"He asked a question back"}],T,T);
+  assert.match(decide(base,st,{...o,...C2}).why,/does not settle it yet: He asked a question back/);
+  applyVerdicts(st,[{id:c2.id,answered:true,quote:"keep it"},{id:"nope",answered:true}],T+1,T);
+  assert.equal(st.decisions,undefined);assert.equal(st.judgedNewest,T+1);assert.equal(decide(base,st,{...o,...C2}).do,"merge");
+  // A later job's list merges by id: a posted card stays posted, so it is never asked or posted twice.
+  r.st.job={key:"org/any#1"};finish(r.st,{outcome:"fixed",decisions:[q1,"Brand new?"]},T+9,C2);
+  assert.equal(st.cards.find(c=>c.id===c1.id).status,"posted");assert.deepEqual(st.decisions,["Brand new?"]);
+  // Richer options from a later job win; a plain string never wipes options.
+  assert.equal(mergeCards([cardOf("S2",T)],[cardOf({point:"S2",options:["a","b"],pick:1},T)])[0].pick,1);
+  assert.equal(mergeCards([cardOf({point:"S2",options:["a","b"],pick:1},T)],[cardOf("S2",T)])[0].options.length,2);
+  // Old state with strings only gets cards once.
+  const old={decisions:["A?","B?"],decisionsAt:ago(2)};assert.equal(cardsFromStrings(old,T),true);assert.equal(old.cards.length,2);assert.equal(cardsFromStrings(old,T),false);
+  // ...and ones he already answered under the old rule (a comment of his after them) do not come back.
+  const done={decisions:["A?"],decisionsAt:ago(2)};cardsFromStrings(done,T,{...base,comments:[{by:"me",at:ago(1),body:"go"}]},"me");
+  assert.equal(done.cards[0].status,"answered");assert.equal(done.decisions,undefined);
+  // A string left while the rule was off joins the existing cards when it goes back on.
+  const mixed={cards:[{...cardOf("X?",T),status:"posted"}],decisions:["Y?"],decisionsAt:ago(1)};
+  assert.equal(cardsFromStrings(mixed,T),true);assert.deepEqual(mixed.cards.map(c=>c.status),["posted","open"]);assert.equal(decide(base,mixed,{...o,...C2}).on,"you");
+  // With the rule off, a job's decisions stay plain strings: no cards are made.
+  r=await run({...base,reviews:[asks]});finish(r.st,{outcome:"fixed",decisions:[q1]},T);assert.equal(r.st.prs["org/any#1"].cards,undefined);
+  // An okayed pick runs one job; the same words never run twice on the same commit; edited words after the okay don't count.
+  const s3={decisions:["A?"],cards:[cardOf("A?",Date.parse(ago(3)))]},id=s3.cards[0].id,words="@ann on A: yes.";
+  const pick={[id]:{id,status:"okayed",words,hash:hashText(words)}};
+  let a=decide(base,s3,{...o,...C2,picks:pick});assert.equal(a.do,"fix");assert.deepEqual(a.apply,[id]);
+  assert.equal(decide({...base,reviews:[asks]},s3,{...o,...C2,picks:pick}).do,"fix");
+  assert.equal(decide(base,s3,{...o,...C2,picks:{[id]:{...pick[id],status:"draft"}}}).on,"you");
+  assert.equal(decide(base,s3,{...o,...C2,picks:{[id]:{...pick[id],words:"changed"}}}).on,"you");
+  const stuck=decide(base,{...s3,applyTried:{[a.key]:1},note:"No commit"},{...o,...C2,picks:pick});
+  assert.equal(stuck.on,"you");assert.match(stuck.why,/did not go through \(No commit\).*Your decision/);
+  // A failed pick never holds the PR: new review points still start a fix round.
+  assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).do,"fix");
+  assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).apply,undefined);
+  // The same words okayed again after a failure run again (a new okay time).
+  assert.equal(decide(base,{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:{[id]:{...pick[id],okAt:"later"}}}).do,"fix");
+  assert.equal(decide(base,s3,{...o,picks:pick}).on,"you");
+  // pass: an apply job takes the claim, is not a fix round, and its finish leaves the cards alone.
+  r=await run(base,{policy:async()=>({base:"main",cards:true}),picks:()=>pick},{prs:{"org/any#1":structuredClone(s3)}});
+  assert.deepEqual(r.log,["claim","fix"]);assert.deepEqual(r.st.job.apply,[id]);assert.equal(r.st.prs["org/any#1"].fixes,undefined);
+  end=finish(r.st,{outcome:"applied",commit:"c".repeat(40)},T,C2);
+  assert.equal(end.ok,true);assert.equal(end.commit,"c".repeat(40));assert.deepEqual(end.apply,[id]);assert.equal(r.st.prs["org/any#1"].cards[0].status,"open");
+  r.st.job={key:"org/any#1",apply:[id]};assert.equal(finish(r.st,{outcome:"applied"},T).ok,false);
+  r.st.job={key:"org/any#1",apply:[id]};assert.equal(finish(r.st,{outcome:"nothing to change"},T).ok,true);
+  // pass judges only your unmarked comments, once per newest comment, and never in a preview.
+  const mine=[{by:"me",at:ago(1),body:"Go with yes"},{by:"me",at:ago(0.5),body:"Done\n"+PICK_MARK("abc12345")},{by:"ann",at:ago(0.4),body:"ok"}];
+  assert.deepEqual(replyCandidates({...base,comments:mine},s3,"me").map(x=>x.body),["Go with yes"]);
+  assert.deepEqual(replyCandidates({...base,comments:[{by:"me",at:ago(1),body:"I'll come back on point 2\n<!-- autobuild -->"}]},s3,"me"),[]);
+  // A judge that fails backs off: no second call within 30 minutes.
+  let fails=0;const failing=async()=>{fails++;return null};
+  r=await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge:failing},{prs:{"org/any#1":structuredClone(s3)}});
+  assert.equal(fails,1);assert.equal(r.st.prs["org/any#1"].judgeFail.n,1);
+  await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge:failing},r.st);assert.equal(fails,1);
+  let asked=0;const judge=async(row,pr,cards,said)=>{asked++;return [{id:cards[0].id,answered:true,quote:said[0].body}]};
+  r=await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":structuredClone(s3)}});
+  assert.equal(asked,1);assert.equal(r.st.prs["org/any#1"].cards[0].status,"answered");
+  r=await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge:async()=>{throw Error("down")}},{prs:{"org/any#1":structuredClone(s3)}});
+  assert.equal(r.st.prs["org/any#1"].cards[0].status,"open");assert.equal(r.st.prs["org/any#1"].judgedNewest,undefined);
+  asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":{...structuredClone(s3),judgedNewest:Date.parse(ago(1))}}});assert.equal(asked,0);
+  asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":structuredClone(s3)}},"follow",{preview:true});assert.equal(asked,0);
+  asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main"}),judge},{prs:{"org/any#1":structuredClone(s3)}});assert.equal(asked,0);
+}
 console.log("Repository PR lane checks passed");

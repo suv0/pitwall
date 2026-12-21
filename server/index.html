@@ -130,6 +130,10 @@ button.small{padding:3px 10px;font-size:13px}
 button.go{color:var(--ok);border-color:oklch(0.76 0.14 155 / .45)}
 button.stop{color:var(--bad);border-color:oklch(0.7 0.17 25 / .45)}
 button.ghost{background:transparent}
+button.on{outline:2px solid var(--accent)}
+.pkcard{margin:6px 0 10px 12px;padding:8px 10px;border-left:2px solid var(--line)}.pkcard .row{margin:4px 0}
+.pkcard textarea,.pkcard input{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;margin:4px 0}
+.pkpre{white-space:pre-wrap;font:inherit;margin:4px 0;padding:6px 8px;background:var(--raise);border-radius:6px}
 button.stop:hover{background:var(--bad-bg)}
 button.primary,a.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 a.btn{color:var(--fg)}
@@ -1848,11 +1852,49 @@ function followUp() {
     + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary><div class="list">${drafts.map(draftRow).join("")}</div></details>` : "")
     || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
+// Docs PR pick buttons (2026-12-21): each decision the lane left on a PR of yours, with its options (your pick marked),
+// the evidence, and a box for your own answer. A pick shows the reply's exact words; nothing posts until you okay them,
+// and the okay posts once (server/docs-picks.mjs, builder/repo-prs.mjs). Typed text survives a redraw (PK).
+const PK = new Map();
+const pkVal = (k, d = "") => PK.has(k) ? PK.get(k) : d;
+function pickCard(key, c) {
+  const id = esc(c.id), m = c.mine, tags = (c.raisedBy ?? []).map((x) => "@" + esc(x)).join(" ");
+  const head = `<div class="sub"><b>${esc(c.label || "Decision")}</b> · ${esc(c.question)}${c.link ? ` · ${lk(c.link, "thread")}` : ""}${tags ? ` · raised by ${tags}` : ""}</div>`;
+  if (c.status === "posted") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Posted</span> your pick${c.posted?.url ? ` · ${lk(c.posted.url, "reply")}` : ""}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}</div></div>`;
+  if (c.status === "answered") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Answered on GitHub</span> ${esc(c.answer ?? "")}${c.judged?.url ? ` · ${lk(c.judged.url, "your reply")}` : ""}</div></div>`;
+  const not = c.judged && !c.judged.answered ? `<div class="sub"><span class="pill warn">Still open</span> Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
+  if (m?.status === "okayed") return `<div class="pkcard">${head}<div class="sub"><span class="pill info">Okayed</span> Pitwall writes it into the PR, then posts these words once:</div><pre class="pkpre">${esc(m.words)}</pre>${c.stuck ? `<div class="sub"><span class="pill bad">Did not go through</span> ${esc(c.stuck)}</div>` : ""}<div class="row"><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-cancel>Change my answer</button></div></div>`;
+  const opts = (c.options ?? []).map((o, i) => `<button type="button" class="small${i === c.pick ? " go" : ""}${m?.choice === i ? " on" : ""}" data-pk="${esc(key)}|${id}" data-pk-choice="${i}" title="${esc(o.why ?? "")}">${esc(o.text)}${i === c.pick ? " (my pick)" : ""}</button>`).join(" ");
+  const ev = (c.evidence ?? []).map((e) => `<div class="sub dim"><span class="mono">${esc(e.path)}${e.line ? ":" + e.line : ""}</span> "${esc(e.quote)}"</div>`).join("");
+  const why = c.pick != null && c.why ? `<div class="sub dim">Why the pick: ${esc(c.why)}</div>` : "";
+  const draft = m?.status === "draft" ? `<div class="pkwords"><label class="small dim" for="pk-t-${id}">These words post as you, in the thread:</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + c.id, m.words))}</textarea>${m.check ? `<div class="sub"><span class="pill bad">Voice check</span> ${esc(m.check)}</div>` : ""}<div class="row"><button type="button" class="small go" data-pk="${esc(key)}|${id}" data-pk-ok="${esc(m.hash)}"${m.check ? " disabled" : ""}>Post these words</button><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-save>Save my edit</button><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-cancel>Cancel</button></div><div class="sub dim">Pitwall also writes the decision into the PR and adds the commit to the reply.</div></div>` : "";
+  return `<div class="pkcard">${head}${not}${opts ? `<div class="row">${opts}</div>${c.derived ? '<div class="sub dim">Options read from the job\'s note.</div>' : ""}` : ""}${why}${ev}<div class="pkown"><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="2" placeholder="Or type your own answer" aria-label="Your own answer">${esc(pkVal("a-" + c.id))}</textarea><input id="pk-w-${id}" data-pkin="w-${id}" placeholder="Why (optional)" aria-label="Why" value="${esc(pkVal("w-" + c.id))}"><button type="button" class="small" data-pk="${esc(key)}|${id}" data-pk-custom>Use my answer</button></div>${draft}</div>`;
+}
+const pickCards = (m) => m?.key && m.cards?.length ? m.cards.map((c) => pickCard(m.key, c)).join("") : "";
+document.addEventListener("input", (ev) => { const k = ev.target?.dataset?.pkin; if (k) PK.set(k, ev.target.value); });
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-pk]"); if (!b || b.disabled) return;
+  const [key, id] = b.dataset.pk.split("|"), body = { key, id };
+  if (b.hasAttribute("data-pk-choice")) Object.assign(body, { verb: "draft", choice: Number(b.dataset.pkChoice) });
+  else if (b.hasAttribute("data-pk-custom")) Object.assign(body, { verb: "draft", answer: pkVal("a-" + id), why: pkVal("w-" + id) });
+  else if (b.hasAttribute("data-pk-save")) Object.assign(body, { verb: "words", words: pkVal("t-" + id, $("pk-t-" + id)?.value ?? "") });
+  else if (b.hasAttribute("data-pk-ok")) Object.assign(body, { verb: "ok", hash: b.dataset.pkOk, words: $("pk-t-" + id)?.value ?? "" });
+  else if (b.hasAttribute("data-pk-cancel")) body.verb = "cancel";
+  else return;
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/docs-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    toast(j.output || (r.ok ? "Done." : "Failed: HTTP " + r.status), r.ok && j.ok ? "ok" : "bad");
+    if (r.ok && j.ok) { PK.delete("t-" + id); if (body.verb === "draft" && body.answer != null) { PK.delete("a-" + id); PK.delete("w-" + id); } }
+  } catch (e) { toast(failText(e), "bad"); }
+  finally { b.disabled = false; poll(); }
+});
 // Your open PRs in an added repository: what happens next with each, and whose move it is, from the lane's last check.
 function projectMoves(p){
   return (p.moves?p.prs:[]).map(x=>{
     const m=p.moves[x.n],mine=m?.on==="you",tone=mine?"warn":m?.on==="job"?"info":"mute",label=!m?"New":mine?"Needs you":m.ready?"Ready":m.on==="job"?"Moving":"Waiting";
-    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why??"Looked at on the next check")+'</div>';
+    return '<div class="sub"><span class="pill '+tone+'">'+label+'</span> '+refLink("pr",x.n,p.repo,x.url)+' '+esc(x.title)+' · '+esc(m?.why??"Looked at on the next check")+'</div>'+pickCards(m);
   }).join("");
 }
 function projectInfo(p, compact = false){
@@ -1974,7 +2016,7 @@ function firstSentence(t) { const s = String(t ?? "").trim(), m = /^(.{20,}?[.!?
 function builder(x) {
   V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
-  V("projectRows").html=(S.projects??[]).map(projectInfo).join("");
+  if (!(document.activeElement?.matches?.("input,textarea") && document.activeElement.closest("#projectRows"))) V("projectRows").html=(S.projects??[]).map(projectInfo).join(""); // never redraw under a typing cursor
   $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.

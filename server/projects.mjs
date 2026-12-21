@@ -2,6 +2,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {join} from "node:path";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
+import {readPicks} from "./docs-picks.mjs";
 const run=promisify(execFile);
 export const validRepo=s=>typeof s==="string"&&/^[a-z\d][a-z\d-]{0,38}\/[a-z\d_][\w.-]{0,99}$/i.test(s)&&!s.includes("..")&&!s.endsWith(".");
 export function projects(dir){
@@ -105,13 +106,21 @@ export function portfolio(dir){
         work=data[p.repo]??null;
         if(work?.stage==="running"&&Date.now()-Date.parse(work.at)>1800000)work={...work,stage:"Check worker status"};
       }catch{}
-      try{const data=JSON.parse(readFileSync(join(dir,"project-prs.json"),"utf8"));
+      try{const data=JSON.parse(readFileSync(join(dir,"project-prs.json"),"utf8")),picks=readPicks(dir);
         if(["follow","build"].includes(p.mode)&&Date.now()-Date.parse(data.checkedAt)<3600000)moves=Object.fromEntries(Object.entries(data.prs??{}).filter(([k,s])=>k.startsWith(p.repo+"#")&&Number.isSafeInteger(s?.n))
-          .map(([,s])=>[s.n,{why:String(s.why??""),on:String(s.on??"none"),ready:s.ready===true,at:s.at??null,head:s.head??null}]));
+          .map(([k,s])=>[s.n,{why:String(s.why??""),on:String(s.on??"none"),ready:s.ready===true,at:s.at??null,head:s.head??null,...(data.cardsOn===true?{key:k,cards:pickCards(s,picks.picks?.[k])}:{})}]));
       }catch{}
       if(!row||row.error||Date.now()-Date.parse(row.checkedAt)>600000)return {...p,error:row?.error||"Waiting for current GitHub data"};
       return {...row,...p,work:moves&&work?.kind==="pr"?null:work,moves,authors:Object.fromEntries(row.prs.map(x=>[x.n,x.author])),prs:row.prs.filter(x=>x.author===row.me)};
     })}catch{return [{error:"Check projects.json"}]}
   }
   return {view,refresh};
+}
+
+// Docs PR pick buttons: each decision card with your pick on it, open ones first; answered ones stay two days so you see
+// where they went (the posted reply, or the comment of yours that settled it).
+export function pickCards(s,picks={}){
+  const recent=c=>c.status==="open"||Date.now()-Date.parse(c.posted?.at??c.judged?.at??c.at)<2*86400000;
+  return (Array.isArray(s?.cards)?s.cards:[]).filter(recent).sort((a,b)=>(a.status==="open"?0:1)-(b.status==="open"?0:1)).slice(0,12)
+    .map(c=>({...c,mine:picks?.[c.id]??null,stuck:/Writing your pick did not go through/.test(s?.why??"")&&picks?.[c.id]?.status==="okayed"?String(s.note??"It stopped."):null}));
 }

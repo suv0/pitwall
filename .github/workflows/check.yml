@@ -33,7 +33,7 @@ jobs:
       - name: Review timing and log privacy
         run: node core/review-progress.selftest.mjs
       - name: Repository isolation
-        run: node server/projects.selftest.mjs && node builder/repo-prs.selftest.mjs
+        run: node server/projects.selftest.mjs && node builder/repo-prs.selftest.mjs && node server/docs-picks.selftest.mjs
       - name: Page wording and time rules
         run: node server/page.selftest.mjs
       - name: Panel stays live on a busy PC (calm note, stale after minutes, heavy jobs at idle)
@@ -50,6 +50,8 @@ jobs:
         run: node core/steer.selftest.mjs
       - name: Provider peer routing selftest
         run: node core/providers.selftest.mjs
+      - name: Job policy selftest
+        run: node core/job-policy.selftest.mjs
       - name: Seats (providers without a meter)
         run: node core/seats.selftest.mjs
       - name: Seat credits estimate

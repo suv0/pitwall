@@ -1,5 +1,6 @@
 import { parseSet } from "../core/issue-priority.mjs";
 import {portfolio,reviewFile} from "./projects.mjs";
+import {handlePick} from "./docs-picks.mjs";
 // Pitwall server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
 // A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
@@ -667,6 +668,18 @@ const server = http.createServer(async (req, res) => {
       const pick = {}; for (const k of ["repo", "assignee", "label", "checkout", "model", "branchPrefix", "trustedAuthors", "mode"]) if (typeof body[k] === "string") pick[k] = body[k].slice(0, 300);
       const r = await setup.handle(String(body.step ?? ""), pick);
       if(r.body?.ok && String(body.step).endsWith("Project"))void extraProjects.refresh();
+      return send(res, r.code, r.body);
+    }
+    // Docs PR pick buttons (2026-12-21): a pick or typed answer on a decision the repository lane left; the okay hands the
+    // exact words to the lane, which on its normal pass writes the decision and posts them once (server/docs-picks.mjs).
+    if (req.method === "POST" && url.pathname === "/api/docs-pick") {
+      if (!originOk(req)) return send(res, 403, { error: "bad origin" });
+      if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 8000) return send(res, 413, { error: "too big" }); }
+      let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
+      if (DEMO) return send(res, 200, { ok: true, output: "Saved (demo): nothing is posted." });
+      const r = handlePick(DATA, body, { checker: join(BUILDER, "check-text.mjs") });
+      refresh(true).catch(() => {});
       return send(res, r.code, r.body);
     }
     if (req.method === "POST" && url.pathname === "/api/do") {

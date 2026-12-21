@@ -128,7 +128,7 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
   if (localDecision(job.kind)) return localHold(job.kind);
   const cfg = { ...DEFAULTS, ...config };
   try {
-    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && rolePick(cfg, roleFor(job)) === 'auto';
+    const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && !job.exclude?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
     return peerRoute(job, { usage, config: cfg, now, running, persist: history === undefined, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {

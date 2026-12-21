@@ -87,7 +87,7 @@ export function requirementFor(job, config) {
   const defaults = REQUIREMENTS[job.kind] ?? REQUIREMENTS[role] ?? REQUIREMENTS.quick;
   const rule = table?.[size] ?? table?.['*'] ?? defaults[size] ?? defaults['*'];
   const { tier, floor = tier, needs = [] } = rule;
-  if (!Number.isInteger(tier) || tier < 1 || tier > 4 || !Number.isInteger(floor) || floor < 1 || floor > tier || !Array.isArray(needs) || !needs.every((x) => typeof x === 'string') || (job.needs !== undefined && !Array.isArray(job.needs))) throw new Error('invalid tier, floor or tools in route requirements');
+  if (!Number.isInteger(tier) || tier < 1 || tier > 4 || !Number.isInteger(floor) || floor < 1 || floor > tier || !Array.isArray(needs) || !needs.every((x) => typeof x === 'string') || (job.needs !== undefined && !Array.isArray(job.needs)) || (job.exclude !== undefined && !(Array.isArray(job.exclude) && job.exclude.every((x) => typeof x === 'string')))) throw new Error('invalid tier, floor or tools in route requirements');
   return { tier, floor, needs: [...new Set([...needs, ...(job.needs ?? [])])] };
 }
 
@@ -189,7 +189,8 @@ export function peerRoute(job, { config, usage, now, history = [], running = 0, 
   }));
   const incompatible = ({ row, m }) => {
     if (row.p.legworkOnly && !quickPrompt(job)) return 'only public or synthetic check counts are allowed';
-    const missing = needed.needs.filter((t) => !row.p.tools.includes(t));
+    if (job.exclude?.includes(row.p.id)) return 'already tried for this job';
+    const missing = needed.needs.filter((t) => !row.p.tools.includes(t) && !(t === 'read' && row.p.kind === 'claude'));
     if (missing.length) return `missing required tools: ${missing.join(', ')}`;
     if (role === 'reviewer' && config.providers && row.p.kind === 'claude' && needed.needs.some((t) => !['read', 'edit', 'shell'].includes(t)) && !row.p.reviewAllowedTools?.length) return 'required reviewer tools need local reviewAllowedTools';
     if (m.kinds && !m.kinds.includes(job.kind)) return `model is not configured for ${job.kind}`;

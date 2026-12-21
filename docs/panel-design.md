@@ -141,6 +141,15 @@ The owner has not read the issue. So the row asks one question in everyday words
 - **A click is never lost and never silent.** The choice is saved first and shown at once in Your decisions, with its own state. Sending happens behind it and retries. A failure says why in words and offers Try again and Put back. Never report a group of actions as only a count.
 - **An old brief can't be used:** when the issue changed, its buttons are off until the new brief is there.
 
+## A decision on your PR in another repository
+
+When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), the PR's row in Additional repositories shows it as a card: the question with a link to its thread, who raised it, 2 to 4 options with the lane's pick marked, the evidence lines, and a box for your own answer.
+
+- **Words first.** A pick or your own answer shows the reply's exact words, which you can edit. Nothing is written or posted until you press Post these words.
+- **Once.** The okay is saved; a second click changes nothing. The lane writes the decision into the PR, pushes one commit and posts the words once, with a hidden marker, so the reply is never read as a second answer.
+- **GitHub counts too.** A reply you write on GitHub is read by a cheap model; the card clears only when it really answers the question, and otherwise says why it is still open.
+- **GitHub is the record.** The posted reply carries the decision, the reason and the evidence; the card only shows where it went. Off switch: rule builder.docsPicks.
+
 ## Activity: what happened, not a log
 
 Each line is one of three kinds. **Went wrong**: a failure, an alert or a job not handled; it leads its day with a red edge. **Done**: anything a rule does not call routine, so an unknown line always shows. **Routine**: job starts, restarts and wake-ups, the review base, process counts, PRs waiting for checks; they fold into one line per day with their counts and open in place. The day line says how many things got done and how many went wrong.
