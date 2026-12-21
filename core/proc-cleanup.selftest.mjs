@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, utimesSync } from 
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { classify, chainOf, ownerOf, judge, parseVerdict, signature, loadSummary, settings, parsePs, parseListen, cpuTime, jobsFrom, tick, finishedDir, QUIET_MS } from "./proc-cleanup.mjs";
+import { classify, chainOf, ownerOf, judge, routedAsk, parseVerdict, signature, loadSummary, settings, parsePs, parseListen, cpuTime, jobsFrom, tick, finishedDir, QUIET_MS } from "./proc-cleanup.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url))).replace(/\//g, "\\");
 const NOW = Date.parse("2026-12-21T11:00:00Z"), H = 3600_000;
@@ -66,15 +66,29 @@ ok("heavy and unknown: asked only while busy", () => {
   assert.equal(run([{ ...x, memMB: 4000 }], { busy: true })[77].verdict, "ask");
 });
 
-// the model: cheap first, strong when unsure, no answer is never a stop
+// the judge: a first look, a second opinion from another provider when unsure, no answer is never a stop
 {
   assert.deepEqual(parseVerdict('x {"verdict":"safe","why":"done"}'), { verdict: "safe", why: "done" });
   assert.equal(parseVerdict('{"verdict":"maybe"}'), null);
   const r = { pid: 1, name: "weird.exe", cmd: "weird --pid 1234", ageMin: 30, cores: 1, memMB: 10, chain: [] }, load = { cpuPct: 90, byCpu: [] };
-  const calls = [], ask = async (p, m) => { calls.push(m); return m === "haiku" ? '{"verdict":"unsure","why":"?"}' : '{"verdict":"safe","why":"finished"}'; };
+  const calls = [], ask = async (p, step, o = {}) => { calls.push(step + (o.avoid?.length ? `-avoid:${o.avoid}` : "")); return step === "first" ? { text: '{"verdict":"unsure","why":"?"}', who: "claude-a haiku", provider: "claude-a" } : { text: '{"verdict":"safe","why":"finished"}', who: "codex gpt-x", provider: "codex" }; };
   const cache = {};
   const v = await judge(r, { load, ask, cache, now: NOW });
-  assert.deepEqual([v.verdict, v.model, calls.join()], ["safe", "opus", "haiku,opus"]);
+  assert.deepEqual([v.verdict, calls.join()], ["unsure", "first,second-avoid:claude-a"], "one safe is not a stop; the second opinion skips the first provider");
+  const both = async (p, step) => step === "first" ? { text: '{"verdict":"safe","why":"a"}', who: "qwen q", provider: "qwen" } : { text: '{"verdict":"safe","why":"b"}', who: "codex gpt-x", provider: "codex" };
+  assert.deepEqual(((x) => [x.verdict, x.model])(await judge({ ...r, name: "two.exe" }, { load, ask: both, cache: {}, now: NOW })), ["safe", "qwen q + codex gpt-x"], "two providers agree");
+  assert.equal((await judge({ ...r, name: "same.exe" }, { load, ask: async () => ({ text: '{"verdict":"safe","why":"x"}', provider: "qwen" }), cache: {}, now: NOW })).verdict, "unsure", "one provider twice");
+  assert.equal((await judge({ ...r, name: "pin.exe" }, { load, ask: async () => '{"verdict":"safe","why":"x"}', cache: {}, now: NOW })).verdict, "unsure", "pinned models (provider unknown) never stop alone");
+  // the routed path: the router's pick answers; a failing provider is set aside for the next; the second skips the first
+  const plans = { small: ["claude-a", "codex"], large: ["claude-a", "codex", "qwen"] }, seen = [];
+  const routeFn = (job) => { const p = plans[job.size].find((x) => !(job.exclude ?? []).includes(x)); seen.push(`${job.size}:${p ?? "none"}`); return p ? { provider: p, model: "m", builder: "cli" } : { hold: true, why: "nobody" }; };
+  const run = (rc, plan) => plan.provider === "claude-a" ? { ok: false, error: "usage limit" } : { ok: true, out: '{"verdict":"keep","why":"x"}' };
+  const a = routedAsk("p", "first", {}, { routeFn, run, rcfg: {}, dataDir: "x" });
+  assert.deepEqual([a.provider, seen.join()], ["codex", "small:claude-a,small:codex"]);
+  seen.length = 0;
+  const b = routedAsk("p", "second", { avoid: ["codex"] }, { routeFn, run, rcfg: {}, dataDir: "x" });
+  assert.deepEqual([b.provider, seen.join()], ["qwen", "large:claude-a,large:qwen"]);
+  assert.equal(routedAsk("p", "first", { avoid: ["claude-a", "codex"] }, { routeFn, run, rcfg: {}, dataDir: "x" }), null, "nobody left: no answer, never a stop");
   assert.notEqual((await judge({ ...r, cmd: "weird --pid 99" }, { load, ask, cache, now: NOW })).cached, true, "safe is never reused");
   await judge({ ...r, name: "k.exe" }, { load, ask: async () => '{"verdict":"keep","why":"in use"}', cache, now: NOW });
   assert.equal((await judge({ ...r, name: "k.exe", cmd: "weird --pid 7" }, { load, ask, cache, now: NOW })).cached, true, "keep is reused");
