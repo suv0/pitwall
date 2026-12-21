@@ -379,6 +379,10 @@ function argsCheck(verb, a) {
   // Several at once, the states of what was sent, and taking one back. Saving is instant; the brain sends in the background.
   if (verb === "decide-all") return a.length === 1 && /^\d{1,6}:[0-3]:\d{1,15}(,\d{1,6}:[0-3]:\d{1,15}){0,39}$/.test(a[0]) ? a : null;
   if (verb === "decide-list") return a.length === 0 ? a : null;
+  // Issue analysis (2.32): the list and one issue are read-only; Re-analyze only saves the click for the brain's background
+  // worker. A key is "<repo name>#<number>"; the brain checks again that the issue is on its list.
+  if (verb === "analysis-list") return a.length === 0 ? a : null;
+  if (verb === "analysis-get" || verb === "analysis-redo") return a.length === 1 && /^[a-z0-9][\w.-]{0,60}#[1-9]\d{0,6}$/i.test(a[0]) ? a : null;
   if (verb === "decide-drop") return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   if (verb === "decide") return a.length === 3 && /^\d{1,6}$/.test(a[0]) && /^[0-3]$/.test(a[1]) && /^\d{1,15}$/.test(a[2]) ? a : null;
   if (["okay", "hide", "unhide"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;

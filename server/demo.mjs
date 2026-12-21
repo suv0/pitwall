@@ -255,7 +255,7 @@ const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 12
 export function state() {
   const s = baseState(), p = demoPriority(s.buildQueue), cards = p.cards.map((c) => ({ ...c, since: iso(T0 - 40 * MIN) }));
   const top = s.needsYou.filter((n) => n.severity === "high"), rest = s.needsYou.filter((n) => n.severity !== "high");
-  return { ...s, issuePriority: p.state, needsYou: [...top, ...cards, ...rest] };
+  return { ...s, issuePriority: p.state, issueAnalysis: anSummary(), needsYou: [...top, ...cards, ...rest] };
 }
 function baseState() {
   const now = Date.now(), last = usageHistory.at(-1);
@@ -465,6 +465,30 @@ function demoModes() {
   });
   return { reviews, builder };
 }
+// ---- Issue analysis (2.32) in the demo: four groups, three analysed issues, Re-analyze finishes after 8 seconds.
+const AN_ROWS = [
+  { key: "storefront#412", title: "Checkout: the order total ignores the discount code", url: "https://github.com/octo-org/storefront/issues/412", group: "direct", why: ["assigned to you", "labelled Payments"] },
+  { key: "storefront#407", title: "Login: the code screen keeps the old number after Back", url: "https://github.com/octo-org/storefront/issues/407", group: "direct", why: ["you opened it"] },
+  { key: "docs#88", title: "Payments: say which currency a refund uses", url: "https://github.com/octo-org/docs/issues/88", group: "action", why: ["it mentions you"] },
+  { key: "storefront#399", title: "Search: results flicker while typing", url: "https://github.com/octo-org/storefront/issues/399", group: "module", why: ["depends on payments (named in the text)"] },
+  { key: "docs#71", title: "Orders: the cancel window in the order document", url: "https://github.com/octo-org/docs/issues/71", group: "aware", why: ["links to your storefront 412"] },
+];
+const AN_DONE = {
+  "storefront#412": { class: "technical", still: "yes", summary: "The total adds the discount after tax, so a 10% code takes off less than the checkout document says. The fix is in one function.", findings: [{ text: "The order total applies the discount after tax; the checkout document says before tax." }], actions: [{ text: "Apply the discount before tax and add a test for a 10% code.", who: "you" }], blockers: [], classWhy: "The checkout document settles it; no new money rule is needed.", sources: [{ quote: "Discounts apply to the price before tax.", file: "checkout.md", ok: true }] },
+  "docs#88": { class: "business", still: "yes", summary: "No document says which currency a refund is paid in when the card currency differs. This is a money rule.", findings: [{ text: "The refund section names the amount but not the currency." }], actions: [{ text: "Ask the owner of payments policy which currency a refund uses.", who: "cto" }], blockers: [{ text: "Waits on the payments policy decision.", who: "cto" }], classWhy: "Refund currency is a money rule, so it is never technical only.", sources: [{ quote: "Refunds return the amount paid.", file: "payments.md", ok: true }] },
+  "storefront#399": { class: "unclear", still: "partly", summary: "The flicker shows on slow networks only; no document says how results should load.", findings: [{ text: "Results clear before the new ones arrive." }], actions: [{ text: "Keep the old results until the new ones arrive.", who: "search owner" }], blockers: [], classWhy: "No quoted line could be found, so it is not proven technical.", sources: [] },
+};
+function anRec(key) {
+  const d = AN_DONE[key]; if (!d) return null;
+  W.anAt ??= {}; const at = W.anAt[key] ?? iso(Date.now() - 3 * 3600e3);
+  const hist = W.anHist?.[key] ?? [];
+  return { ...d, at, by: "Demo model", reason: hist.length ? "you asked for it" : "backfill", inputs: {} };
+}
+function anSummary() { return { on: true, screenedAt: iso(Date.now() - 6 * 60e3), counts: { direct: 2, action: 1, module: 1, aware: 1 }, analysed: Object.keys(AN_DONE).length, running: !!W.anRedo, asked: W.anRedo ? 1 : 0, cap: 0, backfill: true, backfilled: 3, lastPass: iso(Date.now() - 4 * 60e3), paused: "waiting for the builder's job to finish", stats: { relevant: 5, analysed: 3, light: 2, deep: 1, remaining: 2, runs: 4, listUsd: 6.4, paidUsd: 0, paidRuns: 0 } }; }
+function anTick() { if (W.anRedo && Date.now() > W.anRedo.due) { const k = W.anRedo.key; W.anHist ??= {}; W.anHist[k] = [{ ...anRec(k), at: W.anAt?.[k] ?? iso(Date.now() - 3 * 3600e3) }, ...(W.anHist[k] ?? [])]; W.anAt[k] = iso(Date.now()); W.anRedo = null; } }
+function anList() { anTick(); return { ...anSummary(), groups: ["direct", "action", "module", "aware"].map((g) => ({ id: g, name: { direct: "Your responsibility", action: "Needs your action", module: "Touches your areas", aware: "For awareness" }[g], rows: AN_ROWS.filter((r) => r.group === g).map((r) => { const c = anRec(r.key); return { ...r, updatedAt: iso(Date.now() - 864e5), analysedAt: c?.at ?? null, class: c?.class ?? null, still: c?.still ?? null, next: c ? (c.blockers[0] ? "Blocked: " + c.blockers[0].text : c.actions[0]?.text ?? "") : null, changed: false, moved: false, queued: W.anRedo?.key === r.key }; }) })) }; }
+function anGet(key) { anTick(); const r = AN_ROWS.find((x) => x.key === key); if (!r) return { ok: false, error: "not on the list" }; return { ok: true, key, title: r.title, url: r.url, group: r.group, why: r.why, current: anRec(key), history: W.anHist?.[key] ?? [], queued: W.anRedo?.key === key, moved: null, changed: false }; }
+
 export function act(verb, args) {
   const [a, b] = args;
   if (verb === "mode") {
@@ -519,6 +543,9 @@ export function act(verb, args) {
     return { ok: true, output: `Saved ${picks.length - bad.length}. Sending now. (demo)` };
   }
   if (verb === "decide-list") return { ok: true, output: JSON.stringify(decisions()) };
+  if (verb === "analysis-list") return { ok: true, output: JSON.stringify(anList()) };
+  if (verb === "analysis-get") return { ok: true, output: JSON.stringify(anGet(a)) };
+  if (verb === "analysis-redo") { if (!AN_ROWS.some((r) => r.key === a)) return { ok: true, output: JSON.stringify({ ok: false, output: `${a} is not on the analysis list. (demo)` }) }; W.anRedo = { key: a, due: Date.now() + 8000 }; note(`re-analyze ${a}`); return { ok: true, output: JSON.stringify({ ok: true, output: `${a} will be analysed again in the background. (demo)` }) }; }
   if (verb === "decide-drop") { W.decided = (W.decided ?? []).filter((d) => d.issue !== Number(a)); return { ok: true, output: `Issue ${a} is back in your list. (demo)` }; }
   if (verb === "tell" || verb === "okay") {
     const said = verb === "tell" ? `Saved for the next build of issue ${a}. ` : `Took Needs review off issue ${a}. `;

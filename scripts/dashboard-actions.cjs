@@ -304,9 +304,9 @@ async function check(browser, width) {
   assert.equal(await sel("builder"), "now", "Builder opens at Now");
   const strip = await page.evaluate(() => { const s = document.querySelector("#p-builder>.tabs"); return { role: s.getAttribute("role"), tabs: [...s.querySelectorAll(".tab")].map((b) => ({ t: b.dataset.t, role: b.getAttribute("role"), ctl: document.getElementById(b.getAttribute("aria-controls"))?.getAttribute("role"), h: b.getBoundingClientRect().height })) }; });
   assert.equal(strip.role, "tablist");
-  assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "prs", "issues", "history", "upkeep"]);
+  assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "prs", "issues", "analysis", "history", "upkeep"]);
   for (const x of strip.tabs) { assert.equal(x.role, "tab"); assert.equal(x.ctl, "tabpanel"); assert.ok(x.h >= 44, `tab ${x.t} is ${x.h} px tall`); }
-  for (const t of ["prs", "issues", "history", "upkeep", "now"]) {
+  for (const t of ["prs", "issues", "analysis", "history", "upkeep", "now"]) {
     await page.click(`#p-builder .tabs .tab[data-t="${t}"]`);
     assert.equal(await page.evaluate(() => location.hash), "#builder/" + t);
     assert.deepEqual(await shownPanels("builder"), [t]);

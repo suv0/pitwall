@@ -178,4 +178,15 @@ assert.ok(page.includes('role="radiogroup" aria-label="Mode for ') && page.inclu
 // s16: the builder's paused help mentions merges even for a brain that doesn't send mergeWhilePaused.
 assert.ok(/builder: \{ paused: "[^"]*Merges stop too/.test(page), "paused help mentions merges");
 assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? S\.builder\?\.job;\n\s+if \(j\)/.test(page), "every running builder job is drawn");
+// Issue analysis (2.32): hidden without the brain's field, read only words beside Re-analyze, rows loaded on demand.
+{
+  const anFn = page.slice(page.indexOf("function analysisCard"), page.indexOf("function priorities() {"));
+  assert.ok(/card\.hidden = !a/.test(anFn), "the Analysis card hides without issueAnalysis");
+  assert.ok(anFn.includes("Read only: nothing is posted and no build starts."), "Re-analyze says it posts nothing");
+  assert.ok(/callDo\("analysis-list"/.test(anFn) && /callDo\("analysis-get"/.test(anFn) && /callDo\("analysis-redo"/.test(anFn), "the rows come on demand");
+  assert.ok(page.includes('data-tab="analysis" data-label="Analysis"'), "the Analysis tab exists");
+  const prog = page.slice(page.indexOf("function anProgress"), page.indexOf("function anDraw"));
+  assert.ok(/st\.remaining/.test(prog) && /paidRuns/.test(prog) && /listUsd/.test(prog), "the header shows what is left and the cost, paid runs in red");
+  assert.ok(/\banalysisCard\(\)/.test(page.slice(page.indexOf('upNext("build"); priorities();'), page.indexOf('upNext("build"); priorities();') + 80)), "the card is drawn with the builder page");
+}
 console.log("page selftest ok");
