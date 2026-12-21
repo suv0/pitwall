@@ -157,6 +157,11 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   assert.equal(mergeCards([cardOf({point:"S2",options:["a","b"],pick:1},T)],[cardOf("S2",T)])[0].options.length,2);
   // Old state with strings only gets cards once.
   const old={decisions:["A?","B?"],decisionsAt:ago(2)};assert.equal(cardsFromStrings(old,T),true);assert.equal(old.cards.length,2);assert.equal(cardsFromStrings(old,T),false);
+  // ...and ones he already answered under the old rule (a comment of his after them) do not come back.
+  const done={decisions:["A?"],decisionsAt:ago(2)};cardsFromStrings(done,T,{...base,comments:[{by:"me",at:ago(1),body:"go"}]},"me");
+  assert.equal(done.cards[0].status,"answered");assert.equal(done.decisions,undefined);
+  // With the rule off, a job's decisions stay plain strings: no cards are made.
+  r=await run({...base,reviews:[asks]});finish(r.st,{outcome:"fixed",decisions:[q1]},T);assert.equal(r.st.prs["org/any#1"].cards,undefined);
   // An okayed pick runs one job; the same words never run twice on the same commit; edited words after the okay don't count.
   const s3={decisions:["A?"],cards:[cardOf("A?",Date.parse(ago(3)))]},id=s3.cards[0].id,words="@ann on A: yes.";
   const pick={[id]:{id,status:"okayed",words,hash:hashText(words)}};
@@ -164,7 +169,11 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   assert.equal(decide({...base,reviews:[asks]},s3,{...o,...C2,picks:pick}).do,"fix");
   assert.equal(decide(base,s3,{...o,...C2,picks:{[id]:{...pick[id],status:"draft"}}}).on,"you");
   assert.equal(decide(base,s3,{...o,...C2,picks:{[id]:{...pick[id],words:"changed"}}}).on,"you");
-  assert.equal(decide(base,{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).on,"you");
+  const stuck=decide(base,{...s3,applyTried:{[a.key]:1},note:"No commit"},{...o,...C2,picks:pick});
+  assert.equal(stuck.on,"you");assert.match(stuck.why,/did not go through \(No commit\).*Your decision/);
+  // A failed pick never holds the PR: new review points still start a fix round.
+  assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).do,"fix");
+  assert.equal(decide({...base,reviews:[asks]},{...s3,applyTried:{[a.key]:1}},{...o,...C2,picks:pick}).apply,undefined);
   assert.equal(decide(base,s3,{...o,picks:pick}).on,"you");
   // pass: an apply job takes the claim, is not a fix round, and its finish leaves the cards alone.
   r=await run(base,{policy:async()=>({base:"main",cards:true}),picks:()=>pick},{prs:{"org/any#1":structuredClone(s3)}});
@@ -176,6 +185,12 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   // pass judges only your unmarked comments, once per newest comment, and never in a preview.
   const mine=[{by:"me",at:ago(1),body:"Go with yes"},{by:"me",at:ago(0.5),body:"Done\n"+PICK_MARK("abc12345")},{by:"ann",at:ago(0.4),body:"ok"}];
   assert.deepEqual(replyCandidates({...base,comments:mine},s3,"me").map(x=>x.body),["Go with yes"]);
+  assert.deepEqual(replyCandidates({...base,comments:[{by:"me",at:ago(1),body:"I'll come back on point 2\n<!-- autobuild -->"}]},s3,"me"),[]);
+  // A judge that fails backs off: no second call within 30 minutes.
+  let fails=0;const failing=async()=>{fails++;return null};
+  r=await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge:failing},{prs:{"org/any#1":structuredClone(s3)}});
+  assert.equal(fails,1);assert.equal(r.st.prs["org/any#1"].judgeFail.n,1);
+  await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge:failing},r.st);assert.equal(fails,1);
   let asked=0;const judge=async(row,pr,cards,said)=>{asked++;return [{id:cards[0].id,answered:true,quote:said[0].body}]};
   r=await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":structuredClone(s3)}});
   assert.equal(asked,1);assert.equal(r.st.prs["org/any#1"].cards[0].status,"answered");

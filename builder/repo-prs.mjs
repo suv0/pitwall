@@ -51,12 +51,11 @@ export function decide(pr,s={},options={}){
     return {do:"update",why:"Conflicts with "+o.base};
   }
   // A pick you okayed in Pitwall goes first: it is your own decision, so it is not a fix round and has no daily cap.
+  // A pick that did not go through on this commit does not hold the PR: review points and the rest carry on, and the
+  // card says it failed, so you can change the answer (a new pick runs again) or answer on GitHub.
   const cardsOn=o.cards===true&&(s.cards?.length??0)>0,mine=cardsOn?okayed(s,o.picks):[];
-  if(mine.length){
-    const key="apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash).join(",");
-    if((s.applyTried?.[key]??0)>=1)return wait("Writing your pick did not go through"+(s.note?": "+s.note:"")+". Pick again or answer on GitHub","you");
-    return {do:"fix",apply:mine.map(p=>p.id),key,why:"Writing your pick"+(mine.length>1?"s ("+mine.length+")":"")+" into the PR and answering on GitHub"};
-  }
+  const applyKey=mine.length?"apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash).join(","):null,stuck=!!applyKey&&(s.applyTried?.[applyKey]??0)>=1;
+  if(mine.length&&!stuck)return {do:"fix",apply:mine.map(p=>p.id),key:applyKey,why:"Writing your pick"+(mine.length>1?"s ("+mine.length+")":"")+" into the PR and answering on GitHub"};
   if(points.length||hard){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
     const why=[...(hard?["conflict that needs reading"]:conflict?["conflicts with "+o.base]:[]),...points].join(", ");
@@ -73,7 +72,7 @@ export function decide(pr,s={},options={}){
     const left=openCards(s);
     if(left.length){
       const not=left.filter(c=>c.judged&&!c.judged.answered).map(c=>c.judged.why).filter(Boolean);
-      return wait("Your decision"+(left.length>1?"s ("+left.length+")":"")+": "+left.map(c=>c.point).join(" | ")+(not.length?" (your reply on GitHub does not settle it yet: "+not[0]+")":""),"you");
+      return wait((stuck?"Writing your pick did not go through"+(s.note?" ("+s.note+")":"")+": change the answer in Pitwall or answer on GitHub. ":"")+"Your decision"+(left.length>1?"s ("+left.length+")":"")+": "+left.map(c=>c.point).join(" | ")+(not.length?" (your reply on GitHub does not settle it yet: "+not[0]+")":""),"you");
     }
   }else if(s.decisions?.length&&![...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)].some(x=>x.by===o.me&&at(x)>Date.parse(s.decisionsAt)))
     return wait("Your decision"+(s.decisions.length>1?"s ("+s.decisions.length+")":"")+": "+s.decisions.join(" | "),"you");
@@ -132,11 +131,13 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       const holder=io.holder(key);
       if(holder){say(wait("Someone is working on it ("+holder+")","job"));continue}
       if(policy.cards===true){
-        cardsFromStrings(s,now());
+        cardsFromStrings(s,now(),pr,io.me);
         const said=replyCandidates(pr,s,io.me),newest=Math.max(0,...said.map(at));
-        if(said.length&&newest>(s.judgedNewest??0)){
+        const pause=s.judgeFail?Math.min(4*HOUR,30*60000*2**Math.min(s.judgeFail.n-1,3)):0;
+        if(said.length&&newest>(s.judgedNewest??0)&&(preview||!s.judgeFail||now()-Date.parse(s.judgeFail.at)>=pause)){
           if(preview)report.push({repo:row.repo,n:pr.n,do:"wait",why:"Would judge "+said.length+" new comment"+(said.length>1?"s":"")+" of yours against "+openCards(s).length+" open decision"+(openCards(s).length>1?"s":"")});
-          else if(io.judge){let v=null;try{v=await io.judge(row,pr,openCards(s),said)}catch{}if(v)applyVerdicts(s,v,newest,now())}
+          else if(io.judge){let v=null;try{v=await io.judge(row,pr,openCards(s),said)}catch{}
+            if(v){applyVerdicts(s,v,newest,now());delete s.judgeFail}else s.judgeFail={n:(s.judgeFail?.n??0)+1,at:stamp()}}
         }
       }
       const d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
@@ -193,7 +194,7 @@ export function finish(state,result,now=Date.now(),{cards=false}={}){
     const commit=/^[0-9a-f]{40}$/.test(result?.commit??"")?result.commit:null,ok=result?.outcome==="applied"&&!!commit||result?.outcome==="nothing to change";
     s.note=String(result?.note??"The job ended without a result.").replace(/\s+/g," ").slice(0,300);
     delete state.job;
-    return {key:job.key,ok,apply:job.apply,commit:ok?commit:null,head:job.head,runDir:job.runDir,decisions:[],note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
+    return {key:job.key,ok,apply:job.apply,try:job.try,commit:ok?commit:null,head:job.head,runDir:job.runDir,decisions:[],note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
   }
   const ok=["fixed","nothing to do"].includes(result?.outcome);
   s.note=String(result?.note??"The fix job ended without a result.").replace(/\s+/g," ").slice(0,300);
@@ -201,11 +202,12 @@ export function finish(state,result,now=Date.now(),{cards=false}={}){
   if(ok&&job.spoken)s.handled=Math.max(s.handled??0,job.spoken);
   s.retry=ok||result?.alert?null:job.try;
   const open=(Array.isArray(result?.decisions)?result.decisions:[]).map(d=>String(d?.point??d).replace(/\s+/g," ").trim().slice(0,300)).filter(Boolean).slice(0,20);
-  const fresh=(Array.isArray(result?.decisions)?result.decisions:[]).slice(0,20).map(d=>cardOf(d,now)).filter(Boolean);
+  const fresh=cards?(Array.isArray(result?.decisions)?result.decisions:[]).slice(0,20).map(d=>cardOf(d,now)).filter(Boolean):[];
   if(fresh.length)s.cards=mergeCards(s.cards,fresh);
-  if(open.length){s.decisions=cards&&s.cards?openCards(s).map(c=>c.point):open;s.decisionsAt=new Date(now).toISOString()}
+  const still=cards?fresh.filter(c=>openCards(s).some(x=>x.id===c.id)).map(c=>c.point):open;
+  if(open.length){s.decisions=cards&&s.cards?openCards(s).map(c=>c.point):open;if(!s.decisions.length)delete s.decisions;else s.decisionsAt=new Date(now).toISOString()}
   delete state.job;
-  return {key:job.key,ok,decisions:open,note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
+  return {key:job.key,ok,decisions:still,note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
 }
 
 // ---- Docs PR pick buttons (2026-12-21, Shuvo: "Pitwall buttons and GitHub comments both work", no double actions) ----
@@ -214,7 +216,7 @@ export function finish(state,result,now=Date.now(),{cards=false}={}){
 // "posted") or a reply of his on GitHub is judged to answer it ("answered"). GitHub stays the record: Pitwall only caches.
 // Off switch: policy.cards (rule builder.docsPicks); off, decide() waits exactly as before (any comment of yours clears).
 export const PICK_MARK=id=>"<!-- pitwall-pick:"+id+" -->";
-const MARKED=/<!-- pitwall-pick:[a-z0-9]+ -->/i;
+const MARKED=/<!-- pitwall-pick:[a-z0-9]+ -->/i,JOB_MARK=/<!-- autobuild -->/i;
 const clip=(t,n)=>String(t??"").replace(/\s+/g," ").trim().slice(0,n);
 export function hashText(t){let h=0x811c9dc5;for(const ch of String(t)){h^=ch.codePointAt(0);h=Math.imul(h,0x01000193)>>>0}return h.toString(16).padStart(8,"0")}
 export function cardOf(d,now=Date.now()){
@@ -242,10 +244,12 @@ export function mergeCards(old=[],fresh=[]){
 export const openCards=s=>(s?.cards??[]).filter(c=>c.status==="open");
 const sync=s=>{const left=openCards(s).map(c=>c.point);if(left.length)s.decisions=left;else{delete s.decisions;delete s.decisionsAt}};
 // Old state: decisions as plain strings and no cards yet. Each string becomes a card with no options (only a typed answer).
-export function cardsFromStrings(s,now=Date.now()){
+export function cardsFromStrings(s,now=Date.now(),pr=null,me=null){
   if(s.cards||!s.decisions?.length)return false;
   const t=Date.parse(s.decisionsAt)||now;
-  s.cards=s.decisions.map(d=>cardOf(d,t)).filter(Boolean);
+  const spoke=pr&&me?[...pr.comments,...pr.reviews,...pr.threads.flatMap(c=>c.comments)].find(x=>x.by===me&&at(x)>t):null;
+  s.cards=s.decisions.map(d=>cardOf(d,t)).filter(Boolean).map(c=>spoke?{...c,status:"answered",answer:"Answered before pick buttons",judged:{at:new Date(now).toISOString(),answered:true,why:"A comment of yours came after it (the old rule)",url:spoke.url??null}}:c);
+  if(spoke)sync(s);
   return true;
 }
 // Picks you okayed in Pitwall for open cards, whose words still match what you okayed.
@@ -258,7 +262,7 @@ export function replyCandidates(pr,s,me){
   const left=openCards(s);if(!left.length)return [];
   const since=Math.min(...left.map(c=>Date.parse(c.at)||0));
   return [...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)]
-    .filter(x=>x.by===me&&at(x)>since&&String(x.body??"").trim()&&!MARKED.test(x.body)).sort((a,b)=>at(a)-at(b));
+    .filter(x=>x.by===me&&at(x)>since&&String(x.body??"").trim()&&!MARKED.test(x.body)&&!JOB_MARK.test(x.body)).sort((a,b)=>at(a)-at(b));
 }
 // verdicts: [{id, answered, quote, why, url}] from a model. Only a clear yes clears a card; anything else keeps it open.
 export function applyVerdicts(s,verdicts,newest,now=Date.now()){

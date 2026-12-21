@@ -3,7 +3,7 @@
 // words. The lane (builder/repo-prs.mjs + its controller) then writes the decision into the PR and posts the words once,
 // with a hidden marker so the reply is never taken for a second answer. One writer per file: this module writes only
 // docs-picks.json; the lane writes only project-prs.json and reads this file.
-import {existsSync,readFileSync,renameSync,writeFileSync} from "node:fs";
+import {existsSync,readFileSync,renameSync,unlinkSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
 import {hashText} from "../builder/repo-prs.mjs";
@@ -35,6 +35,7 @@ export function voiceCheck(words,checker){
   const tmp=join(process.env.TEMP??process.env.TMPDIR??".","pitwall-pick-"+process.pid+".md");
   writeFileSync(tmp,words);
   const r=spawnSync(process.execPath,[checker,tmp],{encoding:"utf8",windowsHide:true,timeout:20000});
+  try{unlinkSync(tmp)}catch{}
   return r.status===0?{ok:true}:{ok:false,why:one(r.stdout||r.stderr).slice(0,240)||"refused"};
 }
 
@@ -54,18 +55,19 @@ export function handlePick(dir,body,{now=Date.now(),checker=null}={}){
   const verb=String(body?.verb??""),key=String(body?.key??""),id=String(body?.id??"");
   if(!KEY.test(key)||!ID.test(id))return {code:400,body:{ok:false,output:"Unknown decision."}};
   const data=readPicks(dir),mine=data.picks[key]??={},was=mine[id];
-  if(was?.status==="okayed"&&verb!=="ok")return {code:409,body:{ok:false,output:"You already okayed these words. They post once, on the next lane pass."}};
   if(verb==="ok"){
-    if(was?.status==="okayed")return {code:200,body:{ok:true,already:true,output:"Already okayed: it posts once."}};
+    if(was?.status==="okayed"&&String(body.hash)===was.hash)return {code:200,body:{ok:true,already:true,output:"Already okayed: it posts once."}};
     if(!was||was.status!=="draft")return {code:409,body:{ok:false,output:"Pick an answer first."}};
     if(String(body.hash)!==was.hash||hashText(was.words)!==was.hash)return {code:409,body:{ok:false,output:"The words changed. Look at them again before you okay."}};
+    if(typeof body.words==="string"&&body.words.replace(/\r\n/g,"\n").trim()!==was.words)return {code:409,body:{ok:false,output:"Your edit is not saved. Save it, then okay the words."}};
     const c=cardIn(dir,key,id);if(c.error)return {code:409,body:{ok:false,output:c.error}};
     const v=voiceCheck(was.words,checker);if(!v.ok)return {code:409,body:{ok:false,output:"Change the words first: "+v.why}};
     mine[id]={...was,status:"okayed",okAt:new Date(now).toISOString()};save(dir,data);
-    return {code:200,body:{ok:true,output:"Okayed. Pitwall writes it into the PR and posts these words once."}};
+    return {code:200,body:{ok:true,output:"Okayed. On its next pass (about 10 minutes) the lane writes it into the PR and posts these words once."}};
   }
   if(verb==="cancel"){
     if(!was)return {code:200,body:{ok:true,output:"Nothing to cancel."}};
+    if(was.status==="okayed"){const c=cardIn(dir,key,id);if(c.error)return {code:409,body:{ok:false,output:c.error}}}
     delete mine[id];if(!Object.keys(mine).length)delete data.picks[key];save(dir,data);
     return {code:200,body:{ok:true,output:"Cancelled. Nothing was posted."}};
   }

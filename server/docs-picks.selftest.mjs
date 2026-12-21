@@ -30,12 +30,18 @@ r=call({verb:"words",words:"@aerfan on S1: adding it.\r\n\r\nWhy: line 4076."});
 assert.equal(call({verb:"words",words:"x <!-- hidden -->"}).code,400);
 assert.equal(call({verb:"ok",hash:"00000000"}).code,409);
 assert.equal(okayed({cards:[card]},readPicks(dir).picks[KEY]).length,0);
-r=call({verb:"ok",hash});assert.equal(r.code,200);assert.equal(r.body.already,undefined);
+assert.match(call({verb:"ok",hash,words:"@aerfan on S1: an unsaved edit"}).body.output,/not saved/);
+r=call({verb:"ok",hash,words:"@aerfan on S1: adding it.\r\n\r\nWhy: line 4076.\n"});assert.equal(r.code,200);assert.equal(r.body.already,undefined);
 const saved=readPicks(dir).picks[KEY][card.id];assert.equal(saved.status,"okayed");assert.equal(saved.words,"@aerfan on S1: adding it.\n\nWhy: line 4076.");
 assert.equal(okayed({cards:[card]},readPicks(dir).picks[KEY]).length,1);
 r=call({verb:"ok",hash});assert.equal(r.body.already,true);
-for(const b of [{verb:"draft",choice:1},{verb:"words",words:"other words"},{verb:"cancel"}])assert.equal(call(b).code,409);
+assert.equal(call({verb:"words",words:"other words"}).code,409);
 assert.equal(readPicks(dir).picks[KEY][card.id].hash,hashText(saved.words));
+// An okayed pick can still be changed while the card is open (a failed write must never trap the PR); the new words
+// need their own okay.
+r=call({verb:"draft",choice:1});assert.equal(r.code,200);assert.equal(r.body.pick.status,"draft");
+assert.equal(okayed({cards:[card]},readPicks(dir).picks[KEY]).length,0);
+call({verb:"ok",hash:r.body.pick.hash});assert.equal(call({verb:"cancel"}).code,200);assert.deepEqual(readPicks(dir).picks,{});
 // A posted or GitHub-answered card takes no new pick.
 lane(true,"posted");writeFileSync(join(dir,"docs-picks.json"),"{}");assert.match(call({verb:"draft",choice:0}).body.output,/Already answered from Pitwall/);
 lane(true,"answered");assert.match(call({verb:"draft",choice:0}).body.output,/on GitHub/);

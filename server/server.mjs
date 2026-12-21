@@ -7,7 +7,7 @@ import {handlePick} from "./docs-picks.mjs";
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
 import http from "node:http";
 import { reviewHistory, shortRepo } from "./review-history.mjs";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, utimesSync, unlinkSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
 import { join, basename, dirname, isAbsolute } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -667,7 +667,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, r.code, r.body);
     }
     // Docs PR pick buttons (2026-12-21): a pick or typed answer on a decision the repository lane left; the okay hands the
-    // exact words to the lane, which writes the decision and posts them once (server/docs-picks.mjs).
+    // exact words to the lane, which on its normal pass writes the decision and posts them once (server/docs-picks.mjs).
     if (req.method === "POST" && url.pathname === "/api/docs-pick") {
       if (!originOk(req)) return send(res, 403, { error: "bad origin" });
       if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
@@ -675,10 +675,6 @@ const server = http.createServer(async (req, res) => {
       let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
       if (DEMO) return send(res, 200, { ok: true, output: "Saved (demo): nothing is posted." });
       const r = handlePick(DATA, body, { checker: join(BUILDER, "check-text.mjs") });
-      if (r.body?.ok && body.verb === "ok" && !r.body.already) {
-        const lane = join(BUILDER, "repo-lane.mjs");
-        if (existsSync(lane)) try { spawn(process.execPath, [lane], { cwd: BUILDER, detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch {}
-      }
       refresh(true).catch(() => {});
       return send(res, r.code, r.body);
     }

@@ -1859,7 +1859,7 @@ function pickCard(key, c) {
   if (c.status === "posted") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Posted</span> your pick${c.posted?.url ? ` · ${lk(c.posted.url, "reply")}` : ""}${c.posted?.commit ? ` · commit ${esc(String(c.posted.commit).slice(0, 7))}` : ""}</div></div>`;
   if (c.status === "answered") return `<div class="pkcard">${head}<div class="sub"><span class="pill ok">Answered on GitHub</span> ${esc(c.answer ?? "")}${c.judged?.url ? ` · ${lk(c.judged.url, "your reply")}` : ""}</div></div>`;
   const not = c.judged && !c.judged.answered ? `<div class="sub"><span class="pill warn">Still open</span> Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
-  if (m?.status === "okayed") return `<div class="pkcard">${head}<div class="sub"><span class="pill info">Okayed</span> Pitwall writes it into the PR, then posts these words once:</div><pre class="pkpre">${esc(m.words)}</pre></div>`;
+  if (m?.status === "okayed") return `<div class="pkcard">${head}<div class="sub"><span class="pill info">Okayed</span> Pitwall writes it into the PR, then posts these words once:</div><pre class="pkpre">${esc(m.words)}</pre>${c.stuck ? `<div class="sub"><span class="pill bad">Did not go through</span> ${esc(c.stuck)}</div>` : ""}<div class="row"><button type="button" class="small ghost" data-pk="${esc(key)}|${id}" data-pk-cancel>Change my answer</button></div></div>`;
   const opts = (c.options ?? []).map((o, i) => `<button type="button" class="small${i === c.pick ? " go" : ""}${m?.choice === i ? " on" : ""}" data-pk="${esc(key)}|${id}" data-pk-choice="${i}" title="${esc(o.why ?? "")}">${esc(o.text)}${i === c.pick ? " (my pick)" : ""}</button>`).join(" ");
   const ev = (c.evidence ?? []).map((e) => `<div class="sub dim"><span class="mono">${esc(e.path)}${e.line ? ":" + e.line : ""}</span> "${esc(e.quote)}"</div>`).join("");
   const why = c.pick != null && c.why ? `<div class="sub dim">Why the pick: ${esc(c.why)}</div>` : "";
@@ -1874,10 +1874,9 @@ document.addEventListener("click", async (ev) => {
   if (b.hasAttribute("data-pk-choice")) Object.assign(body, { verb: "draft", choice: Number(b.dataset.pkChoice) });
   else if (b.hasAttribute("data-pk-custom")) Object.assign(body, { verb: "draft", answer: pkVal("a-" + id), why: pkVal("w-" + id) });
   else if (b.hasAttribute("data-pk-save")) Object.assign(body, { verb: "words", words: pkVal("t-" + id, $("pk-t-" + id)?.value ?? "") });
-  else if (b.hasAttribute("data-pk-ok")) Object.assign(body, { verb: "ok", hash: b.dataset.pkOk });
+  else if (b.hasAttribute("data-pk-ok")) Object.assign(body, { verb: "ok", hash: b.dataset.pkOk, words: $("pk-t-" + id)?.value ?? "" });
   else if (b.hasAttribute("data-pk-cancel")) body.verb = "cancel";
   else return;
-  if (body.verb === "ok" && PK.has("t-" + id) && PK.get("t-" + id) !== $("pk-t-" + id)?.defaultValue) return toast("Save your edit first, then okay the words.", "bad");
   b.disabled = true;
   try {
     const r = await fetch("/api/docs-pick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

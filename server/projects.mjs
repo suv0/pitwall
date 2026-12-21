@@ -122,5 +122,5 @@ export function portfolio(dir){
 export function pickCards(s,picks={}){
   const recent=c=>c.status==="open"||Date.now()-Date.parse(c.posted?.at??c.judged?.at??c.at)<2*86400000;
   return (Array.isArray(s?.cards)?s.cards:[]).filter(recent).sort((a,b)=>(a.status==="open"?0:1)-(b.status==="open"?0:1)).slice(0,12)
-    .map(c=>({...c,mine:picks?.[c.id]??null}));
+    .map(c=>({...c,mine:picks?.[c.id]??null,stuck:/Writing your pick did not go through/.test(s?.why??"")&&picks?.[c.id]?.status==="okayed"?String(s.note??"It stopped."):null}));
 }
