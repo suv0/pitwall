@@ -31,7 +31,8 @@ export const DEFAULTS = {
   noStepDown: ["critical"], // sizes that keep their model or wait (rung 3 is skipped)
   caps: { fiveHour: 90, week: 95, byModel: { sonnet: { fiveHour: 94, week: 97 }, haiku: { fiveHour: 97, week: 99 } } }, // "full" for new jobs at these percentages; a cheaper model may fill an account further
   reserve: { account: "", fiveHour: 60, week: 60 }, // account kept for your own sessions: used only while under these
-  staleMinutes: 70, // a reading older than this is ignored
+  staleMinutes: 70, // a reading older than this counts as stale
+  lateMinutes: 720, // a reading older than this is ignored and the first account takes the job
   waitIfResetWithinMinutes: 15,
   draftTool: { enabled: false, name: "", kinds: ["review"] }, // deprecated; no executable means no runnable provider
   otherBuilder: OTHER_DEFAULTS, // local config only; the panel cannot set executable configuration

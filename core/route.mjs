@@ -45,7 +45,9 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
   const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
   if (!accounts.length && deadlines.length) return base(cfg.accounts[0],
     {hold:true, rung:5, waitUntil:iso(Math.min(...deadlines)), why:"Reviewer usage limit"});
-  const fresh = usage?.at && now - Date.parse(usage.at) <= cfg.staleMinutes * 60_000;
+  // A stale reading used to send every job to the first account for hours while another sat almost unused. Week
+  // figures move slowly, so a reading up to lateMinutes old still decides; only an older one (or none) falls back.
+  const fresh = usage?.at && now - Date.parse(usage.at) <= (cfg.lateMinutes ?? 720) * 60_000;
   const pin = typeof runAnyway === "string" ? runAnyway : null;
   const reads = accounts.filter((acc) => !pin || acc.key === pin).map((acc) => ({ acc, r: fresh ? room(usage.accounts?.[acc.key], now) : null }));
   const readable = reads.filter((x) => x.r);
