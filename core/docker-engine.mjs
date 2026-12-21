@@ -150,27 +150,30 @@ export function writeState(st, file = stateFile()) {
 export const downNow = (now = Date.now(), file = stateFile()) => isDown(readState(file), now) === true;
 export const waitOver = (entry, now = Date.now(), file = stateFile()) => readyAfterWait(entry, readState(file), now);
 export const excusedNow = (opts, file = stateFile()) => excuse(readState(file), opts);
-const run = (cmd, args, timeout) => new Promise((resolve) => {
-  execFile(cmd, args, { timeout, windowsHide: true, encoding: "utf8", maxBuffer: 16 << 20 }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout ?? ""), errText: String(stderr ?? ""), err }));
-});
-// The doctor: text in on stdin, text out. Resolves on exit or at the time limit, when the whole process tree is killed
-// (a CLI that starts children keeps the output pipe open after only its parent is killed). A doctor that exits without
-// reading stdin must not crash the server (EPIPE).
-export function runAsk(command, input, timeoutMs) {
+// Every external call: resolves on exit (then up to 2 s for the rest of its output) or at the time limit, when the
+// whole process tree is killed. A CLI that starts children can keep the output pipe open after its parent is killed,
+// so waiting for "close" could hang the tick, and with it every later tick. A program that exits without reading its
+// stdin must not crash the server (EPIPE).
+export function runProc(command, input, timeoutMs) {
   return new Promise((resolve) => {
-    let out = "", done = false;
+    let out = "", errText = "", done = false, exited = null;
     const win = platform() === "win32";
-    let c; try { c = spawn(command[0], command.slice(1), { windowsHide: true, detached: !win, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { resolve({ ok: false, out: "", err: e }); return; }
+    let c; try { c = spawn(command[0], command.slice(1), { windowsHide: true, detached: !win, stdio: ["pipe", "pipe", "pipe"] }); } catch (e) { resolve({ ok: false, out: "", errText: "", err: e }); return; }
     const end = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
     const kill = () => { try { if (win) execFile("taskkill", ["/PID", String(c.pid), "/T", "/F"], { windowsHide: true, timeout: 20_000 }, () => {}); else process.kill(-c.pid, "SIGKILL"); } catch {} };
-    const timer = setTimeout(() => { kill(); end({ ok: false, out, err: new Error("timed out") }); }, timeoutMs);
+    const timer = setTimeout(() => { kill(); end({ ok: false, out, errText, err: new Error("timed out") }); }, timeoutMs);
+    const finish = () => end({ ok: exited === 0, out, errText, err: exited === 0 ? null : new Error(`exit ${exited}`) });
     c.stdout.on("data", (b) => { out += b; if (out.length > 1 << 20) out = out.slice(-(1 << 20)); });
+    c.stderr.on("data", (b) => { errText += b; if (errText.length > 1 << 16) errText = errText.slice(-(1 << 16)); });
+    c.stdout.on("end", () => { if (exited != null) finish(); });
     c.stdin.on("error", () => {});
-    c.on("error", (e) => end({ ok: false, out, err: e }));
-    c.on("exit", (code) => end({ ok: code === 0, out, err: code === 0 ? null : new Error(`exit ${code}`) }));
-    c.stdin.end(input);
+    c.on("error", (e) => end({ ok: false, out, errText, err: e }));
+    c.on("exit", (code) => { exited = code ?? -1; if (c.stdout.readableEnded) finish(); else setTimeout(finish, 2000).unref?.(); });
+    c.stdin.end(input ?? "");
   });
 }
+export const runAsk = (command, input, timeoutMs) => runProc(command, input, timeoutMs);
+const run = (cmd, args, timeout) => runProc([cmd, ...args], null, timeout);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function tail(file, bytes) { try { const size = statSync(file).size, n = Math.min(size, bytes), b = Buffer.alloc(n), fd = openSync(file, "r"); readSync(fd, b, 0, n, size - n); closeSync(fd); return b.toString("utf8"); } catch { return ""; } }
 export function logText(bytes = 2 << 20) {
@@ -220,7 +223,7 @@ export async function doctor(cfg, { io = realIo, log = () => {}, onStop = () => 
   let stopped = false, up = false;
   for (const a of plan?.actions ?? []) {
     const mustStart = a === "start-desktop" && stopped; // never leave Docker quit
-    const reserve = stopped && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0;
+    const reserve = (stopped || a === "stop-desktop") && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0;
     if (!mustStart && io.now() - t0 + ACT_MS[a] + reserve > hard - 60_000) { done.push(`${a}: skipped, out of time`); continue; }
     if (a === "stop-desktop") { onStop(); stopped = true; }
     const r = await act(a, io, log);
@@ -245,6 +248,7 @@ export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(),
     log(st.lastStop.by === "pitwall" ? `docker engine: stopped by Pitwall (${st.lastStop.who})` : `docker engine: stopped, not by Pitwall: ${st.lastStop.why}${st.lastStop.line ? ` (${st.lastStop.line})` : ""}`);
   }
   const desk = up ? "running" : await io.desktopStatus();
+  if (up && st.said) delete st.said;
   if (desk === "missing" && !up && st.said !== "no-desktop") { st.said = "no-desktop"; log("docker engine: down, and this Docker has no `docker desktop` command; start the engine yourself (jobs that need it wait)"); }
   const { rec, action } = decide(st.recovery ?? {}, { now, up, recover: s.recover && desk !== "missing", desktopRunning: desk === "running", doctorOn: s.doctor.on, doctorEndAt: st.doctor?.endAt ?? 0 });
   st.recovery = rec;
@@ -254,7 +258,9 @@ export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(),
     if (action === "revive") noteStop(st, "docker-engine revive", "the engine stopped answering: quit, clear the socket folder, start", now);
     writeState(st, file);
     // While a try or the doctor runs (minutes), the next tick waits; keep the file fresh so parked jobs stay parked.
-    const beat = setInterval(() => { const s2 = readState(file); if (s2.status === "down") { s2.checkedAt = Date.now(); writeState(s2, file); } }, beatMs);
+    // Capped at the longest a try or the doctor can take (calls are killed at their limits), so a hung try can't hold them.
+    const beatEnd = Date.now() + 25 * 60_000;
+    const beat = setInterval(() => { if (Date.now() > beatEnd) return; const s2 = readState(file); if (s2.status === "down") { s2.checkedAt = Date.now(); writeState(s2, file); } }, beatMs);
     beat.unref?.();
     try {
       if (action === "start") log(`docker engine: try ${rec.tries}: ${await act("start-desktop", io, log)}`);

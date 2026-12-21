@@ -113,11 +113,20 @@ test("docker desktop status is read from its text; no Desktop means no recovery"
 });
 test("the doctor never leaves Docker quit, even out of time, and never quits an engine that came back", async () => {
   const cfg = { dockerEngine: { on: true, doctor: { on: true, command: ["x"], timeoutMin: 20 } } };
-  let { io, did } = fakeIo();
-  io.ask = async () => { await io.sleep(9 * MIN); return { ok: true, out: '{"cause":"c","actions":["wait","stop-desktop"]}' }; };
-  const r = await doctor(cfg, { io });
-  if (did.includes("desktop stop")) assert.ok(did.indexOf("desktop start") > did.indexOf("desktop stop"), `quit and never started: ${JSON.stringify(r.actions)}`);
-  assert.ok(r.endAt - r.at <= 20 * MIN, `took ${(r.endAt - r.at) / MIN} min`);
+  // Actions take their real worst time on the fake clock: the stop 3 minutes, the start 6.
+  const timed = () => { const f = fakeIo(); const d = f.io.docker; f.io.docker = async (args) => { if (args[0] === "desktop") await f.io.sleep(args[1] === "stop" ? 3 * MIN : 6 * MIN); return d(args); }; return f; };
+  for (const askMin of [1, 3, 6]) {
+    const { io, did } = timed();
+    io.ask = async () => { await io.sleep(askMin * MIN); return { ok: true, out: '{"cause":"c","actions":["wait","stop-desktop"]}' }; };
+    const r = await doctor(cfg, { io });
+    assert.ok(!did.includes("desktop stop") || did.indexOf("desktop start") > did.indexOf("desktop stop"), `quit and never started: ${JSON.stringify(r.actions)}`);
+    assert.ok(r.endAt - r.at <= 20 * MIN, `answer at ${askMin} min: took ${(r.endAt - r.at) / MIN} min (${JSON.stringify(r.actions)})`);
+  }
+  const { io: io3, did: did3 } = timed();
+  io3.ask = async () => ({ ok: true, out: '{"cause":"c","actions":["stop-desktop"]}' });
+  await doctor(cfg, { io: io3 });
+  assert.deepEqual(did3, ["desktop stop", "desktop start"], "a stop with room is always followed by its start");
+  let io, did;
   ({ io, did } = fakeIo({ upAt: T0 + 5 * MIN }));
   io.ask = async () => ({ ok: true, out: '{"cause":"busy","actions":["wait","stop-desktop","start-desktop"]}' });
   const r2 = await doctor(cfg, { io });
@@ -144,6 +153,8 @@ test("the doctor command is killed at its time limit, and a doctor that ignores 
   const slow = await runAsk([process.execPath, "-e", "setInterval(()=>{},1000)"], "x".repeat(2 << 20), 800);
   assert.equal(slow.ok, false); assert.ok(Date.now() - t0 < 8000);
   const quick = await runAsk([process.execPath, "-e", "process.exit(0)"], "x".repeat(2 << 20), 5000);
-  assert.equal(typeof quick.ok, "boolean");
+  assert.equal(quick.ok, true, "exited 0 without reading stdin");
+  const big = await runAsk([process.execPath, "-e", "process.stdout.write('y'.repeat(300000)); process.exit(0)"], "", 5000);
+  assert.equal(big.out.length, 300000, "all output read before resolving");
   assert.equal((await runAsk(["pitwall-no-such-doctor-cmd"], "x", 2000)).ok, false);
 });
