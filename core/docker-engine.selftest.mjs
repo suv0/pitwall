@@ -77,7 +77,7 @@ function fakeIo({ upAt = Infinity, desktop = true, answer = '{"cause":"c","actio
   let clock = T0; const did = [];
   const io = {
     now: () => clock, sleep: async (ms) => { clock += ms; },
-    docker: async (args) => { if (args[0] === "info") return { ok: clock >= upAt, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; },
+    docker: async (args) => { if (args[0] === "info" || args[0] === "version") return { ok: clock >= upAt, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; },
     desktopStatus: async () => (desktop ? "running" : "stopped"), moveRunFolder: () => { did.push("move"); return "moved"; }, logText: () => logs,
     ask: async (cmd, prompt) => { did.push(`ask ${cmd[0]}`); return { ok: true, out: answer }; }, evidence: () => "ev",
   };
@@ -158,4 +158,18 @@ test("the doctor command is killed at its time limit, and a doctor that ignores 
   const big = await runAsk([process.execPath, "-e", "process.stdout.write('y'.repeat(300000))"], "", 5000);
   assert.equal(big.out.length, 300000, "all output read before resolving");
   assert.equal((await runAsk(["pitwall-no-such-doctor-cmd"], "x", 2000)).ok, false);
+});
+
+test("a busy engine (it answers a longer probe) is never quit: not by a try, not by the doctor", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pw-busy-")), file = join(dir, "s.json");
+  try {
+    const { io, did, tickAt } = fakeIo();
+    io.docker = async (args) => { if (args[0] === "info") return { ok: false, out: "" }; if (args[0] === "version") return { ok: true, out: "29.0" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; };
+    const cfg = { dockerEngine: { on: true, doctor: { on: true, command: ["x"] } } };
+    await tick(cfg, { io, now: T0, file });
+    tickAt(T0 + REVIVE_AFTER_MS); const r = await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS, file });
+    assert.equal(r.action, "busy"); assert.deepEqual(did, []); assert.equal(readState(file).recovery.tries, 0);
+    const d = await doctor(cfg, { io });
+    assert.equal(d.skipped, true); assert.deepEqual(did, []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
