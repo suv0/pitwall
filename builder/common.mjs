@@ -24,7 +24,7 @@ const DEFAULTS = {
   repo: "", assignee: "", label: "", checkout: "", branchPrefix: "issue-", model: "sonnet", claudeCommand: "claude",
   allowedTools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep"], claudeArgs: [], trustedAuthors: [],
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
-  caps: { triesPerHead: 2, fixRoundsPer24h: 3, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30, later: 30 } },
+  caps: { triesPerHead: 2, fixRoundsPer24h: 3, fixRoundsCeiling24h: 8, unfinishedFixRetries24h: 2, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30, later: 30 } },
   fix: { adoptOwnPrs: false },
   // stuck (jam.mjs, wake.mjs; README "PRs that stop moving"). unstick starts an unattended job, so it is off until this file says so.
   stuck: { blockersFirst: true, baseUpdate: true, hours: 2, peopleHours: 24, unstick: false, perPr: 2, perDay: 6 },
@@ -35,7 +35,7 @@ const DEFAULTS = {
   // see builder/README.md. command is an argument list, read from this file only (never from settings.json).
   ci: { appSlug: "", detailsUrlPattern: "", ignoreNamePattern: "", trigger: { method: "off", comment: "/check", workflow: "", url: "", command: [], commandTimeoutSec: 120, waitMinutes: 10 } },
   // priority: which issue goes first and when a deadline warns (core/issue-priority.mjs). timeZone: IANA name, default this PC's.
-  priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, timeZone: "" },
+  priority: { source: "auto", dueSoonDays: 3, urgentBeforeFixes: true, askedFixesFirst: true, timeZone: "" },
   // whenHeld: an approved, green PR that a change request still stops after a fix try (hold | ask | ai); see README "Merge".
   // laterCommits: an approval on an older commit (approval = wait for a new one | check = a job checks the commits since).
   // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.

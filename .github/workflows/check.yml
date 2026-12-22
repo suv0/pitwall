@@ -108,6 +108,8 @@ jobs:
         run: node builder/clean-gate.selftest.mjs
       - name: Parallel builder jobs
         run: node builder/workers.selftest.mjs
+      - name: Picking PRs up again (fresh reviews, unfinished fixes)
+        run: node builder/pickup.selftest.mjs
       - name: Self-heal (what it touches and never touches, limits, the wrapper's checks, panel refusals)
         run: node core/self-heal.selftest.mjs
       - name: Guided setup and schedule checks
