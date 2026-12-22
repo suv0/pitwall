@@ -91,6 +91,9 @@ test("a gh failure on one PR is logged and the next PR is still checked", () => 
   const f = fakeGh(prs), lines = [];
   const out = auditJobPrs({ refs: [{ repo: MAIN, number: 99 }, { repo: MAIN, number: 8 }], settings: s, gh: f.gh, log: (l) => lines.push(l) });
   assert.match(out[0].skip, /^error/);
+  const needs = [];
+  auditJobPrs({ refs: [{ repo: MAIN, number: 99 }], settings: s, gh: f.gh, needsYou: (k) => needs.push(k) });
+  assert.deepEqual(needs, [`pr-check-${MAIN}-99`], "a failed check raises one alert");
   assert.ok(out[1].result.ok);
 });
 

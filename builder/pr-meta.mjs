@@ -50,7 +50,7 @@ export function auditJobPrs({ refs, settings, gh, dry = false, log = () => {}, n
       if (!(pr.labels ?? []).length) {
         entry.needsLabels = true;
         const text = `${repo} PR ${number} has no labels; it needs its area, module and kind labels (not guessed).`;
-        if (dry) log(`needs you (dry run): ${text}`); else needsYou(`pr-labels-${repo}-${number}`, text);
+        if (dry) log(`needs you (dry run): ${text}`); else { log(`needs you: ${text}`); needsYou(`pr-labels-${repo}-${number}`, text); }
       }
       if (emptyPlan(plan)) { done.push(entry); continue; }
       if (dry) { log(`${repo} PR ${number}: the job-end check would add ${describePlan(plan)}`); done.push(entry); continue; }
@@ -60,6 +60,8 @@ export function auditJobPrs({ refs, settings, gh, dry = false, log = () => {}, n
     } catch (e) {
       if (rethrow(e)) throw e;
       log(`${repo} PR ${number}: the job-end check could not run: ${short(e)}`);
+      // Nothing retries this later for a PR outside the main repository, so the owner hears about it.
+      if (!dry) needsYou(`pr-check-${repo}-${number}`, `${repo} PR ${number}: its assignee and reviewers could not be checked after the job (${short(e)}); please look.`);
       done.push({ ...entry, skip: `error: ${short(e)}` });
     }
   }
