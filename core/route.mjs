@@ -10,6 +10,7 @@ import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, allowanceSettings
 export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
+import { decide as decideModel } from "./model-results.mjs";
 import { peerRoute, peerState, providerRooms, steerPlanState } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -35,13 +36,30 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
+// Recorded results (model-results.mjs): the cheapest model, between the floor and the first model for this job, whose
+// results for this kind and size are as good as the first model's. A size that never steps down keeps its model. Too
+// little data keeps the first model. The table comes from route()'s `results` option or config.resultsFile;
+// config.dataPick false turns it off. What the data favours outside these limits comes back as questions.
+export function dataPick(cfg, kind, size, model, results) {
+  if (cfg.dataPick === false) return null;
+  let t = results;
+  if (t === undefined && cfg.resultsFile) try { t = JSON.parse(readFileSync(cfg.resultsFile, "utf8")); } catch { t = null; }
+  if (!t?.cells || !Array.isArray(cfg.models)) return null;
+  const lo = Math.max(cfg.models.indexOf(cfg.floor), 0), hi = cfg.models.indexOf(model);
+  if (hi < 0 || hi < lo) return null;
+  const keep = size === "critical" || (cfg.noStepDown ?? []).includes(size);
+  const options = keep ? [model] : cfg.models.slice(lo, hi + 1);
+  const blocked = Object.fromEntries(cfg.models.map((m, i) => [m, i < lo ? `below the ${cfg.floor} floor` : keep && m !== model ? `${size} work keeps its model` : i > hi ? `above the first model for this job` : undefined]));
+  return decideModel(t, kind, size, { today: model, options, blocked });
+}
+
 // runAnyway: true = skip the daily allowance for this one job; a provider key = skip it and use only that account.
-function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway = false }, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history, startModel } = {}) {
   const cfg = config;
   const paused = a => Date.parse(usage?.providerPauses?.[a.key]);
   const accounts = cfg.accounts.filter(a => !(paused(a) > now));
   const deadlines = cfg.accounts.map(paused).filter(t => t > now);
-  let model = firstModel(cfg, kind, size);
+  let model = startModel ?? firstModel(cfg, kind, size);
   const base = (acc, extra) => ({ kind, size: size ?? null, role: roleFor({ kind }), provider: acc.key, builder: "claude", model, account: acc.key, accountLabel: acc.label, configDir: acc.configDir, tokenEnv: acc.tokenEnv || "", rung: 0, hold: false, waitUntil: null, ...extra });
   if (!accounts.length && deadlines.length) return base(cfg.accounts[0],
     {hold:true, rung:5, waitUntil:iso(Math.min(...deadlines)), why:"Reviewer usage limit"});
@@ -129,12 +147,16 @@ function legacyRoute({ kind, size, buildFirst = false, check = false, runAnyway 
 
 const localHold = (kind) => ({ kind, role: null, provider: null, model: null, account: null, builder: null, hold: true, rung: 5, waitUntil: null, why: 'Local decision only; no model can approve or merge.' });
 
-export function route(job, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history } = {}) {
+export function route(job, { usage, config = loadRouteConfig(), now = Date.now(), running = 0, history, results } = {}) {
   if (localDecision(job.kind)) return localHold(job.kind);
   const cfg = { ...DEFAULTS, ...config };
   try {
     const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && !job.exclude?.length && rolePick(cfg, roleFor(job)) === 'auto';
-    if (legacy) return legacyRoute(job, { usage, config: cfg, now, running, history });
+    if (legacy) {
+      let dp = null; try { dp = dataPick(cfg, job.kind, job.size, firstModel(cfg, job.kind, job.size), results); } catch {}
+      const r = legacyRoute(job, { usage, config: cfg, now, running, history, startModel: dp?.model });
+      return dp ? { ...r, why: r.why ? `${dp.why}; ${r.why}` : dp.why, modelData: { why: dp.why, questions: dp.questions, better: dp.better } } : r;
+    }
     return peerRoute(job, { usage, config: cfg, now, running, persist: history === undefined, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {
     return { kind: job.kind, size: job.size ?? null, role: roleFor(job), provider: null, model: null, account: null, builder: 'claude', rung: 5, hold: true, waitUntil: null, why: `Route config needs attention: ${e.message}` };

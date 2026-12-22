@@ -955,7 +955,7 @@ a.qh{width:24px;height:24px}
       <div class="tabp" data-tab="changed" data-label="You changed"><div id="setChanged"></div></div>
       <div class="tabp" data-tab="who" data-label="Who does the work" id="tpWho">
       <div class="card sgrp" id="whoCard" data-sec="who"><div class="gh"><span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.9"/></svg></span><h2>Who does the work</h2><span class="note gsum" id="whoSum"></span></div>
-        <div id="providerSettings" hidden></div><div id="whoLimits"></div></div></div>
+        <div id="providerSettings" hidden></div><div id="whoLimits"></div><div id="whoModels"></div></div></div>
       <div id="rules" style="display:flex;flex-direction:column;gap:20px"></div>
       <div class="tabp" data-tab="panel" data-label="This panel" id="tpPanel">
       <div class="card"><div class="sh"><h2>This panel</h2><span class="note">where it runs, its colours and its version</span></div>
@@ -2785,8 +2785,22 @@ function providerRoutingView() {
   const why = data.decisions?.now?.length || ex ? `<details class="more" data-review-key="who:how"><summary>How Pitwall chooses models</summary><div class="small dim">${intro0(ro, data)}</div>${data.decisions?.now?.length ? decisionsBlock({ now: data.decisions.now }, false) : ""}${ex ? `<div class="pdh">Examples by task</div>${ex}` : ""}${data.decisions?.recent?.length ? '<div class="small dim">Who got each recent job: <a href="#activity">Activity</a>.</div>' : ""}</details>` : "";
   V("providerSettings").html = `<div class="small dim">${ro ? "Pitwall picks for each job" : "A change takes effect on the next job"}.</div>${data.error ? `<div class="rerr" role="status">${esc(data.error)}</div>` : ""}${rows}${why}${providers.length ? `<details class="more" data-review-key="who:providers"><summary>Configured providers (${providers.length})</summary><div class="small dim">Read only. Examples use local settings; actual jobs may need different tools or models.</div>${inventory}</details>` : ""}`;
 }
+// Recorded results (brain field modelResults, 2.33): per kind of work the model it runs on and why in one line, the
+// numbers behind it under Details, and what the data favours outside the owner's rules as questions.
+function modelResultsHtml(m) {
+  if (!m?.rows?.length) return "";
+  const work = (r) => `${r.kind.charAt(0).toUpperCase() + r.kind.slice(1)}${r.lane ? `, ${r.lane}` : ""}`;
+  const pc = (x) => (x == null ? "-" : `${Math.round(x * 100)}%`);
+  const nums = (r) => r.models.map((x) => `${esc(x.model)} ${plural(x.runs, "run")}, ${pc(x.rate)} good${x.usd != null ? `, about $${x.usd.toFixed(2)}` : ""}${x.rework != null ? `, ${x.rework.toFixed(1)} later rounds` : ""}`).join(" · ");
+  const ask = (list, head) => list?.length ? `<div class="ssec">${head}</div>` + list.map((q) => `<div class="set"><div>${esc(work(q))}: ${esc(q.model)} instead of ${esc(q.today)}<div class="sub">${esc(q.numbers)}. Not used: ${esc(q.why)}.</div></div></div>`).join("") : "";
+  return `<div class="ssec">What each kind of work runs on</div><div class="small dim">${m.on === false ? "Off: the fixed lane rules pick the model. " : ""}The cheapest model whose results${m.windowDays ? ` over the last ${m.windowDays} days` : ""} are as good as today's pick; too little data${m.minRuns ? ` (under ${m.minRuns} runs)` : ""} keeps today's pick.</div>`
+    + m.rows.map((r) => `<div class="set"><div>${esc(work(r))}<div class="sub">${esc(r.why)}${r.others?.some((o) => o.ok === false) ? `. Not used: ${esc(r.others.filter((o) => o.ok === false).map((o) => o.why).join("; "))}` : ""}</div></div><b>${esc(r.model)}</b></div>`).join("")
+    + `<details class="more" data-review-key="who:models"><summary>Every model's numbers</summary>${m.rows.filter((r) => r.models.length).map((r) => `<div class="small"><b>${esc(work(r))}</b>: ${nums(r)}</div>`).join("")}</details>`
+    + ask(m.questions, "Cheaper, if you allow it") + ask(m.better, "Better, at more cost");
+}
 function settings() {
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#whoLimits")) return;
+  V("whoModels").html = modelResultsHtml(S.modelResults);
   // With role routing the limits sit under each role (providerRoutingView); an older brain gets them here, by role.
   V("whoLimits").html = S.providerRouting?.roles ? "" : Object.entries(ROLE_LIMITS).map(([role, list]) => `<div class="ssec">${PROVIDER_ROLES[role][0]}</div>` + list.filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("")).join("")
     + (!S.providerRouting?.roles && routingExamples ? `<details class="more" data-review-key="who:examples"><summary>Which model each task gets</summary>${routingExamples}</details>` : "");

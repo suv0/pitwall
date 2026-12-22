@@ -242,3 +242,11 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 - **Row**: the key and title (a button that opens the detail), the class pill (or "Not analysed yet"), "Re-analysing" or "Changed since" when true; one dim line "Shown because ..." with the analysed time and a GitHub link; one line with the next step or the blocker.
 - **Detail** (inside the row): summary; still true or not, class pill and its reason; Findings, Recommended next (with who), Blockers; Sources and History folded; Re-analyze with the last-analysed time, who analysed it and why it ran, and "docs and code moved since" when they did. The words "Read only: nothing is posted and no build starts" stay next to the button.
 - **Loading**: the list loads when the tab opens and every minute while it is open; a detail loads when its row opens. After Re-analyze the row says Re-analysing and the detail is read again every 20 seconds until a newer analysis is there (at most 15 minutes).
+
+## What each kind of work runs on (2.33)
+
+- **Where**: Settings, Who does the work, under the role picks. It is the one home of this fact; nothing else repeats it.
+- **Row**: the kind of work (Build, light) with the model on the right, and one dim line saying why in numbers ("Opus: ships 90% of all builds over 135 runs at about $5.91"), plus "Not used: ..." for a provider whose results are worse. Two lines, like every row.
+- **Details**: "Every model's numbers" folded: runs, percent good, dollars a job and later rounds per model, per kind of work.
+- **Questions**: "Cheaper, if you allow it" and "Better, at more cost" list what the data favours outside the owner's floor, ceiling or rules, with the numbers and the rule that keeps it out. They never change anything by themselves.
+- **No data**: the section does not show. Too little data keeps today's pick and the row says so.

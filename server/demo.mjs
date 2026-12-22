@@ -348,6 +348,22 @@ function baseState() {
     watch: { alive: true, lastRunMin: 1 },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex } },
+    // Recorded results per kind of work (2.33): a brain sends modelResults; the demo shows a made-up month.
+    modelResults: {
+      at: iso(T0 - 20 * MIN), windowDays: 45, minRuns: 15, on: true,
+      rows: [
+        { kind: "build", lane: "light", model: "Opus", why: "Opus: ships 90% of all builds over 135 runs at about $5.91", others: [{ model: "Coding CLI", ok: false, why: "Coding CLI on light builds: 22% good against 90% (Opus over all builds)" }],
+          models: [{ model: "Coding CLI", runs: 41, items: 13, rate: 0.22, rework: 1.4, usd: 3.09 }, { model: "Opus", runs: 2, items: 2, rate: 1, rework: 0, usd: 8.19 }] },
+        { kind: "fix", lane: "screens", model: "Opus", why: "Opus: ships 94% of screens fixes over 139 runs at about $1.63", others: [],
+          models: [{ model: "Opus", runs: 139, items: 70, rate: 0.94, rework: 1.2, usd: 1.63 }] },
+        { kind: "review", lane: "light", model: "Opus", why: "Opus: 81% of light reviews left nothing for a person to add over 254 runs at about $1.48", others: [],
+          models: [{ model: "Opus", runs: 254, items: 194, rate: 0.81, rework: 0.1, usd: 1.48 }] },
+        { kind: "merge", lane: null, model: "Opus", why: "Opus: ships 100% of merges over 52 runs at about $0.58", others: [{ model: "Sonnet", ok: true, why: "Sonnet on merges: 97% good against 100%, as good within noise" }],
+          models: [{ model: "Opus", runs: 52, items: 52, rate: 1, rework: 0, usd: 0.58 }, { model: "Sonnet", runs: 38, items: 37, rate: 0.97, rework: 0, usd: 0.25 }] },
+      ],
+      questions: [{ kind: "merge", lane: null, model: "Sonnet", today: "Opus", why: "below the opus floor", numbers: "Sonnet 97% good against 100%, as good within noise over 38 runs (37 items), $0.25 a job against Opus $0.58" }],
+      better: [],
+    },
     providerRouting: (() => {
       const usage = { at: iso(W.usageAt), providers: {
         primary: { week: last.primary.week, fiveHour: 0.31, weekResets: ENDS.primary, fiveResets: now + 2 * H },
