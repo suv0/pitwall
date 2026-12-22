@@ -27,6 +27,7 @@ import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
 import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
 import { settings as dockerEngineSettings, tick as dockerEngineTick } from "../core/docker-engine.mjs";
 import { settings as cleanupSettings, tick as cleanupTick } from "../core/proc-cleanup.mjs";
+import * as branchCleanup from "../core/branch-cleanup.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -185,6 +186,10 @@ function activity(days = 2, max = 250) {
     if (!m || /^base: fresh|^triage for/.test(m[2])) continue;
     rows.push({ t: m[1], src: "reviews", text: cutLine(m[2]) });
   }
+  for (const l of tailLines(join(DATA, "branch-cleanup.log"), 100, 100_000)) {
+    const m = /^(\S+Z) (.*)$/.exec(l);
+    if (m) rows.push({ t: m[1], src: "autopilot", text: `cleanup: ${m[2]}` });
+  }
   for (const l of tailLines(join(BUILDER, "builder.log"), 200 * big * 4, 400_000 * big)) {
     const m = /^(\S+Z) (.*)$/.exec(l);
     if (m) rows.push({ t: m[1], src: "builder", text: cutLine(m[2]) });
@@ -301,7 +306,7 @@ async function build() {
       const more=ap.projects.flatMap(x=>x.prs??[]);
       if(more.length)ap.prs=[...(ap.prs??[]),...more.filter(x=>!ap.prs?.some(p=>p.url===x.url))];
     }
-    cache = { at: Date.now(), data: { ...ap, prFollowUp: projectFollowUp(ap), needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
+    cache = { at: Date.now(), data: { ...ap, prFollowUp: projectFollowUp(ap), needsYou: DEMO ? ap.needsYou : stampNeeds([...(ap.needsYou ?? []), ...[branchCleanup.card(branchCleanup.loadState(DATA), CFG)].filter(Boolean)]), extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();
@@ -788,6 +793,15 @@ const server = http.createServer(async (req, res) => {
         if (r.ok) refresh(true).catch(() => {});
         return send(res, r.ok ? 200 : 400, r);
       }
+      // Branch cleanup (core/branch-cleanup.mjs): the Confirm on its card, only when auto delete is off.
+      if (body.verb === "branches-confirm") {
+        const [hash] = Array.isArray(body.args) ? body.args.map(String) : [];
+        if (!/^[0-9a-f]{6,40}$/.test(hash ?? "")) return send(res, 400, { ok: false, output: "Missing list id." });
+        if (DEMO) return send(res, 200, { ok: true, output: "Deleted (demo): nothing is touched." });
+        const r = branchCleanup.confirm(CFG, { dataDir: DATA, hash, log: (m) => console.log(m) });
+        if (r.ok) refresh(true).catch(() => {});
+        return send(res, r.ok ? 200 : 400, r);
+      }
       const args = argsFor(String(body.verb), body.args);
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
@@ -867,6 +881,9 @@ if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports =
 // Docker's engine (core/docker-engine.mjs): its state for the queues, the recovery order, the doctor, and what closed it.
 if (!DEMO && dockerEngineSettings(CFG).on) { let engineBusy = false; const engine = () => { if (engineBusy) return; engineBusy = true; dockerEngineTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker engine: ${e.message}`)).finally(() => { engineBusy = false; }); }; engine(); setInterval(engine, 60_000).unref(); }
 if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
+
+// Branch cleanup (core/branch-cleanup.mjs): every few hours scans your own branches and worktrees, deletes the merged or empty ones with a restore file, and lists the rest.
+if (!DEMO && branchCleanup.settings(CFG).on && branchCleanup.settings(CFG).checkouts.length) { let bcBusy = false; const bc = () => { if (bcBusy) return; bcBusy = true; branchCleanup.tick(CFG, { dataDir: DATA, log: (m) => console.log(m) }).then(() => refresh(true).catch(() => {})).catch((e) => console.log(`branch cleanup: ${e.message}`)).finally(() => { bcBusy = false; }); }; setTimeout(bc, 120_000).unref(); setInterval(bc, 30 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
 // The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.
