@@ -57,14 +57,15 @@ const oneLine = (s, n = 160) => String(s ?? "").replace(/\s+/g, " ").trim().slic
 
 // lines: the raw log lines (stream-json). opts.now: ms; opts.live: whether the watcher still runs this review;
 // opts.usual: { stage: minutes }. Returns { steps, now, finished, failed, startedAt, elapsedSec }.
-export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} } = {}) {
+// opts.stageOf, opts.labels and opts.noUsual let another log (builder-steps.mjs) reuse this reader with its own stages.
+export function reviewSteps(lines, { now = Date.now(), live = false, usual = {}, stageOf: classify = stageOf, labels = LABELS, noUsual = NO_USUAL } = {}) {
   const steps = new Map(); // key -> { key, label, firstAt, calls: [{ start, end, failed }] }
   const calls = new Map(); // tool_use id -> call
   const detached = []; // commands left running with a shell "&": they end when a later wait.mjs ends
   let current = "start", t0 = null, lastT = null, result = null, narration = null, waiting = null;
   const waitEnded = (c, t) => { waiting = null; for (const d of detached) if (d.end === null && d.start <= c.start) d.end = t; };
   const step = (key, label, t) => {
-    if (!steps.has(key)) steps.set(key, { key, label: label ?? LABELS[key] ?? key, firstAt: t, calls: [] });
+    if (!steps.has(key)) steps.set(key, { key, label: label ?? labels[key] ?? key, firstAt: t, calls: [] });
     return steps.get(key);
   };
   for (const l of lines) {
@@ -98,7 +99,7 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
         continue;
       }
       if (c.type !== "tool_use" || (t ?? lastT) === null) continue; // a call with no time can't be timed
-      const key = stageOf(c.name, c.input);
+      const key = classify(c.name, c.input);
       const background = c.input?.run_in_background === true;
       if (key === "wait") { calls.set(c.id, { start: t ?? lastT, waitOnly: true }); waiting = { t: t ?? lastT }; continue; }
       const k = key ?? current;
@@ -129,7 +130,7 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {} 
       someFailed: s.calls.some((c) => c.failed), endUnseen: going && !fgOpen && bgOpen.length > 0 && bgOpen.every((c) => c.detached), sinceSec: bgOpen.length ? Math.max(0, Math.round((now - Math.min(...bgOpen.map((c) => c.start))) / 1000)) : null, sec: known ? Math.round(ms / 1000) : null,
       startedSec: s.firstAt && t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 && s.calls.length ? Math.round((Math.max(...s.calls.map((c) => c.start)) - t0) / 1000) : 0,
       // timings.jsonl counts foreground tool time only, so a step with background work has no fair usual time
-      fg: fg.length > 0, usualSec: !bg.length && !NO_USUAL.has(s.key) && Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
+      fg: fg.length > 0, usualSec: !bg.length && !noUsual.has(s.key) && Number.isFinite(usual[s.key]) ? Math.round(usual[s.key] * 60) : null });
   }
   out.sort((a, b) => a.startedSec - b.startedSec);
   const failed = finished ? !result.ok : !live && out.length > 0;

@@ -15,7 +15,9 @@ import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
 import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
+import { cutLine } from "../core/activity-line.mjs";
 import { reviewSteps, usualMinutes } from "./review-steps.mjs";
+import { builderSteps, textSummary, runPlain, GAP } from "./log-steps.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
@@ -181,11 +183,11 @@ function activity(days = 2, max = 250) {
   for (const l of tailLines(join(WATCHER, "watcher.log"), 500 * big * 4, 400_000 * big)) {
     const m = /^(\S+Z) (.*)$/.exec(l);
     if (!m || /^base: fresh|^triage for/.test(m[2])) continue;
-    rows.push({ t: m[1], src: "reviews", text: m[2].slice(0, 260) });
+    rows.push({ t: m[1], src: "reviews", text: cutLine(m[2]) });
   }
   for (const l of tailLines(join(BUILDER, "builder.log"), 200 * big * 4, 400_000 * big)) {
     const m = /^(\S+Z) (.*)$/.exec(l);
-    if (m) rows.push({ t: m[1], src: "builder", text: m[2].slice(0, 260) });
+    if (m) rows.push({ t: m[1], src: "builder", text: cutLine(m[2]) });
   }
   return rows.filter((r) => Date.parse(r.t) >= since).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, max);
 }
@@ -221,6 +223,22 @@ function builds() {
     if (r) out.push(r);
   }
   return out.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+}
+// A finished job's run folder, so Recent jobs and Activity can open its log: the newest "<kind>-<target>-<start>"
+// folder that started before the job ended. The folder list is read at most once a minute.
+const runList = { at: 0, v: [] };
+function withRunDirs(rows) {
+  try {
+    if (Date.now() - runList.at > 60_000) {
+      runList.at = Date.now();
+      runList.v = readdirSync(RUNS).map((d) => { const m = /^(build|fix|merge|finish)-(\d{1,6})-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/.exec(d); return m ? { d, kind: m[1], n: Number(m[2]), t: Date.parse(`${m[3]}:${m[4]}:${m[5]}.${m[6]}Z`) } : null; }).filter(Boolean);
+    }
+  } catch { runList.v = []; }
+  return rows.map((b) => {
+    if (b?.runDir || !b?.kind) return b;
+    const end = Date.parse(b.t), hit = runList.v.filter((x) => x.kind === b.kind && x.n === Number(b.target) && x.t <= end + 60_000).sort((x, y) => y.t - x.t)[0];
+    return hit ? { ...b, runDir: hit.d } : b;
+  });
 }
 function stats(vs, bs) {
   const days = [];
@@ -276,7 +294,7 @@ async function build() {
     if (!DEMO) recordUsage(ap);
     const own = ap.extra ?? {}; // a brain may send its own verdicts, builds, stats, activity and usage history
     const vs = own.verdicts ?? allVerdicts(), bs = own.builds ?? builds();
-    const extra = { verdicts: vs.slice(0, 40), builds: bs.slice(0, 40), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k,
+    const extra = { verdicts: vs.slice(0, 40), builds: withRunDirs(bs.slice(0, 40)), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k,
       at: new Date().toISOString(), port: PORT };
     if(!DEMO){
       ap.projects=extraProjects.view();
@@ -472,6 +490,42 @@ function reviewStepsFor(f) {
   } catch { return {}; }
 }
 
+// A builder job's plain steps (log-steps.mjs): live while the builder lists its run folder, with its result.json read
+// for the outcome (the stream can say success while the job failed) and what the build queue says happens next.
+function runStepsFor(f, id) {
+  try {
+    const dir = dirname(f);
+    const jobs = (() => { const d = cache.data?.builderDetail; if (!d) return null; return [...(Array.isArray(d.jobs) ? d.jobs : []), d.job, cache.data?.builder?.job].filter((j) => j && typeof j === "object"); })();
+    const live = jobs ? jobs.some((j) => String(j.runDir ?? "").split(/[\\/]/).pop() === id) : Date.now() - statSync(f).mtimeMs < 120_000;
+    const json = (n) => { try { return JSON.parse(readFileSync(join(dir, n), "utf8")); } catch { return null; } };
+    const r = runPlain(id, { lines: streamLines(f), result: json("result.json"), receipt: json("receipt.json"), live, queue: cache.data?.buildQueue });
+    return r ? { live: live && r.finished !== true, plain: r } : { live };
+  } catch { return {}; }
+}
+// A stream log for steps: whole up to 3 MB; a longer one (a long job passes 10 MB) as its first megabyte, a gap, and its
+// last 3 MB, so the early steps and the start time are there too.
+function streamLines(f) {
+  return statSync(f).size > 4_000_000 ? [...headLines(f, 1_000_000), GAP, ...tailLines(f, 20_000, 3_000_000)] : tailLines(f, 40_000, 4_000_000);
+}
+const headLines = (f, maxBytes) => {
+  let fd;
+  try {
+    const len = Math.min(statSync(f).size, maxBytes), buf = Buffer.alloc(len);
+    fd = openSync(f, "r"); readSync(fd, buf, 0, len, 0);
+    const lines = buf.toString("utf8").split("\n"); lines.pop(); // the last line is cut in the middle
+    return lines.map((l) => l.replace(/\r$/, "")).filter(Boolean);
+  } catch { return []; } finally { if (fd !== undefined) closeSync(fd); }
+};
+// Every log window gets its plain view from here: steps where the log has phases, a one-line summary where it has none.
+function plainFor(kind, id, f, raw) {
+  if (kind === "review") return reviewStepsFor(f);
+  if (kind === "run") { const r = runStepsFor(f, id); return r.plain ? r : { ...r, plain: textSummary("run", raw) }; }
+  // a self-heal or hand-off run is stream-json too: steps when it has them, else one line
+  let live = false; try { live = Date.now() - statSync(f).mtimeMs < 120_000; } catch { return { plain: textSummary(kind, raw) }; }
+  const steps = /\.log$/.test(f) && raw.some((l) => l.startsWith("{")) ? builderSteps(streamLines(f), { live }) : null;
+  return steps ? { live: live && !steps.finished, plain: steps } : { plain: textSummary(/\.md$/.test(f) ? kind : kind === "handoff" ? "text" : kind, raw) };
+}
+
 // Review and build logs are Claude's stream-json: turn each event into one plain line.
 function readableLog(lines) {
   const out = [];
@@ -627,12 +681,14 @@ const server = http.createServer(async (req, res) => {
       let f = null; try { f = logFile(kind, id); } catch {}
       if (!f && !BRAIN_DEFAULT && /^[a-z][\w-]{0,19}$/i.test(kind) && /^[\w.-]{0,80}$/.test(id)) { // a custom brain may print its own logs
         const r = await runAp(["log", kind, id], 30_000);
-        try { const j = JSON.parse(r.output); return send(res, 200, { name: String(j.name ?? kind), lines: (j.lines ?? []).map(String).slice(-400) }); } catch {}
+        try { const j = JSON.parse(r.output), lines = (j.lines ?? []).map(String).slice(-400); return send(res, 200, { name: String(j.name ?? kind), lines, plain: textSummary(kind, lines) }); } catch {}
       }
       if (!f) return send(res, 404, { error: "no such log" });
-      const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
+      const day = kind === "builder" || kind === "watcher"; // their summary counts a whole day, so read enough lines for it
+      const full = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : day ? 5000 : 200, day ? 8_000_000 : 3_000_000); // a hand-off pack is read from the top: keep all of it
+      const raw = day ? full.slice(-200) : full;
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
-      return send(res, 200, { name: basename(f), lines, ...(kind === "review" ? reviewStepsFor(f) : {}) });
+      return send(res, 200, { name: basename(f), lines, ...plainFor(kind, id, f, full) });
     }
     // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
     const fixedBody = async () => {

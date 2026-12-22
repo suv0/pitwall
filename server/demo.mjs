@@ -3,6 +3,7 @@
 // page always looks "live". Actions change only this in-memory state; nothing is written to disk.
 
 import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
+import { builderSteps, textSummary, runPlain } from "./log-steps.mjs";
 import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
@@ -124,7 +125,7 @@ for (let d = 29; d >= 0; d--) {
     const kind = r < 0.6 ? "build" : r < 0.85 ? "fix" : "merge";
     const failed = rnd() < 0.18, minutes = kind === "merge" ? 3 + Math.floor(rnd() * 5) : 18 + Math.floor(rnd() * 30);
     const tgt = kind === "build" ? target : 1100 + Math.floor(rnd() * 100);
-    builds.push({ t: iso(t), kind, target: tgt, outcome: failed ? "failed" : kind === "build" ? "opened" : kind === "fix" ? "pushed" : "merged", note: failed ? pick(["tests failed twice", "the model gave up after 3 tries", "merge conflict with main"]) : kind === "build" ? `draft PR ${1100 + Math.floor(rnd() * 100)}` : "", minutes });
+    builds.push({ t: iso(t), kind, target: tgt, runDir: `${kind}-${tgt}-demo`, outcome: failed ? "failed" : kind === "build" ? "opened" : kind === "fix" ? "pushed" : "merged", note: failed ? pick(["tests failed twice", "the model gave up after 3 tries", "merge conflict with main"]) : kind === "build" ? `draft PR ${1100 + Math.floor(rnd() * 100)}` : "", minutes });
     history.push({ t: iso(t), src: "builder", text: `${kind} ${tgt} ended: ${failed ? "failed" : "ok"} after ${minutes} min` });
   }
   if (rnd() < 0.5) history.push({ t: iso(day - Math.floor(rnd() * 20 * H)), src: "autopilot", text: pick(["meter: read limits, primary week 41%, review week 28%", "base: refreshed in 3 min", "docker: engine answered again after a restart", "watcher: back-off retry worked on the second try"]) });
@@ -143,6 +144,17 @@ history.push(
 // The same line every 10 minutes: the Activity page folds these into one row ("×11 · from time to time").
 for (let k = 0; k < 11; k++) history.push({ t: iso(T0 - 80 * MIN - k * 10 * MIN), src: "autopilot", text: "blockers not read: Command failed: gh api graphql (network timeout)" });
 history.push({ t: iso(T0 - 5 * H), src: "builder", text: "fix 1188 ended: timed out (PR 1188): ran past its time limit after 50 min" });
+// What went wrong, explained under the line (2026-12-22): a job that retries by itself, a review the step watchdog
+// unstuck and ran again, a lesson saved with a job's end, and a card for you (a "needs" row, a normal table row).
+history.push(
+  { t: iso(T0 - 44 * MIN), src: "builder", text: "finish 402 ended: failed (PR 1188): The draft is built and its specs pass; only the tablet and phone comparison is left. [retryable: design tool not reachable: every execute call timed out after 60s, no try used, retry in 15 min] after 41 min" },
+  { t: iso(T0 - 44 * MIN + 20e3), src: "builder", text: "lesson saved: missed-fixture-row-missing-its-status-fields" },
+  { t: iso(T0 - 38 * MIN), src: "reviews", text: 'step watchdog: PR 1199\'s step "Taking screenshots and comparing them with the designs" has run 19 min (usually 6, limit 18): checking its setup and stopping the stuck command once' },
+  { t: iso(T0 - 38 * MIN + 18e3), src: "reviews", text: "step watchdog: PR 1199: setup check: Pen: ; stopped its current command (bash.exe pid 47528)" },
+  { t: iso(T0 - 33 * MIN), src: "reviews", text: "review started for PR 1199 in slot1 -> C:\\pitwall\\runs\\run-1199.log" },
+  { t: iso(T0 - 27 * MIN), src: "builder", text: "ALERT fix-rounds-1188: PR 1188: 5 fix rounds in 24 hours; the builder waits for a person" },
+);
+builds.push({ t: iso(T0 - 44 * MIN), kind: "finish", target: 402, runDir: "finish-402-demo", outcome: "failed", note: "(PR 1188): The draft is built and its specs pass. [retryable: design tool not reachable, no try used, retry in 15 min]", minutes: 41 });
 builds.push({ t: iso(T0 - 5 * H), kind: "fix", target: 1188, outcome: "timed", note: "(PR 1188): ran past its time limit", minutes: 50 });
 for (const m of [170, 110, 50]) builds.push({ t: iso(T0 - m * MIN), kind: "build", target: 409, outcome: "failed", note: "the account's login has expired", minutes: 2 });
 builds.push({ t: iso(T0 - 2 * H - 40 * MIN), kind: "merge", target: 1192, outcome: "merged", note: "", minutes: 4 });
@@ -190,7 +202,7 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
     { n: 1161, repo: "storefront", title: "Product page: lazy-load the gallery", author: "alice", state: "approved" }, { n: 1198, repo: "storefront", title: "Settings: let admins rename a store", author: "erin", state: "approved" }],
   // Run anyway clicks on held reviews: PR number -> { at, provider? }.
   anyway: {},
-  job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
+  job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "build-418-demo" },
   queue: [433, 409, 414],
   // Priorities and deadlines (2.31): what the demo's issues say on GitHub. Changing one in the page changes it here.
   priorities: { "octo-org/storefront#421": { priority: "urgent", due: demoDay(1) }, "octo-org/storefront#395": { priority: "urgent", due: null }, "octo-org/storefront#436": { priority: "normal", due: demoDay(3) }, "octo-org/specs#92": { priority: "high", due: demoDay(-2) } },
@@ -324,7 +336,7 @@ function baseState() {
     builderDetail: {
       job,
       // A second slot: a fix on a PR runs beside the build (brains with several job slots send jobs).
-      jobs: job && W.control.builder !== "stopped" ? [job, { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", elapsed: 9, quietMin: 1, step: "answering the reviewer's two threads", model: "codex", account: "codex", why: "a reviewer asked for changes", runDir: "run-fix-1188" }] : [],
+      jobs: job && W.control.builder !== "stopped" ? [job, { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", elapsed: 9, quietMin: 1, step: "answering the reviewer's two threads", model: "codex", account: "codex", why: "a reviewer asked for changes", runDir: "fix-1188-demo" }] : [],
       localWork: { state: "review-patch-ready", providerLabel: "Codex", target: "421", readyCount: 2, unsubmitted: true },
       openPrs: [
         { n: 1188, issue: 402, url: "https://github.com/example/storefront/pull/1188", title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "Waits for a teammate's review. Sam asked to keep the tax line hidden for countries without VAT, and the fix is pushed; the open thread about rounding stays until Sam answers whether totals round per line or per invoice." },
@@ -589,7 +601,7 @@ export function act(verb, args) {
     W.needs = W.needs.filter((n) => n.key !== `build-${a}`);
     const title = row?.title ?? ISSUES[a] ?? "Issue " + a;
     drop();
-    if (!W.job && W.control.builder === "on") W.job = { kind: "build", target: Number(a), title, start: Date.now(), step: "reading the issue and the docs", runDir: "run-" + a };
+    if (!W.job && W.control.builder === "on") W.job = { kind: "build", target: Number(a), title, start: Date.now(), step: "reading the issue and the docs", runDir: "build-" + a + "-demo" };
     else W.queue = [Number(a), ...W.queue.filter((x) => x !== Number(a))]; // first, like the real brain
     note(`build ${a}`);
     if (modes.isSelective({ modes: W.modes }, "builder")) { const c = { modes: W.modes }; modes.addPick(c, "builder", String(a)); W.modes = c.modes; }
@@ -710,9 +722,71 @@ export function routeConfig() {
   };
 }
 
+// A builder job's run.log in the demo: made-up stream-json that the real step reader (log-steps.mjs) reads, so the
+// demo shows what a real job's window shows. A build still running, a fix that finished, a finish job that failed.
+function demoRun(id) {
+  const kind = /^(build|fix|finish)-/.exec(id)?.[1];
+  if (!kind) return null;
+  const n = /-(\d+)-/.exec(id)?.[1] ?? "418", start = Date.now() - (kind === "build" ? 23 : kind === "fix" ? 40 : 90) * MIN;
+  let k = 0;
+  const at = (m) => new Date(start + m * MIN).toISOString();
+  const lines = [];
+  const call = (m, end, name, input, error = false) => { const tid = "t" + ++k; lines.push(JSON.stringify({ type: "assistant", timestamp: at(m), message: { content: [{ type: "tool_use", id: tid, name, input }] } })); if (end !== null) lines.push(JSON.stringify({ type: "user", timestamp: at(end), message: { content: [{ type: "tool_result", tool_use_id: tid, is_error: error, content: error ? "1 failing" : "ok" }] } })); };
+  const say = (m, text) => lines.push(JSON.stringify({ type: "assistant", timestamp: at(m), message: { content: [{ type: "text", text }] } }));
+  lines.push(JSON.stringify({ type: "system", subtype: "init", model: "opus" }));
+  const row = builds.find((b) => b.runDir === id && b.kind !== "finish");
+  if (row) { // a finished job from Recent jobs or Activity
+    call(0, 2, "Bash", { command: `node ready.mjs build ${n}` });
+    call(2, 3, "Bash", { command: `gh ${row.kind === "build" ? "issue" : "pr"} view ${n} --json title,body,comments` });
+    if (row.kind !== "merge") { call(3, 8, "Read", { file_path: "src/app.ts" }); call(8, 14, "Edit", { file_path: "src/app.ts" }); call(14, 24, "Bash", { command: "npx vitest run src && npx tsc --noEmit" }, row.outcome === "failed"); }
+    if (row.outcome !== "failed") call(24, 26, "Bash", { command: row.kind === "merge" ? `gh pr merge ${n} --squash` : "git commit -qam x && git push -q" });
+    lines.push(JSON.stringify({ type: "result", subtype: "success", is_error: false, timestamp: at(27), result: "done" }));
+    const outcome = row.outcome === "failed" ? "failed" : { build: "pr", fix: "fixed", merge: "merged" }[row.kind];
+    return { lines, plain: runPlain(id, { lines, result: { outcome, note: row.note ? row.note.replace(/^\(PR \d+\):\s*/, "") : outcome === "failed" ? "The tests failed twice." : "Done." }, queue: baseState().buildQueue }) };
+  }
+  if (kind === "build") {
+    call(0, 0.5, "Bash", { command: `gh issue view ${n} --json title,body,comments` });
+    call(0.5, 2, "Bash", { command: `node ready.mjs build --new fix/${n}-plain-text-receipts` });
+    call(2, 3, "Read", { file_path: "docs/emails.md" });
+    say(3, "The doc asks for a plain-text part in every receipt email. Reading the mailer next.");
+    call(3, 6, "Read", { file_path: "src/emails/receipt.ts" });
+    call(6, 9, "Edit", { file_path: "src/emails/receipt.ts" });
+    call(9, 13, "Bash", { command: "npx vitest run src/emails/receipt.spec.ts" }, true);
+    say(13, "One spec fails: the fallback drops the order total. Fixing the template.");
+    call(13, 15, "Edit", { file_path: "src/emails/receipt.ts" });
+    call(15, null, "Bash", { command: "npx vitest run src/emails && npx tsc --noEmit" });
+    return { lines, plain: builderSteps(lines, { live: true }), live: true };
+  }
+  if (kind === "fix") {
+    call(0, 2, "Bash", { command: "node ready.mjs build 1188" });
+    call(2, 4, "Bash", { command: "gh pr view 1188 --json reviews,comments" });
+    call(4, 9, "Read", { file_path: "src/invoices/tax-line.tsx" });
+    call(9, 16, "Edit", { file_path: "src/invoices/tax-line.tsx" });
+    call(16, 31, "Bash", { command: "npx vitest run src/invoices && npx tsc --noEmit" });
+    call(31, 33, "Bash", { command: "git commit -qam 'Tax line per country' && git push -q" });
+    call(33, 38, "Bash", { command: "for f in replies/*.md; do gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:\"X\"}){thread{id}}}'; done" });
+    say(38, "Fix pushed. Answering Maya's second thread with the spec that covers it.");
+    call(38.5, null, "Bash", { command: "gh pr comment 1188 --body-file replies/second.md" });
+    return { lines, plain: builderSteps(lines, { live: true }), live: true };
+  }
+  call(0, 2, "Bash", { command: "node ready.mjs build 1188" });
+  call(2, 3, "Bash", { command: "gh pr view 1188 --json title,body,isDraft" });
+  call(3, 18, "Bash", { command: "npx vitest run src/invoices" });
+  call(18, 22, "Bash", { command: "node stack.mjs up auto1 ." });
+  call(22, 40, "mcp__pencil__execute", { description: "Export the invoice frames" }, true);
+  call(40, 41, "Write", { file_path: `build-runs/${id}/result.json` });
+  lines.push(JSON.stringify({ type: "result", subtype: "success", is_error: false, timestamp: at(41), result: "The draft is built; the design tool did not answer." }));
+  const plain = builderSteps(lines, { result: { outcome: "failed", note: "The draft is built and its specs pass; only the tablet and phone comparison is left.", retry: "design tool not reachable: every execute call timed out after 60s, no try used, retry in 15 min", lessons: [{ slug: "missed-fixture-row-missing-its-status-fields", title: "A fixture row needs its status fields" }] } });
+  const q = baseState().buildQueue?.find((x) => x.pr === 1188 || x.n === Number(n));
+  if (q) plain.next = `${plain.next} It is number ${q.pos ?? "?"} in the build queue as a ${q.kind} job.`;
+  return { lines, plain };
+}
+
 export function log(kind, id) {
   const ago = (m) => hhmm(Date.now() - m * MIN);
-  if (kind === "handoff") return { name: "handoffs/demo.md", lines: DEMO_PACK(W.needs[0] ?? { text: "a card" }).split("\n") };
+  if (kind === "handoff") { const lines = DEMO_PACK(W.needs[0] ?? { text: "a card" }).split("\n"); return { name: "handoffs/demo.md", lines, plain: textSummary("handoff", lines) }; }
+  const run = kind === "run" ? demoRun(String(id)) : null;
+  if (run) return { name: `${id}/run.log`, lines: run.lines, plain: run.plain, live: Boolean(run.live) };
   if (kind === "run" || kind === "review") {
     const what = kind === "run" ? `issue ${String(id).replace(/^run-/, "")}` : `PR ${id}`;
     return { name: kind === "run" ? `${id}/run.log` : `review-${id}.log`, lines: [
@@ -737,9 +811,10 @@ export function log(kind, id) {
       { key: "tests", label: "Running the tests and typecheck", state: "running", sec: 85, usualSec: null },
     ] } } : {}) };
   }
-  if (kind === "fix") return { name: id, lines: [`${ago(31)} base refresh: fetch failed (connection reset)`, `${ago(30)} retry 1: same error`, `${ago(26)} removing the cached copy and cloning again`, `${ago(3)} clone 64% (1.2 GB of 1.9 GB)`] };
-  if (kind === "builder") return { name: "builder.log", lines: activity(2).filter((r) => r.src === "builder").reverse().map((r) => `${r.t} ${r.text}`) };
-  if (kind === "watcher") return { name: "watcher.log", lines: activity(2).filter((r) => r.src === "reviews").reverse().map((r) => `${r.t} ${r.text}`) };
+  const text = (name, lines) => ({ name, lines, plain: textSummary(kind, lines) });
+  if (kind === "fix") return text(id, [`${ago(31)} base refresh: fetch failed (connection reset)`, `${ago(30)} retry 1: same error`, `${ago(26)} removing the cached copy and cloning again`, `${ago(3)} clone 64% (1.2 GB of 1.9 GB)`]);
+  if (kind === "builder") return text("builder.log", activity(2).filter((r) => r.src === "builder").reverse().map((r) => `${r.t} ${r.text}`));
+  if (kind === "watcher") return text("watcher.log", activity(2).filter((r) => r.src === "reviews").reverse().map((r) => `${r.t} ${r.text}`));
   return { error: "no such log" };
 }
 
