@@ -46,6 +46,8 @@ jobs:
         run: node --test core/desktop-tools.selftest.mjs
       - name: Router selftest
         run: node core/route.selftest.mjs
+      - name: Recorded results per kind of work (the table, its pick, and route's use of it)
+        run: node core/model-results.selftest.mjs
       - name: Steering rule and its simulator (one rule for every job, the plan for the panel)
         run: node core/steer.selftest.mjs
       - name: Provider peer routing selftest

@@ -581,6 +581,28 @@ optional tool allow a suggestion. No tools, settings or job permissions change.
 
 An optional plain-text `prs[].nextAction` describes queued or running work on the observed head. It is informational and carries no authority to merge. The builder reads classic branch protection and applicable rulesets, checks required contexts, and counts unresolved review threads. Incomplete, outdated or inaccessible evidence stays unverified. A current approval can prioritize feedback from that reviewer without dismissing it. A later push requires a new observation.
 
+### Recorded results per kind of work (2.33, optional)
+
+`modelResults` fills "What each kind of work runs on" in Settings, Who does the work. Without it nothing shows. A brain builds it from its own records with `computeTable(records)` and `decide(table, kind, lane, { today, options, blocked })` in `core/model-results.mjs`; a record is `{ kind, lane, model, at, result: "ok" | "fail" | "neutral" | "env", rework, usd, minutes, target }`, where `env` (Docker down, a panel stop) never counts against a model.
+
+```json
+"modelResults": {
+  "at": "2026-12-22T00:00:00Z", "windowDays": 45, "minRuns": 15, "on": true,
+  "rows": [
+    { "kind": "build", "lane": "light", "model": "Opus",
+      "why": "Opus: ships 90% of all builds over 135 runs at about $5.91",
+      "others": [{ "model": "Coding CLI", "ok": false, "why": "Coding CLI on light builds: 22% good against 90%" }],
+      "models": [{ "model": "Opus", "runs": 135, "items": 120, "rate": 0.9, "rework": 1.7, "usd": 5.91, "minutes": 40 }] }
+  ],
+  "questions": [{ "kind": "merge", "lane": null, "model": "Sonnet", "today": "Opus", "why": "below the opus floor", "numbers": "Sonnet 97% good against 100% over 38 runs, $0.25 a job against Opus $0.58" }],
+  "better": []
+}
+```
+
+`rows[].why` is one plain sentence; `others[].ok` is true (as good), false (worse, so not used) or null (too little data). `questions` are cheaper models the data likes that the owner's rules keep out; `better` are pricier models that ship more. The page only shows them: the owner decides.
+
+A starter brain with the legacy route table can pass the table to `route(job, { results })` (or set `resultsFile` in the route config): the job then runs on the cheapest model between `floor` and its first model whose results are as good, `critical` and `noStepDown` sizes keep their model, and the result carries `modelData`. `dataPick: false` turns it off.
+
 ### What the page says when work stops (Truth pass, 14 Dec)
 
 All optional; without them the page keeps its older wording.
