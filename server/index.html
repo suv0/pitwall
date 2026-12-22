@@ -312,6 +312,7 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .sy-comment{margin:6px 0 2px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);font-size:13.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
+.nchip{display:inline-block;max-width:100%;font-size:12.5px;padding:0 7px;margin:0 0 0 7px;border:1px solid var(--line2);border-radius:9px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:-3px;text-decoration:none}.nchip b{font-weight:600;color:var(--fg)}.nchip .nwould{color:var(--warn)}a.nchip:hover{border-color:var(--info)}@media (max-width:600px){.nchip{white-space:normal;overflow:visible;margin:2px 0 0}}.need ul.will{margin:6px 0 2px;padding-left:18px;font-size:13.5px}.need ul.will li{overflow-wrap:anywhere}.nrow{padding:8px 0;border-top:1px solid var(--line)}.nrow:first-child{border-top:0}.nrow .nt{overflow-wrap:anywhere}
 .bqtag{font-size:12.5px;padding:1px 7px;border-radius:9px;margin:0 7px 0 0;vertical-align:1px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}.bqtag.you{color:var(--info);border-color:var(--info)}.bqwhen{font-weight:600}.bqrun .qn{color:var(--ok)}
 .unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap;align-items:center}
 .unrow[draggable=true]{cursor:grab}.unrow.dragging{opacity:.45}.unrow.drop-before{box-shadow:inset 0 2px 0 var(--info)}.unrow.drop-after{box-shadow:inset 0 -2px 0 var(--info)}
@@ -740,7 +741,7 @@ a.qh{width:24px;height:24px}
       <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
-      <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="prLine" hidden></div></div>
+      <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="prLine" hidden></div><div class="lline" id="nLine" hidden></div></div>
       <details class="fold" id="chartsFold"><summary class="sh"><h2>Per day, last 14 days</h2><span class="note" id="chartsSum"></span></summary>
       <div class="grid2">
         <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">posted · last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes requested</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div><div class="chsum" id="chRevSum"></div></div>
@@ -780,6 +781,7 @@ a.qh{width:24px;height:24px}
       </div>
       <div class="tabp" data-tab="issues" data-label="Issues">
       <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
+      <div class="card" id="notionCard" data-sec="notion" hidden><div class="sh"><h2>Only in Notion</h2><a class="qh" href="#help/notion" aria-label="How Notion shows here" title="How Notion shows here">?</a><span class="note" id="notionNote"></span></div><div id="notionRows"></div></div>
       <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
         <div id="priList"></div></details>
@@ -1038,7 +1040,37 @@ const repoShort = (r) => String(repoOf(r) ?? "").split("/").pop();
 const otherRepo = (r) => !!r && repoShort(r) !== repoShort(null);
 const refText = (kind, n, repo) => `${otherRepo(repo) ? repoShort(repo) + " " : ""}${kind === "issue" ? "Issue" : "PR"} ${+n}`;
 // The link goes to url when the row has one (a full GitHub address), else to the configured template.
-const refLink = (kind, n, repo, url) => lk(url ?? linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo)));
+const refLink = (kind, n, repo, url) => lk(url ?? linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo))) + (kind === "issue" ? nChip(nItem(repo, n)) : "");
+// Notion beside GitHub (server/notion.mjs): the request or Release plan row linked to an issue, as one small chip after
+// the issue's link wherever an issue is listed. A PR shows the chip of the issue it names. The tag the release rule
+// would set shows when it differs from the row's own ("would set ...").
+const nKey = (repo, n) => `${(repoShort(repo) || repoShort(null)).toLowerCase()}#${+n}`;
+const nItem = (repo, n) => S?.notion?.issues?.[nKey(repo, n)] ?? null;
+const nPrItem = (repo, n) => { const k = S?.notion?.prs?.[nKey(repo, n)]; return k ? S.notion.issues?.[k] ?? null : null; };
+function nChip(it) {
+  if (!it) return "";
+  const rel = it.release || "no release", would = it.would?.name && it.would.name !== it.release ? it.would.name : "";
+  const tip = `Notion ${it.kind === "plan" ? "Release plan" : "request"}${it.ref ? " " + it.ref : ""}: ${it.title} · ${it.status || "no status"} · ${rel}${would ? " · the release rule says " + would : ""}${it.would?.why ? ". " + it.would.why : ""}`;
+  const body = `Notion · <b>${esc(clipText(it.title, 32).cut)}</b> · ${esc(it.status || "no status")} · ${esc(rel)}${would ? ` <span class="nwould">· ${it.would.writes ? "would set" : "rule says"} ${esc(would)}</span>` : ""}`;
+  return safeUrl(it.url) ? `<a class="nchip" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener" title="${esc(tip)}">${body}</a>` : `<span class="nchip" title="${esc(tip)}">${body}</span>`;
+}
+function nLine() {
+  const el = $("nLine"), N = S?.notion; if (!el) return;
+  if (!N?.on) { el.hidden = true; return; }
+  const linked = Object.keys(N.issues ?? {}).length, only = (N.only ?? []).length;
+  const parts = [N.error ? "last read failed" : N.at ? `read ${when(Date.parse(N.at))}` : "first read pending", `${plural(linked, "issue")} linked`, only ? `${only} only in Notion` : "", N.open ? `${N.open} write${N.open > 1 ? "s" : ""} to confirm` : "", N.next ? `next release ${N.next.name}` : ""].filter(Boolean);
+  el.innerHTML = `<div class="prl ${N.error ? "warn" : ""}"><span>${esc("Notion: " + parts.join(", ") + ".")}</span><a href="#builder/issues">Issues</a></div>`;
+  el.hidden = false;
+}
+function notionView() {
+  const N = S?.notion, card = $("notionCard"); if (!card) return;
+  if (!N?.on) { card.hidden = true; return; }
+  card.hidden = false;
+  const only = N.only ?? [];
+  $("notionNote").textContent = [N.error ? "Notion could not be read: " + N.error : N.at ? "read " + when(Date.parse(N.at)) : "first read pending", N.unread ? `${N.unread} request pages not read yet` : "", N.next ? "next release " + N.next.name : ""].filter(Boolean).join(" · ");
+  const row = (o) => `<div class="nrow"><div class="nt">${lk(o.url, esc(o.title))} <span class="isarea">${o.kind === "plan" ? "Release plan" : "Request" + (o.ref ? " " + esc(o.ref) : "")}</span></div><div class="small dim">${esc([o.status || "no status", o.release || "no release", /^module /.test(o.why ?? "") ? "" : o.module, o.why].filter(Boolean).join(" · "))}. No GitHub issue yet.</div></div>`;
+  V("notionRows").html = only.length ? only.slice(0, 8).map(row).join("") + (only.length > 8 ? `<details class="more" data-review-key="notion:more"><summary>${only.length - 8} more</summary>${only.slice(8).map(row).join("")}</details>` : "") : `<div class="isempty">Every open Notion item of yours has a GitHub issue.</div>`;
+}
 // "PR 3013 1281" from a target like "owner/repo#3013@<commit>" or "repo#3013": the same words, for toasts and titles.
 const targetText = (t, kind = "pr") => { const m = /^(?:([\w.-]+\/)?([\w.-]+))?#(\d+)/.exec(String(t ?? "")); return m ? refText(kind, m[3], m[2]) : refText(kind, String(t ?? "").replace(/\D/g, "")); };
 // Who opened it, when the brain sends authors ({ me, pr: { n: login }, issue: { n: login } }, main repo only).
@@ -1293,6 +1325,7 @@ function prLine() {
 }
 function overview(x) {
   try { prLine(); } catch {}
+  try { nLine(); } catch {}
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"], info: ["info", "Note"] };
@@ -1306,7 +1339,9 @@ function overview(x) {
     : a.url ? ext(a.url, a.label) : "";
   const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
     const fold = Array.isArray(n.notes) && n.notes.length ? `<details class="more whatdoes" data-review-key="need:${esc(n.key ?? text)}"><summary>What each does</summary><ul class="notes">${n.notes.map((x) => `<li>${esc(tidy(String(x)))}</li>`).join("")}</ul></details>` : "";
-    return `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>
+    const nm = /github\.com\/[^/]+\/([^/]+)\/issues\/(\d+)/.exec([n.link, ...(n.actions ?? []).map((a) => a.url)].filter(Boolean).join(" ")), chip = nm ? nChip(nItem(nm[1], nm[2])) : "";
+    const will = Array.isArray(n.will) && n.will.length ? `<div class="small dim">Will write:</div><ul class="will">${n.will.map((w) => `<li>${esc(String(w))}</li>`).join("")}</ul>` : "";
+    return `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div><b title="${esc(text)}">${esc(tidy(text))}</b>${chip}${will}
       ${pill || line ? `<p>${pill}${esc(line)}</p>` : ""}${handoffLine(n.handoff, ext)}${(n.actions ?? []).length ? `<div class="row">${n.actions.map(btn).join("")}${fold}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}${fold}</div>` : fold}</div><span class="since">${n.since ? "since " + when(n.since) : ""}</span></div>`; };
   const nc = nl.filter(counts).length;
   // Needs you holds what this owner can act on. A note about an issue someone else holds ("Sam has it, with no open PR
@@ -1900,7 +1935,7 @@ function followUp() {
     const more = [...(st.label === "Held" && st.note ? [`<div class="sub">${refsL(tidy(st.note))}</div>`] : []),
       ...(unique.length ? [`<div class="sub">Blocking: ${esc(unique.join(" · "))}</div>`] : []), ...(p.base ? [`<div class="sub">Merges into ${esc(p.base)}</div>`] : []),
       ...(st.note && st.label !== "Held" ? [`<div class="sub">Builder's note: ${refsL(tidy(st.note))}</div>`] : []), progressNote(p), `<div class="sub dim">${esc(checkedAgo(p))}</div>`].filter(Boolean);
-    return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + '</div>'
+    return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + nChip(nPrItem(repoOfRow(p), p.n)) + '</div>'
       + '<div class="prnext"><span class="sub">' + esc(next) + '</span>' + prPickBtn(p) + '<details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
   };
   // What waits on someone else is not yours to act on: it folds to one line.
@@ -3520,7 +3555,7 @@ function anRow(r) {
   const flag = r.queued || AN.redo.has(r.key) ? `<span class="pill info">Re-analysing</span>` : r.changed ? `<span class="pill mute" title="The issue changed after this analysis">Changed since</span>` : "";
   return `<div class="anr">
     <div class="anh"><button type="button" class="anbtn" data-anopen="${esc(r.key)}" aria-expanded="${open}"><b>${esc(r.key.replace("#", " "))}</b> ${esc(r.title)}</button>${anCls(r.class)}${flag}</div>
-    <div class="dim small">Shown because ${esc(r.why.join(", "))}${r.analysedAt ? ` · analysed ${esc(when(r.analysedAt))}` : ""}${href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">GitHub ↗</a>` : ""}</div>
+    <div class="dim small">Shown because ${esc(r.why.join(", "))}${r.analysedAt ? ` · analysed ${esc(when(r.analysedAt))}` : ""}${href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">GitHub ↗</a>` : ""}${nChip(nItem(...r.key.split("#")))}</div>
     ${r.next ? `<div class="small">${esc(r.next)}</div>` : ""}
     ${open ? `<div class="sub and">${d ? anDetail(d) : "Loading…"}</div>` : ""}
   </div>`;
@@ -3900,6 +3935,7 @@ function isRepoView(r) {
   }).join("");
 }
 function skips(list) {
+  try { notionView(); } catch {}
   const box = $("bldSkip"), other = $("isOther");
   const rows = skRows(list);
   const sent = dSentBox();

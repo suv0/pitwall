@@ -1,6 +1,9 @@
 import { parseSet } from "../core/issue-priority.mjs";
 import {portfolio,reviewFile} from "./projects.mjs";
 import {handlePick} from "./docs-picks.mjs";
+import { makeNotion } from "./notion.mjs";
+import { refusedKey as notionKey } from "../core/notion.mjs";
+import { demoNotion, demoConfig } from "./notion-demo.mjs";
 // Pitwall server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
 // A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
@@ -98,6 +101,8 @@ const UI = {
 };
 UI.links = { pr: null, issue: null, defaultRepo: "", ...(CFG.ui?.links ?? {}) };
 const demo = DEMO ? await import("./demo.mjs") : null;
+// Notion beside GitHub (server/notion.mjs): off unless config.json "notion" turns it on. The demo uses a made-up Notion.
+const notion = makeNotion({ cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
 const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
@@ -301,7 +306,8 @@ async function build() {
       const more=ap.projects.flatMap(x=>x.prs??[]);
       if(more.length)ap.prs=[...(ap.prs??[]),...more.filter(x=>!ap.prs?.some(p=>p.url===x.url))];
     }
-    cache = { at: Date.now(), data: { ...ap, prFollowUp: projectFollowUp(ap), needsYou: DEMO ? ap.needsYou : stampNeeds(ap.needsYou), extra }, error: null };
+    const needs = [...(ap.needsYou ?? []), ...notion.needs()];
+    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), prFollowUp: projectFollowUp(ap), needsYou: DEMO ? needs : stampNeeds(needs), extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();
@@ -788,6 +794,13 @@ const server = http.createServer(async (req, res) => {
         if (r.ok) refresh(true).catch(() => {});
         return send(res, r.ok ? 200 : 400, r);
       }
+      // Notion write cards (server/notion.mjs): Confirm writes exactly the card's words after a fresh check; Skip writes nothing.
+      if (body.verb === "notion-confirm" || body.verb === "notion-skip") {
+        const r = await notion.act(String(body.verb), Array.isArray(body.args) ? body.args.slice(0, 2) : []);
+        refresh(true).catch(() => {});
+        return send(res, r.code, r.body);
+      }
+      if (body.verb === "set" && notionKey(Array.isArray(body.args) ? body.args[0] : "")) return send(res, 400, { ok: false, output: "Notion settings are set only in the local config file." });
       const args = argsFor(String(body.verb), body.args);
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
@@ -862,6 +875,7 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
+if (notion.settings.on) { const nr = () => notion.refresh().then(() => refresh(true)).catch((e) => console.log(`notion: ${e.message}`)); setTimeout(nr, DEMO ? 500 : 30_000).unref(); if (!DEMO) setInterval(nr, notion.settings.everyMin * 60_000).unref(); }
 if (!DEMO && cleanupSettings(CFG).on) { let cleanBusy = false; const clean = () => { if (cleanBusy) return; cleanBusy = true; cleanupTick(CFG, { log: (m) => console.log(m), dataDir: DATA }).catch((e) => console.log(`cleanup: ${e.message}`)).finally(() => { cleanBusy = false; }); }; setTimeout(clean, 60_000).unref(); setInterval(clean, 5 * 60_000).unref(); }
 if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports = () => { if (portsBusy) return; portsBusy = true; dockerPortsTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker ports: ${e.message}`)).finally(() => { portsBusy = false; }); }; ports(); setInterval(ports, 60_000).unref(); }
 // Docker's engine (core/docker-engine.mjs): its state for the queues, the recovery order, the doctor, and what closed it.

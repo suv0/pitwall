@@ -6,6 +6,7 @@
 //
 // By default it is a dry run: a finished review is written to <dataDir>/runs/<run>/review.md and nothing is posted.
 // Set "post": true in the config to post it as a plain PR comment.
+import { notionFor } from "../server/notion.mjs";
 import { hint } from "../core/efficiency.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
 import { spawn, execFileSync } from "node:child_process";
@@ -320,6 +321,8 @@ function startJob(p) {
   if (p.route?.builder === "cli") header += `\n\nReturn the final review as plain text beginning with VERDICT: on stdout. If the local command captures a final-answer file, its path is ${runDir}/primary.md. Progress messages do not count as a review.`;
   const tip = hint(repo, "review");
   header += tip;
+  // The Notion page of an issue this PR names (title or body), from the panel's Notion read: data in the prompt, not a connector.
+  header += notionFor(repo, [...`${pr.title ?? ""} ${pr.body ?? ""}`.matchAll(new RegExp(`(?:(?:^|[^\\w/.-])#|github\\.com/${String(repo).replace(/[.]/g, "\\.")}/issues/)(\\d{1,7})\\b`, "gi"))].map((m) => m[1]).filter((x) => +x !== +pr.number));
   const prompt = assemble(fixed, header);
   writeFileSync(`${runDir}/prompt.md`, prompt.text);
   if (p.codex.use) writeFileSync(`${runDir}/codex-prompt.md`, assemble(readFixed("second-look.md"), header).text);
