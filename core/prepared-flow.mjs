@@ -5,7 +5,7 @@
 import {readFileSync,writeFileSync,renameSync,existsSync} from "node:fs";
 import {join} from "node:path";
 
-export const FULL_CHECK = /docker|postgres|database|\bdb\b|integration|int-spec|e2e|playwright|browser|screenshot|frame|\.pen\b|pen app|design|network|github|\bci\b|jenkins|staging|stack|live app|running app|migration run/i;
+export const FULL_CHECK = /\b(?:docker|postgres(?:ql)?|database|db|redis|kafka|integration|int-spec|e2e|end-to-end|playwright|browser|screenshots?|drawn frames?|pen app|network|github|ci|jenkins|staging|sandbox|manual(?:ly)?|live app|running app|migrations? run)\b|\.pen\b/i;
 
 // Missing checks an offline Codex run can supply (a unit spec, a typecheck) go back to it; the rest need the full
 // checker (Docker, the database, screenshots, GitHub) and pass forward to the Claude build, so they never loop.
@@ -41,7 +41,7 @@ export function decide(flow, maxRounds = 2) {
   const check = [...flow.checks].reverse().find((c) => c.rev === rev);
   if (!check) return {state: "check", why: "the latest revision has not been checked yet"};
   const {codex, full} = classifyMissing(check.missing);
-  if (check.verdict === "pass" || (!check.findings.length && !codex.length))
+  if (!check.findings.length && (check.verdict === "pass" || !codex.length))
     return {state: "ready", why: full.length ? `no findings left; ${full.length} check(s) need the full run: ${full.join("; ").slice(0, 300)}` : "no findings left", full};
   const before = [...flow.checks].reverse().find((c) => c.rev === rev - 1);
   if (rev > 0 && before && sameFindings(before.findings, check.findings))
@@ -61,7 +61,8 @@ export function saveFlow(dir, n, flow) {
   renameSync(t, f);
 }
 // A flow that is "ready" hands its newest revision to the Claude build; any other open state keeps the issue out of
-// the pick list so a build never starts while a repair runs. "card" waits for you (an issue update restarts it).
+// the pick list so a build never starts while a repair runs. "card" waits for you: deleting <n>.flow.json runs the
+// loop again, and moving <n>.json aside lets the builder build the issue fresh.
 export function priorFrom(flow, dir) {
   if (flow?.state !== "ready") return null;
   const r = flow.revisions.at(-1);

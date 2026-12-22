@@ -192,7 +192,7 @@ function finishJob(job, code) {
     const wk = `${j.kind}:${j.target}`;
     if (isDone(outcome)) { if (state.wip?.[wk]) delete state.wip[wk]; }
     else try {
-      const w = saveWip(j.checkout, j.kind, j.target, j.runDir, { baseRef: (() => { try { return execFileSync("git", ["-C", j.checkout, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8", windowsHide: true, timeout: 10_000 }).trim() || "origin/main"; } catch { return "origin/main"; } })() });
+      const w = saveWip(j.checkout, j.kind, j.target, j.runDir, { startHead: j.kind === "build" ? null : j.head, baseRef: (() => { try { return execFileSync("git", ["-C", j.checkout, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8", windowsHide: true, timeout: 10_000 }).trim() || "origin/main"; } catch { return "origin/main"; } })() });
       if (w) { (state.wip ??= {})[wk] = w; log(`${j.kind} ${j.target}: kept its unfinished work as ${w.sha.slice(0, 9)} so the next try continues from it`); }
     } catch (e) { log(`${j.kind} ${j.target}: could not keep its unfinished work (${oneLine(String(e?.message ?? e)).slice(0, 160)})`); }
   }

@@ -27,4 +27,8 @@ assert.equal(decide(f([rev(0),rev(1)],[{rev:0,verdict:"changes",findings:["x"],m
 assert.equal(decide(f([rev(0),rev(1),rev(2)],[{rev:0,verdict:"changes",findings:["x"],missing:[]},{rev:1,verdict:"changes",findings:["y"],missing:[]},{rev:2,verdict:"changes",findings:["z"],missing:[]}]),2).state,"card");
 assert.equal(decide(f([rev(0),rev(1)],[{rev:1,verdict:"pass",findings:[],missing:[]}])).state,"ready");
 assert.ok(holdsPick({state:"repair"}));assert.ok(!holdsPick({state:"ready"}));assert.ok(!holdsPick(null));
+assert.equal(classifyMissing(["a spec for the framework adapter","the stack trace test"]).full.length,0);
+assert.equal(classifyMissing(["a Redis run","checked manually"]).codex.length,0);
+// A pass that still lists findings is not ready.
+assert.equal(decide(f([rev(0)],[{rev:0,verdict:"pass",findings:["x"],missing:[]}])).state,"repair");
 console.log("prepared-flow selftest ok");

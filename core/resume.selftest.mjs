@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {mkdtempSync,writeFileSync,rmSync,existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {saveWip,wipFor,wipLine,isDone,wipRef} from "./resume.mjs";
@@ -21,7 +21,13 @@ try{
  assert.ok(wipFor({wip:{"build:42":w}},"build","42"));
  assert.equal(wipFor({wip:{"build:42":{...w,at:"2020-01-01T00:00:00Z"}}},"build","42"),null);
  assert.ok(wipLine(w).includes(w.sha));
- assert.ok(isDone("pr")&&!isDone("failed")&&!isDone("timed out"));
+ assert.ok(isDone("pr")&&isDone("nothing-to-do")&&!isDone("failed")&&!isDone("timed out"));
+ assert.ok(existsSync(w.patch));
+ // A fix starts from its PR head: only this try's change is kept.
+ g("add","-A");g("commit","-qm","pushed part");const prHead=g("rev-parse","HEAD");
+ writeFileSync(join(dir,"later.txt"),"y\n");
+ const w2=saveWip(dir,"fix","43",run,{baseRef:"main",startHead:prHead});
+ assert.equal(w2.base,prHead);assert.equal(w2.files,1);
  assert.throws(()=>wipRef("build","x;rm"));
  console.log("resume selftest ok");
 }finally{rmSync(dir,{recursive:true,force:true});rmSync(run,{recursive:true,force:true})}

@@ -206,7 +206,8 @@ export function jobState(j, quietDeadMin = QUIET_DEAD_MIN) {
   if (!pidUp(j.pid)) return { alive: false, why: "runner gone", quietMin };
   // A run that wrote its result line but never exits (a leftover background wait) is closed after 3 quiet minutes.
   // Checked before the heartbeat: such a run did its work, and its result counts (it is not a silent death).
-  if (tail.includes('"type":"result"') && logAgeMin > 3) return { alive: true, hung: true, why: "wrote its result but did not exit", quietMin };
+  // Only a recent result counts: after 30 quiet minutes the pid may belong to another program now.
+  if (tail.includes('"type":"result"') && logAgeMin > 3 && logAgeMin <= 30) return { alive: true, hung: true, why: "wrote its result but did not exit", quietMin };
   // stale: the pid is still up but the runner stopped beating. The caller must kill it before starting another job.
   if (quietMin > quietDeadMin) return { alive: false, stale: true, why: `no heartbeat for ${Math.round(quietMin)} minutes`, quietMin };
   return { alive: true, quietMin };
