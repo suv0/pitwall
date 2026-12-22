@@ -41,6 +41,8 @@ Your last act, always: write `result.json` in the run folder.
 { "outcome": "<one of your job's outcomes>", "pr": 123, "branch": "the-branch", "note": "one plain sentence" }
 ```
 
+When you opened or pushed to a PR in another repository too (a docs PR), add `"prs": [{ "repo": "<owner/name>", "number": <n> }]`. After the job, the scheduler checks every PR you opened or touched and adds a missing assignee or reviewer; it never adds labels, so set them yourself.
+
 Add `"alert": "<one plain sentence>"` when you stop on something only the owner can settle (a risk to an existing flow, a decision nobody made).
 
 **A check you could not run because a tool was down is a `retry`, never a silent skip.** If a tool the task needs (the app, Docker, GitHub, the network, a design tool) stops you from running a check, do not skip it and do not post that it was skipped. Set `"retry": "<tool> not reachable: <the step you could not do>"` in result.json, leave the PR as it is, and end. The scheduler retries the job later without counting a try.
