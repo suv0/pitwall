@@ -13,6 +13,7 @@
 import { hint } from "../core/efficiency.mjs";
 import { desktopToolPrompt } from "../core/desktop-tools.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
+import { saveWip, wipFor, wipLine, isDone } from "../core/resume.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -186,6 +187,15 @@ function finishJob(job, code) {
     return;
   }
   const outcome = tokenOf(result?.outcome ?? (stopped ? "stopped" : code === "timeout" ? "timeout" : "failed"));
+  // Work a try leaves behind is kept before the checkout is reused, and the next try continues it (core/resume.mjs).
+  if (!DRY && cfg.resumeSavedWork !== false && ["build", "fix", "finish"].includes(j.kind) && j.checkout && !stopped) {
+    const wk = `${j.kind}:${j.target}`;
+    if (isDone(outcome)) { if (state.wip?.[wk]) delete state.wip[wk]; }
+    else try {
+      const w = saveWip(j.checkout, j.kind, j.target, j.runDir, { startHead: j.kind === "build" ? null : j.head, baseRef: (() => { try { return execFileSync("git", ["-C", j.checkout, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { encoding: "utf8", windowsHide: true, timeout: 10_000 }).trim() || "origin/main"; } catch { return "origin/main"; } })() });
+      if (w) { (state.wip ??= {})[wk] = w; log(`${j.kind} ${j.target}: kept its unfinished work as ${w.sha.slice(0, 9)} so the next try continues from it`); }
+    } catch (e) { log(`${j.kind} ${j.target}: could not keep its unfinished work (${oneLine(String(e?.message ?? e)).slice(0, 160)})`); }
+  }
   const minutes = Math.round((Date.now() - Date.parse(j.startedAt)) / 60_000);
   // Failure class. A job that was stopped from the panel is final; code is "timeout" when the time cap ended it.
   const end = classifyEnd({ result, tail, code, kind: j.kind, hadPr: !!result?.pr, stopped });
@@ -292,7 +302,8 @@ for (const j of [state.job, ...state.more]) {
     if (st.alive) { log(`${j.kind} ${j.target} ${st.hung ? st.why : `ran past ${cap} minutes`}: stopping it`); killTree(j.pid); }
     else if (st.stale) { // the runner's pid may still be up: end its tree first, so two jobs never share the checkout
       log(`${j.kind} ${j.target} counted as ended: ${st.why}`);
-      if (pidUp(j.pid)) killTree(j.pid);
+      // Only while the heartbeat stopped recently: after 30 quiet minutes the pid may belong to another program now.
+      if (pidUp(j.pid) && st.quietMin <= Math.max(30, (cfg.caps.quietDeadMinutes ?? 10) + 20)) killTree(j.pid);
     }
     const exit = tailText(j.log, 4000).match(/"type":"runner_exit","code":("timeout"|-?\d+|null)/);
     finishJob(j, st.alive && !st.hung ? "timeout" : exit ? JSON.parse(exit[1]) : 0);
@@ -1056,6 +1067,7 @@ try { defaultBranch = ghJson(["repo", "view", cfg.repo, "--json", "defaultBranch
 const here = HERE;
 const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
 let header = [
+  (() => { const w = cfg.resumeSavedWork !== false ? wipFor(state, job.kind, job.target) : null; return w ? wipLine(w) : ""; })(),
   `This run: ${job.kind} ${job.kind === "build" || job.checkOf === "build" ? `issue ${cfg.repo}#${job.target}` : `PR ${cfg.repo}#${job.target}`}: "${job.title}".`,
   `Why now: ${job.why}.`,
   `Repository: ${cfg.repo} (default branch ${defaultBranch}). Checkout (your working directory): ${slash(CHECKOUT)}`,
