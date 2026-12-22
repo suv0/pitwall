@@ -139,7 +139,15 @@ Catch rate, false alarms and found later count only reviews whose PR is merged o
 
 ### Team and focus
 
-The **Team** tab of Reviews (it says Focus while one is on) lists everyone whose PRs ask for your review, or that you reviewed, with two counts in words ("6 wait for our review · 12 wait for dana to fix"; the approved ones are counted in the fold), and each PR's state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved).
+The **Team** tab of Reviews (it says Focus while one is on) lists everyone whose PRs ask for your review, or that you reviewed, and opens with one line that answers "is anything on me?": "Nothing waits on you." or "2 PRs wait on you", then how many Pitwall reviews, how many authors fix and how many you approved. Each person's line counts the same three ("1 on you · 2 for Pitwall to review · 1 for dana to fix"), and their PRs list the ones on you first.
+
+Each PR shows its state (reviewing, up next, to review, waiting for the pace, paused by focus, waiting on the author, approved) and a **Next:** line that names who acts and what they do:
+
+- **Pitwall**: it reviews the PR now, next, or when its turn or today's allowance comes. Nothing for you.
+- **The author**: fix the review points and push; Pitwall reviews the new commit.
+- **You**: only when Pitwall will not start it by itself: reviews are paused or stopped, Reviews is on Selective and the PR is not picked, or your focus on other people holds it.
+- **Nobody**: you approved this commit.
+
 
 - **Focus** on a person: only their PRs are reviewed from now on, including every new push they ask you to look at again. Everyone else's PRs wait, shown as "Paused by focus", and start again when the focus ends. Running reviews finish.
 - **Add to focus** puts another person in the same focus; **Remove** takes one out; **End focus** ends it. **Focus lasts** sets a timer (1 hour to 3 days) or keeps it until you end it. Adding or removing people keeps the timer.
