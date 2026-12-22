@@ -204,6 +204,12 @@ export const realIo = {
   evidence: () => `Memory: ${Math.round(freemem() / 1048576)} MB free of ${Math.round(totalmem() / 1048576)} MB\n\n## Docker's logs (newest last)\n${logText(1 << 20).split(/\r?\n/).filter(Boolean).slice(-150).map((l) => l.slice(0, 400)).join("\n")}`,
   sleep, now: () => Date.now(),
 };
+// A busy engine (images building, a starved computer) can miss the 20-second `docker info` and still answer the same
+// check given 2 minutes. It is never quit: a try or a doctor action that would quit it is skipped. The same full check
+// (not the cheaper `docker version`, which a wedged engine can still answer), and at most 2 skips per outage, so a
+// half-dead engine still gets its tries and the doctor.
+export const MAX_BUSY_SKIPS = 2;
+const busyNotDead = async (io) => (await io.docker(["info", "--format", "{{.ServerVersion}}"], 120_000)).ok;
 async function waitUp(io, ms) { const t0 = io.now(); while (io.now() - t0 < ms) { if ((await io.docker(["info", "--format", "{{.ServerVersion}}"], 15_000)).ok) return true; await io.sleep(10_000); } return false; }
 function noteStop(st, who, why, now) { st.stops = [...(st.stops ?? []), { at: now, by: "pitwall", who, why }].slice(-50); }
 export async function act(name, io, log) {
@@ -216,6 +222,7 @@ export async function act(name, io, log) {
 const ACT_MS = { "wait": 10 * 60_000, "stop-desktop": 3 * 60_000, "move-run-folder": 10_000, "start-desktop": 6 * 60_000 };
 export async function doctor(cfg, { io = realIo, log = () => {}, onStop = () => {} } = {}) {
   const s = settings(cfg), t0 = io.now(), hard = s.doctor.timeoutMin * 60_000;
+  if (await busyNotDead(io)) { log("docker engine: doctor not needed: the engine answers a longer probe (busy, not dead)"); return { at: t0, endAt: io.now(), up: true, cause: "busy, not dead", actions: [], forYou: "", error: null, skipped: true }; }
   // The answer gets what is left after the longest possible quit-and-start and a final check.
   const answer = await io.ask(s.doctor.command, brief(io.evidence()), Math.max(60_000, hard - ACT_MS["stop-desktop"] - ACT_MS["start-desktop"] - 2 * 60_000));
   const plan = answer.ok ? parseAnswer(answer.out) : null;
@@ -223,8 +230,9 @@ export async function doctor(cfg, { io = realIo, log = () => {}, onStop = () => 
   let stopped = false, up = false;
   for (const a of plan?.actions ?? []) {
     const mustStart = a === "start-desktop" && stopped; // never leave Docker quit
-    const reserve = (stopped || a === "stop-desktop") && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0;
+    const reserve = ((stopped || a === "stop-desktop") && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0) + (a === "stop-desktop" && !stopped ? 120_000 : 0); // + the busy probe before a stop
     if (!mustStart && io.now() - t0 + ACT_MS[a] + reserve > hard - 60_000) { done.push(`${a}: skipped, out of time`); continue; }
+    if (a === "stop-desktop" && !stopped && (await busyNotDead(io))) { done.push(`${a}: skipped, the engine answers now`); up = true; break; }
     if (a === "stop-desktop") { onStop(); stopped = true; }
     const r = await act(a, io, log);
     done.push(`${a}: ${r}`);
@@ -264,6 +272,7 @@ export async function tick(cfg, { io = realIo, log = () => {}, now = Date.now(),
     beat.unref?.();
     try {
       if (action === "start") log(`docker engine: try ${rec.tries}: ${await act("start-desktop", io, log)}`);
+      if (action === "revive" && (rec.busySkips ?? 0) < MAX_BUSY_SKIPS && (await busyNotDead(io))) { const s2 = readState(file); s2.recovery = { ...s2.recovery, tries: Math.max(0, (s2.recovery?.tries ?? 1) - 1), busySkips: (s2.recovery?.busySkips ?? 0) + 1 }; s2.stops = (s2.stops ?? []).filter((x) => x.at !== now); writeState(s2, file); log("docker engine: busy, not dead (it answered given 2 minutes): not quit, not counted"); return { action: "busy", status: st.status }; }
       if (action === "revive") { const steps = []; for (const a of ["stop-desktop", "move-run-folder", "start-desktop"]) steps.push(await act(a, io, log)); log(`docker engine: try ${rec.tries}: ${steps.join("; ")}`); }
       if (action === "doctor") { log("docker engine: two tries failed: the doctor looks"); const r = await doctor(cfg, { io, log, onStop: () => { const s2 = readState(file); noteStop(s2, "docker-engine doctor", "the doctor chose to quit Docker Desktop", io.now()); writeState(s2, file); } }); const after = readState(file); after.doctor = r; writeState(after, file); }
     } finally { clearInterval(beat); }

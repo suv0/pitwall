@@ -77,7 +77,7 @@ function fakeIo({ upAt = Infinity, desktop = true, answer = '{"cause":"c","actio
   let clock = T0; const did = [];
   const io = {
     now: () => clock, sleep: async (ms) => { clock += ms; },
-    docker: async (args) => { if (args[0] === "info") return { ok: clock >= upAt, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; },
+    docker: async (args) => { if (args[0] === "info" || args[0] === "version") return { ok: clock >= upAt, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; },
     desktopStatus: async () => (desktop ? "running" : "stopped"), moveRunFolder: () => { did.push("move"); return "moved"; }, logText: () => logs,
     ask: async (cmd, prompt) => { did.push(`ask ${cmd[0]}`); return { ok: true, out: answer }; }, evidence: () => "ev",
   };
@@ -158,4 +158,25 @@ test("the doctor command is killed at its time limit, and a doctor that ignores 
   const big = await runAsk([process.execPath, "-e", "process.stdout.write('y'.repeat(300000))"], "", 5000);
   assert.equal(big.out.length, 300000, "all output read before resolving");
   assert.equal((await runAsk(["pitwall-no-such-doctor-cmd"], "x", 2000)).ok, false);
+});
+
+test("a busy engine (it answers a longer probe) is never quit: not by a try, not by the doctor", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pw-busy-")), file = join(dir, "s.json");
+  try {
+    const { io, did, tickAt } = fakeIo();
+    // Busy: the 20-second check misses, the same check given 2 minutes answers.
+    io.docker = async (args, timeout) => { if (args[0] === "info") return { ok: timeout >= 120_000, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; };
+    const cfg = { dockerEngine: { on: true, doctor: { on: true, command: ["x"] } } };
+    await tick(cfg, { io, now: T0, file });
+    tickAt(T0 + REVIVE_AFTER_MS); const r = await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS, file });
+    assert.equal(r.action, "busy"); assert.deepEqual(did, []); assert.equal(readState(file).recovery.tries, 0);
+    assert.equal(readState(file).stops?.length ?? 0, 0, "no stop record for a quit that never happened");
+    assert.ok(readState(file).recovery.downSince <= T0, "the outage keeps its real start");
+    const d = await doctor(cfg, { io });
+    assert.equal(d.skipped, true); assert.deepEqual(did, []);
+    // A half-dead engine that keeps answering the long check still gets its tries after 2 skips.
+    tickAt(T0 + REVIVE_AFTER_MS + TRY_GAP_MS); await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS + TRY_GAP_MS, file });
+    tickAt(T0 + REVIVE_AFTER_MS + 2 * TRY_GAP_MS); const r3 = await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS + 2 * TRY_GAP_MS, file });
+    assert.equal(r3.action, "revive"); assert.ok(did.includes("desktop stop"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
