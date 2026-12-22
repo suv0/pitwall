@@ -28,6 +28,8 @@ jobs:
         run: node core/issue-analysis.selftest.mjs
       - name: Saved-patch repair loop and resume from saved work
         run: node core/prepared-flow.selftest.mjs && node core/resume.selftest.mjs
+      - name: Improvement engine
+        run: node core/improve.selftest.mjs
       - name: GitHub-limit pause selftest
         run: node core/ghlimit.selftest.mjs
       - name: Local efficiency rules and privacy
