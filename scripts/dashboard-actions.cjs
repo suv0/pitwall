@@ -168,6 +168,9 @@ async function check(browser, width) {
   assert.match(await page.innerText("#dSentBox"), /3 did not go through[^]*The disk is full/);
   await page.click('[data-dback="42"]:not([data-again])'); await idle();
   assert.equal(await page.locator('[data-row="42"]').count(), 1);
+  sent = posts.length;
+  await page.click('[data-dback="41"][data-again]'); await idle();
+  assert.deepEqual(posts.slice(sent).filter((x) => x.verb !== "decide-list" && x.verb !== "decide-drop"), [{ verb: "decide", args: ["41", "0", "841"] }]);
   await page.evaluate(() => { clearTimeout(dPoll); dPoll = null; dLocal.clear(); dServer = []; });
   await page.evaluate(() => {
     S.builderDetail.skipped = [21,22,23].map(issue => ({ issue, title: "Example", group: "close", actions: ["close"] }));
@@ -190,6 +193,80 @@ async function check(browser, width) {
   await page.evaluate(() => { S.issueSync.items[0].comment = "Changed"; });
   await choose(true); await idle();
   assert.equal(posts.length, count + 2);
+  await idle();
+  const issueStart = posts.length;
+  reply = () => ({ json: { ok: true, output: "ok" } });
+  await page.evaluate(() => {
+    const r = (issue, group, actions, line = "l") => ({ issue, title: "[FE] Row " + issue, group, actions, line, code: group === "call" ? "needsReview" : "skipped", reason: "skipped: why " + issue + " (skip.json manual)" });
+    skDone.clear();
+    S.builderDetail.skipped = [r(51, "call", ["okay", "tell", "close", "hide"], "Held for your okay. Okay it and the builder picks it up."), r(52, "notcode", ["build", "tell", "close", "hide"]), r(53, "waiting", ["close", "hide"]), r(54, "hidden", ["unhide"]), r(55, "notcode", ["build", "tell", "close", "hide"])];
+    skOpen.waiting = skOpen.notcode = skOpen.hidden = true; skSig = ""; isRepo = "main"; render();
+  });
+  const issuePost = async (click, want, confirm = false) => {
+    const before = posts.length;
+    await click(); if (confirm) await page.click("#cfmYes"); await idle();
+    assert.deepEqual(posts.slice(before).filter((x) => x.verb !== "decide-list"), [want]);
+  };
+  assert.ok(await page.locator("#bldSkipCard").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  assert.match(await page.innerText('[data-row="51"]'), /Waits for your okay/);
+  assert.doesNotMatch(await page.innerText('[data-row="51"]'), /\[FE\]|skip\.json/);
+  await issuePost(() => page.click('[data-row="51"] .isact > [data-sk="okay:51"]'), { verb: "okay", args: ["51"] }, true);
+  await issuePost(() => page.click('[data-row="52"] .isact > [data-sk="build:52"]'), { verb: "build", args: ["52"] });
+  assert.equal(await page.locator('[data-row="53"] .isact > button').count(), 0);
+  await page.click('[data-row="53"] details.skmenu > summary');
+  assert.equal(await page.locator('[data-row="53"] details.skmenu a.btn[href*="/issues/53"]').count(), 1);
+  await issuePost(() => page.click('[data-row="53"] details.skmenu [data-sk="hide:53"]'), { verb: "hide", args: ["53"] });
+  await issuePost(() => page.click('[data-row="54"] .isact > [data-sk="unhide:54"]'), { verb: "unhide", args: ["54"] });
+  assert.ok(await page.evaluate(() => !!S.issuePriority));
+  await page.click('[data-row="55"] details.skmenu > summary');
+  const pkey = await page.locator('[data-row="55"] select[data-pri]').getAttribute("data-pri");
+  await issuePost(() => page.selectOption('[data-row="55"] select[data-pri]', "high"), { verb: "priority", args: [pkey, "high"] });
+  await page.evaluate(() => { priSent.clear(); skSig = ""; render(); });
+  if (!(await page.locator('[data-row="55"] details.skmenu').evaluate((d) => d.open))) await page.click('[data-row="55"] details.skmenu > summary');
+  await page.click('[data-row="55"] details.skmenu [data-sk="tell:55"]');
+  await page.fill('[data-skf="55"] input', "Use the small one");
+  await issuePost(() => page.click('[data-skf="55"] button'), { verb: "tell", args: ["55", "Use the small one"] });
+  await page.evaluate(() => { S.builderDetail.skipped = [56, 57, 58, 59].map((issue) => ({ issue, title: "Done " + issue, group: "close", actions: ["close"], line: "Nothing left." })); skDone.clear(); skSig = ""; render(); });
+  let closeAt = posts.length;
+  await page.click('#bldSkip summary [data-sk="closeall:0"]');
+  await page.fill("#cfmBody", "All done"); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(closeAt), [56, 57, 58, 59].map((n) => ({ verb: "close", args: [String(n), "All done"] })));
+  await page.evaluate(() => { skDone.clear(); S.builderDetail.skipped = [{ issue: 60, title: "Done 60", group: "close", actions: ["close"], line: "Nothing left." }]; skSig = ""; render(); });
+  closeAt = posts.length;
+  await page.click('[data-row="60"] .isact > [data-sk="close:60"]');
+  await page.fill("#cfmBody", "Done here"); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(closeAt), [{ verb: "close", args: ["60", "Done here"] }]);
+  await page.evaluate(() => {
+    S.projects = [{ repo: "example/docs", me: "me", mode: "build", branch: "main", base: "main", prs: [], checkedAt: new Date().toISOString(), assigned: [
+      { n: 7, title: "[FE] Docs line for the menu", author: "me", updated: new Date().toISOString(), hold: "Blocked" },
+      { n: 8, title: "A free one", author: "maya", updated: new Date().toISOString(), hold: null },
+      { n: 9, title: "Held by a label", author: "me", updated: new Date().toISOString(), hold: "Blocked" }] }];
+    if (S.issuePriority) { S.issuePriority.repos = [...(S.issuePriority.repos ?? []), "example/docs"]; S.issuePriority.items = [...(S.issuePriority.items ?? []), { repo: "example/docs", n: 7, priority: "normal", held: "waits for your okay (Needs review)" }]; }
+    skSig = ""; render();
+  });
+  assert.match(await page.locator('#isHead [data-isrepo="main"]').getAttribute("aria-pressed"), /true/);
+  await page.click('#isHead [data-isrepo="example/docs"]');
+  assert.equal(await page.locator('#isHead [data-isrepo="example/docs"]').getAttribute("aria-pressed"), "true");
+  assert.ok(await page.locator("#isOther").isVisible());
+  assert.ok(await page.locator("#bldSkip").isHidden());
+  const docsText = await page.innerText("#isOther");
+  assert.match(docsText, /Waits for your okay[^]*Docs line for the menu/);
+  assert.match(docsText, /The builder can take these/);
+  assert.equal(await page.locator('#isOther a.btn[href="https://github.com/example/docs/issues/7"]').count(), 1);
+  assert.ok(await page.locator("#bldSkipCard").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.click('#isHead [data-isrepo="main"]');
+  assert.ok(await page.locator("#bldSkip").evaluate((e) => !e.hidden));
+  await page.evaluate(() => { location.hash = "#builder/upkeep"; render(); });
+  assert.equal(await page.locator('#projectRows a[data-isrepo="example/docs"]').count(), 1);
+  await page.evaluate(() => { $("projectCard").open = true; });
+  await page.click('#projectRows a[data-isrepo="example/docs"]');
+  assert.equal(await page.locator('#isHead [data-isrepo="example/docs"]').getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => { S.projects[0].error = "GitHub did not answer"; skSig = ""; render(); });
+  assert.ok(await page.locator("#bldSkip").evaluate((e) => !e.hidden));
+  await page.evaluate(() => { delete S.projects[0].error; skSig = ""; render(); });
+  assert.ok(await page.locator("#isOther").evaluate((e) => !e.hidden));
+  assert.equal(await page.evaluate(() => typeof briefRow === "function" && decisionRow.length === 2), true);
+  posts.splice(issueStart);
   await page.evaluate(() => { offline = true; });
   await dispatch("do", stop);
   assert.equal(await dialog.isVisible(), false);
