@@ -252,6 +252,9 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   const st={prs:{"org/any#1":{...capped,hard:H}}},rr=await run({...base,...cr},{},st);
   assert.deepEqual(rr.log,["claim","fix"]);
   const s1=st.prs["org/any#1"];assert.equal(s1.fixes.length,3,"not a fix round");assert.equal(s1.baseTried,H);assert.equal(st.job.baseOnly,true);assert.equal(st.job.spoken,0);
-  finish(st,{outcome:"fixed",note:"merged main"},T);assert.equal(s1.handled,undefined,"review points stay unanswered");
+  s1.retry="earlier";s1.waitsOn="person";
+  const fin=finish(st,{outcome:"fixed",note:"merged main",decisions:[{point:"New question"}]},T,{cards:true});
+  assert.equal(s1.handled,undefined,"review points stay unanswered");assert.equal(s1.retry,"earlier");assert.equal(s1.waitsOn,"person");
+  assert.deepEqual(fin.decisions,[]);assert.equal(s1.cards,undefined,"no cards from a merge-only job");assert.equal(st.job,undefined);
 }
 console.log("Repository PR lane checks passed");

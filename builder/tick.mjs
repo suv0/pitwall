@@ -596,7 +596,7 @@ function prNeeds(n, p) {
   p.red = failing ? bad.map((c) => c.name) : [];
   // A person's review on this commit after the last round, and a fix that did not finish (stopped, failed, time cap)
   // while that person's ask still stands: it is tried again after a back-off, caps.unfinishedFixRetries24h a day.
-  const ask = freshAsk({ reviews: pr.reviews ?? [], head, rounds: state.rounds[n] ?? [], isOther: others, isHuman: human });
+  const ask = freshAsk({ reviews: pr.reviews ?? [], head, rounds: state.rounds[n] ?? [], isOther: others, isHuman: human, handledAt: p.handledAt });
   const askStands = openThreads.length > 0 || (pr.reviewDecision === "CHANGES_REQUESTED" && (pr.reviews ?? []).some((r) => r.state === "CHANGES_REQUESTED" && r.commit?.oid === head && others(r.author)));
   const retries = cfg.caps.unfinishedFixRetries24h ?? 2;
   const again = !why.length && retries > 0 ? retryFailedFix({ p, head, askStands, triedOut: outOfTries(p, fixKey), perDay: retries }) : null;

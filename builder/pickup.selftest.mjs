@@ -25,6 +25,8 @@ const at = (s) => Date.parse(s);
   assert.equal(freshAsk({ reviews: [rv(ME, "COMMENTED", "2026-12-22T12:00:00Z", head, "x")], head, rounds, isOther: others, isHuman: human }), null);
   assert.equal(freshAsk({ reviews: [rv("bob", "APPROVED", "2026-12-22T12:00:00Z", head)], head, rounds, isOther: others, isHuman: human }), null);
   assert.equal(freshAsk({ reviews: [rv("robo[bot]", "COMMENTED", "2026-12-22T12:00:00Z", head, "x")], head, rounds, isOther: others, isHuman: human }), null);
+  // a review a job already dealt with (handledAt after it) is not fresh, even when that job took no round
+  assert.equal(freshAsk({ reviews, head, rounds, isOther: others, isHuman: human, handledAt: "2026-12-22T12:00:00Z" }), null);
   // under the cap nothing changes
   assert.equal(capLift({ rounds: rounds.slice(-2), ask: null, cap: 3, ceiling: 8, now }).capped, false);
 }
@@ -43,6 +45,9 @@ const at = (s) => Date.parse(s);
   assert.equal(retryFailedFix({ p, head, askStands: true, triedOut: true, now: at("2026-12-22T16:30:00Z") }), null);
   assert.equal(retryFailedFix({ p: { ...p, held: "waits for docs" }, head, askStands: true, triedOut: false, now: at("2026-12-22T16:30:00Z") }), null);
   assert.equal(retryFailedFix({ p, head: "newer", askStands: true, triedOut: false, now: at("2026-12-22T16:30:00Z") }), null);
+  // a state that never recorded tries.lastAt falls back to the job's end time, so the back-off still holds
+  const noLast = { ...p, tries: { n: 1 }, jobEndedAt: "2026-12-22T16:20:00Z" };
+  assert.ok(retryFailedFix({ p: noLast, head, askStands: true, triedOut: false, now: at("2026-12-22T16:30:00Z") }).waitUntil);
   // the daily limit: two retries in 24 h, then it waits for something new
   const two = { ...p, fixRetries: [{ at: "2026-12-22T10:00:00Z" }, { at: "2026-12-22T12:00:00Z" }] };
   assert.equal(retryFailedFix({ p: two, head, askStands: true, triedOut: false, now: at("2026-12-22T16:30:00Z") }), null);
@@ -52,13 +57,12 @@ const at = (s) => Date.parse(s);
   assert.equal(retryFailedFix({ p: one, head, askStands: true, triedOut: false, now: at("2026-12-22T17:11:00Z") }).retry, true);
 }
 
-// fixEnd written from now on: a stop of the whole builder is retried, a stop aimed at this PR is not, a job that
-// asked for a person is not, a finished fix is not.
+// fixEnd written from now on: a stop of the whole builder is retried, a job that asked for a person is not, a finished
+// fix is not.
 {
   const head = "abc", base = { triesKey: `fix:${head}`, tries: { n: 1, lastAt: "2026-12-22T10:00:00Z" } }, now = at("2026-12-22T16:30:00Z");
   const end = (x) => ({ ...base, fixEnd: { head, ok: false, at: "2026-12-22T10:00:00Z", ...x } });
   assert.match(retryFailedFix({ p: end({ stopped: true }), head, askStands: true, triedOut: false, now }).why, /stopped from the panel/);
-  assert.equal(retryFailedFix({ p: end({ stopped: true, stoppedByHand: true }), head, askStands: true, triedOut: false, now }), null);
   assert.equal(retryFailedFix({ p: end({ needsPerson: true }), head, askStands: true, triedOut: false, now }), null);
   assert.equal(retryFailedFix({ p: end({ ok: true }), head, askStands: true, triedOut: false, now }), null);
   assert.match(retryFailedFix({ p: end({ reason: "time cap, nothing pushed" }), head, askStands: true, triedOut: false, now }).why, /time cap/);

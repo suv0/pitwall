@@ -100,7 +100,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `caps.triesPerHead` | Tries per PR head (and per issue update) before it waits for something new. Default 2. |
 | `caps.fixRoundsPer24h` | Fix rounds per PR in 24 hours. Default 3. |
 | `caps.fixRoundsCeiling24h` | A person's review on the newest commit, given after the last round, earns a round even past `fixRoundsPer24h`; past this many rounds in a day even those wait for you. Default 8. |
-| `caps.unfinishedFixRetries24h` | A fix that was stopped, failed or ran out of time while a person's change request or thread still stands on that commit is tried again after 30, 60, then 120 minutes, at most this many times a day. A job that asked for a person is not retried. 0 turns it off. Default 2. |
+| `caps.unfinishedFixRetries24h` | A fix that was stopped, failed or ran out of time while a person's change request or thread still stands on that commit is tried again after 30, 60, then 120 minutes, at most this many times a day, and never past `caps.triesPerHead` failed tries on one commit. A job that asked for a person is not retried. 0 turns it off. Default 2. |
 | `caps.startsPer24h` | Job starts in 24 hours. Default 20. |
 | `caps.jobMinutes` | Time cap per job kind. A job past it is stopped. |
 | `caps.quietDeadMinutes` | A running job with no heartbeat for this many minutes is ended and counted as failed. Default 10. |

@@ -215,6 +215,12 @@ export function finish(state,result,now=Date.now(),{cards=false}={}){
     delete state.job;
     return {key:job.key,ok,apply:job.apply,try:job.try,commit:ok?commit:null,head:job.head,runDir:job.runDir,decisions:[],note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
   }
+  if(job.baseOnly){
+    // A merge-only job only took the base in: the review points, the retry it earned and the decisions stay as they were.
+    s.note=String(result?.note??"The merge-only job ended without a result.").replace(/\s+/g," ").slice(0,300);
+    delete state.job;
+    return {key:job.key,ok:["fixed","nothing to do"].includes(result?.outcome),decisions:[],note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
+  }
   const ok=["fixed","nothing to do"].includes(result?.outcome);
   s.note=String(result?.note??"The fix job ended without a result.").replace(/\s+/g," ").slice(0,300);
   s.waitsOn=result?.alert?"you":ok?"person":"you";
