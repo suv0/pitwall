@@ -622,6 +622,22 @@ An optional plain-text `prs[].nextAction` describes queued or running work on th
 
 A starter brain with the legacy route table can pass the table to `route(job, { results })` (or set `resultsFile` in the route config): the job then runs on the cheapest model between `floor` and its first model whose results are as good, `critical` and `noStepDown` sizes keep their model, and the result carries `modelData`. `dataPick: false` turns it off.
 
+### Improvement engine (optional)
+
+`improve` fills "Making the work faster" in Settings, Who does the work. Without it nothing shows. A brain builds it with `core/improve.mjs`: `measure(logs)` and `stackPhases(lines)` for where the time goes, a trial such as `npxTrial` that proves the same result, `decide(trial)`, and `applyDefault` / `revert` for the defaults it keeps. Ideas from a model are shown only; installs and anything not proven equal are questions for the owner.
+
+```json
+"improve": {
+  "at": "2026-12-22T23:09:04Z",
+  "cost": { "total": { "calls": 1, "usd": 0, "seconds": 76 } },
+  "steps": [{ "family": "npx tsc", "n": 132, "sec": 9300, "err": 4, "minutes": 155 }],
+  "trials": [{ "step": "npx tsc", "ok": true, "same": true, "oldMs": 5121, "newMs": 332 }],
+  "defaults": [{ "id": "npx-tsc", "on": true, "step": "npx tsc", "use": "the tool's own binary", "why": "same program, 5.1 s -> 0.3 s", "evidence": { "weekRuns": 132 } }],
+  "models": [{ "tier": "strong", "from": "model-6.1", "to": "model-6.2" }],
+  "suggestions": [{ "step": "sleep", "minutes": 297, "ideas": [{ "use": "...", "question": false, "why_question": "" }] }]
+}
+```
+
 ### What the page says when work stops (Truth pass, 14 Dec)
 
 All optional; without them the page keeps its older wording.

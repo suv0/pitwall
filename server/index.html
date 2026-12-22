@@ -959,7 +959,7 @@ a.qh{width:24px;height:24px}
       <div class="tabp" data-tab="changed" data-label="You changed"><div id="setChanged"></div></div>
       <div class="tabp" data-tab="who" data-label="Who does the work" id="tpWho">
       <div class="card sgrp" id="whoCard" data-sec="who"><div class="gh"><span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.9"/></svg></span><h2>Who does the work</h2><span class="note gsum" id="whoSum"></span></div>
-        <div id="providerSettings" hidden></div><div id="whoLimits"></div><div id="whoModels"></div></div></div>
+        <div id="providerSettings" hidden></div><div id="whoLimits"></div><div id="whoModels"></div><div id="whoImprove"></div></div></div>
       <div id="rules" style="display:flex;flex-direction:column;gap:20px"></div>
       <div class="tabp" data-tab="panel" data-label="This panel" id="tpPanel">
       <div class="card"><div class="sh"><h2>This panel</h2><span class="note">where it runs, its colours and its version</span></div>
@@ -2908,9 +2908,25 @@ function modelResultsHtml(m) {
     + `<details class="more" data-review-key="who:models"><summary>Every model's numbers</summary>${m.rows.filter((r) => list(r?.models).length).map((r) => `<div class="small"><b>${work(r)}</b>: ${nums(r)}</div>`).join("")}</details>`
     + ask(m.questions, "Cheaper, if you allow it") + ask(m.better, "Better, at more cost");
 }
+// Improvement engine (brain field improve): per kind of step, what it costs, the faster ways it proved and now uses
+// (with the measured times), newer model versions it moved to, and ideas that wait for the owner. Read only.
+function improveHtml(m) {
+  if (!m || typeof m !== "object" || !m.at) return "";
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : null);
+  const sec = (ms) => (num(ms) == null ? "-" : `${(num(ms) / 1000).toFixed(1)} s`);
+  const used = list(m.defaults).filter((d) => d?.on);
+  const cost = m.cost?.total ?? {};
+  return `<div class="ssec">Making the work faster</div><div class="small dim">Checked ${esc(String(m.at).slice(0, 16).replace("T", " "))}. It measures every step of the jobs, tries a faster way only where a test proves the same result, and makes the winner the default. Running cost so far: ${plural(num(cost.calls) ?? 0, "model call")}${num(cost.usd) ? `, about $${num(cost.usd).toFixed(2)}` : ""}${num(cost.seconds) != null ? `, ${Math.round(num(cost.seconds) / 60)} min of checks` : ""}.</div>`
+    + (used.length ? used.map((d) => `<div class="set"><div>${esc(d.step)} now uses ${esc(d.use)}<div class="sub">${esc(d.why ?? "")}${d.evidence?.weekRuns ? `, ${esc(String(d.evidence.weekRuns))} runs a week` : ""}</div></div><b>In use</b></div>`).join("") : `<div class="small dim">No faster way proven yet.</div>`)
+    + list(m.models).filter((c) => c?.to).map((c) => `<div class="set"><div>Newer model: ${esc(c.to)}<div class="sub">Goes before ${esc(c.from)} (${esc(c.tier)}), which stays as the fallback</div></div><b>In use</b></div>`).join("")
+    + (list(m.suggestions).some((x) => list(x?.ideas).length) ? `<div class="ssec">Ideas, not used yet</div>` + list(m.suggestions).filter((x) => list(x?.ideas).length).map((x) => `<div class="set"><div>${esc(x.step)} (${esc(String(x.minutes ?? "?"))} min a week)<div class="sub">${list(x.ideas).map((i) => `${esc(i.use)}${i.question ? ` <i>(${esc(i.why_question || "your call")})</i>` : ""}`).join("<br>")}</div></div></div>`).join("") : "")
+    + (list(m.steps).length ? `<details class="more" data-review-key="who:improve"><summary>Where the time goes</summary>${list(m.steps).slice(0, 8).map((x) => `<div class="small"><b>${esc(x.family)}</b>: ${plural(num(x.n) ?? 0, "run")}, ${esc(String(x.minutes ?? Math.round((num(x.sec) ?? 0) / 60)))} min${num(x.err) ? `, ${plural(num(x.err), "error")}` : ""}</div>`).join("")}${list(m.trials).filter((t) => t?.ok).map((t) => `<div class="small">Tried ${esc(t.step)}: ${sec(t.oldMs)} -> ${sec(t.newMs)}, ${t.same ? "same result" : "different result"}</div>`).join("")}</details>` : "");
+}
 function settings() {
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#whoLimits")) return;
   try { V("whoModels").html = modelResultsHtml(S.modelResults); } catch { V("whoModels").html = ""; }
+  try { V("whoImprove").html = improveHtml(S.improve); } catch { V("whoImprove").html = ""; }
   // With role routing the limits sit under each role (providerRoutingView); an older brain gets them here, by role.
   V("whoLimits").html = S.providerRouting?.roles ? "" : Object.entries(ROLE_LIMITS).map(([role, list]) => `<div class="ssec">${PROVIDER_ROLES[role][0]}</div>` + list.filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("")).join("")
     + (!S.providerRouting?.roles && routingExamples ? `<details class="more" data-review-key="who:examples"><summary>Which model each task gets</summary>${routingExamples}</details>` : "");
