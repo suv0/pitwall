@@ -76,6 +76,8 @@ jobs:
         run: node --test core/base-health.selftest.mjs core/build-work-selection.selftest.mjs core/pr-readiness.selftest.mjs server/follow-up.selftest.mjs
       - name: Docker port proxy
         run: node --test core/docker-ports.selftest.mjs
+      - name: Docker engine recovery
+        run: node --test core/docker-engine.selftest.mjs
       - name: PC cleanup
         run: node core/proc-cleanup.selftest.mjs
       - name: Provider dashboard and server refusals
