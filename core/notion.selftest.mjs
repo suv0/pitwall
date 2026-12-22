@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { settings, index, releaseFor, nextCalendarDay, proposals, gate, confirmWrite, mergeCards, needCards, skip, issueLinks, pageId, refusedKey, jobContext, wouldTag } from "./notion.mjs";
-import { parseStream, runArgs, WRITE_TOOLS, persisted } from "./notion-call.mjs";
+import { parseStream, runArgs, WRITE_TOOLS, persisted, pageText, readPages } from "./notion-call.mjs";
 import { demoRows, demoConfig, demoIds, ME } from "../server/notion-demo.mjs";
 import { makeNotion } from "../server/notion.mjs";
 
@@ -50,6 +50,10 @@ t("around the 1st and 15th: release day counts until it is marked shipped", () =
   assert.equal(rel("2027-01-02", { status: "In review" }, shipped), "15 January");
   assert.equal(rel("2027-01-16", { status: "In review" }), null); // no row for 1 February yet: nothing to tag
   assert.match(releaseFor({ today: "2027-01-16", releases: table, item: { status: "In review" }, cfg }).why, /2027-02-01/);
+});
+t("work live before the table's first row gets no guessed release", () => {
+  assert.equal(rel("2026-12-22", { status: "Done", doneAt: "2026-11-10" }), null);
+  assert.match(releaseFor({ today: "2026-12-22", releases: table, item: { status: "Done", doneAt: "2026-11-10" }, cfg }).why, /2026-11-15/);
 });
 t("a frozen release takes nothing new", () => {
   const fr = table.map((r) => (r.date === "2027-01-01" ? { ...r, status: "Frozen" } : r));
@@ -110,6 +114,16 @@ t("search first: link an existing request instead of adding one; a linked issue 
   const nw = cards.find((c) => c.payload.issue?.key.endsWith("#418"));
   assert.equal(nw.kind, "new"); assert.equal(nw.payload.request.type, "Existing issue"); assert.equal(nw.payload.request.assignee, ME);
   assert.ok(!cards.some((c) => c.payload.issue?.key.endsWith("#412")));
+});
+t("no request card while a request page is unread: it may already link the issue", () => {
+  const unread = index({ ...rows, bodies: { ...pages, [id(21)]: undefined } }, cfg);
+  assert.ok(!proposals({ idx: unread, newIssues, today: "2026-12-22", cfg }).some((c) => c.payload.issue));
+});
+t("a skipped card comes back only when its words change", () => {
+  const st = mergeCards({}, cards, 0); skip(st, cards[0].key);
+  assert.equal(mergeCards(st, cards, 1).cards[cards[0].key].status, "skipped");
+  const changed = [{ ...cards[0], hash: "ffffffffffff" }];
+  assert.equal(mergeCards(st, changed, 2).cards[cards[0].key].status, "open");
 });
 t("release tags only on the owner's own rows that have none", () => {
   const tags = cards.filter((c) => c.kind === "tag");
@@ -187,6 +201,18 @@ t("a large answer saved by the agent is read from its own tool-results file, and
   assert.equal(persisted(saved, (f) => "rows from " + f), "rows from C:\\u\\p\\tool-results\\toolu_01Ab.txt");
   assert.equal(persisted("<persisted-output> saved to: C:\\Users\\x\\.ssh\\id_rsa ", () => "secret"), "<persisted-output> saved to: C:\\Users\\x\\.ssh\\id_rsa ");
 });
+t("a deleted page is gone; a failed read is tried again", () => {
+  const del = { name: "f", text: JSON.stringify({ text: '<page url="x" deleted><properties>{}</properties><blank-page>x</blank-page></page>' }) };
+  assert.equal(pageText(del).gone, true);
+  assert.equal(pageText({ error: true, text: "Could not find page with ID x" }).gone, true);
+  assert.equal(pageText({ error: true, text: "rate limited, try later" }), null);
+  assert.equal(pageText({ text: "{}" }), null);
+});
+await (async () => {
+  const bad = (c, a) => ({ code: 0, out: stream([{ name: "mcp__claude_ai_Slack__slack_send_message", input: {}, content: "sent" }, { name: cfg.toolPrefix + "fetch", input: { id: id(20) }, content: JSON.stringify({ text: "<page url=\"x\"><content>t</content></page>" }) }]) });
+  const r = await readPages(cfg, [id(20)], async (c, a, p) => bad(c, a));
+  assert.equal(r.ok, false); assert.match(r.why, /may not use/); n++;
+})();
 t("job context: the linked page text, marked as data", () => {
   const cache = { byIssue: idx.byIssue, pages };
   const ctx = jobContext(cache, "octo-org/storefront#433");
@@ -217,7 +243,7 @@ await (async () => {
   const before = runs.length;
   assert.equal((await nt.act("notion-confirm", [card.actions[0].args[0], "000000000000"])).body.ok, false);
   assert.equal(runs.length, before, "a wrong hash starts no run at all");
-  const r = await nt.act("notion-confirm", card.actions[0].args);
+  const r = await nt.act("notion-confirm", [card.actions[0].args.join(",")]); // the way the page sends it
   assert.equal(r.body.ok, true, r.body.output);
   assert.ok(runs.slice(before).some((x) => x.allow.includes("update-page")));
   assert.equal(nt.needs().length, 0);

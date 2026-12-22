@@ -322,7 +322,7 @@ function startJob(p) {
   const tip = hint(repo, "review");
   header += tip;
   // The Notion page of an issue this PR names (title or body), from the panel's Notion read: data in the prompt, not a connector.
-  header += notionFor(repo, [...`${pr.title ?? ""} ${pr.body ?? ""}`.matchAll(/(?:#|\/issues\/)(\d{1,7})\b/g)].map((m) => m[1]).filter((x) => +x !== +pr.number));
+  header += notionFor(repo, [...`${pr.title ?? ""} ${pr.body ?? ""}`.matchAll(new RegExp(`(?:(?:^|[^\\w/.-])#|github\\.com/${String(repo).replace(/[.]/g, "\\.")}/issues/)(\\d{1,7})\\b`, "gi"))].map((m) => m[1]).filter((x) => +x !== +pr.number));
   const prompt = assemble(fixed, header);
   writeFileSync(`${runDir}/prompt.md`, prompt.text);
   if (p.codex.use) writeFileSync(`${runDir}/codex-prompt.md`, assemble(readFixed("second-look.md"), header).text);

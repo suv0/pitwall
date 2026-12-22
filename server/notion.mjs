@@ -12,7 +12,7 @@ import { readViews, readPages, writeRun, spawnRun } from "../core/notion-call.mj
 export const FILE = "notion.json";
 const read = (f, d) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 const short = (k) => String(k).replace(/^[^/#]*\//, ""); // "owner/repo#12" -> "repo#12": the page's own key
-const dayIn = (tz) => new Date(Date.now() + (Number(tz) || 0) * 3600_000).toISOString().slice(0, 10);
+const dayIn = (tz, at) => new Date(at + (Number(tz) || 0) * 3600_000).toISOString().slice(0, 10);
 export const realGh = (args) => new Promise((ok) => execFile("gh", args, { windowsHide: true, timeout: 60_000, maxBuffer: 8e6 }, (e, out) => ok(e ? null : out)));
 
 export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh = realGh, getState = () => ({}), log = () => {}, now = () => Date.now() }) {
@@ -20,7 +20,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
   let store = read(file, {}), busy = false;
   const save = () => { if (demo) return; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); } catch (e) { log(`notion: save failed: ${e.message}`); } };
   const me = ownerId(cfg);
-  const today = () => dayIn(tz);
+  const today = () => dayIn(tz, now());
   const dues = () => Object.fromEntries((getState()?.issuePriority?.items ?? []).filter((i) => i?.due).map((i) => [`${String(i.repo ?? getState()?.issuePriority?.repo ?? "").toLowerCase()}#${+i.n}`, i.due]));
 
   async function facts(idx) {
@@ -110,7 +110,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
     const prs = {};
     for (const p of state?.prs ?? []) {
       const repo = (p.repo ?? p.url?.match(/github\.com\/([^/]+\/[^/]+)\//)?.[1] ?? "").toLowerCase(), rs = repo.split("/").pop();
-      const refs = [...issueLinks(`${p.title ?? ""} ${p.body ?? ""}`).map(short), ...[...String(p.title ?? "").matchAll(/#(\d{1,7})\b/g)].map((m) => `${rs}#${+m[1]}`)].filter((k) => k !== `${rs}#${+p.n}` && issues[k]);
+      const refs = [...issueLinks(`${p.title ?? ""} ${p.body ?? ""}`).map(short), ...[...String(p.title ?? "").matchAll(/(?:^|[^\w/.-])#(\d{1,7})\b/g)].map((m) => `${rs}#${+m[1]}`)].filter((k) => k !== `${rs}#${+p.n}` && issues[k]);
       if (refs[0]) prs[`${rs}#${+p.n}`] = refs[0];
     }
     const next = (store.releases ?? []).find((r) => r.date >= (store.today ?? today()) && r.status !== cfg.values.shipped) ?? null;
@@ -119,7 +119,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
   }
   async function act(verb, args) {
     if (!cfg.on) return { code: 400, body: { ok: false, output: "Notion is off in the local config." } };
-    const [key, h] = (args ?? []).map(String);
+    const [key, h] = (args ?? []).flatMap((a) => String(a).split(",")).slice(0, 2); // the page sends a card button's arguments joined by commas
     if (!/^[0-9a-f]{12}$/.test(key ?? "")) return { code: 400, body: { ok: false, output: "Unknown card." } };
     if (verb === "notion-skip") { const r = skip(store, key); save(); return { code: r.ok ? 200 : 409, body: r }; }
     if (verb !== "notion-confirm" || !/^[0-9a-f]{12}$/.test(h ?? "")) return { code: 400, body: { ok: false, output: "not allowed" } };

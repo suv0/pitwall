@@ -120,9 +120,10 @@ export function releaseFor({ today, releases = [], item = {}, cfg = settings({})
   const cal = nextCalendarDay(today);
   const s = String(item.status ?? ""), done = has(V.done, s), review = has(V.review, s), progress = has(V.progress, s);
   const doneAt = day(item.doneAt);
-  if (done && doneAt) {
-    const sh = R.find((r) => r.date >= doneAt && shipped(r));
+  if (done && doneAt) { // the release it shipped in is the first 1st or 15th on or after the day it was done
+    const at = nextCalendarDay(doneAt), sh = R.find((r) => r.date === at && shipped(r));
     if (sh) return { release: sh, why: `Live: done ${doneAt}, shipped in ${sh.name}.` };
+    if (R.some((r) => shipped(r) && r.date >= at)) return { release: null, why: `Live since the ${at} release, which has no shipped row in the release table.` };
   }
   if (!done && !review && !progress) return { release: null, why: "Not started, so it is in no release yet." };
   if (done && !doneAt) return { release: null, why: "Done, but when it was done is not known, so the release it shipped in is not known." };
@@ -143,7 +144,8 @@ const card = (kind, target, payload, will, why) => { const key = hash({ kind, ta
 // facts: { <issue key>: { doneAt, due } } from GitHub and the panel's deadlines.
 export function proposals({ idx, newIssues = [], today, facts = {}, cfg }) {
   const out = [], me = ownerId(cfg), F = cfg.fields;
-  for (const i of newIssues) {
+  // A request page not read yet may already link the issue: no request card until every page has been read once.
+  for (const i of idx.unread ? [] : newIssues) {
     if (!i?.key || idx.byIssue[i.key]) continue; // already in Notion: nothing to add
     if (cfg.repos.length && !cfg.repos.includes(i.key.split("#")[0])) continue;
     const cand = idx.requests.filter((q) => !q.gone && q.read && !q.issues.length).map((q) => ({ q, s: similar(q.title, i.title) })).filter((x) => x.s >= 0.6).sort((a, b) => b.s - a.s)[0]?.q;
@@ -206,7 +208,7 @@ export async function confirmWrite(store, key, how, cfg, { verify, write, now = 
 // New proposals join the store; one the owner skipped stays skipped while its words are the same.
 export function mergeCards(store, fresh, now = Date.now()) {
   const cards = store.cards ?? {}, live = new Set(fresh.map((c) => c.key));
-  for (const c of fresh) { const was = cards[c.key]; if (!was || (was.hash !== c.hash && ["open", "dropped"].includes(was.status))) cards[c.key] = { ...c, status: "open", at: new Date(now).toISOString() }; }
+  for (const c of fresh) { const was = cards[c.key]; if (!was || (was.hash !== c.hash && ["open", "dropped", "skipped"].includes(was.status))) cards[c.key] = { ...c, status: "open", at: new Date(now).toISOString() }; }
   for (const [k, c] of Object.entries(cards)) if (!live.has(k) && c.status === "open") c.status = "dropped";
   return { ...store, cards };
 }

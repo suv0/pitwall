@@ -17,8 +17,11 @@ function findOnWindows(cmd) {
   return cmd;
 }
 // The command line of one run. allow: the Notion tools this run may use; every write tool not allowed is refused.
-export function runArgs(cfg, allow) {
-  const p = cfg.toolPrefix, deny = WRITE_TOOLS.filter((t) => !allow.includes(t)).map((t) => p + t);
+// known: every tool the agent listed at its start (toolList), so each connector tool that is not allowed is refused too.
+let KNOWN = [];
+export function runArgs(cfg, allow, known = KNOWN) {
+  const p = cfg.toolPrefix, ok = new Set(allow.map((t) => p + t));
+  const deny = [...new Set([...WRITE_TOOLS.map((t) => p + t), ...known.filter((t) => /^mcp__/.test(t))])].filter((t) => !ok.has(t));
   return ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--model", String(cfg.model || "haiku"), "--allowedTools", allow.map((t) => p + t).join(","),
     "--disallowedTools", ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", ...deny].join(","), "--settings", JSON.stringify({ disableAllHooks: true })];
 }
@@ -62,6 +65,15 @@ export function spawnRun(cfg, args, prompt, { timeoutMs } = {}) {
     child.stdin.on("error", () => {}); child.stdin.end(prompt);
   });
 }
+// Any connector tool used outside this run's own list fails the whole run, whatever it returned.
+const strayCall = (p, cfg, allow) => { const ok = new Set(allow.map((t) => cfg.toolPrefix + t)); const bad = p.calls.find((c) => /^mcp__/.test(c.name) && !ok.has(c.name)); return bad ? `The Notion run used a tool it may not use (${bad.name}); nothing from it is kept.` : null; };
+// One short run with no tools at all, to learn which connector tools the account has; kept for the server's life.
+export async function toolList(cfg, run = spawnRun) {
+  if (KNOWN.length) return KNOWN;
+  const r = await run(cfg, ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--model", String(cfg.model || "haiku"), "--tools", "", "--settings", JSON.stringify({ disableAllHooks: true })], "Reply OK.");
+  for (const line of String(r.out ?? "").split(/\r?\n/)) { try { const o = JSON.parse(line); if (o.type === "system" && o.subtype === "init") KNOWN = (o.tools ?? []).filter((t) => /^mcp__/.test(t)); } catch {} }
+  return KNOWN;
+}
 const notConnected = (p) => p.notion && (p.notion.status !== "connected" || !p.notion.tools)
   ? `The account Pitwall uses for Notion has no working Notion connection (${p.notion.status}). Connect Notion on that account in claude.ai, or set notion.configDir to an account that has it.` : null;
 
@@ -71,8 +83,9 @@ export async function readViews(cfg, run = spawnRun) {
   const prompt = `Read-only task. Use only the tool ${tool}. For each view below call it with {"data":{"mode":"view","view_url":"<view>","page_size":100}}. ` +
     `While a result has "has_more": true, call it again with the same arguments plus "start_cursor": <its next_cursor>. If a result was saved to a file, search that file only for "has_more" and "next_cursor". Do nothing else and do not summarise. Reply DONE at the end.\n` +
     Object.values(V).map((v, i) => `${i + 1}. ${v}`).join("\n");
+  await toolList(cfg, run);
   const r = await run(cfg, runArgs(cfg, ["query-data-sources"]), prompt);
-  const p = parseStream(r.out), nc = notConnected(p); if (nc) return { ok: false, why: nc };
+  const p = parseStream(r.out), nc = notConnected(p) ?? strayCall(p, cfg, ["query-data-sources"]); if (nc) return { ok: false, why: nc };
   const rows = { releases: [], plan: [], requests: [] }, seen = new Set(), pages = { releases: 0, plan: 0, requests: 0 };
   for (const c of p.calls) {
     if (c.name !== tool || c.error) continue;
@@ -86,10 +99,13 @@ export async function readViews(cfg, run = spawnRun) {
   return { ok: true, rows, cost: p.result?.cost ?? null };
 }
 // The page text between <content> tags; a page Notion cannot give (deleted, in the trash, no access) is gone.
+// A failed read that is not a plain "not found" is no answer (null): it is tried again on the next pass.
 export function pageText(c) {
-  if (!c || c.error) return { gone: true, text: "" };
+  if (!c) return null;
+  if (c.error) return /not found|could not find|does not exist|object_not_found|404|deleted|trash/i.test(c.text) ? { gone: true, text: "" } : null;
   const d = json(c.text), t = typeof d?.text === "string" ? d.text : String(c.text ?? "");
-  if (!/<page\b/.test(t) || /"(?:in_trash|archived|is_archived)"\s*:\s*true/.test(c.text)) return { gone: true, text: "" };
+  if (!/<page\b/.test(t)) return null;
+  if (/<page\b[^>]*\s(?:deleted|archived|in_trash)\b/.test(t) || /"(?:in_trash|archived|is_archived)"\s*:\s*true/.test(c.text)) return { gone: true, text: "" };
   const m = t.match(/<content>([\s\S]*?)<\/content>/), pm = t.match(/<properties>\s*([\s\S]*?)\s*<\/properties>/);
   let props = null; try { props = pm ? JSON.parse(pm[1]) : null; } catch {}
   return { gone: false, text: (m ? m[1] : t).trim().slice(0, 12000), props };
@@ -99,10 +115,11 @@ export async function readPages(cfg, idList, run = spawnRun) {
   if (!idList.length) return { ok: true, pages: {} };
   const tool = cfg.toolPrefix + "fetch";
   const prompt = `Read-only task. Use only the tool ${tool}. Call it once for each id below with {"id":"<id>"}, one call per id. Do nothing else and do not summarise. Reply DONE at the end.\n` + idList.join("\n");
+  await toolList(cfg, run);
   const r = await run(cfg, runArgs(cfg, ["fetch"]), prompt);
-  const p = parseStream(r.out), nc = notConnected(p); if (nc) return { ok: false, why: nc };
+  const p = parseStream(r.out), nc = notConnected(p) ?? strayCall(p, cfg, ["fetch"]); if (nc) return { ok: false, why: nc };
   const pages = {};
-  for (const c of p.calls) { if (c.name !== tool) continue; const id = String(c.input?.id ?? "").toLowerCase().replace(/-/g, "").match(/[0-9a-f]{32}/)?.[0]; if (id && idList.includes(id)) pages[id] = pageText(c); }
+  for (const c of p.calls) { if (c.name !== tool) continue; const id = String(c.input?.id ?? "").toLowerCase().replace(/-/g, "").match(/[0-9a-f]{32}/)?.[0]; const pg = pageText(c); if (id && idList.includes(id) && pg) pages[id] = pg; }
   return { ok: true, pages };
 }
 // One confirmed write. The prompt says exactly what to write, then reads the page back so the result is checked.
@@ -113,8 +130,9 @@ export async function writeRun(cfg, c, run = spawnRun) {
   else if (c.kind === "link") { allow = ["fetch", "update-page"]; ask = `Use ${p}update-page on page ${pl.request.id} to add one new paragraph at the very end of its content: "GitHub issue: ${pl.issue.url}". Change nothing else. Then call ${p}fetch on ${pl.request.id}.`; }
   else if (c.kind === "new") { allow = ["fetch", "create-pages"]; ask = `Use ${p}create-pages once to add one page to the data source ${c.target} with the properties ${JSON.stringify({ [F.topic]: pl.request.topic, [F.type]: pl.request.type, [F.assignee]: pl.request.assignee ? [`user://${pl.request.assignee}`] : [] })} and the content "GitHub issue: ${pl.issue.url}". Create nothing else. Then call ${p}fetch on the new page.`; }
   else return { ok: false, why: "unknown kind" };
+  await toolList(cfg, run);
   const r = await run(cfg, runArgs(cfg, allow), `You make one exact change in Notion for the owner, who confirmed these words: ${c.will.join(" / ")}.\n${ask}\nReply DONE.`);
-  const s = parseStream(r.out), nc = notConnected(s); if (nc) return { ok: false, why: nc };
+  const s = parseStream(r.out), nc = notConnected(s) ?? strayCall(s, cfg, allow); if (nc) return { ok: false, why: nc };
   const back = [...s.calls].reverse().find((x) => x.name === p + "fetch" && !x.error);
   const page = back ? pageText(back) : null, raw = back?.text ?? "";
   if (c.kind === "tag") return raw.includes(pl.release.id) || raw.includes(pl.release.url) ? { ok: true, note: `Release set to ${pl.release.name}.` } : { ok: false, why: "the row did not show the new release when read back" };
