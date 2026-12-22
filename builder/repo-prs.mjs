@@ -7,7 +7,7 @@ const NOTES=/\b(nit|nits|non-?blocking|follow-?up|small points?|minor|suggest(?:
 const HOLD=/\b(do not merge|don'?t merge|hold (?:this|off|until)|please hold|wait(?:ing)? (?:for|until|on)|blocked (?:on|by|until))\b/i;
 const STOP=/blocked|on hold|do not (?:build|merge)|needs decision|wontfix/i;
 const at=x=>Date.parse(x?.at)||0;
-export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3};
+export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[]};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
 // after: the newest word a finished job already dealt with; a thank-you must not start the same job again.
@@ -30,6 +30,7 @@ const wait=(why,on="none",extra={})=>({do:"wait",why,on,...extra});
 // s: what this lane remembers about the PR. Returns {do:"wait"|"update"|"fix"|"merge"|"ask",why,on}.
 export function decide(pr,s={},options={}){
   const o={...POLICY,now:Date.now(),...options},within=list=>(list??[]).filter(t=>o.now-Date.parse(t)<24*HOUR);
+  if((o.ignore??[]).map(Number).includes(Number(pr.n)))return wait("On the hands-off list: Pitwall never touches it","you");
   if(pr.draft)return wait("Draft: waits for you to mark it ready","you");
   if(pr.fork)return wait("Comes from a fork: not followed","you");
   if(pr.base!==o.base)return wait("Goes into "+pr.base+", not "+o.base+": not followed","you");
@@ -60,9 +61,19 @@ export function decide(pr,s={},options={}){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
     const why=[...(hard?["conflict that needs reading"]:conflict?["conflicts with "+o.base]:[]),...points].join(", ");
     if(points.length&&business&&!hard)return {do:"ask",why:"Your call first (business or money): "+points.join(", "),on:"you",key:newest+":"+left.length};
-    if((s.tried?.[key]??0)>=(s.retry===key?2:1))return wait((s.note?s.note+" ":"")+"A fix was tried on this commit; waits for something new",s.waitsOn??"you");
-    if(within(s.fixes).length>=o.fixesPerDay)return wait(o.fixesPerDay+" fix rounds in 24 h: waits for you","you");
-    if(onlyRed&&(s.redRuns??0)>=2)return wait("Still red after 2 fix jobs: "+bad.map(c=>c.name??"a check").join(", "),"you");
+    // Taking the base in is upkeep, not a fix round: when the fix rounds wait (tried, the daily cap, still red), a
+    // conflict is still cleared. A plain one is a base update with its own limits; one that needs reading gets one
+    // merge-only job per commit, which answers no point, is not counted as a round and leaves the decisions alone.
+    const baseOnly=held=>{
+      if(!conflict||business)return held;
+      if(hard)return s.baseTried===pr.head?held:{do:"fix",why:"Conflict that needs reading: taking "+o.base+" in only, while "+held.why.toLowerCase(),key:"base:"+pr.head,conflict:true,mergeOnly:true,baseOnly:true,spoken:0,onlyRed:false};
+      const recent=within(s.updates),last=recent.at(-1);
+      if(recent.length>=o.updatesPerDay||last&&o.now-Date.parse(last)<o.updateGapHours*HOUR)return held;
+      return {do:"update",why:"Conflicts with "+o.base+": taking it in only, while "+held.why.toLowerCase()};
+    };
+    if((s.tried?.[key]??0)>=(s.retry===key?2:1))return baseOnly(wait((s.note?s.note+" ":"")+"A fix was tried on this commit; waits for something new",s.waitsOn??"you"));
+    if(within(s.fixes).length>=o.fixesPerDay)return baseOnly(wait(o.fixesPerDay+" fix rounds in 24 h: waits for you","you"));
+    if(onlyRed&&(s.redRuns??0)>=2)return baseOnly(wait("Still red after 2 fix jobs: "+bad.map(c=>c.name??"a check").join(", "),"you"));
     const spoken=Math.max(newest,0,...left.map(t=>at(t.comments.at(-1))));
     return {do:"fix",why,key,conflict,mergeOnly:business,spoken,onlyRed};
   }
@@ -177,6 +188,10 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
           if(d.apply){
             keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:0,apply:d.apply,startedAt:stamp()};
             s.applyTried={[d.key]:1};say(wait("Writing your pick: "+d.why,"job"));continue;
+          }
+          if(d.baseOnly){
+            keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:0,baseOnly:true,startedAt:stamp()};
+            s.baseTried=pr.head;say(wait("Merge-only job started: "+d.why,"job"));continue;
           }
           keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:d.mergeOnly?0:d.spoken,startedAt:stamp()};s.redRuns=d.onlyRed?(s.redRuns??0)+1:0;
           s.tried={[d.key]:(s.tried?.[d.key]??0)+1};s.fixes=[...(s.fixes??[]),stamp()].slice(-10);

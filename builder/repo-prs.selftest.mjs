@@ -233,4 +233,22 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   assert.equal(r.st.prs["org/any#1"].cards[0].optionsTried,3);
   calls=0;await run(base,{policy:async()=>({base:"main"}),recard},plain());assert.equal(calls,0);
 }
+// Taking the base in is upkeep: the fix-round cap, a tried fix or a red run never holds a conflict (2026-12-22).
+{
+  const capped={fixes:[ago(1),ago(2),ago(3)]},cr={reviews:[asks],...C};
+  const u=go(cr,capped);assert.equal(u.do,"update");assert.match(u.why,/taking it in only/);
+  assert.equal(go(cr,{...capped,updates:[ago(0.5)]}).do,"wait","the update gap still holds");
+  assert.equal(go(cr,{...capped,updates:[ago(9),ago(6),ago(3)]}).do,"wait","the daily updates still hold");
+  const fk=go(cr).key;assert.equal(go(cr,{tried:{[fk]:1}}).do,"update","a tried fix does not hold the base update");
+  assert.equal(go({reviews:[asks]},capped).do,"wait","no conflict: the cap holds as before");
+  const h=go(cr,{...capped,hard:H});assert.equal(h.do,"fix");assert.equal(h.baseOnly,true);assert.equal(h.mergeOnly,true);assert.equal(h.spoken,0);
+  assert.equal(go(cr,{...capped,hard:H,baseTried:H}).do,"wait","one merge-only job per commit");
+  assert.equal(go({reviews:[asks],...C},{...capped,hard:H},{askFirst:["menu"]}).do,"wait","a business PR with a hard conflict still waits for you");
+  const ig=go(cr,capped,{ignore:[1]});assert.equal(ig.do,"wait");assert.match(ig.why,/hands-off/);
+  assert.match(go(base,{},{ignore:["1"]}).why,/hands-off/,"even a ready PR is left alone");
+  const st={prs:{"org/any#1":{...capped,hard:H}}},rr=await run({...base,...cr},{},st);
+  assert.deepEqual(rr.log,["claim","fix"]);
+  const s1=st.prs["org/any#1"];assert.equal(s1.fixes.length,3,"not a fix round");assert.equal(s1.baseTried,H);assert.equal(st.job.baseOnly,true);assert.equal(st.job.spoken,0);
+  finish(st,{outcome:"fixed",note:"merged main"},T);assert.equal(s1.handled,undefined,"review points stay unanswered");
+}
 console.log("Repository PR lane checks passed");

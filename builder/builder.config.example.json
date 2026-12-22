@@ -18,6 +18,8 @@
   "caps": {
     "triesPerHead": 2,
     "fixRoundsPer24h": 3,
+    "fixRoundsCeiling24h": 8,
+    "unfinishedFixRetries24h": 2,
     "startsPer24h": 20,
     "quietDeadMinutes": 10,
     "jobMinutes": { "build": 90, "fix": 45, "held": 30, "later": 30 }
@@ -36,7 +38,7 @@
   },
   "ci": { "appSlug": "", "detailsUrlPattern": "", "ignoreNamePattern": "", "trigger": { "method": "off", "comment": "/check", "workflow": "", "url": "", "command": [], "commandTimeoutSec": 120, "waitMinutes": 10, "stuckMinutes": 30 } },
   "board": { "on": false, "dryRun": true, "owner": "your-org", "number": 1, "ownerName": "" },
-  "priority": { "source": "auto", "dueSoonDays": 3, "urgentBeforeFixes": true, "timeZone": "" },
+  "priority": { "source": "auto", "dueSoonDays": 3, "urgentBeforeFixes": true, "askedFixesFirst": true, "timeZone": "" },
   "merge": { "enabled": false, "method": "squash", "whenHeld": "hold", "foldStacked": true, "laterCommits": "approval" },
   "docsFirst": { "repo": "", "base": "main" }
 }

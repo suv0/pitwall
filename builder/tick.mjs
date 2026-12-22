@@ -39,6 +39,7 @@ import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.
 import { approvalSurvivesUpdate } from "../core/pr-continuity.mjs";
 import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor } from "./wake.mjs";
 import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, trackJam } from "./jam.mjs";
+import { freshAsk, capLift, retryFailedFix, pickKey } from "./pickup.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
 import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
@@ -261,6 +262,9 @@ function finishJob(job, code) {
       p.triesKey = key;
       if (p.tries.n >= MAX_TRIES) alert(`tries-${j.kind}-${j.target}-${String(j.head).slice(0, 7)}`, `PR ${j.target} (${j.title}): the ${j.kind} job failed ${p.tries.n} times on this head and stopped. Last: ${entry.note || outcome}`);
       if (["fixed", "nothing-to-do"].includes(outcome)) p.fixedHead = j.head;
+      // How this fix ended, so one that did not finish is tried again while the ask stands (pickup.mjs). The panel's
+      // Stop ends the whole builder, not this PR, so it is retried like any other unfinished end.
+      if (j.kind === "fix") p.fixEnd = { head: j.head, ok: ["fixed", "nothing-to-do"].includes(outcome), at: now(), stopped: !!stopped, needsPerson: outcome === "held" || !!result?.alert, reason: end?.cls ? String(end.reason ?? "").slice(0, 120) : null };
       if (j.kind === "fix" && ["fixed", "nothing-to-do"].includes(outcome)) p.baseCause = causeFrom(result, j) ?? p.baseCause ?? null; // red checks another PR repairs; a job for something else keeps it
       // A round that found nothing to do is no fix round; at most fixRoundsPer24h of them a day, so jobs can't wake each other for ever.
       if (j.kind === "fix" && outcome === "nothing-to-do") {
@@ -441,7 +445,11 @@ const outOfTries = (p, key) => p.triesKey === key && (p.tries?.n ?? 0) >= MAX_TR
 function fixCapped(n, p, need) {
   const recent = (state.rounds[n] ?? []).filter((r) => Date.now() - Date.parse(r.at) < DAY_MS);
   if (recent.length < MAX_ROUNDS_24H) return need;
-  p.wait = `${MAX_ROUNDS_24H} fix rounds in 24 h, waiting for a person`;
+  // A person's review on this commit, newer than the last round, earns a round; the cap still stops rounds on the same
+  // feedback, and caps.fixRoundsCeiling24h stops even those (pickup.mjs).
+  const lift = need.ask ? capLift({ rounds: state.rounds[n] ?? [], ask: need.ask, cap: MAX_ROUNDS_24H, ceiling: cfg.caps.fixRoundsCeiling24h ?? 8 }) : null;
+  if (lift && !lift.capped) return { ...need, capLifted: lift.why, why: `${need.why} (${lift.why}, so the fix-round cap does not hold it)` };
+  p.wait = `${MAX_ROUNDS_24H} fix rounds in 24 h, waiting for a person${lift?.why ? ` (${lift.why})` : ""}`;
   alert(`rounds-${n}-${now().slice(0, 10)}`, `PR ${n} (${need.title}): ${MAX_ROUNDS_24H} fix rounds in 24 hours; waiting for you. Pending: ${need.why}`);
   return null;
 }
@@ -585,11 +593,18 @@ function prNeeds(n, p) {
   const fixKey = `fix:${head}`;
   const why = [newThreads && `${newThreads} new thread(s)`, note.reason, failing && p.failHead !== head && "a failing check", conflict && p.conflictHead !== head && "a merge conflict"].filter(Boolean);
   p.red = failing ? bad.map((c) => c.name) : [];
+  // A person's review on this commit after the last round, and a fix that did not finish (stopped, failed, time cap)
+  // while that person's ask still stands: it is tried again after a back-off, caps.unfinishedFixRetries24h a day.
+  const ask = freshAsk({ reviews: pr.reviews ?? [], head, rounds: state.rounds[n] ?? [], isOther: others, isHuman: human });
+  const askStands = openThreads.length > 0 || (pr.reviewDecision === "CHANGES_REQUESTED" && (pr.reviews ?? []).some((r) => r.state === "CHANGES_REQUESTED" && r.commit?.oid === head && others(r.author)));
+  const retries = cfg.caps.unfinishedFixRetries24h ?? 2;
+  const again = !why.length && retries > 0 ? retryFailedFix({ p, head, askStands, triedOut: outOfTries(p, fixKey), perDay: retries }) : null;
+  if (again?.retry) why.push(again.why);
   const blockedPr = (pr.labels ?? []).some((l) => cfg.blockedLabels.some((b) => b.toLowerCase() === l.name.toLowerCase()));
   // Red checks a job already explained (also on an older commit) start no new job: the PR waits for the fix, or takes it in.
   if (failing && !conflict && !blockedPr && why.every((w) => w === "a failing check") && waitForBase(n, p, pr, head, p.red)) return null;
   if (why.length && !outOfTries(p, fixKey))
-    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, approvedFollowUp: note.approved, why: why.join(", ") });
+    return fixCapped(n, p, { kind: "fix", target: String(n), title: pr.title, size: sizeFromLabels(pr.labels, cfg.sizeLabels), head, branch: pr.headRefName, failing, red: bad.map((c) => c.name), conflict, approvedFollowUp: note.approved, why: why.join(", "), ask, asked: !!ask || askStands && !!again?.retry, retryFailed: !!again?.retry });
   // Merge gate (only when merge.enabled): approved on THIS head by someone else, nobody's CHANGES_REQUESTED stands,
   // at least one real check and all of them green, no conflict, no open thread. Never --admin, never a dismissed review.
   const approvalOnHead = (r) => person(r.author) && r.state === "APPROVED" && r.commit?.oid === head
@@ -960,7 +975,8 @@ try {
     const said = state.issuePriority?.items ?? [], waiters = cfg.stuck.blockersFirst ? waitersOf(state.prs) : new Map();
     // A fix that sat in the queue past stuck.hours moves up too, right after the PRs others wait on.
     const waiting = (j) => (j.kind === "build" ? 0 : (waiters.get(Number(j.target)) ?? 0) + (state.prs[j.target]?.jam?.kind === "queue" && jammed(state.prs[j.target], cfg.stuck) ? 0.5 : 0));
-    const key = (j) => workKey(j.kind, prioOn ? tierOfJob(j, said) : 4, { urgentBeforeFixes: early, waiting: waiting(j), unstick: !!j.unstick });
+    // A fix a person asked for goes before Do next and urgent builds (priority.askedFixesFirst, pickup.mjs).
+    const key = (j) => pickKey(workKey(j.kind, prioOn ? tierOfJob(j, said) : 4, { urgentBeforeFixes: early, waiting: waiting(j), unstick: !!j.unstick }), j, cfg.priority.askedFixesFirst !== false);
     const unstick = unstickJob(readNow);
     if (unstick) report.push({ unstick: Number(unstick.target), why: unstick.why });
     candidates.push(...(unstick ? [unstick] : []), ...followUps, ...(followUps.length ? eligibleBuilds.filter((b) => early && b.tier <= 1) : eligibleBuilds));
@@ -1122,6 +1138,7 @@ const started = { ...job, slot: SLOT, checkout: CHECKOUT, ...(CHECK_BY ? { check
 if (SLOT === 0) state.job = started; else state.more = [...state.more.filter((x) => x.slot !== SLOT), started];
 markBuilderBusy(running[0]?.j ?? started);
 state.starts.push(now());
+if (job.kind === "fix" && job.retryFailed && state.prs?.[job.target]) { const q = state.prs[job.target]; q.fixRetries = [...(q.fixRetries ?? []).filter((x) => Date.now() - Date.parse(x.at) < DAY_MS), { at: now(), head: job.head }]; }
 if (job.kind === "fix" && !job.unstick) state.rounds[job.target] = [...(state.rounds[job.target] ?? []), { at: now(), head: job.head }].filter((r) => Date.now() - Date.parse(r.at) < 7 * DAY_MS);
 if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Number(job.target))) {
   try { writeJsonAtomic(P.control, { ...readControl(), buildFirst: control.buildFirst.filter((x) => Number(x) !== Number(job.target)) }); } catch {}
