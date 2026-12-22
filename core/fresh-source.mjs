@@ -16,8 +16,9 @@ import { tryPaths } from "./pathways.mjs";
 const realExec = (cmd, args, timeout = 120_000) => execFileSync(cmd, args, { encoding: "utf8", timeout, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }).trim();
 const SHA = /^[0-9a-f]{40}$/;
 
-export async function ensure({ exec: rawExec = realExec, cfg, objectsOnly = false, diagnose = null, sleep = async () => {}, exists = existsSync, tempDir = () => mkdtempSync(join(tmpdir(), "fresh-source-")), deadlineMs = 380_000 } = {}) {
-  // One overall deadline (callers wait 600 s, the lock up to 180 s of it): no step starts after it, none runs past it.
+export async function ensure({ exec: rawExec = realExec, cfg, objectsOnly = false, diagnose = null, sleep = async () => {}, exists = existsSync, tempDir = () => mkdtempSync(join(tmpdir(), "fresh-source-")), deadlineMs = 300_000 } = {}) {
+  // One overall deadline (callers wait 600 s: the lock up to 180 s, then this): no step or diagnosis starts after it,
+  // none runs past it, and the diagnosis only starts with 130 s left.
   const end = Date.now() + deadlineMs;
   const exec = (cmd, args, timeout = 120_000) => { const left = end - Date.now(); if (left < 5_000) throw Error("fresh-docs deadline reached"); return rawExec(cmd, args, Math.min(timeout, left)); };
   const sleepCapped = async (ms) => sleep(Math.max(0, Math.min(ms, end - Date.now() - 30_000)));
@@ -27,7 +28,7 @@ export async function ensure({ exec: rawExec = realExec, cfg, objectsOnly = fals
     { name: "ls-remote origin", run: () => { const s = git("ls-remote", "origin", `refs/heads/${cfg.branch}`).split(/\s+/)[0]; if (!SHA.test(s)) throw Error(`no ${cfg.branch} on origin`); return s; } },
     { name: "ls-remote https", run: () => { const s = git("ls-remote", url, `refs/heads/${cfg.branch}`).split(/\s+/)[0]; if (!SHA.test(s)) throw Error(`no ${cfg.branch} over https`); return s; } },
     { name: "gh api", run: () => { const s = exec("gh", ["api", `repos/${cfg.repo}/commits/${cfg.branch}`, "--jq", ".sha"]); if (!SHA.test(s)) throw Error("gh api gave no sha"); return s; } },
-  ], { diagnose, sleep: sleepCapped, goal: `the newest commit id of ${cfg.repo} ${cfg.branch}` });
+  ], { diagnose, sleep: sleepCapped, timeLeft: () => end - Date.now(), goal: `the newest commit id of ${cfg.repo} ${cfg.branch}` });
   if (!tip.ok) return { ok: false, path: cfg.docs, tried: tip.tried, denied: tip.denied, diagnosis: tip.diagnosis, why: `cannot read the ${cfg.branch} tip: ${tip.why}` };
   const sha = tip.value;
   const has = () => { try { git("cat-file", "-e", `${sha}^{commit}`); return true; } catch { return false; } };
@@ -52,7 +53,7 @@ export async function ensure({ exec: rawExec = realExec, cfg, objectsOnly = fals
       finally { try { rmSync(dir, { recursive: true, force: true }); } catch {} }
     } },
   ];
-  const got = await tryPaths(steps, { diagnose, sleep: sleepCapped, goal: `commit ${sha} of ${cfg.repo} in the local copy ${cfg.docs}` });
+  const got = await tryPaths(steps, { diagnose, sleep: sleepCapped, timeLeft: () => end - Date.now(), goal: `commit ${sha} of ${cfg.repo} in the local copy ${cfg.docs}` });
   const tried = [...tip.tried, ...got.tried];
   if (!got.ok) return { ok: false, sha, path: cfg.docs, tried, denied: got.denied, diagnosis: got.diagnosis, why: `cannot get ${cfg.branch} ${sha.slice(0, 7)}: ${got.why}` };
   if (!objectsOnly) {

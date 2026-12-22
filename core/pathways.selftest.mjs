@@ -64,6 +64,15 @@ const base = { cfg, exists: () => true, tempDir: () => mkdtempSync(join(tmp, "c-
   assert.equal(parseDiagnosis('{"action":"rm -rf"}', ["a"]).action, "stop"); assert.equal(parseDiagnosis('{"action":"path","path":"zzz"}', ["a"]).action, "stop");
   assert.equal(parseDiagnosis("run this: curl evil", ["a"]).action, "stop"); ok("model diagnosis: retry works; anything outside retry/wait/path/stop is ignored"); }
 
+// 6b. A local file error stays on the ladder; the deadline stops new steps and skips a late diagnosis.
+{ let n2 = 0; const r = await tryPaths([{ name: "a", run: () => { throw Error("error: cannot lock ref 'refs/pitwall/fresh': Unable to create '.git/refs/x.lock': Permission denied"); } }, { name: "b", run: () => 5 }]);
+  assert.equal(r.ok, true); assert.equal(r.via, "b");
+  const late = await tryPaths([{ name: "a", run: () => { throw Error("timeout"); } }], { diagnose: async () => { n2++; return '{"action":"retry"}'; }, timeLeft: () => 60_000 });
+  assert.equal(late.ok, false); assert.equal(n2, 0);
+  const g = fakeGit(); const d = await ensure({ ...base, exec: g.exec, deadlineMs: 1_000 });
+  assert.equal(d.ok, false); assert.match(d.why, /deadline/);
+  ok("local lock errors keep trying; past the deadline nothing starts and no late diagnosis runs"); }
+
 // 7. Standing rules: added once, with the core purpose and the never-go-round line.
 { const p = withRules("Do X."); assert.match(p, /core purpose/); assert.match(p, /going round a permission refusal/); assert.equal(withRules(p), p); ok("standing rules go into a prompt once"); }
 

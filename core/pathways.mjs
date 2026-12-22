@@ -41,7 +41,8 @@ export function diagnosisPrompt(goal, tried, names) {
   ].join("\n");
 }
 
-export async function tryPaths(steps, { diagnose = null, sleep = async () => {}, isDenial = (e) => DENIAL.test(e), goal = "the goal" } = {}) {
+// timeLeft() (ms, optional): the diagnosis runs only when at least 130 s are left, and gets the time it may use.
+export async function tryPaths(steps, { diagnose = null, sleep = async () => {}, isDenial = (e) => DENIAL.test(e), goal = "the goal", timeLeft = () => Infinity } = {}) {
   const tried = [], names = steps.map((s) => s.name);
   const attempt = async (s) => {
     try { const value = await s.run(); return { ok: true, value, via: s.name }; }
@@ -53,9 +54,9 @@ export async function tryPaths(steps, { diagnose = null, sleep = async () => {},
     if (isDenial(r.error)) return { ok: false, denied: true, tried, why: `${s.name} was refused: ${r.error}` };
   }
   let diagnosis = null;
-  if (diagnose) {
+  if (diagnose && timeLeft() >= 130_000) {
     let answer = null;
-    try { answer = await diagnose(diagnosisPrompt(goal, tried, names)); } catch (e) { answer = null; }
+    try { answer = await diagnose(diagnosisPrompt(goal, tried, names), Math.min(120_000, timeLeft() - 10_000)); } catch (e) { answer = null; }
     diagnosis = parseDiagnosis(answer, names);
     const again = diagnosis.action === "path" ? steps.filter((s) => s.name === diagnosis.path) : diagnosis.action === "retry" || diagnosis.action === "wait" ? steps : [];
     if (diagnosis.action === "wait") await sleep(diagnosis.waitSeconds * 1000);
