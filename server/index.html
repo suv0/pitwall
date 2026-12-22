@@ -159,7 +159,7 @@ h2{font:600 15px var(--sans);color:var(--fg);margin:0}
 .addf{margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)}
 
 /* needs you */
-.needs{display:flex;flex-direction:column;gap:8px}
+.needs:not(tr){display:flex;flex-direction:column;gap:8px}
 .need{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;border-radius:var(--r);padding:13px 16px;align-items:start;border:1px solid}
 .need.warn{background:var(--warn-bg);border-color:oklch(0.81 0.13 75 / .3)}
 .need.bad{background:var(--bad-bg);border-color:oklch(0.7 0.17 25 / .4)}
@@ -357,7 +357,7 @@ details.clip[open]>summary .cut{display:none}details.clip:not([open]) .full{disp
 .workMeter{margin-top:6px;max-width:520px;font-size:13px;color:var(--fg)}
 .workMeter .prog{height:7px;margin-top:4px}
 td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jone>details.inl>summary::before{content:" · "}td.jone>details.inl>summary{display:inline;list-style:none}td.jone>details.inl>summary::-webkit-details-marker{display:none}.item.prrow{padding:6px 0;gap:4px 12px}.prrow .sub{line-height:1.4}.title2.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.prnext{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}.prnext>.sub{min-width:0}.prnext>details.more{margin:0}.prnext>details.more>summary{padding:0}.prnext>details[open]{flex:1 0 100%}.prnext>details[open]>summary{padding:2px 0}.revsec{margin-top:10px}.skwho .dim{text-transform:none;font-weight:400;letter-spacing:0}details.vr{margin-top:2px}details.vr>summary{padding:2px 0;font-size:12.5px}details.vr div{padding:2px 0}.revsec>.skwho{margin-bottom:2px}#revNowCard .addf{margin-bottom:4px}
-.empty{color:var(--dim);font-size:13px;padding:4px 0}
+.empty{color:var(--dim);font-size:13px}.empty:not(td){padding:4px 0}
 /* Team and review focus (2.27.0) */
 .focusbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--info-bg);margin:6px 0 10px}
 .focusbar b{color:var(--info)}.focusbar .sub{margin-top:4px}
@@ -381,7 +381,7 @@ td.t{font:12px var(--mono);color:var(--dim);white-space:nowrap}
 #verdicts tr.vround td{border-bottom-color:transparent}
 tr.dayrow td{font-weight:600;font-size:13px;color:var(--fg);padding-top:16px;border-bottom:1px solid var(--line)}tr.dayrow .dim{font-weight:400}tr.dayrow .bad{color:var(--bad)}
 @media (max-width:600px){#bldRecent tr:has(>td.empty){display:block}table:has(#bldRecent) thead{display:none}#bldRecent tr:not(.dayrow){display:grid;grid-template-columns:50px auto minmax(0,1fr);column-gap:10px;border-bottom:1px solid var(--line2);padding:6px 0}#bldRecent tr:not(.dayrow) td{border:0;padding:0}#bldRecent tr:not(.dayrow) td:nth-child(2){grid-column:2/-1}#bldRecent tr:not(.dayrow) td:nth-child(3){grid-column:2;margin-top:4px}#bldRecent tr:not(.dayrow) td:nth-child(4){grid-column:3;margin-top:6px}#bldRecent tr.dayrow{display:block}}
-tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.needs td:first-child{box-shadow:inset 3px 0 0 var(--warn);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
+tr.wrong td:first-child{box-shadow:inset 3px 0 0 var(--bad);padding-left:10px}tr.needs td:first-child{box-shadow:inset 3px 0 0 var(--warn);padding-left:10px}tr.wrong td:last-child{color:var(--fg)}tr.rt td{color:var(--dim)}tr.retry td:first-child{box-shadow:inset 3px 0 0 var(--line);padding-left:10px}tr.retry td{color:var(--dim)}.actwhy{margin-top:3px;font-size:13px;color:var(--dim);line-height:1.45}tr.wrong .actwhy{color:var(--fg)}tr.rtrow td{padding-top:6px;padding-bottom:6px}
 tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .tablewrap{overflow-x:auto}
 #actTable{table-layout:fixed}#actTable col.c1{width:56px}#actTable col.c2{width:100px}
@@ -2508,12 +2508,55 @@ const RETRIED_RE = /\[retryable[:\]]|ETIMEDOUT|ECONNRESET|spawnSync \S+ ETIMEDOU
 function actKind(e) {
   if (e.src === "actions") return ["done"];
   if (e.alert) return ["needs"];
+  // 2026-12-22: a job that ended on a [retryable: ...] marker, and a review the step watchdog unstuck, fix themselves:
+  // a muted "will retry" row that says why, not a red failure and not hidden among the routine lines.
+  if (/^(?:build|fix|finish|merge) \S+ ended: /i.test(e.text) && /\[retryable[:\]]/.test(e.text)) return ["retry"];
+  if (/^step watchdog: .+?: setup check: .*; stopped its current command/i.test(e.text)) return ["retry"];
   if (RETRIED_RE.test(e.text)) return ["routine", "slow answers retried by itself"];
   if (/^lesson saved\b/i.test(e.text)) return ["routine", "lessons saved"];
   const end = END_RE.exec(e.text);
   if (end) return /^(failed|timed out|error|crashed)$/i.test(end[1].trim()) ? ["wrong"] : ["done"];
   if (FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
   const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["done"];
+}
+// Under a red or "will retry" row: what went wrong, whether you need to do anything, what Pitwall does next and whether a
+// lesson was saved, only from what the page already has (the line's own marker, the build queue, Needs you, later lines).
+const nth = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function actExplain(e, every) {
+  const raw = e.raw ?? e.text, at = Date.parse(e.t), later = every.filter((x) => Date.parse(x.t) > at);
+  const end = /^(build|fix|finish|merge) (\d+) ended: (timed out|nothing to do|[a-z]+)(?: \(PR (\d+)\))?/i.exec(raw);
+  if (end) {
+    const [, kind, n, outcome, pr] = end, mark = /\[(retryable|final)(?::\s*([^\]]*))?\]/.exec(raw), why = (mark?.[2] ?? "").trim();
+    const nums = [n, pr].filter(Boolean).map(Number), cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
+    const what = mark?.[1] === "retryable" ? cap(why.split(/[:;,]/)[0].trim()) + "."
+      : /^needs a person/i.test(why) ? "It needs a person to decide."
+      : /^time cap/i.test(why) ? "It ran out of time" + (/nothing pushed/i.test(why) ? " and pushed nothing." : ".")
+      : /^stopped from the panel/i.test(why) ? "You stopped it from the panel."
+      : /timed out/i.test(outcome) ? "It ran out of time." : `The ${kind} job ${outcome}.`;
+    const card = (S?.needs ?? []).find((c) => nums.some((k) => new RegExp(`\\b${k}\\b`).test(String(c?.text ?? "") + " " + String(c?.title ?? ""))));
+    const you = card ? "You: it has a card in Needs you." : /^needs a person/i.test(why) || /waiting for you|waits for (?:you|a person)/i.test(raw) ? "You: it waits for you." : "Nothing for you.";
+    const q = (S?.buildQueue ?? []).find((x) => x && nums.some((k) => Number(x.n) === k || Number(x.pr) === k));
+    const running = allJobs().find((j) => nums.includes(Number(j.target)));
+    const again = later.find((x) => x.src === "builder" && nums.some((k) => new RegExp(`^(?:started )?(?:build|fix|finish|merge) ${k}\\b`, "i").test(x.raw ?? x.text)));
+    const retryIn = /retry in (\d+ (?:min|h))/i.exec(why)?.[1];
+    const next = running ? "Pitwall is on it again now." : q?.status === "stuck" ? `It is in the build queue but will not start: ${String(q.what ?? q.when ?? "it is held").replace(/^won'?t start:\s*/i, "").replace(/\.$/, "")}.` : q ? `Pitwall tries again: it is ${nth(Number(q.pos) || 1)} in the build queue as a ${q.kind ?? kind} job.`
+      : again ? `It ran again at ${hm(again.t)}.` : retryIn ? `Pitwall tries again in about ${retryIn}.` : mark?.[1] === "final" ? "Pitwall does not try it again by itself." : "It is not queued again yet.";
+    const lesson = every.find((x) => x.src === "builder" && /^lesson saved: /i.test(x.raw ?? x.text) && Math.abs(Date.parse(x.t) - at) <= 60_000);
+    return [what, you, next, lesson ? `A lesson was saved: ${(lesson.raw ?? lesson.text).replace(/^lesson saved: /i, "")}.` : ""].filter(Boolean).join(" ");
+  }
+  const wd = /^step watchdog: (.+?): setup check: .*?; stopped its current command/i.exec(raw);
+  if (wd) {
+    const target = wd[1], before = every.find((x) => Date.parse(x.t) <= at && (x.raw ?? x.text).startsWith(`step watchdog: ${target}'s step "`));
+    const step = before ? /'s step "([^"]+)"/.exec(before.raw ?? before.text)?.[1] : null;
+    const again = later.find((x) => new RegExp(`^(?:review started for|Review of|Second review of|full shadow of) ${reEsc(target)}\\b`, "i").test(x.raw ?? x.text));
+    const num = target.split(" ").pop();
+    const now = (S?.watcher?.prs ?? []).find((p) => p.status === "active" && String(p.n) === num && Date.parse(p.progress?.startedAt ?? 0) > at);
+    return `A review of ${target} got stuck${step ? ` at "${step.toLowerCase()}"` : ""} and its stuck command was stopped. Nothing for you. ` +
+      (again ? `The review ran again at ${hm(again.t)}.` : now ? "The review is running again now." : "If it stays stuck, the watcher starts the review again by itself.");
+  }
+  if (/\bretrying\b|\btries again\b|\bwill retry\b/i.test(raw)) return "Nothing for you. Pitwall is retrying it by itself.";
+  return "";
 }
 // The autopilot repeats a part's own line as "<part>: <line>"; the part's line already says it.
 function dropEchoes(rows) {
@@ -2538,6 +2581,7 @@ function activity(x) {
   V("filters").html = F.map(([f, l]) => `<button class="fchip ${f === filter ? "sel" : ""}" data-f="${f}" aria-pressed="${f === filter}">${l}</button>`).join("") + `<span class="sp"></span><button class="small" data-acttech="1" aria-pressed="${actTech}">${actTech ? "Hide technical lines" : "Show technical lines"}</button><button class="small" data-log="builder:x">Builder log</button><button class="small" data-log="watcher:x">Review log</button>`;
   let t = "", last = "", hiddenTech = 0;
   const today = dayKey(Date.now());
+  const every = ((actDays > 2 && olderRows) || x.activity || []).map((e) => ({ ...e, raw: String(e.text ?? "") }));
   const all = ((actDays > 2 && olderRows) || x.activity || []).filter((e) => filter === "all" || e.src === filter);
   let rows = foldRepeats((filter === "all" ? dropEchoes(all) : all)
     .map((e) => { const p = plainEvent(e.text); return { ...e, raw: String(e.text ?? ""), text: p.text, alert: p.alert, tech: e.tech === true || p.tech }; }))
@@ -2561,15 +2605,15 @@ function activity(x) {
     if (set && dayKey(set.first) === dayKey(e.t) && Date.parse(set.first) - Date.parse(e.t) <= 10 * 6e4) { set.changes.push(e.text); set.first = e.t; e.gone = true; set.text = `Settings changed: ${set.changes.slice().reverse().join(" · ")}`; }
     else { set = e; e.changes = [e.text]; }
   }
-  const RANK = { wrong: 0, needs: 0, done: 1, routine: 1 };
+  const RANK = { wrong: 0, needs: 0, retry: 0, done: 1, routine: 1 };
   rows = rows.filter((e) => !e.gone).sort((a, b) => dayKey(b.t).localeCompare(dayKey(a.t)) || RANK[a.kind] - RANK[b.kind]);
   // Per day: what got done, what went wrong, and the routine lines by kind (a repeated line counts each time).
   const day = {};
-  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, needs: 0, wrong: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
+  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, needs: 0, wrong: 0, retry: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
   for (const e of rows) {
     const k = dayKey(e.t), open = k === today || actOpenDays.has(k), d = day[k];
     if (k !== last) {
-      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : ""].filter(Boolean).join(" · ");
+      const sum = [d.done ? plural(d.done, "thing") + " done" : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : "", d.retry ? `${d.retry} will retry by itself` : ""].filter(Boolean).join(" · ");
       t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${sum ? ` <span class="dim small">· ${sum}</span>` : ""}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : "Show"}</button>`}</td></tr>`;
       const ro = actRoutineOpen.has(k), groups = Object.entries(d.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(" · ");
       if (open && d.routine) t += `<tr class="rtrow"><td colspan="3"><button type="button" class="lnk small" data-actrt="${k}" aria-expanded="${ro}">${ro ? "Hide the routine lines" : `${plural(d.routine, "routine line")}`}</button>${ro ? "" : ` <span class="dim small">${esc(groups)}</span>`}</td></tr>`;
@@ -2580,7 +2624,8 @@ function activity(x) {
     const oldWait=/^review of (.+?) waits until .*?\(ladder rung \d+\): (.*)$/i.exec(full);
     const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
-    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}</td></tr>`;
+    const why = e.kind === "wrong" || e.kind === "retry" ? actExplain(e, every) : "";
+    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "retry" ? ' class="retry"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}${why ? `<div class="actwhy">${esc(why)}</div>` : ""}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
   // s1: the routing decision log lives here, folded, not on Settings
@@ -4081,6 +4126,10 @@ function stepsView(p) {
   if (!p || !Array.isArray(p.steps)) { box.hidden = true; box.innerHTML = ""; raw.classList.remove("fold"); raw.open = true; return; }
   const wasFold = raw.classList.contains("fold");
   raw.classList.add("fold"); if (!wasFold) raw.open = false;
+  if (p.summaryOnly) { // a log with no phases: one plain line, the raw lines folded the same way
+    box.innerHTML = `<div class="now">${esc(p.now)}${p.at ? `<span class="dim"> · last line ${esc(when(p.at))}</span>` : ""}</div>`;
+    box.hidden = false; return;
+  }
   const tone = p.failed ? "bad" : p.finished ? "ok" : "";
   const head = p.failed ? "What failed: " : p.finished ? "" : "Now: ";
   const time = p.finished || p.failed ? ` · ran ${mins(p.elapsedSec)}` : ` · running ${mins(p.elapsedSec)}`;
@@ -4090,7 +4139,7 @@ function stepsView(p) {
     const tm = s.sec == null ? "ran in the background" : s.endUnseen ? `started ${mins(s.sinceSec)} ago, end not seen yet` : live ? `${mins(s.sec)} so far${s.usualSec ? `, usually ${mins(s.usualSec)}` : ""}` : `took ${mins(s.sec)}${s.usualSec && s.sec > s.usualSec * 1.5 ? ` (usually ${mins(s.usualSec)})` : ""}`;
     return `<li><span class="st ${esc(s.state)}">${esc(STEP_WORD[s.state] ?? s.state)}</span><span class="sl">${esc(s.label)}</span><span class="tm${slow ? " slow" : ""}">${esc(tm)}</span></li>`;
   }).join("");
-  box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}</div>` +
+  box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}${p.why ? `<div class="next dim">Why: ${esc(p.why)}</div>` : ""}${p.lessons?.length ? `<div class="next">Lesson saved: ${esc(p.lessons.join(" · "))}</div>` : ""}</div>` +
     (rows ? `<ol>${rows}</ol>` : `<p class="dim small">No steps yet.</p>`);
   box.hidden = false;
 }
@@ -4169,7 +4218,7 @@ document.addEventListener("click", async (ev) => {
   }
   if (t.dataset.log) {
     ev.preventDefault(); const [kind, id] = t.dataset.log.split(":");
-    $("dlgTitle").textContent = (kind === "run" ? "Build log" : kind === "review" ? (/^\d+$/.test(id)?`Review log, PR ${id}`:"Review log") : kind[0].toUpperCase() + kind.slice(1) + " log") + (t.dataset.who ? " · " + t.dataset.who : "");
+    $("dlgTitle").textContent = (kind === "run" ? ({ build: "Build", fix: "Fix", merge: "Merge", finish: "Finish", repofix: "Docs PR fix" }[/^(build|fix|merge|finish|repofix)-/.exec(id)?.[1]] ?? "Build") + " log" : kind === "review" ? (/^\d+$/.test(id)?`Review log, PR ${id}`:"Review log") : kind[0].toUpperCase() + kind.slice(1) + " log") + (t.dataset.who ? " · " + t.dataset.who : "");
     $("dlgBody").textContent = "Loading…"; stepsView(null); $("dlg").showModal();
     const token = ++dlgToken; let wasLive = false;
     const load = async () => {

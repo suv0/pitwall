@@ -24,6 +24,7 @@ import { annotate as selfHealCards, readState as selfHealState, settingsFrom as 
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { execFileSync } from "node:child_process";
+import { cutLine } from "../server/buildlog.mjs";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
@@ -278,7 +279,7 @@ for (const l of logLines) {
     builds.push({ t: m[1], kind: m[2], target: Number(m[3]), outcome: m[4].replace(/:$/, ""), note: m[5].replace(/^ \(PR \d+\)/, "").replace(/^[:\s]+/, "").slice(0, 300), minutes: m[6] == null ? null : Number(m[6]), label: `${m[2] === "build" ? "issue" : "PR"} ${m[3]}`, url: m[2] === "build" ? (pr ? prUrl(pr[1]) : issueUrl(m[3])) : prUrl(m[3]) });
   }
   const t = /^(\S+Z) (.*)$/.exec(l);
-  if (t && Date.parse(t[1]) > Date.now() - 2 * 864e5) activity.push({ t: t[1], src: "builder", text: t[2].slice(0, 200) });
+  if (t && Date.parse(t[1]) > Date.now() - 2 * 864e5) activity.push({ t: t[1], src: "builder", text: cutLine(t[2], 200) });
 }
 builds.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
 activity.sort((a, b) => Date.parse(b.t) - Date.parse(a.t));

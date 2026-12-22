@@ -14,8 +14,9 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { startDoor } from "./door.mjs";
 import { projectFollowUp } from "./follow-up.mjs";
-import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
+import { parseBuildLine, FAILED, NOT_RESULT, cutLine } from "./buildlog.mjs";
 import { reviewSteps, usualMinutes } from "./review-steps.mjs";
+import { builderSteps, textSummary, runKind } from "./log-steps.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
@@ -181,11 +182,11 @@ function activity(days = 2, max = 250) {
   for (const l of tailLines(join(WATCHER, "watcher.log"), 500 * big * 4, 400_000 * big)) {
     const m = /^(\S+Z) (.*)$/.exec(l);
     if (!m || /^base: fresh|^triage for/.test(m[2])) continue;
-    rows.push({ t: m[1], src: "reviews", text: m[2].slice(0, 260) });
+    rows.push({ t: m[1], src: "reviews", text: cutLine(m[2]) });
   }
   for (const l of tailLines(join(BUILDER, "builder.log"), 200 * big * 4, 400_000 * big)) {
     const m = /^(\S+Z) (.*)$/.exec(l);
-    if (m) rows.push({ t: m[1], src: "builder", text: m[2].slice(0, 260) });
+    if (m) rows.push({ t: m[1], src: "builder", text: cutLine(m[2]) });
   }
   return rows.filter((r) => Date.parse(r.t) >= since).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, max);
 }
@@ -472,6 +473,41 @@ function reviewStepsFor(f) {
   } catch { return {}; }
 }
 
+// A builder job's plain steps (log-steps.mjs): live while the builder lists its run folder, with its result.json read
+// for the outcome (the stream can say success while the job failed) and what the build queue says happens next.
+function runStepsFor(f, id) {
+  try {
+    const dir = dirname(f), size = statSync(f).size;
+    // a long job's log can pass 10 MB: read its first megabyte too, so the early steps and the start time are there
+    const lines = size > 3_000_000 ? [...headLines(f, 1_000_000), ...tailLines(f, 20_000, 3_000_000)] : tailLines(f, 20_000, 3_000_000);
+    const jobs = (() => { const d = cache.data?.builderDetail; if (!d) return null; return [...(Array.isArray(d.jobs) ? d.jobs : []), d.job, cache.data?.builder?.job].filter((j) => j && typeof j === "object"); })();
+    const live = jobs ? jobs.some((j) => String(j.runDir ?? "").split(/[\\/]/).pop() === id) : Date.now() - statSync(f).mtimeMs < 120_000;
+    const json = (n) => { try { return JSON.parse(readFileSync(join(dir, n), "utf8")); } catch { return null; } };
+    const result = json("result.json"), receipt = json("receipt.json");
+    const r = builderSteps(lines, { live, result, startedAt: Date.parse(receipt?.at ?? "") });
+    if (!r) return { live };
+    const target = Number(receipt?.target ?? /^[a-z]+-(?:[\w.-]+?-)?(\d{1,6})-/.exec(id)?.[1]);
+    const q = (cache.data?.buildQueue ?? []).find((x) => x && (Number(x.n) === target || Number(x.pr) === target || (result?.pr && Number(x.pr) === Number(result.pr))));
+    if (q && !live && r.failed) r.next = `${r.next ? r.next + " " : ""}It is number ${q.pos ?? "?"} in the build queue as a ${q.kind ?? "build"} job.`;
+    return { live: live && r.finished !== true, plain: { ...r, kind: runKind(id) } };
+  } catch { return {}; }
+}
+const headLines = (f, maxBytes) => {
+  let fd;
+  try {
+    const len = Math.min(statSync(f).size, maxBytes), buf = Buffer.alloc(len);
+    fd = openSync(f, "r"); readSync(fd, buf, 0, len, 0);
+    const lines = buf.toString("utf8").split("\n"); lines.pop(); // the last line is cut in the middle
+    return lines.map((l) => l.replace(/\r$/, "")).filter(Boolean);
+  } catch { return []; } finally { if (fd !== undefined) closeSync(fd); }
+};
+// Every log window gets its plain view from here: steps where the log has phases, a one-line summary where it has none.
+function plainFor(kind, id, f, raw) {
+  if (kind === "review") return reviewStepsFor(f);
+  if (kind === "run") { const r = runStepsFor(f, id); return r.plain ? r : { ...r, plain: textSummary("run", raw) }; }
+  return { plain: textSummary(kind, raw) };
+}
+
 // Review and build logs are Claude's stream-json: turn each event into one plain line.
 function readableLog(lines) {
   const out = [];
@@ -627,12 +663,12 @@ const server = http.createServer(async (req, res) => {
       let f = null; try { f = logFile(kind, id); } catch {}
       if (!f && !BRAIN_DEFAULT && /^[a-z][\w-]{0,19}$/i.test(kind) && /^[\w.-]{0,80}$/.test(id)) { // a custom brain may print its own logs
         const r = await runAp(["log", kind, id], 30_000);
-        try { const j = JSON.parse(r.output); return send(res, 200, { name: String(j.name ?? kind), lines: (j.lines ?? []).map(String).slice(-400) }); } catch {}
+        try { const j = JSON.parse(r.output), lines = (j.lines ?? []).map(String).slice(-400); return send(res, 200, { name: String(j.name ?? kind), lines, plain: textSummary(kind, lines) }); } catch {}
       }
       if (!f) return send(res, 404, { error: "no such log" });
       const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
-      return send(res, 200, { name: basename(f), lines, ...(kind === "review" ? reviewStepsFor(f) : {}) });
+      return send(res, 200, { name: basename(f), lines, ...plainFor(kind, id, f, raw) });
     }
     // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
     const fixedBody = async () => {

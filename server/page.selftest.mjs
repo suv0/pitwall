@@ -151,7 +151,26 @@ assert.deepEqual([...ak.actKind({ src: "reviews", text: "Review of docs 1 starte
 assert.deepEqual([...ak.actKind({ src: "reviews", text: "check failed: node.exe ETIMEDOUT" })], ["routine", "slow answers retried by itself"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "fix 3240 ended: fixed (PR 3240): stops after a failed logout" })], ["done"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "build 9 ended: failed after 3 min" })], ["wrong"]);
-assert.deepEqual([...ak.actKind({ src: "builder", text: "build 9 ended: timed out [retryable: time cap] after 100 min" })], ["routine", "slow answers retried by itself"]);
+// 2026-12-22: a job that ends on a retry marker, and a review the step watchdog unstuck, are a muted "will retry" row.
+assert.deepEqual([...ak.actKind({ src: "builder", text: "build 9 ended: timed out [retryable: time cap] after 100 min" })], ["retry"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "build 3373 ended: failed (PR 3379): x ... [retryable: design tool not reachable, no try used, retry in 15 min] after 63 min" })], ["retry"]);
+assert.deepEqual([...ak.actKind({ src: "reviews", text: "step watchdog: docs 1397: setup check: Pen: ; stopped its current command (bash.exe pid 47528)" })], ["retry"]);
+{ // what is written under a red or will-retry row comes only from what the page has
+  const ctx = (S) => vm.runInNewContext(between("// x1: Activity reads as events", "function activity(x) {") + "\n({ actExplain })", { dayKey: (t) => String(t).slice(0, 10), S, allJobs: () => [], hm: (t) => String(t).slice(11, 16) });
+  const end = { t: "2026-12-22T13:29:03Z", src: "builder", raw: "build 3373 ended: failed (PR 3379): Draft built. [retryable: design tool not reachable: every pencil call times out, no try used, retry in 15 min] after 63 min" };
+  const lesson = { t: "2026-12-22T13:29:20Z", src: "builder", raw: "lesson saved: missed-fixture-two-switches" };
+  assert.equal(ctx({ buildQueue: [{ n: 3373, pr: 3379, kind: "finish", pos: 11, status: "queued" }] }).actExplain(end, [end, lesson]),
+    "Design tool not reachable. Nothing for you. Pitwall tries again: it is 11th in the build queue as a finish job. A lesson was saved: missed-fixture-two-switches.");
+  assert.equal(ctx({}).actExplain(end, [end]), "Design tool not reachable. Nothing for you. Pitwall tries again in about 15 min.");
+  const needs = { t: "2026-12-22T10:00:00Z", src: "builder", raw: "fix 3250 ended: failed [final: needs a person] after 84 min" };
+  assert.equal(ctx({}).actExplain(needs, [needs]), "It needs a person to decide. You: it waits for you. Pitwall does not try it again by itself.");
+  const wd0 = { t: "2026-12-22T13:41:31Z", src: "reviews", raw: 'step watchdog: docs 1397\'s step "Taking screenshots and comparing them with the designs" has run 19 min (usually 6, limit 18): checking its setup' };
+  const wd = { t: "2026-12-22T13:41:49Z", src: "reviews", raw: "step watchdog: docs 1397: setup check: Pen: ; stopped its current command (bash.exe pid 47528)" };
+  const again = { t: "2026-12-22T13:50:00Z", src: "reviews", raw: "review started for docs 1397 in auto2 -> x.log" };
+  assert.equal(ctx({}).actExplain(wd, [again, wd, wd0]), 'A review of docs 1397 got stuck at "taking screenshots and comparing them with the designs" and its stuck command was stopped. Nothing for you. The review ran again at 13:50.');
+}
+// a class on an activity row never turns the row into a box: container rules leave tr and td alone
+assert.ok(!/(^|[},])\s*\.needs\{/m.test(page) && page.includes(".needs:not(tr){") && page.includes(".empty:not(td){"), "the Needs you and empty rules do not match table rows");
 assert.deepEqual([...ak.actKind({ src: "builder", text: "x", alert: true })], ["needs"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "the GitHub check failed 3 times" })], ["wrong"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["done"]);
