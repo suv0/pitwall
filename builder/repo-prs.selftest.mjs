@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {decide,newWords,samePatch,pass,finish,cardOf,mergeCards,cardsFromStrings,hashText,replyCandidates,applyVerdicts,markPosted,PICK_MARK} from "./repo-prs.mjs";
+import {decide,newWords,samePatch,pass,finish,cardOf,mergeCards,cardsFromStrings,collapseCards,hashText,replyCandidates,applyVerdicts,markPosted,PICK_MARK} from "./repo-prs.mjs";
 const T=Date.parse("2026-01-02T12:00:00Z"),ago=h=>new Date(T-h*3600000).toISOString();
 const H="a".repeat(40),OLD="b".repeat(40);
 const base={n:1,title:"Fix menu",head:H,base:"main",draft:false,fork:false,labels:[],mergeable:"MERGEABLE",state:"CLEAN",requested:[],
@@ -204,5 +204,33 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":{...structuredClone(s3),judgedNewest:Date.parse(ago(1))}}});assert.equal(asked,0);
   asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main",cards:true}),judge},{prs:{"org/any#1":structuredClone(s3)}},"follow",{preview:true});assert.equal(asked,0);
   asked=0;await run({...base,comments:mine},{policy:async()=>({base:"main"}),judge},{prs:{"org/any#1":structuredClone(s3)}});assert.equal(asked,0);
+  // One decision, one card (2026-12-22): the open words a job leaves never come back as a second card without its link.
+  r=await run({...base,reviews:[asks]});finish(r.st,{outcome:"fixed",decisions:[q1]},T,C2);st=r.st.prs["org/any#1"];
+  assert.equal(cardsFromStrings(st,T),false);assert.equal(st.cards.length,1);
+  // Twins already saved fold into one: the card with options wins, a posted twin's state carries over, a pick in progress wins.
+  const rich=cardOf(q1,T),bare=cardOf(q1.point,T);assert.notEqual(rich.id,bare.id);
+  assert.deepEqual(collapseCards([rich,bare]).map(c=>c.id),[rich.id]);assert.deepEqual(collapseCards([bare,rich]).map(c=>c.id),[rich.id]);
+  const kept=collapseCards([rich,{...bare,status:"posted",posted:{url:"u"}}]);assert.equal(kept.length,1);assert.equal(kept[0].status,"posted");assert.equal(kept[0].options.length,2);
+  assert.equal(collapseCards([rich,bare],id=>id===bare.id)[0].id,bare.id);assert.equal(collapseCards([rich,cardOf("Other",T)]).length,2);
+  // The same question on two threads stays two decisions; the old rule's guessed answer never closes the card with options.
+  assert.equal(collapseCards([rich,cardOf({...q1,link:"https://github.com/o/r/pull/1#discussion_r99"},T)]).length,2);
+  const guess={...bare,status:"answered",answer:"Answered before pick buttons",judged:{answered:true,why:"old rule"}};
+  assert.equal(collapseCards([rich,guess])[0].status,"open");assert.equal(collapseCards([rich,{...bare,status:"answered",answer:"yes",judged:{answered:true}}])[0].status,"answered");
+  r=await run(base,{policy:async()=>({base:"main",cards:true})},{prs:{"org/any#1":{cards:[rich,bare],decisions:[q1.point,q1.point]}}});
+  assert.equal(r.st.prs["org/any#1"].cards.length,1);assert.deepEqual(r.st.prs["org/any#1"].decisions,[q1.point]);
+  // A card with no options gets them from io.recard, keeps its id and is marked derived; a failing call backs off.
+  const plain=()=>({prs:{"org/any#1":{cards:[cardOf("S9: keep the limit or drop it?",T)],decisions:["S9: keep the limit or drop it?"]}}});
+  let calls=0;const recard=async(row,pr,cards)=>{calls++;return cards.map(c=>({id:c.id,question:"Keep the limit?",options:[{text:"Keep it"},{text:"Drop it"}],pick:0,evidence:[{path:"a.md",line:3,quote:"the limit"}]}))};
+  r=await run(base,{policy:async()=>({base:"main",cards:true}),recard},plain());
+  let pc=r.st.prs["org/any#1"].cards;assert.equal(calls,1);assert.equal(pc.length,1);assert.equal(pc[0].options.length,2);assert.equal(pc[0].derived,true);assert.equal(pc[0].pick,0);assert.equal(pc[0].evidence.length,1);
+  await run(base,{policy:async()=>({base:"main",cards:true}),recard},r.st);assert.equal(calls,1);
+  calls=0;r=await run(base,{policy:async()=>({base:"main",cards:true}),recard},plain(),"follow",{preview:true});assert.equal(calls,0);assert.ok(r.report.some(x=>/Would work out options for 1 decision$/.test(x.why)));
+  let bad=0;const broken=async()=>{bad++;throw Error("no")};
+  r=await run(base,{policy:async()=>({base:"main",cards:true}),recard:broken},plain());assert.equal(r.st.prs["org/any#1"].recardFail.n,1);assert.equal(r.st.prs["org/any#1"].cards[0].optionsTried,1);assert.equal(r.st.prs["org/any#1"].cards[0].optionsWait,true);
+  await run(base,{policy:async()=>({base:"main",cards:true}),recard:broken},r.st);assert.equal(bad,1);
+  const none=async()=>[];r=await run(base,{policy:async()=>({base:"main",cards:true}),recard:none},plain());
+  for(let i=0;i<4;i++)await run(base,{policy:async()=>({base:"main",cards:true}),recard:none},r.st);
+  assert.equal(r.st.prs["org/any#1"].cards[0].optionsTried,3);
+  calls=0;await run(base,{policy:async()=>({base:"main"}),recard},plain());assert.equal(calls,0);
 }
 console.log("Repository PR lane checks passed");

@@ -110,7 +110,7 @@ The page has these parts:
 - **Running and waiting**: each review in progress, in one line ("Review · Claude review · opus · 4 of ~12 min"), its time bar and its last step when the brain names a real one; and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip this version** leaves a waiting PR alone at this commit; it is reviewed again after the next push. Both ask first, and after a skip the message at the bottom has an **Undo** button.
 - **Review next** (under Up next): type a PR number or link and press it. That PR goes first in Up next.
 - **Do next**: on a waiting PR, puts it first in Up next. It changes the order only: checks and limits still apply.
-- **Up next**: the reviews you picked, in your order. The arrows move one, the cross removes it. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
+- **Up next**: the reviews you picked, in your order. Drag a row, type its number or use the arrows to move one; Remove takes it out. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
 - **Review history**: every verdict posted, grouped by PR (the PR reviewed last comes first). A PR reviewed more than once shows each round ("Round 4: changes requested"). Each row links to the PR.
 
 A step that runs far past its usual time is noticed by itself. Usual times are the ones the Review log shows. When a running step passes three times its usual time, and at least 8 minutes more than usual, the watcher checks that step's setup (for screenshots: the design app and the review's test app), stops the stuck command once and lets the review run that step again. If the step overruns again (twice that limit), the tests step is skipped, because CI runs the tests, and any other step stops the review and puts it back in the queue with the step named in the reason. Nothing about this is written on GitHub. Settings: **Step watchdog**, **Step watchdog: times usual**, **Step watchdog: extra minutes**.
@@ -192,9 +192,13 @@ One list, numbered in the order the builder takes the work:
 
 Turn off "Urgent and Do next builds go before routine PR fixes" in Settings to put every fix before any new build. A brain without priorities lists jobs on PRs first, then your picks, then its own.
 
-Each row says when it starts and why. Your own picks are tagged "you picked" and have arrows to move them and a cross to remove them. The builder's own picks have **Do next**, which puts one first. A pick that will not start as things are is shown last, in amber, with the reason. A running job is never stopped by reordering.
+Each row says when it starts and why. Every row has the same shape: number, what it is, then its actions on the right (the order control or Do next, then Remove, then More). The rows come under three headings. **Your order**: your picks, which you can drag, number or move with the arrows, and Remove. **The builder's order**: worked out again at each check from priority and deadline, so these rows can't be moved; **Do next** puts one into your order. **Won't start yet**: each says why. A pick that will not start as things are is shown last, in amber, with the reason. A running job is never stopped by reordering.
 
-If a brain does not send a build queue, the page shows two lists instead: Up next for your picks, and Next in line for the builder's order.
+If a brain does not send a build queue, the page shows two lists instead, with the same rows: Up next for your picks, and Next in line for the builder's order.
+
+## Decisions on your PRs in other repositories
+
+When the repository lane leaves a decision on a PR of yours, it shows in **Needs you** at the top of the Builder page. Each decision is answered by picking one of its options (the suggested one is marked, with the evidence under the options), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.
 
 ## Issue analysis
 
