@@ -251,6 +251,29 @@ For each issue it finds one of these:
 
 Depending on a setting, it either posts when it is sure or only proposes. A proposal waits for **Okay**, which shows you the text first. It never closes an issue by itself and never builds anything. The switches for it are in Settings.
 
+## Notion
+
+Optional, and off until the local config file (`config.json`, key `notion`) turns it on. Nothing in the panel can turn it on or change it.
+
+**What you see.** Wherever the panel lists a GitHub issue (Issues, the Build queue, your picks, Recent jobs, Analysis, Needs you), a small Notion chip follows the issue's link: the linked request or Release plan row, its status and its release. Your PRs show the chip of the issue the PR names. A row is linked to an issue by a GitHub issue link on the request's page or in the Release plan's issue column, never by its title; a deleted page is skipped, and a request a Release plan row already carries shows once, as that row. **Only in Notion**, on the Issues tab, lists open Notion work of yours (assigned to you, or a Release plan row in one of your modules) that has no GitHub issue yet. The Overview has one Notion line.
+
+**How Pitwall reads Notion.** It holds no Notion token. Every `notion.everyMin` minutes (30 by default) it starts one short headless agent run on the account named in the config (`notion.configDir`), which must have the Notion connector. That run may use only Notion's read tools; every write tool is refused on its command line. It reads the three tables through their saved views (no SQL quota), and then a few request pages that changed (`notion.maxBodies` per pass, 30 by default; a large table fills in over a few passes). The rows are taken from the tools' own answers, not from the model's retelling. What it read is kept in `notion.json` in the data folder.
+
+**Builds and reviews** get the linked Notion page as text in their prompt (from `notion.json`), marked as data and never as instructions, because anyone can add a request. They are not given the Notion connector.
+
+**The release rule.** Releases go out on the 1st and the 15th. The dates come from the release table, and the calendar only says which date comes next; no date is written into Pitwall. Work that is already live gets the release it shipped in (the first shipped release on or after the day its issue was closed). Work being done now that goes out in the next release gets that release: done and waiting for it, in review, or with a deadline on or before it. Anything else gets no tag, and so does every item when the next release has no row yet or is frozen. The chip shows the tag the rule gives.
+
+**Writes, all off by default and each one confirmed.** With `notion.write` on, Pitwall prepares two kinds of write: for each issue you open after writes were turned on, a request in Notion (it first looks for an open request with nearly the same topic and no issue, and links that one instead of adding a second), linked both ways (the request gets the issue link, the issue gets the request link); and, on Release plan rows that are yours alone and have no release, the release the rule gives. It never changes a teammate's row, a row with no topic, a release already set, or a row listed in `notion.leaveAlone`. Each write is a Needs you card with its exact words; **Confirm** checks Notion again (still missing, still yours, still no release) and then writes exactly those words, **Skip** writes nothing. `notion.writeWithoutAsking` lets checked writes go without the card. It is off, and only you can turn it on, in the config file.
+
+**Settings** (`config.json` `notion`, see `config.example.json`; none can be set from the panel):
+
+- `on` (false): the global switch. `write` (false): prepare write cards. `writeWithoutAsking` (false): write checked cards without Confirm; needs `on` and `write`.
+- `command` (`["claude"]`), `configDir` (the account folder whose Notion connector is used), `model` (`haiku`), `everyMin` (30), `timeoutMin` (10), `maxBodies` (30), `newIssueDays` (14).
+- `owner.notionUser` (your Notion user id, `user://…`), `owner.github` (your GitHub login), `modules` (your module names as the Release plan spells them), `repos` (the `owner/repo` names whose new issues may get a request).
+- `requests.view`, `requests.dataSource`, `plan.view`, `releases.view`: the saved views of the three tables (fetch a database in Notion to see its `view://` and `collection://` addresses).
+- `fields` and `values`: the property names and option names, when yours differ from Topic, Status, Assignee, Module, Release, GitHub issue, Request, Date, Updated, Type; Shipped, Frozen, Done, In review, In progress.
+- `leaveAlone`: Notion page links or ids Pitwall must never write to.
+
 ## Updates
 
 Settings > Updates shows this copy's version and the latest on GitHub. **Check for updates** asks GitHub; **Update and restart** asks first, then fast-forwards this checkout, puts your local edits aside and restores them, and restarts the panel. It never merges: a checkout with its own commits, on another branch, or of another repository is left alone with the reason. If your edits clash with the update they stay in the git stash, named in the message. The installed desktop app updates with its installer instead.

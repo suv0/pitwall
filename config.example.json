@@ -20,6 +20,23 @@
   "priority": { "raise": true, "lower": [] },
   "dockerPorts": { "on": false, "heal": true, "maxPerHour": 2 },
   "dockerEngine": { "on": false, "recover": true, "doctor": { "on": false, "command": [], "timeoutMin": 20 } },
+  "notion": {
+    "on": false,
+    "write": false,
+    "writeWithoutAsking": false,
+    "command": ["claude"],
+    "configDir": "C:/Users/you/.claude",
+    "model": "haiku",
+    "everyMin": 30,
+    "maxBodies": 30,
+    "owner": { "notionUser": "user://00000000-0000-0000-0000-000000000000", "github": "your-login" },
+    "modules": ["Checkout", "Billing"],
+    "repos": ["your-org/your-repo"],
+    "requests": { "view": "view://<requests table view id>", "dataSource": "collection://<requests data source id>" },
+    "plan": { "view": "view://<release plan view id>" },
+    "releases": { "view": "view://<release dates view id>" },
+    "leaveAlone": []
+  },
   "cleanup": { "on": false, "live": true, "askModel": true, "busyPercent": 75, "heavyPercent": 50, "heavyMB": 2048, "protect": [] },
   "phone": {
     "tailscaleIp": "100.x.y.z",
