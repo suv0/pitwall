@@ -7,7 +7,7 @@ import {handlePick} from "./docs-picks.mjs";
 // `--demo` (or PITWALL_DEMO=1) serves a made-up state instead, writes no files and starts no door.
 import http from "node:http";
 import { reviewHistory, shortRepo } from "./review-history.mjs";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readFileSync, writeFileSync as writeFileSyncReal, appendFileSync as appendFileSyncReal, existsSync, readdirSync, statSync, utimesSync, unlinkSync, openSync, readSync, closeSync, mkdirSync } from "node:fs";
 import { join, basename, dirname, isAbsolute } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -798,7 +798,7 @@ const server = http.createServer(async (req, res) => {
         const [hash] = Array.isArray(body.args) ? body.args.map(String) : [];
         if (!/^[0-9a-f]{6,40}$/.test(hash ?? "")) return send(res, 400, { ok: false, output: "Missing list id." });
         if (DEMO) return send(res, 200, { ok: true, output: "Deleted (demo): nothing is touched." });
-        const r = branchCleanup.confirm(CFG, { dataDir: DATA, hash, log: (m) => console.log(m) });
+        const r = await runBranchJob({ mode: "confirm", hash });
         if (r.ok) refresh(true).catch(() => {});
         return send(res, r.ok ? 200 : 400, r);
       }
@@ -882,8 +882,17 @@ if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports =
 if (!DEMO && dockerEngineSettings(CFG).on) { let engineBusy = false; const engine = () => { if (engineBusy) return; engineBusy = true; dockerEngineTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker engine: ${e.message}`)).finally(() => { engineBusy = false; }); }; engine(); setInterval(engine, 60_000).unref(); }
 if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
+// A scan takes minutes of git calls, so it runs in its own process and the server stays responsive.
+function runBranchJob(job) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [join(CODE, "..", "core", "branch-cleanup-cli.mjs")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    let out = ""; p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => console.log(String(d).trimEnd()));
+    p.on("error", (e) => resolve({ ok: false, output: e.message })); p.on("close", () => { try { resolve(JSON.parse(out.trim().split("\n").pop())); } catch { resolve({ ok: false, output: "branch cleanup gave no answer" }); } });
+    p.stdin.end(JSON.stringify({ ...job, cfg: CFG, dataDir: DATA }));
+  });
+}
 // Branch cleanup (core/branch-cleanup.mjs): every few hours scans your own branches and worktrees, deletes the merged or empty ones with a restore file, and lists the rest.
-if (!DEMO && branchCleanup.settings(CFG).on && branchCleanup.settings(CFG).checkouts.length) { let bcBusy = false; const bc = () => { if (bcBusy) return; bcBusy = true; branchCleanup.tick(CFG, { dataDir: DATA, log: (m) => console.log(m) }).then(() => refresh(true).catch(() => {})).catch((e) => console.log(`branch cleanup: ${e.message}`)).finally(() => { bcBusy = false; }); }; setTimeout(bc, 120_000).unref(); setInterval(bc, 30 * 60_000).unref(); }
+if (!DEMO && branchCleanup.settings(CFG).on && branchCleanup.settings(CFG).checkouts.length) { let bcBusy = false; const bc = () => { if (bcBusy) return; bcBusy = true; runBranchJob({ mode: "tick" }).then(() => refresh(true).catch(() => {})).catch((e) => console.log(`branch cleanup: ${e.message}`)).finally(() => { bcBusy = false; }); }; setTimeout(bc, 120_000).unref(); setInterval(bc, 30 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
 // The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.

@@ -50,6 +50,7 @@ export const realDeps = {
   readText(f) { try { return readFileSync(f, "utf8"); } catch { return ""; } },
   listDir(d) { try { return readdirSync(d); } catch { return []; } },
   now: () => Date.now(),
+  processText() { const r = process.platform === "win32" ? spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"], { encoding: "utf8", timeout: 60_000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }) : spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024 }); return r.status === 0 ? (r.stdout ?? "") : null; },
   ageMs(p) { try { return Date.now() - statSync(p).mtimeMs; } catch { return null; } },
   dirSize(p, capMs = 60_000) { const end = Date.now() + capMs; let n = 0; const walk = (d) => { if (Date.now() > end) return; let es; try { es = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const q = join(d, e.name); if (e.isSymbolicLink()) continue; if (e.isDirectory()) walk(q); else { try { n += lstatSync(q).size; } catch {} } } }; walk(p); return n; },
   rmDir(p) { try { rmSync(p, { recursive: true, force: true, maxRetries: 2 }); return !existsSync(p); } catch { return false; } },
@@ -104,7 +105,7 @@ export function scan(cfg, deps = realDeps, opts = {}) {
     if (!repos.has(slug)) repos.set(slug, { slug, dirs: new Map() });
     repos.get(slug).dirs.set(slash(cd.out).toLowerCase(), dir);
   }
-  const rows = [], notes = [];
+  const rows = [], notes = [], ctxProc = {};
   const noreply = (e) => S.logins.some((l) => new RegExp("^(\\d+\\+)?" + escRe(l) + "@users\\.noreply\\.github\\.com$", "i").test(e));
   const mine = (emails, logins) => emails.some((e) => S.emails.includes(e.toLowerCase()) || noreply(e)) || logins.some((l) => S.logins.includes(String(l).toLowerCase()));
   for (const repo of repos.values()) {
@@ -155,7 +156,10 @@ export function scan(cfg, deps = realDeps, opts = {}) {
         if (openByHead.has(name)) Object.assign(row, { cls: "NEEDED", pr: openByHead.get(name), why: `open PR ${openByHead.get(name).number}` });
         else if (isBusy(busy, name)) Object.assign(row, { cls: "NEEDED", why: "a running job or live claim names it" });
         else if (!prsKnown) Object.assign(row, { cls: "UNMERGED", why: "PR list unavailable, left alone" });
-        else Object.assign(row, classify({ sha, name, prs, git, base, anc: info.anc }));
+        else {
+          Object.assign(row, classify({ sha, name, prs, git, base, anc: info.anc }));
+          if (row.cls === "EMPTY" && !prs.some((p) => S.logins.includes(String(p.author?.login).toLowerCase()))) Object.assign(row, { cls: "UNMERGED", why: "empty, but no PR of yours made it, so it is only listed", view: "empty branch that may be a teammate's: not deleted" });
+        }
         rows.push(row);
       }
     }
@@ -185,7 +189,7 @@ export function scan(cfg, deps = realDeps, opts = {}) {
       }
     }
     if (S.worktrees) {
-      const wr = judgeWorktrees({ S, deps, repo, git: gitIn(first), base, localRows: rows.filter((r) => r.where === "local" && r.repo === repo.slug), busy, first, remoteOk, sizeOf: (p) => deps.dirSize?.(p) ?? 0, mine });
+      const wr = judgeWorktrees({ ctxProc, S, deps, repo, git: gitIn(first), base, localRows: rows.filter((r) => r.where === "local" && r.repo === repo.slug), busy, first, remoteOk, sizeOf: (p) => deps.dirSize?.(p) ?? 0, mine });
       rows.push(...wr);
     }
   }
@@ -219,7 +223,7 @@ export function reports(scanResult) {
 const parseWorktrees = (out) => out.split(/\n\n+/).map((b) => { const o = {}; for (const l of b.split("\n")) { const [k, ...v] = l.split(" "); o[k] = v.join(" ") || true; } return o; }).filter((o) => o.worktree);
 
 // A worktree can be removed when it is clean, not kept by name, not used by a job, and holds nothing that exists only there.
-function judgeWorktrees({ S, deps, repo, git, base, localRows, busy, first, remoteOk, sizeOf, mine }) {
+function judgeWorktrees({ ctxProc, S, deps, repo, git, base, localRows, busy, first, remoteOk, sizeOf, mine }) {
   const out = [], list = parseWorktrees(git(["worktree", "list", "--porcelain"]).out);
   const mainPath = slash(list[0]?.worktree ?? first).toLowerCase();
   for (const w of list.slice(1)) {
@@ -233,6 +237,9 @@ function judgeWorktrees({ S, deps, repo, git, base, localRows, busy, first, remo
     const wgit = (a, t) => deps.git(path, a, t), st = wgit(["status", "--porcelain"]);
     if (!st.ok) { row.why = "cannot read its status"; out.push(row); continue; }
     if (st.out) { row.why = "has uncommitted changes"; out.push(row); continue; }
+    if (!("text" in ctxProc)) ctxProc.text = deps.processText ? deps.processText() : "";
+    const procs = ctxProc.text; // null: could not read, so nothing is removed
+    if (procs === null || procs.toLowerCase().split("\\").join("/").includes(low)) { row.why = procs === null ? "running programs could not be read" : "a running program uses it"; out.push(row); continue; }
     const age = deps.ageMs?.(path);
     if (age != null && age < S.minAgeHours * 3600_000) { row.why = "used in the last hours"; out.push(row); continue; }
     const name = w.branch ? String(w.branch).replace(/^refs\/heads\//, "") : "";
@@ -281,7 +288,7 @@ const gb = (b) => (b / 1073741824 >= 0.1 ? (b / 1073741824).toFixed(1) : (b / 10
 // The restore files: a line is written BEFORE its delete, so a crash leaves a way back.
 // Restore a branch: git push origin <sha>:refs/heads/<branch> (remote), git branch <branch> <sha> (local).
 function restoreWriter(base) {
-  if (!base) return () => {};
+  if (!base) return () => true;
   const csv = `${base}.csv`, md = `${base}.md`;
   return (r, note = "") => {
     try {
@@ -291,7 +298,8 @@ function restoreWriter(base) {
       const t = new Date().toISOString(), q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
       appendFileSync(csv, [t, r.repo, r.where, r.branch, r.sha, r.checkout, note].map(q).join(",") + "\n");
       appendFileSync(md, `| ${t} | ${r.repo} | ${r.where} | ${r.branch} | ${r.sha} | ${note} |\n`);
-    } catch { /* the delete is skipped by the caller when this throws */ }
+      return true;
+    } catch { return false; }
   };
 }
 const restoreOk = (base) => { if (!base) return true; try { mkdirSync(dirname(base), { recursive: true }); return true; } catch { return false; } };
@@ -314,7 +322,8 @@ export function card(state, cfg = {}) {
 // Deletes the can-go rows, each re-checked right before: same tip, no open PR, not checked out. Restore line first.
 export function apply(rows, deps = realDeps, opts = {}) {
   const out = { deleted: [], skipped: [], worktrees: [], runDirs: [], freed: 0 };
-  const note = restoreWriter(opts.restoreBase);
+  const note = restoreWriter(opts.restoreBase), openCache = new Map();
+  const openHeads = (repo) => { if (repo.startsWith("local:")) return new Set(); if (!openCache.has(repo)) { const o = deps.gh(["pr", "list", "-R", repo, "--state", "open", "--limit", "1000", "--json", "headRefName"]); openCache.set(repo, o.ok ? new Set(parsePrs(o).map((p) => p.headRefName)) : null); } return openCache.get(repo); };
   if (!restoreOk(opts.restoreBase)) { opts.log?.("branch cleanup: restore file not writable, nothing deleted"); return out; }
   // Worktrees first: removing one can free its branch for the next pass.
   for (const r of rows.filter((x) => x.where === "worktree" && (x.cls === "REMOVE" || x.cls === "PRUNE"))) {
@@ -322,26 +331,26 @@ export function apply(rows, deps = realDeps, opts = {}) {
     const wg = (a) => deps.git(r.path ?? r.branch, a);
     const st = wg(["status", "--porcelain"]), head = wg(["rev-parse", "HEAD"]);
     if (!st.ok || st.out || head.out !== r.sha) { out.skipped.push({ ...r, because: "changed since the scan" }); continue; }
-    note(r, "worktree removed");
+    if (!note(r, "worktree removed")) { out.skipped.push({ ...r, because: "restore file not writable" }); continue; }
     const d = deps.git(r.checkout, ["worktree", "remove", r.branch]);
     if (d.ok) { out.worktrees.push(r); out.freed += r.size ?? 0; } else out.skipped.push({ ...r, because: d.err.slice(0, 80) });
   }
   for (const r of rows.filter((x) => x.where === "folder" && x.cls === "REMOVE")) {
-    note(r, `run folder removed, ${r.size ?? 0} bytes, not restorable`);
+    if (!note(r, `run folder removed, ${r.size ?? 0} bytes, not restorable`)) { out.skipped.push({ ...r, because: "restore file not writable" }); continue; }
     if (deps.rmDir?.(r.branch)) { out.runDirs.push(r); out.freed += r.size ?? 0; } else out.skipped.push({ ...r, because: "could not remove" });
   }
   for (const r of rows.filter(canGo)) {
     const dir = r.checkout, git = (a) => deps.git(dir, a);
-    const open = r.repo.startsWith("local:") ? { ok: true, out: "[]" } : deps.gh(["pr", "list", "-R", r.repo, "--head", r.branch, "--state", "open", "--json", "number"]);
-    if (!open.ok || parsePrs(open).length) { out.skipped.push({ ...r, because: open.ok ? "an open PR appeared" : "PR check failed" }); continue; }
+    const heads = openHeads(r.repo);
+    if (!heads || heads.has(r.branch)) { out.skipped.push({ ...r, because: heads ? "an open PR appeared" : "PR check failed" }); continue; }
     if (r.where === "local") {
       const wt = git(["for-each-ref", "--format=%(objectname)|%(worktreepath)", `refs/heads/${r.branch}`]).out.split("|");
       if (wt[0] !== r.sha || wt[1]) { out.skipped.push({ ...r, because: wt[0] !== r.sha ? "the branch moved" : "checked out" }); continue; }
-      note(r, r.cls);
+      if (!note(r, r.cls)) { out.skipped.push({ ...r, because: "restore file not writable" }); continue; }
       const d = git(["update-ref", "-d", `refs/heads/${r.branch}`, r.sha]);
       (d.ok ? out.deleted : out.skipped).push(d.ok ? r : { ...r, because: d.err.slice(0, 80) });
     } else {
-      note(r, r.cls);
+      if (!note(r, r.cls)) { out.skipped.push({ ...r, because: "restore file not writable" }); continue; }
       const d = git(["push", "origin", `--force-with-lease=refs/heads/${r.branch}:${r.sha}`, `:refs/heads/${r.branch}`], 120_000);
       (d.ok ? out.deleted : out.skipped).push(d.ok ? r : { ...r, because: d.err.slice(0, 80) });
     }

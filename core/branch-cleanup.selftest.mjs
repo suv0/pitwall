@@ -8,13 +8,14 @@ import { scan, apply, confirm, tick, card, settings, classify, canGo, summaryLin
 const ME = "me@example.com", OTHER = "other@example.com", MAIN = "/w/main", T = "2026-12-22T10:00:00+06:00";
 const mk = () => {
   const w = {
-    remote: { main: "m0", "feat/merged-squash": "s1", "feat/empty": "m0", "feat/open": "o1", "feat/unmerged": "u1", "feat/theirs": "t1", "feat/busy": "b1", "development": "m0" },
+    remote: { main: "m0", "feat/merged-squash": "s1", "feat/empty": "m0", "feat/empty-mine": "m0", "feat/open": "o1", "feat/unmerged": "u1", "feat/theirs": "t1", "feat/busy": "b1", "development": "m0" },
     local: { "feat/merged-squash": "s1", "feat/empty": "m0", "feat/unmerged": "u9", "feat/slot": "k1", "feat/wt-merged": "s2", "feat/wt-dirty": "d1", "feat/open": "o1" },
     author: { s1: ME, m0: ME, o1: ME, u1: ME, t1: OTHER, b1: ME, u9: ME, k1: ME, s2: ME, d1: ME },
     ancestors: new Set(["m0"]),
     wts: [{ path: MAIN, head: "m0", branch: "main" }, { path: "/w/slot-1", head: "k1", branch: "feat/slot" }, { path: "/w/tmp-a", head: "s2", branch: "feat/wt-merged" }, { path: "/w/tmp-b", head: "d1", branch: "feat/wt-dirty", dirty: true }, { path: "/w/tmp-gone", head: "x", prunable: true }, { path: "/w/tmp-det", head: "m0", detached: true }],
     calls: [], files: {}, cherryClean: new Set(),
     prs: [
+      { number: 11, headRefName: "feat/empty-mine", headRefOid: "m0", state: "CLOSED", url: "u11", author: { login: "me" } },
       { number: 7, headRefName: "feat/merged-squash", headRefOid: "s1", state: "MERGED", mergedAt: "x", url: "u7", author: { login: "me" } },
       { number: 8, headRefName: "feat/open", headRefOid: "o1", state: "OPEN", url: "u8", author: { login: "me" } },
       { number: 9, headRefName: "feat/wt-merged", headRefOid: "s2", state: "MERGED", mergedAt: "x", url: "u9", author: { login: "me" } },
@@ -53,22 +54,23 @@ const mk = () => {
       if (j.startsWith("worktree prune")) { w.wts = w.wts.filter((x) => !x.prunable); return ok(); }
       return no("unknown " + j);
     },
-    gh(a) { w.calls.push("gh " + a.join(" ")); if (a.includes("--head")) return { ok: true, out: JSON.stringify(w.prs.filter((p) => p.headRefName === a[a.indexOf("--head") + 1] && p.state === "OPEN")) }; return { ok: true, out: JSON.stringify(a.includes("open") ? w.prs.filter((p) => p.state === "OPEN") : w.prs) }; },
+    gh(a) { w.calls.push("gh " + a.join(" ")); return { ok: true, out: JSON.stringify(a.includes("open") ? w.prs.filter((p) => p.state === "OPEN") : w.prs) }; },
     readText: (f) => w.files[f] ?? "", listDir: (d) => (d === "/w/runs" ? ["run-old", "run-new", "run-held"] : []),
     ageMs: (p) => (p === "/w/runs/run-old" || p === "/w/runs/run-held" ? 40 * 86400_000 : p === "/w/tmp-a" || p === "/w/tmp-b" || p === "/w/tmp-det" ? 3 * 86400_000 : 3600_000),
-    dirSize: () => 2 * 1073741824, rmDir: (p) => { w.removed = [...(w.removed ?? []), p]; return true; },
+    processText: () => w.procs ?? "", dirSize: () => 2 * 1073741824, rmDir: (p) => { w.removed = [...(w.removed ?? []), p]; return true; },
   };
   return { w, deps };
 };
 const cfg = (x = {}) => ({ branchCleanup: { checkouts: [MAIN], emails: [ME], logins: ["me"], keepWorktrees: ["/slot-\\d$"], runDirs: [{ dir: "/w/runs", maxAgeDays: 21 }], busyFiles: ["/b/state.json"], busyKeys: ["job"], ...x } });
 const by = (rows, where, branch) => rows.find((r) => r.where === where && r.branch === branch);
-let n = 0; const ok = (name, fn) => { fn(); n++; };
+let n = 0; const ok = async (name, fn) => { await fn(); n++; };
 
-ok("every class is judged and nothing else is offered", () => {
+await ok("every class is judged and nothing else is offered", () => {
   const { w, deps } = mk(); w.files["/b/state.json"] = JSON.stringify({ job: { branch: "feat/busy" }, history: ["feat/unmerged"] });
   const sc = scan(cfg(), deps);
   assert.equal(by(sc.rows, "remote", "feat/merged-squash").cls, "MERGED");
-  assert.equal(by(sc.rows, "remote", "feat/empty").cls, "EMPTY");
+  assert.equal(by(sc.rows, "remote", "feat/empty-mine").cls, "EMPTY");
+  assert.equal(by(sc.rows, "remote", "feat/empty").cls, "UNMERGED", "no PR of ours made it");
   assert.equal(by(sc.rows, "remote", "feat/open").cls, "NEEDED"); assert.match(by(sc.rows, "remote", "feat/open").why, /open PR 8/);
   assert.equal(by(sc.rows, "remote", "feat/unmerged").cls, "UNMERGED", "history in the state file does not count as busy");
   assert.equal(by(sc.rows, "remote", "feat/busy").cls, "NEEDED");
@@ -81,7 +83,7 @@ ok("every class is judged and nothing else is offered", () => {
   assert.equal(by(sc.rows, "local", "feat/wt-dirty").cls, "NEEDED", "checked out in a worktree");
 });
 
-ok("a squash-merged name with newer commits is unmerged work", () => {
+await ok("a squash-merged name with newer commits is unmerged work", () => {
   const prs = [{ number: 1, state: "MERGED", mergedAt: "x", headRefOid: "old" }];
   const git = (a) => (a[0] === "merge-base" ? { ok: false, out: "" } : a[0] === "cherry" ? { ok: true, out: "+ x" } : { ok: true, out: "3" });
   assert.equal(classify({ sha: "new", name: "b", prs, git, base: "origin/main" }).cls, "UNMERGED");
@@ -89,7 +91,7 @@ ok("a squash-merged name with newer commits is unmerged work", () => {
   assert.equal(classify({ sha: "new", name: "b", prs, git: gitEq, base: "origin/main" }).cls, "MERGED", "same patches already in the base");
 });
 
-ok("worktrees: only clean, old, merged, unkept ones go", () => {
+await ok("worktrees: only clean, old, merged, unkept ones go", () => {
   const { w, deps } = mk();
   const sc = scan(cfg(), deps);
   assert.equal(by(sc.rows, "worktree", "/w/slot-1").cls, "NEEDED"); assert.match(by(sc.rows, "worktree", "/w/slot-1").why, /fixed workspace/);
@@ -104,13 +106,13 @@ ok("worktrees: only clean, old, merged, unkept ones go", () => {
   assert.equal(by(scan(cfg(), young).rows, "worktree", "/w/tmp-a").cls, "NEEDED", "used in the last day");
 });
 
-ok("old run folders: age and references decide", () => {
+await ok("old run folders: age and references decide", () => {
   const { w, deps } = mk(); w.files["/b/state.json"] = JSON.stringify({ job: { runDir: "/w/runs/run-held" } });
   const rows = scan(cfg(), deps).rows.filter((r) => r.where === "folder");
   assert.deepEqual(rows.map((r) => r.branch), ["/w/runs/run-old"]);
 });
 
-ok("apply writes the restore line before the delete, and re-checks each branch", () => {
+await ok("apply writes the restore line before the delete, and re-checks each branch", () => {
   const { w, deps } = mk(); const dir = mkdtempSync(join(tmpdir(), "bc-")), base = join(dir, "del");
   w.files["/b/state.json"] = JSON.stringify({ job: { runDir: "/w/runs/run-held" } });
   const sc = scan(cfg(), deps);
@@ -127,13 +129,21 @@ ok("apply writes the restore line before the delete, and re-checks each branch",
   assert.match(summaryLine(r), /cleaned 3 branches, 2 worktrees, freed 6\.0 GB/);
 });
 
-ok("a delete is not done when the restore file cannot be written", () => {
+await ok("a running program under a worktree keeps it; an empty remote of nobody's PR is only listed", () => {
+  const { w, deps } = mk(); w.procs = "node C:\\x /w/tmp-a/app/server.js"; w.remote["feat/empty-theirs"] = "m0"; w.author.m0 = ME;
+  const rows = scan(cfg(), deps).rows;
+  assert.equal(by(rows, "worktree", "/w/tmp-a").cls, "NEEDED"); assert.match(by(rows, "worktree", "/w/tmp-a").why, /running program/);
+  assert.equal(by(rows, "remote", "feat/empty-theirs").cls, "UNMERGED"); assert.equal(by(rows, "remote", "feat/empty").cls, "UNMERGED", "empty and no PR of ours");
+  w.procs = null; assert.match(by(scan(cfg(), { ...deps, processText: () => null }).rows, "worktree", "/w/tmp-a").why, /could not be read/);
+});
+
+await ok("a delete is not done when the restore file cannot be written", () => {
   const { deps } = mk(); const sc = scan(cfg(), deps);
   const r = apply(sc.rows, deps, { restoreBase: join(tmpdir(), "x\0bad", "del") });
   assert.equal(r.deleted.length + r.worktrees.length, 0);
 });
 
-ok("tick: auto delete by default, one Activity line, unmerged stays; off means a card and a confirm", async () => {
+await ok("tick: auto delete by default, one Activity line, unmerged stays; off means a card and a confirm", async () => {
   const { w, deps } = mk(); const dir = mkdtempSync(join(tmpdir(), "bc-"));
   const st = await tick(cfg(), { dataDir: dir, deps, force: true });
   assert.ok(st.applied.deleted.length >= 2);
@@ -143,14 +153,14 @@ ok("tick: auto delete by default, one Activity line, unmerged stays; off means a
   assert.equal(card(st, cfg()), null, "nothing to confirm with auto delete on");
   const m = mk(), d2 = mkdtempSync(join(tmpdir(), "bc-")), c2 = cfg({ autoDelete: false });
   const s2 = await tick(c2, { dataDir: d2, deps: m.deps, force: true });
-  assert.equal(s2.applied, null); assert.ok(m.w.remote["feat/empty"], "nothing deleted without the yes");
+  assert.equal(s2.applied, null); assert.ok(m.w.remote["feat/empty-mine"], "nothing deleted without the yes");
   const cd = card(s2, c2); assert.match(cd.text, /branches can go/); assert.equal(cd.actions[0].verb, "branches-confirm");
   assert.equal(confirm(c2, { dataDir: d2, hash: "wrong", deps: m.deps }).ok, false);
   const done = confirm(c2, { dataDir: d2, hash: cd.actions[0].args[0], deps: m.deps });
-  assert.equal(done.ok, true); assert.equal(m.w.remote["feat/empty"], undefined);
+  assert.equal(done.ok, true); assert.equal(m.w.remote["feat/empty-mine"], undefined);
 });
 
-ok("settings: on by default, auto delete on by default, nothing without checkouts", async () => {
+await ok("settings: on by default, auto delete on by default, nothing without checkouts", async () => {
   assert.equal(settings({}).autoDelete, true); assert.equal(settings({ branchCleanup: { autoDelete: false } }).autoDelete, false);
   assert.equal(await tick({}, { dataDir: tmpdir(), deps: mk().deps, force: true }), null);
   assert.equal(canGo({ cls: "MERGED" }), true); assert.equal(canGo({ cls: "UNMERGED" }), false);
