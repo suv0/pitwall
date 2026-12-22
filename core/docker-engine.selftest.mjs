@@ -154,7 +154,8 @@ test("the doctor command is killed at its time limit, and a doctor that ignores 
   assert.equal(slow.ok, false); assert.ok(Date.now() - t0 < 8000);
   const quick = await runAsk([process.execPath, "-e", "process.exit(0)"], "x".repeat(2 << 20), 5000);
   assert.equal(quick.ok, true, "exited 0 without reading stdin");
-  const big = await runAsk([process.execPath, "-e", "process.stdout.write('y'.repeat(300000)); process.exit(0)"], "", 5000);
+  // The child ends on its own (process.exit right after a write drops output on POSIX pipes in the child itself).
+  const big = await runAsk([process.execPath, "-e", "process.stdout.write('y'.repeat(300000))"], "", 5000);
   assert.equal(big.out.length, 300000, "all output read before resolving");
   assert.equal((await runAsk(["pitwall-no-such-doctor-cmd"], "x", 2000)).ok, false);
 });
