@@ -2190,7 +2190,7 @@ function builder(x) {
     if (k !== last) { t += `<tr class="dayrow"><td colspan="4">${dayName(k)}</td></tr>`; last = k; }
     const bad = ["failed", "error", "timeout", "timed"].includes(r.outcome), OUT = { pr: "PR opened", timed: "timed out", nothing: "nothing to do", held: "waiting" };
     const tone = bad ? "bad" : r.outcome === "held" ? "warn" : ["nothing", "skipped", "stopped"].includes(r.outcome) ? "mute" : "ok";
-    t += `<tr><td class="t">${hm(r.t)}</td><td class="jone">${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 90, "dim small inl") : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
+    t += `<tr><td class="t">${hm(r.t)}</td><td class="jone">${esc(r.kind)} ${r.label ? lk(r.url, esc(r.label)) : r.kind === "build" ? isL(r.target) : prL(r.target)}${r.note ? clipBlock(tidy(r.note), 90, "dim small inl") : ""}${r.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(r.runDir))}">log</button>` : ""}</td><td><span class="pill ${tone}">${esc(OUT[r.outcome] ?? r.outcome)}</span></td><td class="t">${r.minutes != null ? r.minutes + " min" : ""}</td></tr>`;
   }
   tabNone("builder", "history", !t);
   V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
@@ -2534,8 +2534,8 @@ function actExplain(e, every) {
       : /^time cap/i.test(why) ? "It ran out of time" + (/nothing pushed/i.test(why) ? " and pushed nothing." : ".")
       : /^stopped from the panel/i.test(why) ? "You stopped it from the panel."
       : /timed out/i.test(outcome) ? "It ran out of time." : `The ${kind} job ${outcome}.`;
-    const card = (S?.needs ?? []).find((c) => nums.some((k) => new RegExp(`\\b${k}\\b`).test(String(c?.text ?? "") + " " + String(c?.title ?? ""))));
-    const you = card ? "You: it has a card in Needs you." : /^needs a person/i.test(why) || /waiting for you|waits for (?:you|a person)/i.test(raw) ? "You: it waits for you." : "Nothing for you.";
+    const card = (S?.needsYou ?? []).find((c) => nums.some((k) => new RegExp(`\\b${k}\\b`).test(String(c?.text ?? "") + " " + String(c?.title ?? ""))));
+    const you = card ? "You: it has a card in Needs you." : /^needs a person/i.test(why) || /waiting for you|waits for (?:you|a person)/i.test(raw) ? "You: it waits for you." : mark?.[1] === "retryable" || /^stopped from the panel/i.test(why) ? "Nothing for you." : "";
     const q = (S?.buildQueue ?? []).find((x) => x && nums.some((k) => Number(x.n) === k || Number(x.pr) === k));
     const running = allJobs().find((j) => nums.includes(Number(j.target)));
     const again = later.find((x) => x.src === "builder" && nums.some((k) => new RegExp(`^(?:started )?(?:build|fix|finish|merge) ${k}\\b`, "i").test(x.raw ?? x.text)));
@@ -2625,7 +2625,8 @@ function activity(x) {
     const short = oldWait ? oldWait[1]+(/draft already saved/i.test(oldWait[2])?" · Draft saved. Checks were pending.":" · Waiting for an available reviewer at that time.") : tidy(e.text);
     const rep = e.count > 1 ? ` <span class="dim small" title="The same line, ${e.count} times">×${e.count} · ${hm(e.first)} to ${hm(e.t)}</span>` : "";
     const why = e.kind === "wrong" || e.kind === "retry" ? actExplain(e, every) : "";
-    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "retry" ? ' class="retry"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}${why ? `<div class="actwhy">${esc(why)}</div>` : ""}</td></tr>`;
+    const run = e.src === "builder" && /^(?:build|fix|finish|merge) \S+ ended: /.test(e.raw) ? (x.builds ?? []).find((b) => b.t === e.t && b.runDir)?.runDir : null; // a job's end opens its own log
+    t += `<tr${e.kind === "wrong" ? ' class="wrong"' : e.kind === "needs" ? ' class="needs"' : e.kind === "retry" ? ' class="retry"' : e.kind === "routine" ? ' class="rt"' : ""}><td class="t">${hm(e.t)}</td><td><span class="src ${esc(e.src)}">${esc(e.src === "actions" ? "you" : e.src)}</span></td><td${short !== full && actTech ? ` title="${esc(full)}"` : ""}>${activityLinks(short,e.src)}${rep}${run ? ` · <button type="button" class="lnk" data-log="run:${esc(String(run))}">log</button>` : ""}${why ? `<div class="actwhy">${esc(why)}</div>` : ""}</td></tr>`;
   }
   V("act").html = t || `<tr><td class="empty" colspan="3">Nothing ${filter === "all" ? "" : "from this source "}in the last ${actDays} days${hiddenTech ? " except technical lines" : ""}.</td></tr>`;
   // s1: the routing decision log lives here, folded, not on Settings
@@ -3170,7 +3171,7 @@ const failText = (e) => e.timeout ? `Timed out: ${e.message}. It may still have 
 async function copyText(text, title) {
   const lines = text.split("\n").length, done = `Copied the context (${lines} lines). Paste it into any model.`;
   try { if (!window.isSecureContext || !navigator.clipboard) throw 0; await navigator.clipboard.writeText(text); return toast(done, "ok"); } catch {}
-  $("dlgTitle").textContent = title; $("dlgBody").textContent = text; $("dlg").showModal(); $("dlgBody").scrollTop = 0;
+  $("dlgTitle").textContent = title; stepsView(null); $("dlgBody").textContent = text; $("dlg").showModal(); $("dlgBody").scrollTop = 0;
   const r = document.createRange(); r.selectNodeContents($("dlgBody")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
   let ok = false; try { ok = document.execCommand("copy"); } catch {}
   toast(ok ? done : "The context is open and selected: copy it from there.", ok ? "ok" : "");
@@ -4139,7 +4140,7 @@ function stepsView(p) {
     const tm = s.sec == null ? "ran in the background" : s.endUnseen ? `started ${mins(s.sinceSec)} ago, end not seen yet` : live ? `${mins(s.sec)} so far${s.usualSec ? `, usually ${mins(s.usualSec)}` : ""}` : `took ${mins(s.sec)}${s.usualSec && s.sec > s.usualSec * 1.5 ? ` (usually ${mins(s.usualSec)})` : ""}`;
     return `<li><span class="st ${esc(s.state)}">${esc(STEP_WORD[s.state] ?? s.state)}</span><span class="sl">${esc(s.label)}</span><span class="tm${slow ? " slow" : ""}">${esc(tm)}</span></li>`;
   }).join("");
-  box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}${p.why ? `<div class="next dim">Why: ${esc(p.why)}</div>` : ""}${p.lessons?.length ? `<div class="next">Lesson saved: ${esc(p.lessons.join(" · "))}</div>` : ""}</div>` +
+  box.innerHTML = `<div class="now ${tone}">${esc(head + p.now)}<span class="dim">${esc(time)}</span>${p.next ? `<div class="next">Next: ${esc(p.next)}</div>` : ""}${p.why ? `<div class="next dim">Why: ${esc(p.why)}</div>` : ""}${p.lessons?.length ? `<div class="next">Lesson saved: ${esc(p.lessons.join(" · "))}</div>` : ""}${p.note ? `<div class="next dim">${esc(p.note)}</div>` : ""}</div>` +
     (rows ? `<ol>${rows}</ol>` : `<p class="dim small">No steps yet.</p>`);
   box.hidden = false;
 }
@@ -4213,7 +4214,7 @@ document.addEventListener("click", async (ev) => {
     const p=S.watcher?.prs?.find(x=>x.target===t.dataset.reviewActivity);
     if(!p)return toast("Review changed. Refresh the queue.");
     $("dlgTitle").textContent="Review activity · "+refText("pr",p.n,p.repo);
-    $("dlgBody").textContent=[p.why,p.progress?.startedAt&&"Started "+when(p.progress.startedAt),p.progress?.lastStep,...(p.detail||[]),"No separate run log was reported for this step."].filter(Boolean).join("\n");
+    stepsView(null);$("dlgBody").textContent=[p.why,p.progress?.startedAt&&"Started "+when(p.progress.startedAt),p.progress?.lastStep,...(p.detail||[]),"No separate run log was reported for this step."].filter(Boolean).join("\n");
     $("dlg").showModal();return;
   }
   if (t.dataset.log) {

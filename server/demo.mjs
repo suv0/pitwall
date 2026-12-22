@@ -3,7 +3,7 @@
 // page always looks "live". Actions change only this in-memory state; nothing is written to disk.
 
 import { syncInit, syncView, syncAct } from "./demo-sync.mjs";
-import { builderSteps, textSummary } from "./log-steps.mjs";
+import { builderSteps, textSummary, runPlain } from "./log-steps.mjs";
 import { ciRows } from "../core/citrigger.mjs";
 import { decisionBrief, route, routingState } from "../core/route.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
@@ -125,7 +125,7 @@ for (let d = 29; d >= 0; d--) {
     const kind = r < 0.6 ? "build" : r < 0.85 ? "fix" : "merge";
     const failed = rnd() < 0.18, minutes = kind === "merge" ? 3 + Math.floor(rnd() * 5) : 18 + Math.floor(rnd() * 30);
     const tgt = kind === "build" ? target : 1100 + Math.floor(rnd() * 100);
-    builds.push({ t: iso(t), kind, target: tgt, outcome: failed ? "failed" : kind === "build" ? "opened" : kind === "fix" ? "pushed" : "merged", note: failed ? pick(["tests failed twice", "the model gave up after 3 tries", "merge conflict with main"]) : kind === "build" ? `draft PR ${1100 + Math.floor(rnd() * 100)}` : "", minutes });
+    builds.push({ t: iso(t), kind, target: tgt, runDir: `${kind}-${tgt}-demo`, outcome: failed ? "failed" : kind === "build" ? "opened" : kind === "fix" ? "pushed" : "merged", note: failed ? pick(["tests failed twice", "the model gave up after 3 tries", "merge conflict with main"]) : kind === "build" ? `draft PR ${1100 + Math.floor(rnd() * 100)}` : "", minutes });
     history.push({ t: iso(t), src: "builder", text: `${kind} ${tgt} ended: ${failed ? "failed" : "ok"} after ${minutes} min` });
   }
   if (rnd() < 0.5) history.push({ t: iso(day - Math.floor(rnd() * 20 * H)), src: "autopilot", text: pick(["meter: read limits, primary week 41%, review week 28%", "base: refreshed in 3 min", "docker: engine answered again after a restart", "watcher: back-off retry worked on the second try"]) });
@@ -154,6 +154,7 @@ history.push(
   { t: iso(T0 - 33 * MIN), src: "reviews", text: "review started for PR 1199 in slot1 -> C:\\pitwall\\runs\\run-1199.log" },
   { t: iso(T0 - 27 * MIN), src: "builder", text: "ALERT fix-rounds-1188: PR 1188: 5 fix rounds in 24 hours; the builder waits for a person" },
 );
+builds.push({ t: iso(T0 - 44 * MIN), kind: "finish", target: 402, runDir: "finish-402-demo", outcome: "failed", note: "(PR 1188): The draft is built and its specs pass. [retryable: design tool not reachable, no try used, retry in 15 min]", minutes: 41 });
 builds.push({ t: iso(T0 - 5 * H), kind: "fix", target: 1188, outcome: "timed", note: "(PR 1188): ran past its time limit", minutes: 50 });
 for (const m of [170, 110, 50]) builds.push({ t: iso(T0 - m * MIN), kind: "build", target: 409, outcome: "failed", note: "the account's login has expired", minutes: 2 });
 builds.push({ t: iso(T0 - 2 * H - 40 * MIN), kind: "merge", target: 1192, outcome: "merged", note: "", minutes: 4 });
@@ -733,6 +734,16 @@ function demoRun(id) {
   const call = (m, end, name, input, error = false) => { const tid = "t" + ++k; lines.push(JSON.stringify({ type: "assistant", timestamp: at(m), message: { content: [{ type: "tool_use", id: tid, name, input }] } })); if (end !== null) lines.push(JSON.stringify({ type: "user", timestamp: at(end), message: { content: [{ type: "tool_result", tool_use_id: tid, is_error: error, content: error ? "1 failing" : "ok" }] } })); };
   const say = (m, text) => lines.push(JSON.stringify({ type: "assistant", timestamp: at(m), message: { content: [{ type: "text", text }] } }));
   lines.push(JSON.stringify({ type: "system", subtype: "init", model: "opus" }));
+  const row = builds.find((b) => b.runDir === id && b.kind !== "finish");
+  if (row) { // a finished job from Recent jobs or Activity
+    call(0, 2, "Bash", { command: `node ready.mjs build ${n}` });
+    call(2, 3, "Bash", { command: `gh ${row.kind === "build" ? "issue" : "pr"} view ${n} --json title,body,comments` });
+    if (row.kind !== "merge") { call(3, 8, "Read", { file_path: "src/app.ts" }); call(8, 14, "Edit", { file_path: "src/app.ts" }); call(14, 24, "Bash", { command: "npx vitest run src && npx tsc --noEmit" }, row.outcome === "failed"); }
+    if (row.outcome !== "failed") call(24, 26, "Bash", { command: row.kind === "merge" ? `gh pr merge ${n} --squash` : "git commit -qam x && git push -q" });
+    lines.push(JSON.stringify({ type: "result", subtype: "success", is_error: false, timestamp: at(27), result: "done" }));
+    const outcome = row.outcome === "failed" ? "failed" : { build: "pr", fix: "fixed", merge: "merged" }[row.kind];
+    return { lines, plain: runPlain(id, { lines, result: { outcome, note: row.note ? row.note.replace(/^\(PR \d+\):\s*/, "") : outcome === "failed" ? "The tests failed twice." : "Done." }, queue: baseState().buildQueue }) };
+  }
   if (kind === "build") {
     call(0, 0.5, "Bash", { command: `gh issue view ${n} --json title,body,comments` });
     call(0.5, 2, "Bash", { command: `node ready.mjs build --new fix/${n}-plain-text-receipts` });

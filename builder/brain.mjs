@@ -24,7 +24,7 @@ import { annotate as selfHealCards, readState as selfHealState, settingsFrom as 
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { execFileSync } from "node:child_process";
-import { cutLine } from "../server/buildlog.mjs";
+import { cutLine } from "../core/activity-line.mjs";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";

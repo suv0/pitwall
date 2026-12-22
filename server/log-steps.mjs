@@ -76,12 +76,21 @@ const firstSentence = (s, n = 220) => { const t = String(s ?? "").replace(/\s+/g
 // lines: a job's run.log (stream-json, with the runner's own lines). opts: now, live, result ({ outcome, note } from
 // the run folder's result.json), startedAt (ms, from receipt.json, for a log read only from its tail).
 // Returns the same shape as reviewSteps, or null when the log has nothing to read steps from.
+// GAP joins the head and the tail of a log too big to read whole: a call opened before it whose result is not seen after
+// it is closed at the last time before the gap, so it does not run on to the job's end or take the unread middle.
+export const GAP = "\u0000gap";
 export function builderSteps(lines, { now = Date.now(), live = false, result = null, startedAt = null } = {}) {
   const keep = [];
-  let exit = null, firstT = null, lastT = null, any = false;
+  let exit = null, firstT = null, lastT = null, any = false, gapAt = -1;
+  const open = new Set(), seen = new Set();
   for (const l of lines) {
+    if (l === GAP) { gapAt = keep.length; continue; }
     let e; try { e = JSON.parse(l); } catch { continue; }
     if (!e || typeof e !== "object") continue;
+    for (const c of e.message?.content ?? []) {
+      if (c?.type === "tool_use" && gapAt < 0) open.add(c.id);
+      if (c?.type === "tool_result") { if (gapAt < 0) open.delete(c.tool_use_id); else seen.add(c.tool_use_id); }
+    }
     if (e.type === "runner_exit") { exit = Number(e.code); continue; }
     if (e.parent_tool_use_id) continue; // a sub-agent's own lines: its Agent call is the step, its words are not "now"
     const t = Date.parse(e.timestamp ?? e.written_at ?? "");
@@ -90,8 +99,14 @@ export function builderSteps(lines, { now = Date.now(), live = false, result = n
     keep.push(l);
   }
   if (!any) return null;
+  if (gapAt >= 0) {
+    const after = keep.slice(0, gapAt).map((l) => { try { return Date.parse(JSON.parse(l).timestamp ?? ""); } catch { return NaN; } }).filter(Number.isFinite).at(-1);
+    const close = [...open].filter((id) => !seen.has(id));
+    if (Number.isFinite(after) && close.length) keep.splice(gapAt, 0, JSON.stringify({ type: "user", timestamp: new Date(after).toISOString(), message: { content: close.map((id) => ({ type: "tool_result", tool_use_id: id, content: "" })) } }));
+  }
   const going = live && exit === null;
   const r = reviewSteps(keep, { now, live: going, stageOf: builderStageOf, labels: BUILD_LABELS, noUsual: new Set(Object.keys(BUILD_LABELS)) });
+  if (gapAt >= 0) r.note = "This log is too long to read whole, so steps from its middle are left out.";
   if (Number.isFinite(startedAt) && firstT !== null && startedAt < firstT) r.elapsedSec = Math.round((((r.finished || !going) ? lastT : now) - startedAt) / 1000);
   const outcome = result?.outcome ? String(result.outcome) : null;
   if (outcome && !going) {
@@ -141,4 +156,16 @@ export function textSummary(kind, lines, { now = Date.now() } = {}) {
   }
   const lastLine = last ? last.text : rows.at(-1).replace(/^\d\d:\d\d\s+/, "");
   return out(`${rows.length} line${rows.length === 1 ? "" : "s"}. Latest: ${cut(lastLine)}`);
+}
+
+// A builder job's window from what its run folder holds: run.log lines, result.json, receipt.json, plus the build
+// queue (state buildQueue) for where a failed job stands now. The server only reads the files.
+export function runPlain(id, { lines, result = null, receipt = null, live = false, queue = [], now = Date.now() } = {}) {
+  const r = builderSteps(lines, { live, result, startedAt: Date.parse(receipt?.at ?? ""), now });
+  if (!r) return null;
+  const target = Number(receipt?.target ?? /^[a-z]+-(?:[\w.-]+?-)?(\d{1,6})-/.exec(id)?.[1]);
+  const nums = [target, Number(result?.pr)].filter((n) => Number.isFinite(n) && n > 0);
+  const q = (Array.isArray(queue) ? queue : []).find((x) => x && nums.some((n) => Number(x.n) === n || Number(x.pr) === n));
+  if (q && r.failed && !live) r.next = `${r.next ? r.next + " " : ""}It is number ${q.pos ?? "?"} in the build queue as a ${q.kind ?? "build"} job.`;
+  return { ...r, kind: runKind(id) };
 }

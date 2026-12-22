@@ -1,7 +1,7 @@
 // node server/log-steps.selftest.mjs: checks the plain view every log window shows, on trimmed lines shaped like real
 // builder job logs (build, fix, merge, finish) and the text logs. No files, no network.
-import { builderSteps, builderStageOf, stripHeredocs, textSummary, runKind } from "./log-steps.mjs";
-import { cutLine } from "./buildlog.mjs";
+import { builderSteps, builderStageOf, stripHeredocs, textSummary, runKind, runPlain, GAP } from "./log-steps.mjs";
+import { cutLine } from "../core/activity-line.mjs";
 
 let bad = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) { bad++; console.error(`FAIL ${name}\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`); } };
@@ -81,7 +81,14 @@ eq("nothing to do", [nothing.failed, nothing.now], [false, "Finished: nothing ne
 const killed = builderSteps([sh(0, "a", "gh issue view 9"), res(1, "a"), sh(1, "b", "pnpm vitest run"), JSON.stringify({ type: "runner_exit", code: 1 })], { live: true, now: Date.parse(T(30)) });
 eq("killed mid-test", [killed.failed, killed.steps.at(-1).label, killed.steps.at(-1).state, killed.now], [true, "Running tests, lint and typecheck", "failed", 'Stopped before it finished during "Running tests, lint and typecheck".']);
 eq("start time from the receipt when the head was not read", builderSteps([sh(10, "a", "gh issue view 9"), res(11, "a"), result(12)], { startedAt: Date.parse(T(0)) }).elapsedSec, 720);
+// A log read as head, gap, tail: a call opened before the gap and never seen to end closes at the last time before it.
+const gapped = builderSteps([sh(0, "a", "gh issue view 9"), res(1, "a"), use(1, "b", "Read", { file_path: "src/a.ts" }), note(2, "reading"), GAP, sh(50, "c", "git push origin x"), res(51, "c"), result(52)], { result: { outcome: "pr" } });
+eq("gap closes open calls", [labels(gapped), Boolean(gapped.note)], [[["Reading the issue, the PR and its comments", "done", 60], ["Reading the code", "done", 60], ["Committing, pushing and updating the PR", "done", 60]], true]);
 eq("no stream lines: no steps", builderSteps(["plain text", JSON.stringify({ type: "docs_preflight" }), ""]), null);
+
+// runPlain adds where a failed job stands in the build queue.
+const rp = runPlain("build-3373-2026-12-22T12-23-50-546Z", { lines: [sh(0, "a", "gh issue view 3373"), res(1, "a"), result(2)], result: { outcome: "failed", pr: 3379, retry: "design tool not reachable, no try used" }, receipt: { target: "3373" }, queue: [{ n: 3373, pr: 3379, kind: "finish", pos: 11 }] });
+eq("queue place", [rp.kind, rp.next], ["build", "Nothing for you. Pitwall tries again by itself (this did not use up a try). It is number 11 in the build queue as a finish job."]);
 
 // Text logs get one line.
 const now = Date.parse(T(60));
