@@ -212,6 +212,10 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   assert.deepEqual(collapseCards([rich,bare]).map(c=>c.id),[rich.id]);assert.deepEqual(collapseCards([bare,rich]).map(c=>c.id),[rich.id]);
   const kept=collapseCards([rich,{...bare,status:"posted",posted:{url:"u"}}]);assert.equal(kept.length,1);assert.equal(kept[0].status,"posted");assert.equal(kept[0].options.length,2);
   assert.equal(collapseCards([rich,bare],id=>id===bare.id)[0].id,bare.id);assert.equal(collapseCards([rich,cardOf("Other",T)]).length,2);
+  // The same question on two threads stays two decisions; the old rule's guessed answer never closes the card with options.
+  assert.equal(collapseCards([rich,cardOf({...q1,link:"https://github.com/o/r/pull/1#discussion_r99"},T)]).length,2);
+  const guess={...bare,status:"answered",answer:"Answered before pick buttons",judged:{answered:true,why:"old rule"}};
+  assert.equal(collapseCards([rich,guess])[0].status,"open");assert.equal(collapseCards([rich,{...bare,status:"answered",answer:"yes",judged:{answered:true}}])[0].status,"answered");
   r=await run(base,{policy:async()=>({base:"main",cards:true})},{prs:{"org/any#1":{cards:[rich,bare],decisions:[q1.point,q1.point]}}});
   assert.equal(r.st.prs["org/any#1"].cards.length,1);assert.deepEqual(r.st.prs["org/any#1"].decisions,[q1.point]);
   // A card with no options gets them from io.recard, keeps its id and is marked derived; a failing call backs off.
@@ -222,7 +226,7 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   await run(base,{policy:async()=>({base:"main",cards:true}),recard},r.st);assert.equal(calls,1);
   calls=0;r=await run(base,{policy:async()=>({base:"main",cards:true}),recard},plain(),"follow",{preview:true});assert.equal(calls,0);assert.ok(r.report.some(x=>/Would work out options for 1 decision$/.test(x.why)));
   let bad=0;const broken=async()=>{bad++;throw Error("no")};
-  r=await run(base,{policy:async()=>({base:"main",cards:true}),recard:broken},plain());assert.equal(r.st.prs["org/any#1"].recardFail.n,1);
+  r=await run(base,{policy:async()=>({base:"main",cards:true}),recard:broken},plain());assert.equal(r.st.prs["org/any#1"].recardFail.n,1);assert.equal(r.st.prs["org/any#1"].cards[0].optionsTried,1);assert.equal(r.st.prs["org/any#1"].cards[0].optionsWait,true);
   await run(base,{policy:async()=>({base:"main",cards:true}),recard:broken},r.st);assert.equal(bad,1);
   const none=async()=>[];r=await run(base,{policy:async()=>({base:"main",cards:true}),recard:none},plain());
   for(let i=0;i<4;i++)await run(base,{policy:async()=>({base:"main",cards:true}),recard:none},r.st);

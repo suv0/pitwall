@@ -246,31 +246,35 @@ export function mergeCards(old=[],fresh=[]){
 }
 // One decision, one card (2026-12-22). A card's id hashes its thread link with its words, and s.decisions keeps only the
 // words, so the next pass used to turn them back into a second card with no link and no options. The words are the key:
-// the card kept has the pick in progress, else the options, else the link; it takes over a posted or answered state.
+// a card without a link (or with the same link) is the twin of one with the same words; the same question on two threads stays two.
+// The card kept has the pick in progress, else the options, else the link; it takes over a posted state, or an answer a
+// model judged real, never the old rule's guess ("Answered before pick buttons").
 const pointKey=t=>clip(t,300).slice(0,120).toLowerCase();
-const DONE_RANK={answered:1,posted:2};
+const OLD_GUESS="Answered before pick buttons";
+const doneRank=c=>c.status==="posted"?2:c.status==="answered"&&c.judged?.answered===true&&c.answer!==OLD_GUESS?1:0;
 export function collapseCards(cards=[],busy=()=>false){
   const by=new Map(),score=c=>(busy(c.id)?8:0)+(c.options?.length?4:0)+(c.link?2:0);
   for(const c of cards??[]){
     const k=pointKey(c.point),was=by.get(k);
-    if(!was){by.set(k,c);continue}
+    if(!was||(c.link&&was.link&&c.link!==was.link)){by.set(was?k+"\n"+c.id:k,c);continue}
     const [win,lose]=score(c)>=score(was)?[c,was]:[was,c],out={...win};
-    if((DONE_RANK[lose.status]??0)>(DONE_RANK[out.status]??0))for(const f of ["status","posted","judged","answer"])if(lose[f]!==undefined)out[f]=lose[f];
+    if(doneRank(lose)>doneRank(out))for(const f of ["status","posted","judged","answer"])if(lose[f]!==undefined)out[f]=lose[f];
     by.set(k,out);
   }
   return [...by.values()];
 }
 // A decision that came without options gets them worked out from its own words by the controller's io.recard
-// (row, pr, cards) -> [{id, label, question, options, pick, why, evidence, raisedBy}]. Each card is tried at most 3 times;
-// a failed call backs off like the judge. Never in a preview, and the card keeps its id, so nothing typed is lost.
+// (row, pr, cards) -> [{id, label, question, options, pick, why, evidence, raisedBy}]. Each card is tried at most 3 times,
+// a failed call counting as a try, and a failed call backs off like the judge. optionsWait tells the page a try is coming. Never in a preview, and the card keeps its id, so nothing typed is lost.
 export async function optionsFor(row,pr,s,{io,preview=false,now=()=>Date.now(),report=[]}={}){
   const plain=openCards(s).filter(c=>!c.options?.length&&(c.optionsTried??0)<3);
   if(!plain.length||typeof io?.recard!=="function")return 0;
+  for(const c of plain)c.optionsWait=true;
   if(preview){report.push({repo:row.repo,n:pr.n,do:"wait",why:"Would work out options for "+plain.length+" decision"+(plain.length>1?"s":"")});return 0}
   const pause=s.recardFail?Math.min(4*HOUR,30*60000*2**Math.min(s.recardFail.n-1,3)):0;
   if(s.recardFail&&now()-Date.parse(s.recardFail.at)<pause)return 0;
   let out=null;try{out=await io.recard(row,pr,plain.map(c=>({...c})))}catch{}
-  if(!Array.isArray(out)){s.recardFail={n:(s.recardFail?.n??0)+1,at:new Date(now()).toISOString()};return 0}
+  if(!Array.isArray(out)){s.recardFail={n:(s.recardFail?.n??0)+1,at:new Date(now()).toISOString()};for(const c of plain)c.optionsTried=(c.optionsTried??0)+1;return 0}
   delete s.recardFail;
   const got=out.map(v=>{const c=plain.find(x=>x.id===v?.id);if(!c)return null;const d=cardOf({...v,point:c.point,link:c.link,derived:true},Date.parse(c.at)||now());return d&&d.id===c.id&&d.options.length?d:null}).filter(Boolean);
   for(const c of plain)if(!got.some(d=>d.id===c.id))c.optionsTried=(c.optionsTried??0)+1;

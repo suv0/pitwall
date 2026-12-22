@@ -475,7 +475,7 @@ function demoProjects() {
     card("a1b2c3d4", { label: "Retry limit", question: "Should the refund webhook stop retrying after 5 tries or after 24 hours?", options: [{ text: "After 5 tries", why: "The payments guide caps every webhook at 5 tries." }, { text: "After 24 hours", why: null }], pick: 0, why: "The payments guide caps every webhook at 5 tries.",
       evidence: [{ path: "guides/payments.md", line: 88, quote: "Every webhook is tried at most 5 times." }, { path: "specs/refunds.md", line: 41, quote: "A refund webhook is retried until it succeeds." }] }),
     card("b2c3d4e5", { label: "Who gets the alert", question: "Should a failed refund webhook alert the on-call person or only the payments channel?", derived: true, options: [{ text: "The on-call person", why: "Money is stuck until someone acts." }, { text: "Only the payments channel", why: null }], pick: 0, why: "Money is stuck until someone acts." }),
-    card("c3d4e5f6", { label: "Retry wording", question: "Rename 'retry window' to 'retry period' everywhere in the spec?" }),
+    card("c3d4e5f6", { label: "Retry wording", question: "Rename 'retry window' to 'retry period' everywhere in the spec?", optionsWait: true }),
     card("d4e5f6a7", { label: "Old note", question: "Keep the 2025 note about manual refunds?", optionsTried: 3 }),
     card("e5f6a7b8", { label: "Status page", question: "List the webhook on the status page?", status: "posted", posted: { at: iso(T0 - 20 * MIN), url, commit: "9f8e7d6c5b" } }),
   ];

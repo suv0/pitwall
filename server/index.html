@@ -1119,7 +1119,7 @@ const upFirst = (s) => String(s ?? "").charAt(0).toUpperCase() + String(s ?? "")
 function pickRow(part, p) {
   const [tone, label] = PICK_STATE[p.state] ?? PICK_STATE.next;
   const ref = part === "reviews" || p.kind === "pr" ? prL(+p.n, p.repo) : isL(+p.n);
-  const more = part === "builder" && p.kind !== "pr" ? priMenu(null, +p.n, null, isGh(null, +p.n)) : "";
+  const more = part === "builder" && p.kind !== "pr" ? priMenu(null, +p.n, null, isGh(null, +p.n, p.url)) : "";
   const rm = p.state === "done" && !more ? "" : `<div class="skact">${p.state === "done" ? "" : `<button class="small ghost" data-pick="unpick:${part}:${esc(p.key)}" aria-label="Remove ${part === "reviews" ? "PR" : "number"} ${+p.n} from your picks">Remove</button>`}${more}</div>`;
   return `<div class="skrow pickrow"><span class="pill ${tone}">${label}</span><div class="skmain"><div class="t">${ref}${p.title ? " · " + esc(p.title) : ""}</div>${p.why ? `<div class="skline dim">${refsL(tidy(p.why))}</div>` : ""}</div>${rm}</div>`;
 }
@@ -1962,7 +1962,7 @@ function pickCard(key, c, prUrl, at) {
   const not = c.judged && !c.judged.answered ? `<div class="pknote warn">Your reply on GitHub does not settle it yet: ${esc(c.judged.why ?? "")}</div>` : "";
   const why = (o, i) => i === c.pick ? c.why || o.why : null;
   // 2026-12-22: every decision is answered by picking. One with no options yet says so; its own answer is one click away, never an open box.
-  const wait = has ? "" : `<div class="pknote mute">${(c.optionsTried ?? 0) >= 3 ? "No options could be worked out from this point. Write your own answer." : c.optionsTried ? "No options yet: Pitwall tries again to work them out on its next pass." : "No options yet: Pitwall works them out from the point on its next pass."}</div>`;
+  const wait = has ? "" : `<div class="pknote mute">${(c.optionsTried ?? 0) >= 3 ? "No options could be worked out from this point. Write your own answer." : c.optionsTried ? "No options yet: Pitwall tries again to work them out on its next pass." : c.optionsWait ? "No options yet: Pitwall works them out from the point on its next pass." : "This decision came without options. Write your own answer."}</div>`;
   const rows = has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${id}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>${c.derived ? `<div class="pknote mute">Options worked out from the point's own words.</div>` : ""}` : "";
   const own = sel === "own"
     ? `<div class="pkown"><label for="pk-a-${id}" class="small dim">Your own answer${has ? " (instead of the options above)" : ""}</label><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="3" placeholder="Your answer, and why if you like">${esc(pkVal("a-" + u))}</textarea>${has ? `<button type="button" class="lnk pkownl" data-pk="${k}" data-pk-act="noown">Use the options instead</button>` : ""}</div>`
@@ -3259,7 +3259,7 @@ function bqActions({ kind, n, i, last, sel = false, auto = true }) {
   const what = kind === "build" ? "issue" : "PR", part = kind === "build" ? "builder" : "reviews";
   const rm = (attr, where) => `<button class="small ghost" ${attr} aria-label="Remove ${what} ${n} from ${where}">Remove</button>`;
   if (sel) return pickedNow(part, String(n)) ? rm(`data-pick="unpick:${part}:${n}"`, "your picks") : doNextBtn(kind, { n });
-  if (i >= 0) return unPos(kind, n, i, last + 1) + `<button class="small" data-un="up:${kind}:${n}" aria-label="Move ${what} ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${n}" aria-label="Move ${what} ${n} down"${i === last ? " disabled" : ""}>↓</button>` + rm(`data-un="x:${kind}:${n}"`, "your order");
+  if (i >= 0) return unPos(kind, n, i, last + 1) + `<button class="small" data-un="up:${kind}:${n}" aria-label="Move ${what} ${n} up"${i === 0 ? " disabled" : ""}>↑</button><button class="small" data-un="down:${kind}:${n}" aria-label="Move ${what} ${n} down"${i === last ? " disabled" : ""}>↓</button>` + rm(`data-un="x:${kind}:${n}"`, kind === "build" ? "your order" : "Up next");
   return auto ? doNextBtn(kind, { n }) : "";
 }
 const BQ_GROUP = {
@@ -3291,7 +3291,7 @@ function buildQueueView() {
     const tag = `<span class="bqtag${r.source === "you" ? " you" : ""}">${isSel("builder") && r.kind === "build" && n != null ? (pickedNow("builder", String(n)) ? "picked" : "not picked") : r.source === "you" ? "you picked" : "auto"}</span>`;
     const sel = isSel("builder"), movable = !sel && i >= 0 && r.status !== "running";
     const grp = r.status === "running" ? "" : stuck ? "stuck" : i >= 0 && !sel ? "yours" : "auto", gh = grp && grp !== groupAt ? (groupAt = grp, bqGroupHead(grp, sel)) : "";
-    const btns = r.status === "running" || n == null ? "" : bqActions({ kind: "build", n, i, last, sel, auto: r.source === "auto" && r.kind === "build" });
+    const btns = r.status === "running" || n == null ? "" : bqActions({ kind: "build", n, i, last, sel, auto: r.kind === "build" });
     return gh + head + bqRow({ movable, drag: `build:${n}`, pos: r.pos, run: r.status === "running", main: `<div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
       + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why,
       act: btns, more: n != null && r.kind === "build" ? priMenu(r.repo, n, r, isGh(r.repo, n)) : "" });
