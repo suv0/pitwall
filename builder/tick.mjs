@@ -34,6 +34,7 @@ import { recordDecision } from "../core/route.mjs";
 import { activeLimit, clearLimit, hhmm, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 import { runReviewDelivery } from "./review-delivery-queue.mjs";
 import { settingsFrom, setupOpenPrs } from "./pr-setup.mjs";
+import { checkJobPrs } from "./pr-meta.mjs";
 import { METHOD_WORD, isCiPhrase, normMethod, startCi } from "../core/citrigger.mjs";
 import { approvalSurvivesUpdate } from "../core/pr-continuity.mjs";
 import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor } from "./wake.mjs";
@@ -281,6 +282,10 @@ function finishJob(job, code) {
     }
   }
   if (!DRY) ingestLessons(result, `${j.kind} ${j.target}`, cfg.lessonsDir, log);
+  // Every PR the job opened or touched, in the main repo and the docs repo, gets its assignee and reviewers when missing
+  // (cfg.prSetup); a PR with no labels raises an alert. Drafts wait for the open-PR setup. Never stops the job's end.
+  try { checkJobPrs({ result, job: j, repos: [cfg.repo, docsFirstConfig(cfg.docsFirst).repo].filter(Boolean), settings: settingsFrom(cfg.prSetup, { assignee: cfg.assignee }), gh, dry: DRY, log, needsYou: alert }); }
+  catch (e) { log(`PR check after the job skipped: ${String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 160)}`); }
   log(`${j.kind} ${j.target} ended: ${outcome}${entry.pr ? ` (PR ${entry.pr})` : ""}${entry.note ? `: ${entry.note}` : ""}${cls ? ` [${cls}: ${reason}${retry ? `, no try used, retry in ${retryMin} min` : ""}]` : ""} after ${minutes} min`);
 }
 
