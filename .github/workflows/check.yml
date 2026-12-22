@@ -30,6 +30,8 @@ jobs:
         run: node core/prepared-flow.selftest.mjs && node core/resume.selftest.mjs
       - name: GitHub-limit pause selftest
         run: node core/ghlimit.selftest.mjs
+      - name: gh calls (timeouts, retries, deadline, plain error lines)
+        run: node core/ghcall.selftest.mjs
       - name: Local efficiency rules and privacy
         run: node core/efficiency.selftest.mjs
       - name: Review timing and log privacy
