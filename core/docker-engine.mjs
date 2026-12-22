@@ -230,7 +230,7 @@ export async function doctor(cfg, { io = realIo, log = () => {}, onStop = () => 
   let stopped = false, up = false;
   for (const a of plan?.actions ?? []) {
     const mustStart = a === "start-desktop" && stopped; // never leave Docker quit
-    const reserve = (stopped || a === "stop-desktop") && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0;
+    const reserve = ((stopped || a === "stop-desktop") && a !== "start-desktop" ? ACT_MS["start-desktop"] : 0) + (a === "stop-desktop" && !stopped ? 120_000 : 0); // + the busy probe before a stop
     if (!mustStart && io.now() - t0 + ACT_MS[a] + reserve > hard - 60_000) { done.push(`${a}: skipped, out of time`); continue; }
     if (a === "stop-desktop" && !stopped && (await busyNotDead(io))) { done.push(`${a}: skipped, the engine answers now`); up = true; break; }
     if (a === "stop-desktop") { onStop(); stopped = true; }
