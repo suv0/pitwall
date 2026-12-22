@@ -97,26 +97,39 @@ test("a gh failure on one PR is logged and the next PR is still checked", () => 
   assert.ok(out[1].result.ok);
 });
 
-test("the job's PRs: result.pr, the fix target, result.prs and any of the owner's PRs opened since the job started", () => {
-  const job = { kind: "build", target: 3354, startedAt: "2026-01-02T10:00:00Z" };
-  const open = {
-    [MAIN]: [{ number: 50, author: { login: "owner1" }, createdAt: "2026-01-02T10:30:00Z" }],
-    [DOCS]: [{ number: 9, author: { login: "owner1" }, createdAt: "2026-01-02T11:00:00Z" },
-      { number: 8, author: { login: "owner1" }, createdAt: "2026-01-01T09:00:00Z" },
-      { number: 10, author: { login: "alice" }, createdAt: "2026-01-02T11:00:00Z" }],
-  };
-  const refs = jobPrRefs({ result: { pr: 50, prs: [{ repo: DOCS, number: 9 }, { repo: "other/repo", number: 1 }] }, job, repos: [MAIN, DOCS], owner: "owner1", listOpen: (r) => open[r] });
-  assert.deepEqual(refs, [{ repo: MAIN, number: 50 }, { repo: DOCS, number: 9 }], "older PRs, other people's and unknown repos are out");
-  const fix = jobPrRefs({ result: { pr: null }, job: { kind: "fix", target: 12, startedAt: "x" }, repos: [MAIN, DOCS], owner: "owner1" });
-  assert.deepEqual(fix, [{ repo: MAIN, number: 12 }]);
+test("the job's PRs: only what it opened or pushed to, never a PR opened meanwhile by someone else", () => {
+  const refs = jobPrRefs({ result: { pr: 50, prs: [{ repo: DOCS, number: 9 }, { repo: "other/repo", number: 1 }] }, job: { kind: "build", target: 3354, startedAt: "2026-01-02T10:00:00Z" }, repos: [MAIN, DOCS] });
+  assert.deepEqual(refs, [{ repo: MAIN, number: 50 }, { repo: DOCS, number: 9 }], "unknown repos are out; nothing is listed from GitHub");
+  assert.deepEqual(jobPrRefs({ result: { pr: 12 }, job: { kind: "fix", target: 12, head: "aaa" }, repos: [MAIN, DOCS] }), [{ repo: MAIN, number: 12, movedFrom: "aaa" }]);
+  assert.deepEqual(jobPrRefs({ result: { pr: 12 }, job: { kind: "fix", target: 12 }, repos: [MAIN, DOCS] }), [], "no start head: the target is left out");
 });
 
-test("checkJobPrs end to end: the docs PR a build opened gets its reviewers", () => {
+test("a fix target is checked only when the job pushed to it", () => {
+  const prs = { [`${MAIN}#12`]: pr({ number: 12, headRefOid: "aaa", reviewRequests: [] }) };
+  const f = fakeGh(prs);
+  const job = { kind: "fix", target: 12, head: "aaa" };
+  const [still] = checkJobPrs({ result: { outcome: "failed", pr: 12 }, job, repos: [MAIN], settings: s, gh: f.gh });
+  assert.equal(still.skip, "the job pushed nothing");
+  assert.equal(f.writes().length, 0);
+  prs[`${MAIN}#12`].headRefOid = "bbb";
+  const [moved] = checkJobPrs({ result: { outcome: "fixed", pr: 12 }, job, repos: [MAIN], settings: s, gh: f.gh });
+  assert.deepEqual(moved.plan.reviewers, ["alice", "bob", "carol"]);
+});
+
+test("checkJobPrs end to end: the docs PR a build opened gets its reviewers; a draft one gets none", () => {
   const prs = { [`${MAIN}#50`]: pr({ number: 50, reviewRequests: [{ login: "alice" }, { login: "bob" }, { login: "carol" }] }),
-    [`${DOCS}#9`]: pr({ number: 9, reviewRequests: [{ login: "carol" }] }) };
-  const f = fakeGh(prs, { open: { [DOCS]: [{ number: 9, author: { login: "owner1" }, createdAt: "2026-01-02T11:00:00Z" }] } });
-  const out = checkJobPrs({ result: { pr: 50 }, job: { kind: "build", target: 1, startedAt: "2026-01-02T10:00:00Z" }, repos: [MAIN, DOCS], settings: s, gh: f.gh });
-  assert.equal(out.length, 2);
-  assert.deepEqual(out.find((e) => e.repo === DOCS).plan.reviewers, ["alice", "bob"]);
-  assert.ok(f.writes().every((a) => a[3].startsWith(`repos/${DOCS}/`)), "the complete main PR is not written to");
+    [`${DOCS}#9`]: pr({ number: 9, reviewRequests: [{ login: "carol" }] }), [`${DOCS}#10`]: pr({ number: 10, isDraft: true, reviewRequests: [] }) };
+  const f = fakeGh(prs);
+  const out = checkJobPrs({ result: { pr: 50, prs: [{ repo: DOCS, number: 9 }, { repo: DOCS, number: 10 }] }, job: { kind: "build", target: 1 }, repos: [MAIN, DOCS], settings: s, gh: f.gh });
+  assert.equal(out.length, 3);
+  assert.deepEqual(out.find((e) => e.number === 9).plan.reviewers, ["alice", "bob"]);
+  assert.equal(out.find((e) => e.number === 10).skip, "draft");
+  assert.ok(f.writes().every((a) => a[3].startsWith(`repos/${DOCS}/pulls/9/`) || a[3].startsWith(`repos/${DOCS}/issues/9/`)), "only the ready docs PR is written to");
+});
+
+test("the tick runs the check when a job ends", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./tick.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("function finishJob("), src.indexOf("\n}\n", src.indexOf("function finishJob(")));
+  assert.match(body, /checkJobPrs\(\{[^\n]*result[^\n]*job: j/, "finishJob must call checkJobPrs");
 });

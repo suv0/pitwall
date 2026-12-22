@@ -11,21 +11,17 @@ const lc = (x) => String(x ?? "").toLowerCase();
 const short = (e) => String(e?.stderr || e?.message || e).split(/\r?\n/).find((l) => l.trim())?.slice(0, 160) ?? "failed";
 const keyOf = (r) => `${lc(r.repo)}#${Number(r.number)}`;
 
-// Which PRs a job opened or touched. Nothing here trusts the model alone: besides what result.json names (`pr`, and an
-// optional `prs: [{ repo, number }]`), every open PR of the owner created after the job started counts, in each repo.
-// repos: the repositories to look in (the first is the main one). listOpen(repo) -> [{ number, author, createdAt }].
-export function jobPrRefs({ result, job, repos, owner, listOpen = () => [], log = () => {}, rethrow = () => false }) {
+// Which PRs the job itself opened or pushed to, and nothing else (a PR a hand session opened meanwhile is not the job's):
+// result.json `pr` for a build, the optional `prs: [{ repo, number }]`, and the PR a fix or finish job ran on, but only when
+// its head moved away from job.head (the job pushed). repos: the repositories it may name (the first is the main one).
+export function jobPrRefs({ result, job, repos }) {
   const [main] = repos, known = new Set(repos.map(lc)), out = new Map();
-  const add = (repo, n) => { const number = Number(n); if (repo && known.has(lc(repo)) && Number.isInteger(number) && number > 0) out.set(keyOf({ repo, number }), { repo, number }); };
-  if (result?.pr) add(main, result.pr);
-  if (job?.kind && job.kind !== "build" && job.target) add(job.repo ?? main, job.target);
-  for (const p of Array.isArray(result?.prs) ? result.prs : []) add(p?.repo ?? main, p?.number ?? p?.pr);
-  const since = Date.parse(job?.startedAt ?? "");
-  if (owner && Number.isFinite(since)) for (const repo of repos) {
-    let list = [];
-    try { list = listOpen(repo) ?? []; } catch (e) { if (rethrow(e)) throw e; log(`PR check: could not list ${repo}'s open PRs: ${short(e)}`); }
-    for (const pr of list) if (lc(pr.author?.login) === lc(owner) && Date.parse(pr.createdAt) >= since - 60_000) add(repo, pr.number);
-  }
+  const add = (repo, n, extra = {}) => { const number = Number(n); if (repo && known.has(lc(repo)) && Number.isInteger(number) && number > 0) out.set(keyOf({ repo, number }), { repo, number, ...extra }); };
+  const target = job?.kind && job.kind !== "build" ? Number(job.target) : null;
+  if (result?.pr && Number(result.pr) !== target) add(main, result.pr);
+  for (const p of Array.isArray(result?.prs) ? result.prs : []) if (!(lc(p?.repo ?? main) === lc(job?.repo ?? main) && Number(p?.number ?? p?.pr) === target)) add(p?.repo ?? main, p?.number ?? p?.pr);
+  // The PR the job ran on counts only when its head moved (checked when it is read); without a known start head it is left out.
+  if (target && job.head) add(job.repo ?? main, target, { movedFrom: job.head });
   return [...out.values()];
 }
 
@@ -36,12 +32,13 @@ export function auditJobPrs({ refs, settings, gh, dry = false, log = () => {}, n
   // Assignee and reviewers only: the label maps are emptied so nothing is guessed from file paths here.
   const s = { ...settings, areaMap: [], moduleMap: [], kindMap: [] };
   const done = [];
-  for (const { repo, number } of refs) {
+  for (const { repo, number, movedFrom } of refs) {
     const entry = { repo, number };
     try {
       const t = ghSetupTransport({ repo, number, gh });
-      const pr = JSON.parse(gh(["pr", "view", String(number), "--repo", repo, "--json", `${PR_FIELDS},state`]));
+      const pr = JSON.parse(gh(["pr", "view", String(number), "--repo", repo, "--json", `${PR_FIELDS},state,headRefOid`]));
       if (pr.state && pr.state !== "OPEN") { done.push({ ...entry, skip: "not open" }); continue; }
+      if (movedFrom && pr.headRefOid === movedFrom) { done.push({ ...entry, skip: "the job pushed nothing" }); continue; }
       if (pr.isDraft) { done.push({ ...entry, skip: "draft" }); continue; }
       if (s.assignee && lc(pr.author?.login) !== lc(s.assignee)) { done.push({ ...entry, skip: "not the owner's PR" }); continue; }
       const plan = planSetup(pr, s, []);
@@ -71,7 +68,6 @@ export function auditJobPrs({ refs, settings, gh, dry = false, log = () => {}, n
 // Both steps in one call, for a tick's job end. Never throws unless rethrow(e) says so.
 export function checkJobPrs({ result, job, repos, settings, gh, dry, log, needsYou, rethrow = () => false }) {
   if (!settings?.on || !repos?.length) return [];
-  const listOpen = (repo) => JSON.parse(gh(["pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", "number,author,createdAt"]));
-  const refs = jobPrRefs({ result, job, repos, owner: settings.assignee, listOpen, log, rethrow });
+  const refs = jobPrRefs({ result, job, repos });
   return refs.length ? auditJobPrs({ refs, settings, gh, dry, log, needsYou, rethrow }) : [];
 }

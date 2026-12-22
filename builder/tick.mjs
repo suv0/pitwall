@@ -284,7 +284,7 @@ function finishJob(job, code) {
   if (!DRY) ingestLessons(result, `${j.kind} ${j.target}`, cfg.lessonsDir, log);
   // Every PR the job opened or touched, in the main repo and the docs repo, gets its assignee and reviewers when missing
   // (cfg.prSetup); a PR with no labels raises an alert. Drafts wait for the open-PR setup. Never stops the job's end.
-  try { checkJobPrs({ result, job: j, repos: [cfg.repo, docsFirstConfig(cfg.docsFirst).repo].filter(Boolean), settings: settingsFrom(cfg.prSetup, { assignee: cfg.assignee }), gh, dry: DRY, log, needsYou: alert }); }
+  try { checkJobPrs({ result, job: j, repos: [cfg.repo, docsFirstConfig(cfg.docsFirst).repo].filter(Boolean), settings: settingsFrom(cfg.prSetup, { assignee: cfg.assignee }), gh, dry: DRY, log, needsYou: alert, rethrow: isLimitError }); }
   catch (e) { log(`PR check after the job skipped: ${String(e?.message ?? e).split(/\r?\n/)[0].slice(0, 160)}`); }
   log(`${j.kind} ${j.target} ended: ${outcome}${entry.pr ? ` (PR ${entry.pr})` : ""}${entry.note ? `: ${entry.note}` : ""}${cls ? ` [${cls}: ${reason}${retry ? `, no try used, retry in ${retryMin} min` : ""}]` : ""} after ${minutes} min`);
 }
