@@ -91,6 +91,9 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | Every event | Activity | none |
 | An issue assigned to you in another repository (Docs, Infra) | Builder, Issues, that repository on the switch | Upkeep, Additional repositories: one line with the count, linking there |
 | Priority and deadline of an issue | The issue's own row (label; controls in More) | Priorities and deadlines lists the urgent and dated ones, folded |
+| The Notion row linked to an issue (title, status, release, the tag the release rule would set) | A small chip right after that issue's link, wherever an issue is listed: Issues, Build queue, Next in line, picks, Recent jobs, Analysis, Priorities, Needs you cards that link an issue, and Your PRs (the chip of the issue the PR names) | none: the chip is the fact |
+| Notion work of yours with no GitHub issue yet | Builder, Issues, "Only in Notion" | Overview: one line under Your open PRs ("Notion: 31 issues linked, 2 only in Notion, next release ...") |
+| A write Pitwall would make to Notion | Overview, Needs you: one card per write with its exact words, Confirm and Skip | Overview Notion line: "N writes to confirm" |
 | Background desktop checks (Windows x64 only) | Setup, its own card after Check coding agents: Verified, or the copyable local setup command; once verified, the verified check names and the copyable setup and disable commands. Never a button that runs a check | none |
 
 ## Principles, and what each one decided
@@ -251,6 +254,14 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 - **Text and targets.** Body 15 px, titles and questions 16 px, details 14 px (Material 3 body large 16, body medium 14). Buttons 36 px tall on a computer and 44 px on a phone (WCAG 2.2 2.5.8 asks 24 px, 2.5.5 asks 44 px; Apple's default iOS control is 44 pt). Rows have 16 px of space and no fixed heights, so text spacing and 200% zoom lose nothing (WCAG 1.4.12, 1.4.4).
 - **Words.** Plain words the owner uses (NN/g plain language): "Needs your answer", "Waits for your okay", "On hold on GitHub", "Suggested", "Other answers", "More about this". Never: brief, clean check, gate, peer, lane, skipped, call.
 - **Kept.** Every action of the old tab, with the same server verbs and confirms; `scripts/dashboard-actions.cjs` clicks each on the page and checks what it sends: okay, build, tell, hide, unhide, close, close all, decide, decide all, put back, try again, priority, the repository switch and the Upkeep link. A repository that fails one GitHub read keeps your choice and comes back on the next good read.
+
+## Notion beside GitHub (22 Dec 2026)
+
+- **Off by default.** Nothing shows, nothing is read and nothing is written until the local config file turns `notion.on` on. The page cannot change any Notion setting.
+- **One chip, everywhere an issue is listed.** "Notion · <topic> · <status> · <release>" right after the issue link, in the same row, so the same work never shows twice. The chip links the Notion page; its tooltip has the request id and why the release rule says what it says. When the rule gives another release than the row has, the chip adds, in amber, "would set <release>" on a row Pitwall itself would tag, or "rule says <release>" on any other row.
+- **Only in Notion** is a card on the Issues tab after the issues: open Release plan rows in your modules or assigned to you, and requests assigned to you, that link no GitHub issue. Each is one row: topic and kind, then status, release, module and why it is shown. First 8, then "N more" folded. A request whose page is not read yet is left out until it is (the note counts them), because it may link an issue.
+- **Writes are Needs you cards** (owner "you", amber): the title says what (add a request, link a request, tag a release), the status says why, then "Will write:" and the exact lines, then **Confirm** (primary) and **Skip**. Confirm checks Notion again first; a card whose check fails says why and writes nothing. Skip keeps the card away while its words stay the same.
+- **Phone**: the chip wraps under the link like any other inline label; cards and rows are the usual ones.
 
 ## Issue analysis (2.32)
 

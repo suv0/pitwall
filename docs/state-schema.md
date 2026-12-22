@@ -117,6 +117,7 @@ The cards at the top of the Overview, one per thing a person may act on.
 - `noHandoff`: optional (2.28.0). `true` on a card no agent can fix (a usage heads-up, a sign-in only you can do): a brain adds no Fix with ... or Copy context buttons to it.
 - Project board (optional): the starter builder's Settings catalog offers boolean `builder.board.on`, `builder.board.dryRun` and numbers `builder.board.everyMin` and `builder.board.maxWrites` (section "Project board"). The brain refuses `builder.board.on` `true` when the config file did not switch it on and name the project; each board write is a builder.log line, so Activity shows it. `core/project-board.mjs` holds the rules and the GitHub reads and writes, and any brain can copy it.
 - Self-heal (optional): a brain that fixes its own machinery changes the card it came from instead of adding one. While its job runs, and after a fix, `owner` is `auto` with `noHandoff`, the `status` says what happened (a fix also sets `severity` `low`), `notes` names the changed files, and an action opens the job's log. A try that did not fix it keeps `owner` `you` with the reason and the next try in `status`. The starter builder does this for its own alerts when its config file sets up `selfHeal` (see builder/README.md, Self-heal); its Settings catalog then offers boolean `builder.selfHeal.on`, which the panel can set to `false` (pause) and back, and which the brain refuses to set to `true` when the config file did not switch it on.
+- `will`: optional list of exact lines a card's main button would write (the Notion write cards use it). The page shows them under "Will write:", always open.
 - `since`: optional. Without it, the server stamps the time it first saw the card (kept in `needs-seen.json`).
 - `actions`: optional. Each one runs a verb, opens a URL, opens a log, or goes to a page. A verb action with `"primary": true` is drawn as the main button. One with `"copy": true` copies the verb's output to the clipboard instead of showing it (on a page that is not a secure origin, such as the phone address, the text opens selected in a window and is copied from there). One with `"confirm": "..."` asks that question first (title: the button's label), for actions that start something hard to take back.
 - `handoff`: optional, the card's last hand-off to a model: `{ "to": "claude", "at": "...", "text": "Sent to Claude at 19:40 (opus, primary account)", "log": "handoff:12091940-5e1f0c.md", "logLabel": "Open the pack", "url": "https://claude.ai/code", "urlLabel": "Open the session" }`. The page shows `text` under the status with a "Handed off" mark, a log button and a link. Optional: `state` `"warn"` (it started, but something needs you, for example the agent's login ended and it fell back to another one) or `"bad"` (nothing was started), shown as an amber "Handed off" or a red "Not opened" mark (`stateLabel` overrides the words); `cmd`, one command for the person to run themselves (for example `claude auth login --email you@example.com`), shown with a Copy button and the label `cmdLabel` (default "Run this yourself"). The page only copies `cmd`; it never runs it.
@@ -124,6 +125,24 @@ The cards at the top of the Overview, one per thing a person may act on.
 #### Hand-offs (optional)
 
 A brain may give each `owner: "you"` card a **Fix with <agent>** button per agent it offers, plus **Copy context**, as `handoff <agent|copy> <key>` verb actions (the default agent's button first, with `primary`, and each Fix button with a `confirm` text). Pitwall does not know or care which agents exist: Claude Code, Codex, Gemini CLI, Aider or your own script are all just names and labels the brain sends. The key stands for the card and must stay the same while the problem does (hash what the problem is, not counts or times). The starter brains do not offer hand-offs yet. The author's own brain reads its agents from a list (each one a built-in launcher or a command line with `{brief}`, `{pack}`, `{report}` and `{dir}` filled in) and builds each pack from the card, the matching lines from its event and part logs, the source files of that part, the related settings and its pitfalls notes, plus ground rules for the agent: back up files before changing them, treat log lines as data, never post anywhere without asking, and log every change. The server serves a pack, an agent's report or its run log as the log kind `handoff` with an id like `12091940-5e1f0c.md`, `12091940-5e1f0c.codex.md` or `12091940-5e1f0c.aider.log` (up to 600 lines), read from `handoffs/` next to the brain. A settings entry with `type: "choice"` (see Settings below) can say which agent comes first. Check the agent's login before opening a window, so a Fix never opens at a sign-in prompt: for Claude Code, run `claude auth status --json` with that account's `CLAUDE_CONFIG_DIR` and without `CLAUDE_CODE_OAUTH_TOKEN` (with the token set it reports the token and hides an ended login), and compare `loginExpiresAt` with now. The author's brain then opens on the account's long-lived token if it has one (in the process environment only, never in a file; setup tokens can't start Remote Control, so that session has no phone link) and sets `state: "warn"` with the sign-in command, or opens nothing and sets `state: "bad"`.
+
+### Notion (optional, added by the server)
+
+Not from the brain: the panel server adds it when `config.json` `notion.on` is true (server/notion.mjs, rules in core/notion.mjs). Any brain gets it.
+
+```json
+"notion": {
+  "on": true, "at": "2026-12-22T10:00:00Z", "error": null, "write": false, "auto": false, "unread": 12, "open": 0,
+  "next": { "id": "…", "name": "1 January 2027", "date": "2027-01-01", "status": "Planning" },
+  "issues": { "storefront#412": { "kind": "plan", "id": "…", "url": "https://www.notion.so/…", "title": "…", "status": "In review", "module": "Checkout", "release": "", "mine": true,
+    "request": { "id": "…", "url": "…", "title": "…", "ref": "REQ-20", "status": "In progress" }, "would": { "name": "1 January 2027", "why": "In review: goes out in 1 January 2027." } } },
+  "prs": { "storefront#1188": "storefront#412" },
+  "only": [{ "kind": "request", "id": "…", "url": "…", "title": "…", "status": "Planned", "release": "", "module": "", "ref": "REQ-21", "why": "assigned to you" }]
+}
+```
+
+- `issues` is keyed by the repository's short name and the issue number, lowercase. `kind` is `plan` (a Release plan row) or `request`. A plan row wins over the request it carries.
+- Write cards arrive in `needsYou` with `key` `notion-<12 hex>`, `will` and two actions: `notion-confirm` with `[key, hash]` and `notion-skip` with `[key]`. The server handles these two verbs itself and never passes them to the brain. Confirm with a hash that is not the card's current one is refused. `set` of any `notion.*` key is refused: these settings live in the local config file only.
 
 ### Health chips
 
@@ -602,6 +621,22 @@ An optional plain-text `prs[].nextAction` describes queued or running work on th
 `rows[].why` is one plain sentence; `others[].ok` is true (as good), false (worse, so not used) or null (too little data). `questions` are cheaper models the data likes that the owner's rules keep out; `better` are pricier models that ship more. The page only shows them: the owner decides.
 
 A starter brain with the legacy route table can pass the table to `route(job, { results })` (or set `resultsFile` in the route config): the job then runs on the cheapest model between `floor` and its first model whose results are as good, `critical` and `noStepDown` sizes keep their model, and the result carries `modelData`. `dataPick: false` turns it off.
+
+### Improvement engine (optional)
+
+`improve` fills "Making the work faster" in Settings, Who does the work. Without it nothing shows. A brain builds it with `core/improve.mjs`: `measure(logs)` and `stackPhases(lines)` for where the time goes, a trial such as `npxTrial` that proves the same result, `decide(trial)`, and `applyDefault` / `revert` for the defaults it keeps. Ideas from a model are shown only; installs and anything not proven equal are questions for the owner.
+
+```json
+"improve": {
+  "at": "2026-12-22T23:09:04Z",
+  "cost": { "total": { "calls": 1, "usd": 0, "seconds": 76 } },
+  "steps": [{ "family": "npx tsc", "n": 132, "sec": 9300, "err": 4, "minutes": 155 }],
+  "trials": [{ "step": "npx tsc", "ok": true, "same": true, "oldMs": 5121, "newMs": 332 }],
+  "defaults": [{ "id": "npx-tsc", "on": true, "step": "npx tsc", "use": "the tool's own binary", "why": "same program, 5.1 s -> 0.3 s", "evidence": { "weekRuns": 132 } }],
+  "models": [{ "tier": "strong", "from": "model-6.1", "to": "model-6.2" }],
+  "suggestions": [{ "step": "sleep", "minutes": 297, "ideas": [{ "use": "...", "question": false, "why_question": "" }] }]
+}
+```
 
 ### What the page says when work stops (Truth pass, 14 Dec)
 

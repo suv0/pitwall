@@ -362,6 +362,15 @@ function baseState() {
     watch: { alive: true, lastRunMin: 1 },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex } },
+    // Improvement engine: a brain sends improve; the demo shows a made-up week.
+    improve: {
+      at: iso(T0 - 40 * MIN), cost: { total: { calls: 3, usd: 0.42, seconds: 410 } },
+      steps: [{ family: "npx vitest", n: 338, sec: 16380, err: 6, minutes: 273 }, { family: "npx tsc", n: 132, sec: 9300, err: 4, minutes: 155 }, { family: "sleep", n: 94, sec: 17820, err: 0, minutes: 297 }],
+      trials: [{ step: "npx vitest", ok: true, same: true, oldMs: 4226, newMs: 1113 }, { step: "npx tsc", ok: true, same: true, oldMs: 5121, newMs: 332 }],
+      defaults: [{ id: "npx-vitest", on: true, step: "npx vitest", use: "the tool's own binary", why: "same program (4.0.1), 4.2 s -> 1.1 s (3.8x)", evidence: { weekRuns: 338 } }],
+      models: [{ tier: "strong", from: "model-6.1", to: "model-6.2" }],
+      suggestions: [{ step: "sleep", minutes: 297, ideas: [{ use: "Wait for the real condition with a short poll, keeping the old time as the limit", question: false }, { use: "Install a file watcher", question: true, why_question: "needs a new tool installed: your call" }] }],
+    },
     // Recorded results per kind of work (2.33): a brain sends modelResults; the demo shows a made-up month.
     modelResults: {
       at: iso(T0 - 20 * MIN), windowDays: 45, minRuns: 15, on: true,

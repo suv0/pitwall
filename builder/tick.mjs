@@ -10,6 +10,7 @@
 //
 //   node tick.mjs [--config file] [--repo owner/name] [--assignee login]
 //   node tick.mjs --dry     read GitHub, print what it would start and why each item is skipped, start nothing
+import { notionFor } from "../server/notion.mjs";
 import { hint } from "../core/efficiency.mjs";
 import { desktopToolPrompt } from "../core/desktop-tools.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
@@ -1122,6 +1123,8 @@ const desktop = await desktopToolPrompt(job.kind, dirname(cfg.configFile), { bui
 if (desktop) header += `\n${desktop}\n`;
 const tip = hint(cfg.repo, job.kind);
 header += tip;
+// The Notion page linked to the issue, when the panel's Notion read has it (server/notion.mjs): data in the prompt, not a connector.
+if (job.kind === "build" || job.checkOf === "build") header += notionFor(cfg.repo, [job.target]);
 const assembled = assemblePrompt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header });
 writeFileSync(promptFile, assembled.text);
 if (routed?.advisor) writeJsonAtomic(join(runDir, "advice-request.json"), {

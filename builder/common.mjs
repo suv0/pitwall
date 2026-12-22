@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { isLimitError } from "../core/ghlimit.mjs";
+import { ghRead } from "../core/ghcall.mjs";
 import { settingsFrom } from "../core/issue-priority.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
@@ -142,14 +142,10 @@ export function appendLog(c, line, dry = false) {
 
 export function writeJsonAtomic(p, v) { writeFileSync(p + ".tmp", JSON.stringify(v, null, 2)); renameSync(p + ".tmp", p); }
 
-// Reads only. One retry rides out a slow GitHub answer, but never a rate limit: retrying only spends more of it. A limit
-// error is thrown at once, so each tick can pause (core/ghlimit.mjs) instead of swallowing it per item.
-export function gh(args) {
-  for (let i = 0; ; i++) {
-    try { return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 << 20, timeout: 90_000, windowsHide: true }); }
-    catch (e) { if (i >= 1 || args.includes("event=COMMENT") || isLimitError(e)) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3_000); }
-  }
-}
+// Through core/ghcall.mjs: a read that got no answer, hit a network or server error or came back cut off is tried again
+// (3 tries, 3 s then 10 s apart); a write, a rate limit, a login problem or a missing gh is not, and the error names the
+// cause. A limit error is thrown at once, so each tick can pause (core/ghlimit.mjs) instead of swallowing it per item.
+export const gh = (args) => ghRead(args, { timeoutMs: 90_000, tries: 3, backoffMs: [3_000, 10_000] });
 export const ghJson = (args) => JSON.parse(gh(args));
 
 // The last maxBytes of a file as text, read from the end (a log can be megabytes and the panel polls it often).
