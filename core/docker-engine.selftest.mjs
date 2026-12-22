@@ -164,12 +164,19 @@ test("a busy engine (it answers a longer probe) is never quit: not by a try, not
   const dir = mkdtempSync(join(tmpdir(), "pw-busy-")), file = join(dir, "s.json");
   try {
     const { io, did, tickAt } = fakeIo();
-    io.docker = async (args) => { if (args[0] === "info") return { ok: false, out: "" }; if (args[0] === "version") return { ok: true, out: "29.0" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; };
+    // Busy: the 20-second check misses, the same check given 2 minutes answers.
+    io.docker = async (args, timeout) => { if (args[0] === "info") return { ok: timeout >= 120_000, out: "" }; did.push(args.slice(0, 2).join(" ")); return { ok: true, out: "" }; };
     const cfg = { dockerEngine: { on: true, doctor: { on: true, command: ["x"] } } };
     await tick(cfg, { io, now: T0, file });
     tickAt(T0 + REVIVE_AFTER_MS); const r = await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS, file });
     assert.equal(r.action, "busy"); assert.deepEqual(did, []); assert.equal(readState(file).recovery.tries, 0);
+    assert.equal(readState(file).stops?.length ?? 0, 0, "no stop record for a quit that never happened");
+    assert.ok(readState(file).recovery.downSince <= T0, "the outage keeps its real start");
     const d = await doctor(cfg, { io });
     assert.equal(d.skipped, true); assert.deepEqual(did, []);
+    // A half-dead engine that keeps answering the long check still gets its tries after 2 skips.
+    tickAt(T0 + REVIVE_AFTER_MS + TRY_GAP_MS); await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS + TRY_GAP_MS, file });
+    tickAt(T0 + REVIVE_AFTER_MS + 2 * TRY_GAP_MS); const r3 = await tick(cfg, { io, now: T0 + REVIVE_AFTER_MS + 2 * TRY_GAP_MS, file });
+    assert.equal(r3.action, "revive"); assert.ok(did.includes("desktop stop"));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
