@@ -361,6 +361,8 @@ td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jo
 /* Team and review focus (2.27.0) */
 .focusbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;background:var(--info-bg);margin:6px 0 10px}
 .focusbar b{color:var(--info)}.focusbar .sub{margin-top:4px}
+.wholine{padding:10px 14px;border-radius:10px;margin:6px 0 4px;background:var(--line2)}.wholine b{display:block}.wholine .sub{margin-top:2px}.wholine.you{background:var(--warn-bg,var(--info-bg))}
+.team .next{font-size:13px;margin-top:2px}.team .next .who{font-weight:600}.team .next.you .who{color:var(--warn,var(--info))}
 .focushint{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 10px}
 .team .person{border-top:1px solid var(--line2);padding:6px 0}.team .ptop details{order:1;min-width:0;max-width:100%}.team .ptop details>summary{font-size:13px;padding:0}.team .ptop details[open]{order:3;flex:1 0 100%}.team .ptop .pact{order:2}.team .av{width:24px!important;height:24px!important;font-size:12px}
 .team .ptop{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
@@ -753,7 +755,7 @@ a.qh{width:24px;height:24px}
       <div class="card" id="revNowCard"><div class="sh"><h2>Reviews now</h2><a class="qh" href="#help/auto-reviews" aria-label="How Reviews now works" title="How Reviews now works">?</a><span class="note" id="revRunningCount"></span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px;padding-top:0;border-top:0" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revRunning" class="list"></div><div class="revsec" id="revUpBox"><div class="skwho" id="revUpH">Your picks, in order<span class="dim"> · Do next moves a PR to the front. Limits still apply.</span></div><div id="revUp"></div></div><div class="revsec" id="revListBox"><div class="skwho" id="revListH">Waiting</div><div class="list" id="revList"></div></div><div class="sub" id="revElsewhere" hidden style="margin-top:8px"></div><div class="empty" id="revEmpty" hidden>No review running and nothing waits. Type a PR number above to review it next.</div></div>
       </div>
       <div class="tabp" data-tab="team" data-label="Team">
-      <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
+      <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div class="wholine" id="teamWho" role="status"></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       </div>
       <div class="tabp" data-tab="history" data-label="History">
       <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
@@ -1781,6 +1783,19 @@ const TEAM_STATE = { reviewing: ["ok", "Reviewing"], next: ["info", "Up next"], 
 const TIMER_TEXT = { 0: "Until I end it", 1: "1 hour", 2: "2 hours", 4: "4 hours", 8: "8 hours", 24: "24 hours", 72: "3 days" };
 function teamRowOf(repo, n) { for (const p of S?.team?.people ?? []) for (const r of p.prs ?? []) if (+r.n === +n && (!repo || !r.repo || repoOf(r.repo) === repoOf(repo))) return r; return null; }
 let focusHours = 0; const teamOpen = new Set();
+const WHO_ORDER = { you: 0, pitwall: 1, author: 2, done: 3 };
+function teamNext(r, login) {
+  const st = S.control?.reviews?.state ?? "on", sel = isSel("reviews"), who = esc(login);
+  if (r.state === "author") return ["author", who, "Fix the review points and push. Pitwall reviews the new commit after that."];
+  if (r.state === "approved") return ["done", "Nobody", "You approved this commit. Nothing for you."];
+  if (r.state === "reviewing") return ["pitwall", "Pitwall", "Reviewing it now. Nothing for you."];
+  if (r.state === "paused") return ["you", "You, only if you want", "Your focus on other people holds it. It runs when you end the focus or add this person."];
+  if (st !== "on") return ["you", "You", `Reviews are ${esc(st)}, so Pitwall will not review it. Turn reviews on, or review it yourself.`];
+  if (sel && r.state !== "next") return ["you", "You", "Reviews are on Selective, so it runs only if you press Pick."];
+  if (r.state === "held") return ["pitwall", "Pitwall", "Waits for today's review allowance and runs after that. Press Do next only if it cannot wait."];
+  if (r.state === "next") return ["pitwall", "Pitwall", "Reviews it next. Nothing for you."];
+  return ["pitwall", "Pitwall", "Will review it when its turn comes. Nothing for you."];
+}
 function teamView() {
   const t = S.team, card = $("teamCard");
   card.hidden = !t;
@@ -1788,7 +1803,12 @@ function teamView() {
   if (!t) return;
   const f = teamFocus(), people = t.people ?? [], timers = Array.isArray(t.timers) && t.timers.length ? t.timers : [0, 1, 2, 4, 8, 24, 72];
   const ro = notLive() || !!S.monitoring, pending = people.reduce((n, p) => n + (p.counts?.pending ?? 0), 0);
-  $("teamNote").textContent = people.length ? `${plural(people.length, "person", "people")} · ${pending} ${pending === 1 ? "PR waits" : "PRs wait"} for our review` : "";
+  const tally = { you: 0, pitwall: 0, author: 0, done: 0 };
+  for (const p of people) for (const r of p.prs ?? []) tally[teamNext(r, p.login)[0]]++;
+  $("teamNote").textContent = people.length ? plural(people.length, "person", "people") : "";
+  const parts = [tally.pitwall && `Pitwall reviews ${plural(tally.pitwall, "PR")}`, tally.author && `authors fix ${plural(tally.author, "PR")}`, tally.done && `${plural(tally.done, "PR")} you approved`].filter(Boolean);
+  const who = $("teamWho"); who.className = "wholine" + (tally.you ? " you" : "");
+  who.innerHTML = people.length ? `<b>${tally.you ? `${plural(tally.you, "PR")} ${tally.you === 1 ? "waits" : "wait"} on you. The line under each one says what to do.` : "Nothing waits on you."}</b>${parts.length ? `<div class="sub">${parts.join(" · ")}.</div>` : ""}` : "";
   const cur = f ? (f.hours ?? 0) : focusHours;
   const sel = ro ? "" : `<label class="small dim">Focus lasts <select id="focusFor">${timers.map((h) => `<option value="${+h}"${+h === +cur ? " selected" : ""}>${esc(TIMER_TEXT[h] ?? h + " hours")}</option>`).join("")}</select></label>`;
   if (f) {
@@ -1798,21 +1818,21 @@ function teamView() {
     V("teamFocus").html = `<div class="focusbar" role="status"><div><b>${esc(focusSummary())}</b><div class="sub">${f.until ? "Until " + esc(when(f.until)) : "Until you end it"}. Running reviews finish. A PR you pick with Do next still runs.</div>${notes.map((n) => `<div class="sub">${n}</div>`).join("")}</div><div class="row">${sel}${ro ? "" : '<button class="ghost" data-focus="none">End focus</button>'}</div></div>`;
   } else V("teamFocus").html = `<div class="focushint"><span class="sub">Reviewing everyone's PRs. Focus on one or more people to review only theirs; the others wait until you end it.</span>${sel}</div>`;
   const prLink = (r) => (r.url ? refLink("pr", r.n, r.repo, r.url) : prL(r.n, r.repo));
-  const row = (r) => {
-    const [cls, label] = TEAM_STATE[r.state] ?? ["mute", r.state];
+  const row = (r, login) => {
+    const [cls, label] = TEAM_STATE[r.state] ?? ["mute", r.state], [wk, wn, wt] = teamNext(r, login);
     const pick = ro || !["needs", "paused", "held"].includes(r.state) || (!r.target && S.reviewCatalog) ? "" : `<button class="small go" data-do="review:${esc(r.target ?? +r.n)}" title="Put PR ${+r.n} first${r.state === "paused" ? ". It runs even during the focus" : ""}">${dnLabel("reviews")}</button>`;
-    return `<div class="prow"><span class="pill ${cls}">${label}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${prLink(r)} ${esc(r.title ?? "")}</div>${r.state === "held" && holdFor(r) ? holdBlock(holdFor(r), { kind: "review", target: r.target ?? heldTarget(holdFor(r)), n: r.n }) : r.why ? `<div class="sub">${esc(tidy(r.why))}</div>` : ""}</div><div class="meta">${pick}</div></div>`;
+    return `<div class="prow"><span class="pill ${cls}">${label}</span><div style="min-width:0;overflow-wrap:anywhere"><div class="title2">${prLink(r)} ${esc(r.title ?? "")}</div><div class="next ${wk}"><span class="who">Next: ${wn}.</span> ${wt}</div>${r.state === "held" && holdFor(r) ? holdBlock(holdFor(r), { kind: "review", target: r.target ?? heldTarget(holdFor(r)), n: r.n }) : r.why ? `<div class="sub">${esc(tidy(r.why))}</div>` : ""}</div><div class="meta">${pick}</div></div>`;
   };
   const person = (p) => {
     const c = p.counts ?? {}, k = String(p.login).toLowerCase();
     // Two counts in words: what waits for our review (running, up next, to review, held, paused) and what waits for the author.
-    const ours = c.pending ?? 0, theirs = c.author ?? 0, wait = (n) => (n === 1 ? "waits" : "wait");
-    const bits = [ours && `${ours} ${wait(ours)} for our review`, theirs && `${theirs} ${wait(theirs)} for ${esc(p.login)} to fix`].filter(Boolean);
+    const t2 = { you: 0, pitwall: 0, author: 0 }; for (const r of p.prs ?? []) { const w = teamNext(r, p.login)[0]; if (w in t2) t2[w]++; }
+    const bits = [t2.you && `<b>${t2.you} on you</b>`, t2.pitwall && `${t2.pitwall} for Pitwall to review`, t2.author && `${t2.author} for ${esc(p.login)} to fix`].filter(Boolean);
     const btn = ro ? "" : p.focused ? `<button class="small ghost" data-focus="${f.people.length === 1 ? "none" : "-" + esc(p.login)}">${f.people.length === 1 ? "End focus" : "Remove"}</button>`
       : `<button class="small${f ? "" : " go"}" data-focus="+${esc(p.login)}" title="${f ? "Review their PRs too during this focus" : "Review only " + esc(p.login) + "'s PRs until you end it"}">${f ? "Add to focus" : "Focus"}</button>`;
-    const prs = p.prs ?? [], open = teamOpen.has(k) || (p.focused && !teamOpen.has("-" + k));
+    const prs = [...(p.prs ?? [])].sort((a, b) => WHO_ORDER[teamNext(a, p.login)[0]] - WHO_ORDER[teamNext(b, p.login)[0]]), open = teamOpen.has(k) || (p.focused && !teamOpen.has("-" + k));
     // One line per person: name, what waits, the PR list (opens below the line) and the focus button.
-    return `<div class="person${p.focused ? " on" : ""}"><div class="ptop"><span class="av" aria-hidden="true">${esc(String(p.login)[0].toUpperCase())}</span><span class="pname">${esc(p.login)}${p.focused ? ' <span class="pill info">In focus</span>' : ""}</span><span class="pcount">${bits.length ? bits.join(" · ") : "Nothing waits"}</span>${prs.length ? `<details data-team="${esc(k)}"${open ? " open" : ""}><summary>${plural(prs.length, "PR")}${c.approved ? ` · ${c.approved} approved` : ""}</summary>${prs.map(row).join("")}</details>` : ""}<div class="pact">${btn}</div></div></div>`;
+    return `<div class="person${p.focused ? " on" : ""}"><div class="ptop"><span class="av" aria-hidden="true">${esc(String(p.login)[0].toUpperCase())}</span><span class="pname">${esc(p.login)}${p.focused ? ' <span class="pill info">In focus</span>' : ""}</span><span class="pcount">${bits.length ? bits.join(" · ") : "Nothing waits on anyone"}</span>${prs.length ? `<details data-team="${esc(k)}"${open ? " open" : ""}><summary>${plural(prs.length, "PR")}${c.approved ? ` · ${c.approved} approved` : ""}</summary>${prs.map((r) => row(r, p.login)).join("")}</details>` : ""}<div class="pact">${btn}</div></div></div>`;
   };
   V("team").html = people.map(person).join("") || '<div class="empty">No teammates seen yet. They show up once their PRs are open.</div>';
 }
