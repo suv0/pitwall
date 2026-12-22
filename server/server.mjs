@@ -521,7 +521,7 @@ function plainFor(kind, id, f, raw) {
   if (kind === "review") return reviewStepsFor(f);
   if (kind === "run") { const r = runStepsFor(f, id); return r.plain ? r : { ...r, plain: textSummary("run", raw) }; }
   // a self-heal or hand-off run is stream-json too: steps when it has them, else one line
-  const live = Date.now() - statSync(f).mtimeMs < 120_000;
+  let live = false; try { live = Date.now() - statSync(f).mtimeMs < 120_000; } catch { return { plain: textSummary(kind, raw) }; }
   const steps = /\.log$/.test(f) && raw.some((l) => l.startsWith("{")) ? builderSteps(streamLines(f), { live }) : null;
   return steps ? { live: live && !steps.finished, plain: steps } : { plain: textSummary(/\.md$/.test(f) ? kind : kind === "handoff" ? "text" : kind, raw) };
 }
@@ -684,9 +684,11 @@ const server = http.createServer(async (req, res) => {
         try { const j = JSON.parse(r.output), lines = (j.lines ?? []).map(String).slice(-400); return send(res, 200, { name: String(j.name ?? kind), lines, plain: textSummary(kind, lines) }); } catch {}
       }
       if (!f) return send(res, 404, { error: "no such log" });
-      const raw = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : 200, 3_000_000); // a hand-off pack is read from the top: keep all of it
+      const day = kind === "builder" || kind === "watcher"; // their summary counts a whole day, so read enough lines for it
+      const full = tailLines(f, kind === "run" || kind === "review" || kind === "handoff" ? 600 : day ? 5000 : 200, day ? 8_000_000 : 3_000_000); // a hand-off pack is read from the top: keep all of it
+      const raw = day ? full.slice(-200) : full;
       const lines = (kind === "run" || kind === "review" ? readableLog(raw).slice(-250) : raw).map((l) => (l.length > 700 ? l.slice(0, 700) + " ..." : l));
-      return send(res, 200, { name: basename(f), lines, ...plainFor(kind, id, f, raw) });
+      return send(res, 200, { name: basename(f), lines, ...plainFor(kind, id, f, full) });
     }
     // Fixed actions (2.26.0): the body may hold only the action name and the confirm flag; no path, command or URL.
     const fixedBody = async () => {

@@ -2488,6 +2488,7 @@ function plainEvent(text) {
   m = /^review finished for (.+?) with code (\d+)(?:,\s*(.+))?$/i.exec(t); if (m) return { text: m[2] === "0" ? `Review of ${m[1]} finished.` : m[3] ? `Review of ${m[1]} ended with an error: ${m[3].replace(/[.\s]+$/, "")}.` : `Review of ${m[1]} stopped with an error.`, tech: false };
   // A failure is never hidden: its file paths are cut down to the file name and the line stays.
   if (FAIL_RE.test(t)) return { text: t.replace(/[A-Za-z]:[\\/][^\s"')]*[\\/]([^\\/\s"')]+)/g, "$1"), tech: false };
+  if (/^step watchdog: .+?: setup check: .*; stopped its current command/i.test(t)) return { text: t, tech: false }; // a "will retry" row, shown by default
   return { text: t, tech: TECH_RE.test(t) };
 }
 // Activity leads with what got done and what went wrong. Routine lines (a job starting, the panel reloading, the review
