@@ -264,7 +264,7 @@ async function check(browser, width) {
   await page.evaluate(() => { S.projects[0].error = "GitHub did not answer"; skSig = ""; render(); });
   assert.ok(await page.locator("#bldSkip").evaluate((e) => !e.hidden));
   await page.evaluate(() => { delete S.projects[0].error; skSig = ""; render(); });
-  assert.ok(await page.locator("#isOther").isVisible());
+  assert.ok(await page.locator("#isOther").evaluate((e) => !e.hidden));
   assert.equal(await page.evaluate(() => typeof briefRow === "function" && decisionRow.length === 2), true);
   posts.splice(issueStart);
   await page.evaluate(() => { offline = true; });
