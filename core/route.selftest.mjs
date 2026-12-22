@@ -60,8 +60,14 @@ check("7 deprecated draftTool cannot launch an unconfigured provider", r, r.rung
 r = R({ kind: "build", size: "screens" }, usage(acc(0.99, 0.5, 3), acc(0.5, 0.99, 3, 72)), cfg({ draftTool: { enabled: true, name: "other-tool", kinds: ["review"] } }));
 check("7b draftTool does not take a build", r, r.rung === 5 && !r.draftOnly);
 
-r = R({ kind: "build", size: "light" }, usage(acc(0.2, 0.2), acc(0.2, 0.2), NOW - 3 * HOUR));
-check("8 stale reading: rung 0, first account, not held", r, r.rung === 0 && r.account === "a" && !r.hold);
+r = R({ kind: "build", size: "light" }, usage(acc(0.2, 0.2), acc(0.2, 0.2), NOW - 13 * HOUR));
+check("8 reading older than lateMinutes: rung 0, first account, not held", r, r.rung === 0 && r.account === "a" && !r.hold);
+
+r = R({ kind: "build", size: "light" }, usage(acc(0.9, 0.9), acc(0.1, 0.1), NOW - 3 * HOUR));
+check("8b a 3 h old reading still decides: the account with room takes the job", r, r.account === "b" && !r.hold);
+
+r = R({ kind: "build", size: "light" }, usage(acc(0.5, 0.5), acc(0.1, 0.1), NOW - 3 * HOUR), cfg({ reserve: { account: "b", fiveHour: 60, week: 60 } }));
+check("8c a late reading leaves the reserve account out", r, r.account === "a" && !r.hold);
 
 r = R({ kind: "build", size: "light" }, usage({ error: "login expired" }, acc(0.3, 0.3)));
 check("9 unreadable account is skipped", r, r.account === "b" && r.rung === 1);
