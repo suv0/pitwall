@@ -53,8 +53,10 @@ const bad=join(dir,"check.mjs");writeFileSync(bad,'console.log("REFUSED: tooling
 r=handlePick(dir,{verb:"draft",key:KEY,id:card.id,choice:0},{checker:bad});assert.match(r.body.output,/refuses/);
 assert.equal(handlePick(dir,{verb:"ok",key:KEY,id:card.id,hash:r.body.pick.hash},{checker:bad}).code,409);
 // The page gets open cards first, each with your pick.
-const shown=pickCards({cards:[{...card,id:"aaaaaaaa",status:"posted",posted:{at:new Date().toISOString()}},card,{...card,id:"bbbbbbbb",status:"answered",judged:{at:"2020-01-01T00:00:00Z"}}]},{[card.id]:{status:"draft"}});
+const shown=pickCards({cards:[{...card,id:"aaaaaaaa",point:"Another point",status:"posted",posted:{at:new Date().toISOString()}},card,{...card,id:"bbbbbbbb",point:"A third point",status:"answered",judged:{at:"2020-01-01T00:00:00Z"}}]},{[card.id]:{status:"draft"}});
 assert.deepEqual(shown.map(c=>c.status),["open","posted"]);assert.equal(shown[0].mine.status,"draft");
+// Two cards for the same words (one with its thread link and options, one without) show once, with the options.
+const twins=pickCards({cards:[{...card,id:"cccccccc",link:null,options:[],pick:null},card]},{});assert.equal(twins.length,1);assert.equal(twins[0].id,card.id);
 // The page's buttons send what the server accepts (the redrawn card, 2026-12-21). Post reply sends only the hash: the
 // box is read-only then, so sending its text would read as an unsaved edit. Try again is cancel, the same draft, the edit.
 {

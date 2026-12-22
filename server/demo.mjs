@@ -191,7 +191,7 @@ const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "bu
   // Run anyway clicks on held reviews: PR number -> { at, provider? }.
   anyway: {},
   job: { kind: "build", target: 418, title: ISSUES[418], start: T0 - 23 * MIN, step: "running the unit tests it touched", runDir: "run-418" },
-  queue: [433],
+  queue: [433, 409, 414],
   // Priorities and deadlines (2.31): what the demo's issues say on GitHub. Changing one in the page changes it here.
   priorities: { "octo-org/storefront#421": { priority: "urgent", due: demoDay(1) }, "octo-org/storefront#395": { priority: "urgent", due: null }, "octo-org/storefront#436": { priority: "normal", due: demoDay(3) }, "octo-org/specs#92": { priority: "high", due: demoDay(-2) } },
   skipped: SKIPPED.map((r) => ({ ...r })),
@@ -277,6 +277,7 @@ function baseState() {
     ],
     issueSync: syncView(W.sync, hhmm),
     modes: demoModes(),
+    projects: demoProjects(),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
       build: W.queue.map((n) => ({ n, title: ISSUES[n] ?? SKIPPED.find((r) => r.issue === n)?.title ?? "", why: W.job?.target === n ? "Running now." : W.job ? `Waits: the builder is building issue ${W.job.target} (one job at a time). Then: starts when the builder is free.` : W.reviews.length ? "Waits: a review is running; builds start after it." : "Starts next.", stuck: false })),
@@ -290,16 +291,17 @@ function baseState() {
       if (job) rows.push({ n: +job.target, pr: null, title: job.title ?? t(+job.target), kind: "build", source: W.queue.includes(+job.target) ? "you" : "auto", status: "running", when: `Running now, ${job.elapsed} min in.`, what: `Builds issue ${job.target}.` });
       rows.push({ n: 411, pr: 1196, title: "Dashboard: weekly revenue chart", kind: "merge", source: "auto", status: "queued", what: "Merge PR 1196: approved and every check green." });
       rows.push({ n: 402, pr: 1188, title: "Invoices: show the tax line per country", kind: "fix", source: "auto", status: "queued", what: "A fix on PR 1188: Maya asked for changes." });
-      for (const n of W.queue.filter((n) => +job?.target !== n)) rows.push({ n, pr: null, title: t(n), kind: "build", source: "you", status: "queued", what: `Builds issue ${n}.` });
+      for (const n of W.queue.filter((n) => +job?.target !== n)) rows.push(SKIPPED.some((r) => r.issue === n) ? { n, pr: null, title: t(n), kind: "build", source: "you", status: "stuck", what: "Won't start: it is held for your okay on the Issues tab." } : { n, pr: null, title: t(n), kind: "build", source: "you", status: "queued", what: `Builds issue ${n}.` });
       for (const n of [421, 433, 436].filter((n) => !W.queue.includes(n))) rows.push({ n, pr: null, title: t(n), kind: "build", source: "auto", status: "queued", what: `Builds issue ${n}: assigned to you, no PR yet.` });
       { // the same order as the real builder: Do next, urgent, near deadlines, then the rest (core/issue-priority.mjs)
         const ctx = { pins: W.queue, today: dayIn(now, "UTC"), soon: 3 }, it = (r) => ({ priority: "normal", due: null, ...W.priorities[`octo-org/storefront#${r.n}`], n: r.n });
         for (const r of rows) Object.assign(r, { priority: it(r).priority, due: it(r).due, whyNext: whyNext(it(r), ctx) });
         const key = (r) => (r.status === "running" ? -1 : workKey(r.kind, tierOf(it(r), ctx)));
-        rows.sort((x, y) => key(x) - key(y) || compareIssues(ctx)(it(x), it(y)));
+        rows.sort((x, y) => (x.status === "stuck") - (y.status === "stuck") || key(x) - key(y) || compareIssues(ctx)(it(x), it(y)));
       }
       let pos = 0, first = true;
       for (const r of rows) {
+        if (r.status === "stuck") continue; // a pick that won't start has no place in line
         r.pos = ++pos;
         if (r.status === "running") continue;
         if (r.kind === "merge") { r.when = "Starts next, next to the running job (merges are light)."; continue; }
@@ -464,6 +466,22 @@ function decisions() {
   return (W.decided ?? []).map(({ due, fail, ...d }) => d);
 }
 const SHORT = (repo) => String(repo ?? "").split("/").pop();
+// Decisions on a PR of yours in another repository (Builder, Needs you): one with options, a suggested pick and evidence,
+// one whose options were worked out from its note, one still waiting for options, one that got none, and one posted.
+function demoProjects() {
+  const repo = "octo-org/specs", url = "https://github.com/octo-org/specs/pull/214", key = repo + "#214", at = iso(T0 - 50 * MIN);
+  const card = (id, o) => ({ id, point: o.question, question: o.question, label: o.label ?? null, link: url + "#discussion_r" + id, raisedBy: ["maya"], options: [], pick: null, why: null, evidence: [], derived: false, status: "open", at, mine: null, stuck: null, ...o });
+  const cards = [
+    card("a1b2c3d4", { label: "Retry limit", question: "Should the refund webhook stop retrying after 5 tries or after 24 hours?", options: [{ text: "After 5 tries", why: "The payments guide caps every webhook at 5 tries." }, { text: "After 24 hours", why: null }], pick: 0, why: "The payments guide caps every webhook at 5 tries.",
+      evidence: [{ path: "guides/payments.md", line: 88, quote: "Every webhook is tried at most 5 times." }, { path: "specs/refunds.md", line: 41, quote: "A refund webhook is retried until it succeeds." }] }),
+    card("b2c3d4e5", { label: "Who gets the alert", question: "Should a failed refund webhook alert the on-call person or only the payments channel?", derived: true, options: [{ text: "The on-call person", why: "Money is stuck until someone acts." }, { text: "Only the payments channel", why: null }], pick: 0, why: "Money is stuck until someone acts." }),
+    card("c3d4e5f6", { label: "Retry wording", question: "Rename 'retry window' to 'retry period' everywhere in the spec?" }),
+    card("d4e5f6a7", { label: "Old note", question: "Keep the 2025 note about manual refunds?", optionsTried: 3 }),
+    card("e5f6a7b8", { label: "Status page", question: "List the webhook on the status page?", status: "posted", posted: { at: iso(T0 - 20 * MIN), url, commit: "9f8e7d6c5b" } }),
+  ];
+  return [{ repo, mode: "follow", branch: "main", base: "main", assigned: [], prs: [{ n: 214, title: "Specs: the refund webhook retry rules", url }], checkedAt: iso(Date.now() - 2 * MIN),
+    moves: { 214: { why: "Waits for your decisions", on: "you", ready: false, at, head: "abc1234", key, cards } } }];
+}
 function demoModes() {
   const c = { modes: W.modes };
   const reviews = modes.modeView(c, "reviews", (p) => {

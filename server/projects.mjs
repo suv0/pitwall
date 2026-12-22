@@ -3,6 +3,7 @@ import {join} from "node:path";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {readPicks} from "./docs-picks.mjs";
+import {collapseCards} from "../builder/repo-prs.mjs";
 const run=promisify(execFile);
 export const validRepo=s=>typeof s==="string"&&/^[a-z\d][a-z\d-]{0,38}\/[a-z\d_][\w.-]{0,99}$/i.test(s)&&!s.includes("..")&&!s.endsWith(".");
 export function projects(dir){
@@ -121,6 +122,6 @@ export function portfolio(dir){
 // where they went (the posted reply, or the comment of yours that settled it).
 export function pickCards(s,picks={}){
   const recent=c=>c.status==="open"||Date.now()-Date.parse(c.posted?.at??c.judged?.at??c.at)<2*86400000;
-  return (Array.isArray(s?.cards)?s.cards:[]).filter(recent).sort((a,b)=>(a.status==="open"?0:1)-(b.status==="open"?0:1)).slice(0,12)
+  return collapseCards(Array.isArray(s?.cards)?s.cards:[],id=>!!picks?.[id]).filter(recent).sort((a,b)=>(a.status==="open"?0:1)-(b.status==="open"?0:1)).slice(0,12)
     .map(c=>({...c,mine:picks?.[c.id]??null,stuck:/Writing your pick did not go through/.test(s?.why??"")&&picks?.[c.id]?.status==="okayed"?String(s.note??"It stopped."):null}));
 }
