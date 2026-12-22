@@ -1,5 +1,5 @@
-// standing-rules.mjs: the one place every job prompt takes Pitwall's standing rules from (core/standing-rules.md, or the
-// file named by config.standingRules). Change the file and every prompt built through here follows.
+// standing-rules.mjs: one place for Pitwall's standing rules (core/standing-rules.md). A prompt built with withRules()
+// carries them once; change the file and every such prompt follows.
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";

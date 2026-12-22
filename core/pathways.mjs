@@ -10,7 +10,10 @@
 //
 // Pure apart from what the steps and the injected diagnose/sleep do, so selftests run it with fakes.
 
-export const DENIAL = /\b(permission denied|access denied|forbidden|403\b|repository not found|not found.{0,20}repo|authentication failed|bad credentials|requires approval|denied by (policy|auto mode|the user|sandbox)|not allowed by (policy|the sandbox))/i;
+// Only a refusal from the remote or a gate counts (local file errors such as "cannot lock ref ... Permission denied"
+// stay on the ladder): a remote: line saying denied, HTTP 401/403, repository not found, bad credentials, an approval
+// or a sandbox/auto-mode refusal.
+export const DENIAL = /(remote:[^\n]{0,80}(permission|denied|forbidden))|returned error: 40[13]\b|\bHTTP 40[13]\b|\b40[13] (forbidden|unauthorized)\b|repository not found|bad credentials|authentication failed|requires approval|denied by (policy|auto mode|the user|sandbox)|not allowed by (policy|the sandbox)/i;
 
 // The only answers a diagnosis may give. Free text from a model is never run.
 export const ACTIONS = new Set(["retry", "wait", "path", "stop"]);
