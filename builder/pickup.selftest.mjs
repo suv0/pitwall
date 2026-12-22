@@ -7,12 +7,12 @@ const ME = "me", others = (a) => !!a?.login && a.login !== ME && !/\[bot\]$/i.te
 const rv = (login, state, at, oid, body = "") => ({ author: { login }, state, submittedAt: at, commit: { oid }, body });
 const at = (s) => Date.parse(s);
 
-// Five rounds in 24 h, then a new change request on the latest commit (11:41, commit 09:47, last round 09:40).
+// Five rounds in 24 h, then a new change request on the latest commit.
 {
-  const head = "0a7cd06", rounds = ["2026-12-21T17:22:49Z", "2026-12-22T05:45:58Z", "2026-12-22T06:30:11Z", "2026-12-22T07:00:36Z", "2026-12-22T09:40:11Z"].map((x) => ({ at: x }));
-  const reviews = [rv("bob", "CHANGES_REQUESTED", "2026-12-22T07:38:16Z", "66f04b7"), rv("bob", "CHANGES_REQUESTED", "2026-12-22T11:41:27Z", head)];
+  const head = "c0ffee1", rounds = ["2026-12-21T17:20:00Z", "2026-12-22T05:45:00Z", "2026-12-22T06:30:00Z", "2026-12-22T07:00:00Z", "2026-12-22T09:40:00Z"].map((x) => ({ at: x }));
+  const reviews = [rv("bob", "CHANGES_REQUESTED", "2026-12-22T07:35:00Z", "bead001"), rv("bob", "CHANGES_REQUESTED", "2026-12-22T11:40:00Z", head)];
   const ask = freshAsk({ reviews, head, rounds, isOther: others, isHuman: human });
-  assert.equal(ask?.submittedAt, "2026-12-22T11:41:27Z");
+  assert.equal(ask?.submittedAt, "2026-12-22T11:40:00Z");
   const now = at("2026-12-22T16:30:00Z");
   assert.deepEqual(capLift({ rounds, ask, cap: 3, ceiling: 8, now }).capped, false, "a fresh review lifts the cap");
   assert.equal(capLift({ rounds, ask: null, cap: 3, ceiling: 8, now }).capped, true, "same feedback stays capped");
@@ -31,8 +31,8 @@ const at = (s) => Date.parse(s);
 
 // A fix stopped from the panel, in the state shape kept before fixEnd existed (no fixEnd yet): one failed try on the head and a change request stands on that head.
 {
-  const head = "5d43809";
-  const p = { handledAt: "2026-12-21T18:19:25.181Z", fixedHead: head, tries: { n: 1, lastAt: "2026-12-21T19:43:46.608Z" }, triesKey: `fix:${head}`, held: null };
+  const head = "face002";
+  const p = { handledAt: "2026-12-21T18:20:00.000Z", fixedHead: head, tries: { n: 1, lastAt: "2026-12-21T19:45:00.000Z" }, triesKey: `fix:${head}`, held: null };
   assert.equal(lastFixEnd(p, head).ok, false);
   const r = retryFailedFix({ p, head, askStands: true, triedOut: false, now: at("2026-12-22T16:30:00Z") });
   assert.equal(r?.retry, true, "the stopped fix is tried again");

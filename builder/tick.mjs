@@ -144,6 +144,7 @@ function undoStart(j) {
   if (j.unstick) { p.unstuck = (p.unstuck ?? []).filter((u) => u.at !== j.unstick); return; } // it took no fix round
   if (j.failing && p.failHead === j.head) delete p.failHead;
   if (j.conflict && p.conflictHead === j.head) delete p.conflictHead;
+  if (j.retryFailed && p.fixRetries?.length) p.fixRetries = p.fixRetries.slice(0, -1); // a retryable end spends no retry
   freeRound(j);
 }
 function freeRound(j) {

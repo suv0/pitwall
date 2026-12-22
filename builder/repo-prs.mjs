@@ -61,7 +61,7 @@ export function decide(pr,s={},options={}){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
     const why=[...(hard?["conflict that needs reading"]:conflict?["conflicts with "+o.base]:[]),...points].join(", ");
     if(points.length&&business&&!hard)return {do:"ask",why:"Your call first (business or money): "+points.join(", "),on:"you",key:newest+":"+left.length};
-    // Taking the base in is upkeep, not a fix round: when the fix rounds wait (tried, the daily cap, still red), a
+    // Taking the base in is upkeep, not a fix round: when the fix rounds wait (the daily cap, still red), a
     // conflict is still cleared. A plain one is a base update with its own limits; one that needs reading gets one
     // merge-only job per commit, which answers no point, is not counted as a round and leaves the decisions alone.
     const baseOnly=held=>{
@@ -71,7 +71,7 @@ export function decide(pr,s={},options={}){
       if(recent.length>=o.updatesPerDay||last&&o.now-Date.parse(last)<o.updateGapHours*HOUR)return held;
       return {do:"update",why:"Conflicts with "+o.base+": taking it in only, while "+held.why.toLowerCase()};
     };
-    if((s.tried?.[key]??0)>=(s.retry===key?2:1))return baseOnly(wait((s.note?s.note+" ":"")+"A fix was tried on this commit; waits for something new",s.waitsOn??"you"));
+    if((s.tried?.[key]??0)>=(s.retry===key?2:1))return wait((s.note?s.note+" ":"")+"A fix was tried on this commit; waits for something new",s.waitsOn??"you");
     if(within(s.fixes).length>=o.fixesPerDay)return baseOnly(wait(o.fixesPerDay+" fix rounds in 24 h: waits for you","you"));
     if(onlyRed&&(s.redRuns??0)>=2)return baseOnly(wait("Still red after 2 fix jobs: "+bad.map(c=>c.name??"a check").join(", "),"you"));
     const spoken=Math.max(newest,0,...left.map(t=>at(t.comments.at(-1))));
@@ -138,6 +138,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
     for(const pr of prs){
       const key=row.repo+"#"+pr.n,s=state.prs[key]??={};
       const say=d=>{Object.assign(s,{n:pr.n,title:pr.title,head:pr.head,do:d.do,why:d.why,on:d.on??"none",ready:!!d.ready,at:stamp()});report.push({repo:row.repo,n:pr.n,...d})};
+      if((policy.ignore??[]).map(Number).includes(Number(pr.n))){say(wait("On the hands-off list: Pitwall never touches it","you"));continue}
       if(state.job?.key===key){say(wait("A fix job is running","job"));continue}
       const holder=io.holder(key);
       if(holder){say(wait("Someone is working on it ("+holder+")","job"));continue}
