@@ -302,7 +302,8 @@ for (const j of [state.job, ...state.more]) {
     if (st.alive) { log(`${j.kind} ${j.target} ${st.hung ? st.why : `ran past ${cap} minutes`}: stopping it`); killTree(j.pid); }
     else if (st.stale) { // the runner's pid may still be up: end its tree first, so two jobs never share the checkout
       log(`${j.kind} ${j.target} counted as ended: ${st.why}`);
-      if (pidUp(j.pid)) killTree(j.pid);
+      // Only while the heartbeat stopped recently: after 30 quiet minutes the pid may belong to another program now.
+      if (pidUp(j.pid) && st.quietMin <= 30) killTree(j.pid);
     }
     const exit = tailText(j.log, 4000).match(/"type":"runner_exit","code":("timeout"|-?\d+|null)/);
     finishJob(j, st.alive && !st.hung ? "timeout" : exit ? JSON.parse(exit[1]) : 0);
