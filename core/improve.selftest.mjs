@@ -7,7 +7,7 @@ const use = (id, command) => JSON.stringify({ type: "assistant", message: { cont
 const beat = (id, s) => JSON.stringify({ type: "tool_progress", parent_tool_use_id: id, elapsed_time_seconds: s });
 const fail = (id) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true }] } });
 
-{ assert.equal(familyOf("cd C:/x && npx vitest run a.spec.ts"), "npx vitest"); assert.equal(familyOf("node tools/stack.mjs up lane1 /w"), "stack.mjs"); assert.equal(familyOf("FOO=1 bar"), "(shell variable)"); ok("command families"); }
+{ assert.equal(familyOf("cd C:/x && npx vitest run a.spec.ts"), "npx vitest"); assert.equal(familyOf("node tools/stack.mjs up lane1 /w", /(stack\.mjs|npx \S+)/), "stack.mjs"); assert.equal(familyOf("node tools/stack.mjs up"), "node"); assert.equal(familyOf("FOO=1 bar"), "(shell variable)"); ok("command families"); }
 { const log = [use("a", "npx vitest run"), beat("a", 30), beat("a", 60), use("b", "npx vitest run x"), fail("b"), use("c", "npx tsc --noEmit"), beat("c", 90), use("d", "cd x"), use("e", "cd y"), use("f", "cd z")].join("\n");
   const s = measure([{ text: log }, { text: log }, { text: log }]);
   const v = s.find((x) => x.family === "npx vitest"); assert.equal(v.n, 6); assert.equal(v.sec, 180); assert.equal(v.err, 3);
@@ -18,7 +18,8 @@ const fail = (id) => JSON.stringify({ type: "user", message: { content: [{ type:
   const t = await npxTrial({ exec, tool: "prettier", bin: "p.cjs", runs: 3 }); assert.equal(t.same, true); assert.equal(decide(t).switch, true);
   const t2 = await npxTrial({ exec: async (c) => (c === "npx" ? { out: "1", ms: 4000 } : { out: "2", ms: 100 }), tool: "x", bin: "b", runs: 1 }); assert.equal(decide(t2).switch, false);
   const t3 = await npxTrial({ exec: async (c) => ({ out: "1", ms: c === "npx" ? 500 : 400 }), tool: "x", bin: "b", runs: 1 }); assert.equal(decide(t3).switch, false);
-  ok("a trial switches only on the same program and a clear gain"); }
+  await assert.rejects(npxTrial({ exec, tool: "x; rm -rf /", runs: 1 }), /not a package name/);
+  ok("a trial switches only on the same program and a clear gain; a tool name must be a package name"); }
 { let l = applyDefault({}, { id: "npx-tsc", step: "npx tsc", use: "the binary", why: "4 s -> 0.3 s" }).ledger;
   assert.equal(activeLines(l).length, 1);
   l = revert(l, "npx-tsc").ledger; assert.equal(activeLines(l).length, 0);

@@ -12,17 +12,18 @@
 // `improve` (docs/state-schema.md). No files, no network, no clock unless given.
 
 // ---- Measuring ------------------------------------------------------------------------------------------------
-const FAMILY = /(pen-ready|pen-call|ready\.mjs|fresh-docs|stack\.mjs|login-shoot|tsc|vitest|jest|prettier|eslint|pnpm (?:exec |run )?\S+|npx \S+|gh \S+ \S+|git \S+|curl|sleep|docker(?: compose)? \S+)/;
-export function familyOf(command) {
+// The step families a brain cares about. The default knows common tools; a brain adds its own scripts (FAMILY_EXTRA).
+export const FAMILY = /(tsc|vitest|jest|prettier|eslint|pnpm (?:exec |run )?\S+|npx \S+|gh \S+ \S+|git \S+|curl|sleep|docker(?: compose)? \S+)/;
+export function familyOf(command, re = FAMILY) {
   const c = String(command ?? "").replace(/^\s*(cd\s+\S+\s*(&&|;)\s*)+/, "").trim();
-  const m = c.match(FAMILY);
+  const m = c.match(re);
   if (m) return m[1].replace(/\s+/g, " ");
   return c.split(/\s+/)[0].replace(/^[A-Z_]+=.*/, "(shell variable)").slice(0, 24) || "(empty)";
 }
 
 // logs: [{ text }] of stream-json job logs. Bash calls are joined to their longest progress heartbeat (seconds) and
 // their error flag. A command without a heartbeat took under ~30 s and counts as 0 s here (a floor, never a guess).
-export function measure(logs) {
+export function measure(logs, { family = FAMILY } = {}) {
   const agg = {};
   for (const { text } of logs) {
     const uses = {}, el = {}, err = {};
@@ -31,7 +32,7 @@ export function measure(logs) {
       let j; try { j = JSON.parse(line); } catch { continue; }
       const content = j.message?.content;
       if (Array.isArray(content)) for (const c of content) {
-        if (c?.type === "tool_use" && c.name === "Bash") uses[c.id] = familyOf(c.input?.command);
+        if (c?.type === "tool_use" && c.name === "Bash") uses[c.id] = familyOf(c.input?.command, family);
         if (c?.type === "tool_result" && c.is_error) err[c.tool_use_id] = 1;
       }
       if (j.type === "tool_progress" && j.parent_tool_use_id) el[j.parent_tool_use_id] = Math.max(el[j.parent_tool_use_id] ?? 0, Number(j.elapsed_time_seconds) || 0);
@@ -71,14 +72,16 @@ export function stackPhases(text, { since = Date.now() - 7 * 864e5 } = {}) {
 
 
 // ---- Trials ---------------------------------------------------------------------------------------------------
-// `npx <tool>` starts npm before the tool. The tool's own binary does the same work. The trial runs both with
-// --version `runs` times: the same version string proves the same program (so the same output), and the time says
-// which is faster. exec(cmd, args) -> { out, ms } or throws.
-export async function npxTrial({ exec, tool, bin, runs = 3 }) {
+// `npx <tool>` starts npm before the tool. The package's own shim (node_modules/.bin/<tool>, exec("bin")) runs the same
+// program. The trial runs both with --version `runs` times: the same version string proves the same program (so the
+// same output), and the time says which is faster. exec(cmd, args) -> { out, ms } or throws.
+export const SAFE_TOOL = /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/;
+export async function npxTrial({ exec, tool, bin = "bin", runs = 3 }) {
+  if (!SAFE_TOOL.test(String(tool))) throw Error(`not a package name: ${String(tool).slice(0, 40)}`);
   const a = [], b = []; let va = null, vb = null;
   for (let i = 0; i < runs; i++) {
     const x = await exec("npx", [tool, "--version"]); a.push(x.ms); va = String(x.out).trim();
-    const y = await exec(process.execPath, [bin, "--version"]); b.push(y.ms); vb = String(y.out).trim();
+    const y = await exec("bin", [tool, "--version"]); b.push(y.ms); vb = String(y.out).trim();
   }
   const med = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)];
   return { id: `npx-${tool}`, step: `npx ${tool}`, tool, bin, same: !!va && va === vb, version: va, oldMs: med(a), newMs: med(b), speedup: med(b) ? med(a) / med(b) : null };
