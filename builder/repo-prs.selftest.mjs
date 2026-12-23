@@ -278,6 +278,10 @@ assert.equal(go({comments:[holdC,{by:"bob",at:ago(2),body:"Docs merged, go ahead
 assert.equal(go({comments:[holdC],reviews:[base.reviews[0],{...base.reviews[0],by:"bob",at:ago(0.5)}]},HS,{strictHolds:true}).do,"merge");
 assert.match(go({comments:[holdC,{by:"ann",at:ago(2),body:"go ahead"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/,"only the same person lifts it");
 assert.match(go({holdNotes:[{by:"cto",at:ago(5),body:"Don't merge before Monday",where:"issue 9"}]},HS,{strictHolds:true}).why,/cto wrote a hold note in issue 9/);
+// Document wording is not a hold: code, diagrams, quote lines and quoted words are skipped; plain "waits for" is not strong.
+for(const body of ["Now: ``We wait for a video to read `ready`.``","```mermaid\nP[\"a payout holding it\"]\n```","> holding until the dispute ends","The doc says \"do not merge the two rows\"","A payout built from this row would wait for the wrong signal."])
+  assert.equal(go({comments:[{by:"bob",at:ago(3),body}]},HS,{strictHolds:true}).do,"merge",body);
+assert.match(go({comments:[{by:"bob",at:ago(3),body:"Holding this until the CTO answers"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/);
 // Owners: the author's own files need nothing more; others need their owner's approval, a secondary only while the
 // primary is away, or the CTO's; an unowned file waits for the named person's merge; an unreadable list never merges.
 const own=(groups,unowned=[])=>({owners:{groups,unowned},author:"me"});
