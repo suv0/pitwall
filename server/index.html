@@ -803,7 +803,7 @@ a.qh{width:24px;height:24px}
       </details>
       <div class="grid2">
         <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">Code used for comparison.</div><div id="baseCtl"></div></div>
-        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockCtl"></div></div>
+        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockLoad" class="small dim"></div><div id="dockCtl"></div></div>
       </div>
       </div>
     </section>
@@ -2245,6 +2245,7 @@ function builder(x) {
   V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only the last 6</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
   V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
+  V("dockLoad").html = S.dockerLoad?.line ? esc(S.dockerLoad.line) : ""; // what Docker costs the PC and what Pitwall did about it (2.33)
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
   $("baseState").closest(".grid2").hidden = !S.control?.base && !S.control?.docker;
   const offParts = [["base", "Review base"], ["docker", "Docker auto-start"]].filter(([k]) => S.control?.[k]?.state && S.control[k].state !== "on");
