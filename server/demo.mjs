@@ -360,6 +360,12 @@ function baseState() {
     docker: "up",
     stack: { missing: [], unhealthy: [] },
     watch: { alive: true, lastRunMin: 1 },
+    background: { on: W.keepAliveOn !== false, checkedAt: iso(Date.now() - MIN), parts: [
+      { key: "reviews", name: "Review watcher", state: "running", text: "running", start: false },
+      { key: "panel", name: "Panel", state: "running", text: "running", start: false },
+      { key: "builder", name: "Builder checks", state: "running", text: "running", start: false },
+      W.syncStarted ? { key: "sync", name: "Issue sync", state: "running", text: "on schedule", start: false } : { key: "sync", name: "Issue sync", state: "failed", text: "stopped, could not start it, last seen 26 h ago", start: true },
+    ] },
     ci: { label: "CI", color: "g", text: "main green", blocked: false },
     usage: { at: iso(W.usageAt), codex: { week: last.codex, weekResets: ENDS.codex } },
     // Improvement engine: a brain sends improve; the demo shows a made-up week.
@@ -546,6 +552,7 @@ function anGet(key) { anTick(); const r = AN_ROWS.find((x) => x.key === key); if
 
 export function act(verb, args) {
   const [a, b] = args;
+  if (verb === "start-part") { if (a === "sync") W.syncStarted = true; note(`start ${a}`); return { ok: true, output: `Starting ${a === "sync" ? "Issue sync" : a}. (demo)` }; }
   if (verb === "mode") {
     const c = { modes: W.modes }, seed = args[2] === "keep" ? (a === "builder" ? W.queue.map(String) : W.reviewFirst.map((n) => `octo-org/${SHORT(W.waiting.find((r) => r.n === n)?.repo ?? "storefront")}#${n}`)) : [];
     const r = modes.setMode(c, a, b, { seed }); W.modes = c.modes; note(`mode ${a} ${b}`);

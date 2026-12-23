@@ -242,6 +242,7 @@ Never in the page: gate, lane, rung, shadow (say "second review"), slot (say "pl
 - No layout jump on the 10 second refresh; a section is only redrawn when its HTML changed; open Details stay open.
 - A missing field hides its part. Old state files and other brains keep working.
 - The panel decides nothing and runs nothing on the PC: it sends whitelisted verbs only.
+  One exception, off unless `config.json` sets `keepAlive`: the server starts the brain's watch when its heartbeat is stale (Keep-alive, below).
 
 ## Issues tab (22 Dec 2026)
 
@@ -279,3 +280,7 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 - **Details**: "Every model's numbers" folded: runs, percent good, dollars a job and later rounds per model, per kind of work.
 - **Questions**: "Cheaper, if you allow it" and "Better, at more cost" list what the data favours outside the owner's floor, ceiling or rules, with the numbers and the rule that keeps it out. They never change anything by themselves.
 - **No data**: the section does not show. Too little data keeps today's pick and the row says so.
+
+## Keep-alive in Health (23 Dec 2026)
+
+Background parts are health checks, not a new card or page. Each part the brain keeps running is one chip in Health's folded "N fine" line: "Review watcher running", "Issue sync on schedule". A stopped part is a broken row like any other, with one button, **Start**; the Autopilot row gets the same button, which the panel answers itself because the brain's watch is what stopped. A part switched off with its own switch stays a quiet chip ("switched off"): a choice is not news. The on/off for keep-alive is one setting in Settings > Autopilot, not a new switch in the top bar, so the cards keep their few buttons.

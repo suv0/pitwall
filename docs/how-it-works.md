@@ -310,6 +310,24 @@ The top bar has buttons for every part at once. They work on the parts your brai
 
 After a pause or resume the message at the bottom has an **Undo** button for about ten seconds. Each part also has its own switch on its page. Clicking the state it is already in does nothing.
 
+## Keeping Pitwall running (keep-alive)
+
+Pitwall has a few background parts: the brain's watch (a scheduled job that runs every minute), the review watcher, the builder's checks, the daily issue sync and this panel's server. Any one of them can stop with nobody asking: a crash, a killed process, or a scheduled task that ends up disabled. Keep-alive brings it back without a new program and without AI.
+
+- **Two sides watch each other.** The brain's watch checks the other parts every minute and starts any that stopped, the panel's server included. The panel's server checks the watch's heartbeat file once a minute and starts the watch when it is older than 5 minutes. Whichever side is alive brings back the other.
+- **Your switches win.** A part you stopped with its own switch (Reviews or Builder set to Stopped, the issue sync turned off) is never started. Pause all leaves the parts running but idle, as before. Turning off "Keep Pitwall's background parts running" in Settings stops all restarts; Health still shows what is stopped.
+- **No restart loops.** At most 4 starts per part in an hour, a few minutes apart. After that you get one alert, and the part's Health row says it could not be started.
+- **It never changes a scheduled task.** A disabled task stays disabled; the part runs straight from the brain instead. The watch writes each change of a task's state (with the time window) to the activity log, so the next unexplained one can be traced.
+- **Where you see it.** Overview, Health: one chip per part (running, starting, late, switched off). A stopped part gets its own row with a **Start** button that tries at once.
+
+The panel side is set in `config.json`:
+
+```json
+"keepAlive": { "heartbeat": "<file the watch writes on every run>", "start": ["<program>", "<script>"], "staleMin": 5, "maxPerHour": 4 }
+```
+
+Without it the panel restarts nothing. The brain reports `background` (see the state schema) and answers `start-part <key>`.
+
 ## The GitHub limit pause
 
 GitHub limits how many calls you may make. When a limit runs out, the starter builder and reviewer both stop asking GitHub until it resets. They write one line in their log, the panel shows one card ("GitHub's limit is used up, so GitHub checks pause until a time"), and the checks start again by themselves when the time comes. Jobs that are already running carry on. Without this pause, every five minute check would fail and write the same error.

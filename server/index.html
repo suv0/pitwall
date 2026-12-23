@@ -1290,7 +1290,11 @@ const HEALTH_SAYS = {
   "Build stack": ["Some services the build needs are not running, so builds that need them fail."],
   "Review base": ["The shared review copy could not refresh. Reviews start from an older copy until it does.", "builder", "Review base"],
   "Watch keeper": ["The task that starts Pitwall again after a crash failed its last run. Nothing restarts it by itself now."],
-  "Autopilot": ["The brain's loop is not running, so nothing new starts and this page stops changing.", "activity", "Activity"],
+  "Autopilot": ["The brain's loop is not running, so nothing new starts and this page stops changing. The panel starts it again within a few minutes; Start tries now.", "activity", "Activity"],
+  "Review watcher": ["Reviews do not start while it is stopped. The autopilot starts it again within a few minutes; Start tries now."],
+  "Panel": ["This page's server is down. The autopilot starts it again within a few minutes."],
+  "Builder checks": ["The builder has not checked for new work lately, so CI triggers and the next job wait. Start runs one check now."],
+  "Issue sync": ["Today's issue check has not run. Start runs it now."],
   "Latest build": ["The build of the main branch is not running, so its link does not open. Nothing here builds it again by itself."],
   "Phone": ["The phone link is down. This page on the PC still works; it tries again every minute."],
 };
@@ -1373,7 +1377,7 @@ function overview(x) {
   if (S.base) h.push(["Review base", { ready: "g", building: "a", recovering: "a", failing: "r" }[S.base.status] ?? "a", (S.base.status === "recovering" ? "waiting to retry" : S.base.status) ?? "?"]);
   const kok = k && /^(0|267009|267011)$/.test(String(k.lastResult)) && k.state !== "Disabled";
   if (k) h.push(["Watch keeper", !k || k.state === "unknown" ? "a" : kok ? "g" : "r", !k || k.state === "unknown" ? "unknown" : kok ? "ok" : "last run failed"]);
-  if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : "not running"]);
+  if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : x.keepAlive?.failed ? "not running, could not start it" : "not running", null, null, S.watch.alive ? null : "autopilot"]);
   // The controller names its CI and may give its own colour and words (Jenkins, GitLab, ...); one that only
   // sends { blocked } keeps the GitHub Actions wording.
   if (S.ci !== undefined) h.push([S.ci?.label ?? "GitHub CI", S.ci == null ? "a" : S.ci.color ?? (S.ci.blocked ? "r" : "g"), S.ci == null ? "unknown" : S.ci.text ?? (S.ci.blocked ? "blocked" : "ok")]);
@@ -1381,12 +1385,19 @@ function overview(x) {
   if (S.latest) h.push(["Latest build", S.latest.building ? "a" : S.latest.up ? "g" : "r", S.latest.building ? "rebuilding" : S.latest.up ? (S.latest.sha ? S.latest.sha.slice(0, 7) : "up") : "down", S.latest.up ? S.latest.url : null]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
+  // Keep-alive (23 Dec 2026): one chip per background part the brain keeps running. Stopped ones become a row with Start; a part
+  // switched off with its own switch is a choice, so it stays a quiet chip.
+  const bg = S.background;
+  if (bg && Array.isArray(bg.parts)) {
+    if (bg.on === false) h.push(["Keep-alive", "g", "off: nothing restarts a stopped part"]);
+    for (const p of bg.parts) h.push([p.name, ["stopped", "failed"].includes(p.state) ? "r" : ["starting", "late"].includes(p.state) ? "a" : "g", p.text ?? p.state, null, null, p.start ? p.key : null]);
+  }
   // A broken check gets its own row: what it means and where to act. Everything else is one line ("7 checks fine")
   // that opens to the chips (the open state survives the refresh). Never a green all-clear while the page is not live.
   const chip = ([n, c, t, url]) => { const w = safeUrl(url); return w && !pcOnly(w) ? `<a class="chip" href="${esc(w)}" target="_blank" rel="noopener" style="color:var(--fg)">${dot(c)}${esc(n)} <span class="t">${esc(t)} ↗</span></a>` : `<span class="chip">${dot(c)}${esc(n)} <span class="t">${esc(t)}${w ? " (PC only)" : ""}</span></span>`; };
   const broken = h.filter((c) => c[1] === "r"), rest = h.filter((c) => c[1] !== "r"), busy = rest.filter((c) => c[1] !== "g").length;
-  const brokenRow = ([n, , t, url, said]) => { const m = healthMeaning(n, said), w = safeUrl(url);
-    const act = w && !pcOnly(w) ? `<a class="btn" href="${esc(w)}" target="_blank" rel="noopener">Open ↗</a>` : m.go ? `<a class="btn" href="#${esc(m.go)}">${esc(m.goLabel)}</a>` : "";
+  const brokenRow = ([n, , t, url, said, start]) => { const m = healthMeaning(n, said), w = safeUrl(url);
+    const act = start ? `<button class="go" data-do="start-part:${esc(start)}">Start</button>` : w && !pcOnly(w) ? `<a class="btn" href="${esc(w)}" target="_blank" rel="noopener">Open ↗</a>` : m.go ? `<a class="btn" href="#${esc(m.go)}">${esc(m.goLabel)}</a>` : "";
     return `<div class="hbad">${dot("r")}<div><b>${esc(n)}: ${esc(t)}</b><div class="sub">${esc(m.text)}</div></div>${act}</div>`; };
   const fineText = (nolive ? "Last known: " : "") + (busy ? `${rest.length - busy} fine, ${busy} busy or unknown` : `${plural(rest.length, broken.length ? "other check" : "check")} fine`);
   const fine = rest.length ? `<details class="hz" data-review-key="health:fine"><summary class="chip">${dot(nolive || busy ? "a" : "g")}${esc(fineText)}<span class="t"></span></summary><div class="chips">${rest.map(chip).join("")}</div></details>` : "";
@@ -3200,7 +3211,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { mode: (a) => `Switching ${PART[a[0]] ?? a[0]} to ${a[1] === "auto" ? "Auto" : "Selective"}…`, pick: (a) => `Picking ${a[1]}…`, unpick: (a) => `Removing ${String(a[1]).split("#").pop()} from your picks…`, "picks-clear": () => "Clearing done picks…", "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "start-part": (a) => `Starting ${a[0] === "sync" ? "the issue sync" : a[0]}…`, mode: (a) => `Switching ${PART[a[0]] ?? a[0]} to ${a[1] === "auto" ? "Auto" : "Selective"}…`, pick: (a) => `Picking ${a[1]}…`, unpick: (a) => `Removing ${String(a[1]).split("#").pop()} from your picks…`, "picks-clear": () => "Clearing done picks…", "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();

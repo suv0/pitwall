@@ -16,6 +16,7 @@
   },
   "setKeys": [],
   "keeperTask": null,
+  "keepAlive": { "heartbeat": null, "start": [], "staleMin": 5, "maxPerHour": 4 },
   "preload": null,
   "priority": { "raise": true, "lower": [] },
   "dockerPorts": { "on": false, "heal": true, "maxPerHour": 2 },
