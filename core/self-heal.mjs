@@ -162,6 +162,7 @@ export function annotate(cards, state, { now = Date.now(), coolMs = 6 * HOUR, ma
     if (t.state === "running") Object.assign(n, { owner: "auto", noHandoff: true, status: `Pitwall is fixing this itself: a background job started at ${hm(t.at)}.` });
     else if (t.state === "fixed" || t.state === "already fixed") Object.assign(n, { owner: "auto", severity: "low", noHandoff: true, status: t.state === "fixed" ? `Pitwall fixed this itself at ${hm(at)}. ${t.summary ?? ""}`.trim() : `Pitwall checked it at ${hm(at)}: already fixed. ${t.summary ?? ""}`.trim() });
     else {
+      if (t.waitingOn) n.waitingOn = t.waitingOn;
       const again = DONE.has(t.state) ? "" : e.tries.length >= maxTries ? " It will not try again by itself." : ` It tries once more after ${hm(at + coolMs)}.`;
       n.status = `${t.state === "not-code" || t.state === "owner" ? `Pitwall looked at it at ${hm(at)}: ${t.state === "owner" ? "this needs a person" : "not a problem in its own code"}.` : `Pitwall tried to fix this itself at ${hm(at)} and could not.`} ${t.summary ?? ""}${again}`.replace(/\s+/g, " ").trim();
     }
@@ -279,7 +280,12 @@ export function putBackDead(dir, job, skip = []) {
 }
 export function parseResult(text) {
   const m = /RESULT:\s*(fixed|already fixed|not-fixed|not-code|owner)\b/i.exec(String(text ?? ""));
-  return m ? { state: m[1].toLowerCase(), summary: String(text).slice(m.index + m[0].length).replace(/\s+/g, " ").trim().slice(0, 400) } : { state: "not-fixed", summary: "The job wrote no report." };
+  if (!m) return { state: "not-fixed", summary: "The job wrote no report." };
+  // 2.33: an "owner" result may name someone other than this setup's owner (WAITING-ON: <who>); the card then waits on
+  // them (core/needs-you.mjs) instead of asking the owner.
+  const state = m[1].toLowerCase(), w = /^WAITING-ON:\s*(.+)$/im.exec(String(text))?.[1]?.trim().slice(0, 120) || null;
+  const summary = String(text).slice(m.index + m[0].length).replace(/WAITING-ON:.*$/im, "").replace(/\s+/g, " ").trim().slice(0, 400);
+  return { state, summary, ...(w && state === "owner" ? { waitingOn: w } : {}) };
 }
 export const fill = (argv, v) => argv.map((a) => a.replace(/\{(brief|report|dir)\}/g, (_, k) => v[k]));
 export function brief(e, { dir, report }) {
@@ -300,7 +306,7 @@ export function brief(e, { dir, report }) {
     "2. Never stop or kill a process you did not start, never stop a running builder or reviewer job, never post anywhere, never commit or push.",
     "3. Find the root cause first. If it is not a bug in this code (a slow machine, a network blip, someone else's service, a person's decision), change nothing and say so. If the code already handles it, say so.",
     "4. Make the smallest change that fixes the cause. Run `node --check` on each changed file and its `<name>.selftest.mjs` when there is one.",
-    `5. Write the report to ${posix(report)}. First line exactly one of: \`RESULT: fixed\`, \`RESULT: already fixed\`, \`RESULT: not-fixed\`, \`RESULT: not-code\`, \`RESULT: owner\`. Then 40 to 100 plain words: the cause, what you changed file by file or why nothing, and how you checked it.`,
+    `5. Write the report to ${posix(report)}. First line exactly one of: \`RESULT: fixed\`, \`RESULT: already fixed\`, \`RESULT: not-fixed\`, \`RESULT: not-code\`, \`RESULT: owner\`. Then 40 to 100 plain words: the cause, what you changed file by file or why nothing, and how you checked it. When the result is \`RESULT: owner\` and the person is someone other than this setup's owner, add a last line \`WAITING-ON: <their name> (<repo>#<issue>)\`.`,
     "",
   ].join("\n");
 }
@@ -321,7 +327,7 @@ export async function runJob(cfg, id, { spawnAgent } = {}) {
   writeFileSync(logFile, `Self-heal job ${id} for: ${e.sig}\n\n`);
   const argv = fill(s.command, { brief: briefFile, report, dir: s.dir });
   const code = await (spawnAgent ?? agent)(argv, { cwd: s.dir, input: text, logFile, timeoutMs: s.timeoutSec * 1000 });
-  let { state: verdict, summary } = parseResult(existsSync(report) ? readFileSync(report, "utf8") : "");
+  let { state: verdict, summary, waitingOn } = parseResult(existsSync(report) ? readFileSync(report, "utf8") : "");
   if (!existsSync(report) && code !== 0) summary = `The agent command ended with code ${code} and wrote no report.`;
   let changed = changedFiles(s.dir, man, skip);
   if (headMoved(s.dir, dir)) { const back = undoAgainstHead(s.dir, changed); return done({ state: "not-fixed", summary: `${summary} The Pitwall folder moved to another commit while the job ran (an update, or a commit or checkout the job must not make), so its changes were not kept${back.length ? `: ${back.join(", ")} back to the new commit` : ""}.`.trim(), changed: [] }); }
@@ -337,7 +343,7 @@ export async function runJob(cfg, id, { spawnAgent } = {}) {
   if (verdict === "fixed" && !kept.length) verdict = "already fixed";
   const wrap = `Wrapper: ${changed.length ? `changed ${changed.join(", ")}` : "no file changed"}; ${checks ? (checks.ok ? `checks passed (${["node --check", ...checks.ran].join(", ")})` : "a check failed and the changes were put back") : "nothing to check"}.`;
   try { writeFileSync(logFile, `${readFileSync(logFile, "utf8")}\n\n---\n${existsSync(report) ? readFileSync(report, "utf8") : "(no report)"}\n\n${wrap}\n`); } catch {}
-  return done({ state: verdict, summary, changed: kept });
+  return done({ state: verdict, summary, changed: kept, ...(waitingOn ? { waitingOn } : {}) });
 }
 // The agent: an argument list, no shell, the brief on stdin, a timeout; output into the job's run.log.
 function agent(argv, { cwd, input, logFile, timeoutMs }) {
