@@ -255,6 +255,7 @@ const RULES = [
   ["usage.fallback", "Usage and accounts", "", "Step down when limits run low", "Before each job, check the 5-hour window and pick a cheaper step if needed.", "bool", true, { on: "Jobs keep going on a smaller model or fewer at once.", off: "Jobs wait until the account has room again." }],
   ["pc.guard", "PC and upkeep", "", "Watch for runaway programs", "Every 5 minutes, checks which programs keep the CPU busy.", "bool", true, { on: "A card tells you when a program hogs the CPU.", off: "Nothing watches the CPU." }],
   ["handoff.default", "Hand-offs", "", "Fix button uses", "Every Needs you card gets a Fix button for each agent the brain offers, plus Copy context. This one comes first and is the main button.", "choice", "claude", { choices: ["claude", "codex", "gemini"], choiceLabels: { claude: "Claude", codex: "Codex", gemini: "Gemini CLI" } }],
+  ["keepalive.on", "PC and upkeep", "", "Keep Pitwall's background parts running", "Every minute the brain checks its background parts (review watcher, builder checks, daily sync, this panel) and starts one that stopped when nobody asked it to; the panel does the same for the brain's watch. A part you stopped with its own switch stays stopped. After 4 failed starts in an hour you get one alert and a Start button under Overview, Health.", "bool", true, { on: "A part that stops by itself is started again within a few minutes.", off: "Nothing restarts a part that stops; Health still shows it." }],
   ["pc.restartCard", "PC and upkeep", "", "Suggest a restart when needed", "Shows a card when Windows or Docker needs a restart.", "bool", true, { on: "You get a card with a Restart when idle button.", off: "No restart suggestions." }],
   ["pc.restartWaitMin", "PC and upkeep", "", "Most minutes to wait for running jobs", "After Restart when idle, running jobs may finish for this long.", "num", 30, { min: 5, max: 240, unit: "min" }],
 ].map(([key, group, section, label, help, type, dflt, o = {}]) => ({ id: key.replace(/./g, "-"), key, group, section: section || group, label, help, type, default: dflt, ...o }))
@@ -360,7 +361,7 @@ function baseState() {
     docker: "up",
     stack: { missing: [], unhealthy: [] },
     watch: { alive: true, lastRunMin: 1 },
-    background: { on: W.keepAliveOn !== false, checkedAt: iso(Date.now() - MIN), parts: [
+    background: { on: W.rules["keepalive.on"] !== false, checkedAt: iso(Date.now() - MIN), parts: [
       { key: "reviews", name: "Review watcher", state: "running", text: "running", start: false },
       { key: "panel", name: "Panel", state: "running", text: "running", start: false },
       { key: "builder", name: "Builder checks", state: "running", text: "running", start: false },
