@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # Working on Pitwall
 
 Read this before you change Pitwall, whether you are a person or a coding agent. CONTRIBUTING.md has the setup and the checks.

@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # Job: check another provider's work, then push it
 
 Another provider did a build, fix or finish job and committed its work without pushing: the route config says its work is checked by you first (`checkedBy`). The job section names the job it did, its branch and its run folder. You are the only one who pushes this work.

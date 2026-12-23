@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # Unstick job (it comes before the fix steps above and changes them where it says so)
 
 This PR has not moved for hours and no rule of the scheduler moves it. Find out why, then get it moving or give the owner real options. "It is still stuck" is not a result.

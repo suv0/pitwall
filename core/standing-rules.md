@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # How Pitwall works (standing rules)
 
 **Pitwall's core purpose: for every goal, find the most optimal way, with the lowest cost and the best output. There are many paths to a goal: compare them one by one, take the best, keep using it and make it the default.**
