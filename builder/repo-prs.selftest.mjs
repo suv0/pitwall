@@ -257,4 +257,59 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
   assert.equal(s1.handled,undefined,"review points stay unanswered");assert.equal(s1.retry,"earlier");assert.equal(s1.waitsOn,"person");
   assert.deepEqual(fin.decisions,[]);assert.equal(s1.cards,undefined,"no cards from a merge-only job");assert.equal(st.job,undefined);
 }
+// Live base-branch rules (2026-12-23): the count, last push, required checks, up to date, GitHub's review decision.
+assert.equal(go({rules:{approvals:1}}).do,"merge");
+assert.match(go({rules:{approvals:3}}).why,/2 more approvals \(1 of 3\)/);
+assert.equal(go({reviews:[base.reviews[0],{...base.reviews[0],by:"bob"},{...base.reviews[0],by:"cy"}],rules:{approvals:3}}).do,"merge");
+assert.match(go({rules:{approvals:1,checks:["build"]}}).why,/Required check not green yet: build/);
+assert.equal(go({rules:{approvals:1,checks:["ci"]}}).do,"merge");
+assert.match(go({state:"BEHIND",rules:{approvals:1,upToDate:true}}).why,/up to date/);
+assert.match(go({reviewDecision:"REVIEW_REQUIRED",rules:{approvals:1,codeOwners:true}}).why,/code owner/);
+assert.equal(go({reviewDecision:"APPROVED"}).do,"merge");
+// Extra hold labels, and the hands-off list.
+assert.match(go({labels:["Needs review"]},{},{holdLabels:["Needs review"]}).why,/Label Needs review/);
+assert.equal(go({labels:["Needs review"]}).do,"merge");
+assert.match(go({n:1200},{},{ignore:[1200]}).why,/hands-off/);
+// Strict holds: a note anywhere, before the approval too, from the body or a linked issue; lifted by the same person.
+const HS={handled:T},holdC={by:"bob",at:ago(3),body:"Please hold this until the docs merge"};
+assert.equal(go({comments:[holdC]},HS).do,"merge","the old rule reads only notes after the approvals");
+assert.match(go({comments:[holdC]},HS,{strictHolds:true}).why,/bob wrote a hold note/);
+assert.equal(go({comments:[holdC,{by:"bob",at:ago(2),body:"Docs merged, go ahead"}]},HS,{strictHolds:true}).do,"merge");
+assert.equal(go({comments:[holdC],reviews:[base.reviews[0],{...base.reviews[0],by:"bob",at:ago(0.5)}]},HS,{strictHolds:true}).do,"merge");
+assert.match(go({comments:[holdC,{by:"ann",at:ago(2),body:"go ahead"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/,"only the same person lifts it");
+assert.match(go({holdNotes:[{by:"cto",at:ago(5),body:"Don't merge before Monday",where:"issue 9"}]},HS,{strictHolds:true}).why,/cto wrote a hold note in issue 9/);
+// Owners: the author's own files need nothing more; others need their owner's approval, a secondary only while the
+// primary is away, or the CTO's; an unowned file waits for the named person's merge; an unreadable list never merges.
+const own=(groups,unowned=[])=>({owners:{groups,unowned},author:"me"});
+const OG={ownersGate:true,cto:"boss",unownedBy:"Boss"};
+assert.equal(go(own([{files:["a.md"],owners:["me"]}]),{},OG).do,"merge");
+assert.match(go(own([{files:["b.md"],owners:["zed"]}]),{},OG).why,/approving review from zed \(or boss\) for b.md/);
+assert.equal(go({...own([{files:["b.md"],owners:["ann"]}])},{},OG).do,"merge","ann owns b.md and approved");
+assert.equal(go({...own([{files:["b.md"],owners:["zed"]}]),reviews:[{...base.reviews[0],by:"boss"}]},{},OG).do,"merge","the CTO's approval counts");
+assert.match(go(own([{files:["b.md"],owners:["zed"],secondary:["ann"]}]),{},OG).why,/zed/,"a secondary does not count while the primary is here");
+assert.equal(go(own([{files:["b.md"],owners:["zed"],secondary:["ann"],away:true}]),{},OG).do,"merge");
+assert.match(go(own([{files:["a.md"],owners:["me"]}],["CLAUDE.md"]),{},OG).why,/Needs Boss's merge: CLAUDE.md/);
+assert.match(go({owners:{error:"the list changed shape"},author:"me"},{},OG).why,/could not be read \(the list changed shape\)/);
+assert.match(go({author:"me"},{},OG).why,/could not be read/);
+// A person-merged repository reports ready with its own words and is never merged.
+const rp=go(own([{files:["a.md"],owners:["me"]}]),{},{...OG,merge:"person",readyText:"Ready: you merge it by hand"});
+assert.equal(rp.do,"wait");assert.equal(rp.ready,true);assert.equal(rp.why,"Ready: you merge it by hand");
+// The repository's own check runs once per head and base tip before a merge, and a failure holds the merge.
+{
+  let n=0;const pre=async()=>{n++;return {ok:false,why:"doccheck: 3 new findings"}};
+  const st={};let rr=await run({...base,baseOid:"m1"},{precheck:pre,policy:async()=>({base:"main",precheck:true})},st);
+  assert.deepEqual(rr.log,[]);assert.match(rr.report[0].why,/own check before the merge: doccheck/);
+  await run({...base,baseOid:"m1"},{precheck:pre,policy:async()=>({base:"main",precheck:true})},st);assert.equal(n,1,"cached per head and base");
+  await run({...base,baseOid:"m2"},{precheck:pre,policy:async()=>({base:"main",precheck:true})},st);assert.equal(n,2,"run again when the base moves");
+  rr=await run({...base,baseOid:"m1"},{precheck:async()=>({ok:true}),policy:async()=>({base:"main",precheck:true})});
+  assert.deepEqual(rr.log,["claim","merge","release"]);
+  rr=await run({...base,baseOid:"m1"},{precheck:async()=>{throw Error("no clone")},policy:async()=>({base:"main",precheck:true})});
+  assert.deepEqual(rr.log,[]);assert.match(rr.report[0].why,/no clone/);
+  const st2={};let m=0;const busy=async()=>{m++;return {ok:false,retry:true,why:"the check waits: clone busy"}};
+  await run({...base,baseOid:"m1"},{precheck:busy,policy:async()=>({base:"main",precheck:true})},st2);
+  await run({...base,baseOid:"m1"},{precheck:busy,policy:async()=>({base:"main",precheck:true})},st2);
+  assert.equal(m,2,"a check that could not run is not kept");
+  rr=await run({...base},{precheck:pre,policy:async()=>({base:"main",precheck:true,merge:"person"})},{},"follow",{preview:true});
+  assert.equal(rr.log.length,0);assert.match(rr.report[0].why,/own check/,"the dry run shows the check's answer too");
+}
 console.log("Repository PR lane checks passed");

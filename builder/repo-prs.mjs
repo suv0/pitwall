@@ -4,9 +4,11 @@
 const HOUR=3600000;
 export const MODES=["follow","build"];
 const NOTES=/\b(nit|nits|non-?blocking|follow-?up|small points?|minor|suggest(?:ion)?s?|findings?|optional)\b/i;
-const HOLD=/\b(do not merge|don'?t merge|hold (?:this|off|until)|please hold|wait(?:ing)? (?:for|until|on)|blocked (?:on|by|until))\b/i;
+const HOLD=/\b(do not merge|don'?t merge|hold (?:this|off|until)|holding (?:this|it|off|until)|please hold|wait(?:ing)? (?:for|until|on)|blocked (?:on|by|until))\b/i;
 const STOP=/blocked|on hold|do not (?:build|merge)|needs decision|wontfix/i;
 const at=x=>Date.parse(x?.at)||0;
+// Words that lift a hold note, when the person who wrote the hold says them later (or approves later).
+const LIFT=/\b(go ahead|un-?hold|hold (?:is )?(?:lifted|over)|no longer hold|(?:ok|okay|good|fine|free) to merge|can merge( it| this)?( now)?)\b/i;
 export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[]};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
@@ -34,7 +36,7 @@ export function decide(pr,s={},options={}){
   if(pr.draft)return wait("Draft: waits for you to mark it ready","you");
   if(pr.fork)return wait("Comes from a fork: not followed","you");
   if(pr.base!==o.base)return wait("Goes into "+pr.base+", not "+o.base+": not followed","you");
-  const label=(pr.labels??[]).find(l=>STOP.test(l));
+  const label=(pr.labels??[]).find(l=>STOP.test(l)||(o.holdLabels??[]).some(h=>String(h).toLowerCase()===String(l).toLowerCase()));
   if(label)return wait("Label "+label+": waits until it is taken off","you");
   if(pr.partial)return wait("Too long to read in full: look at it yourself","you");
   if(!["MERGEABLE","CONFLICTING"].includes(pr.mergeable))return wait("GitHub is still working out whether it merges");
@@ -99,12 +101,45 @@ export function decide(pr,s={},options={}){
   }
   const held=pr.comments.find(c=>at(c)>Math.max(...approvals.map(at))&&HOLD.test(c.body??""));
   if(held)return wait(held.by+" asked to hold it","person");
-  const ok=pr.checks.every(c=>["SUCCESS","NEUTRAL","SKIPPED"].includes(c.state));
+  if(o.strictHolds){const h=holdNote(pr);if(h)return h}
+  const green=c=>["SUCCESS","NEUTRAL","SKIPPED"].includes(c.state);
+  // The base branch's own rule on GitHub, read live each pass: required checks, up to date, code owners.
+  const missing=(pr.rules?.checks??[]).filter(n=>!pr.checks.some(c=>c.name===n&&green(c)));
+  if(missing.length)return wait("Required check"+(missing.length>1?"s":"")+" not green yet: "+missing.join(", "),"ci");
+  if(pr.rules?.upToDate&&pr.state==="BEHIND")return wait("The base branch's rule asks for it to be up to date with "+o.base+" first","you");
+  if(["REVIEW_REQUIRED","CHANGES_REQUESTED"].includes(pr.reviewDecision))return wait("GitHub's review rule is not met yet"+(pr.rules?.codeOwners?" (a code owner must approve)":""),"person");
+  if(o.ownersGate){const g=ownersGate(pr,approvals,o);if(g)return g}
+  const ok=pr.checks.every(green);
   if(!ok)return wait("Checks still running","ci");
-  if(o.merge!=="auto")return wait("Ready: "+(o.mergeBy??"a person")+" merges this repository","person",{ready:true});
+  if(o.merge!=="auto")return wait(o.readyText??"Ready: "+(o.mergeBy??"a person")+" merges this repository","person",{ready:true});
   if(!pr.checks.length)return wait("Ready, but this repository ran no check: you merge it","you",{ready:true});
   if(pr.state!=="CLEAN")return wait("Approved and green, but GitHub still blocks it ("+String(pr.state).toLowerCase()+")","you");
   return {do:"merge",why:"Approved by "+names(approvals)+", every check green, no open thread"};
+}
+
+// A hold note anywhere: a comment, a review, a thread, or pr.holdNotes (the PR body and linked issues, read by the
+// controller). It holds until the same person approves later or says a lifting word later.
+export function holdNote(pr){
+  const said=[...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments),...(pr.holdNotes??[])].filter(x=>!x.bot);
+  const note=said.filter(x=>HOLD.test(x.body??"")&&!said.some(y=>y.by&&y.by===x.by&&at(y)>at(x)&&(y.state==="APPROVED"||LIFT.test(y.body??"")))).sort((a,b)=>at(b)-at(a))[0];
+  if(!note)return null;
+  const words=String(note.body).match(new RegExp(".{0,40}"+HOLD.source+".{0,40}","i"))?.[0]??"";
+  return wait((note.by??"Someone")+" wrote a hold note"+(note.where?" in "+note.where:"")+": \""+words.replace(/\s+/g," ").trim()+"\"","person");
+}
+// Owners of the changed files, from the controller: pr.owners = {groups:[{label,files,owners,secondary,away}],unowned,error}.
+// The author's own groups need nothing more; any other group needs an approval from one of its owners, from a
+// secondary owner only while the primary is away, or from o.cto. A file with no owner waits for o.unownedBy.
+export function ownersGate(pr,approvals,o={}){
+  const w=pr.owners,me=pr.author??o.me;
+  if(!w||w.error)return wait("The owner list could not be read"+(w?.error?" ("+w.error+")":"")+": not merged","you");
+  if(w.unowned?.length)return wait("Needs "+(o.unownedBy??"a person")+"'s merge: "+w.unowned.join(", "),"person");
+  const by=new Set(approvals.map(r=>r.by)),short=[];
+  for(const g of w.groups??[]){
+    if((g.owners??[]).includes(me))continue;
+    const can=[...(g.owners??[]),...(g.away?g.secondary??[]:[]),...(o.cto?[o.cto]:[])];
+    if(!can.some(x=>by.has(x)))short.push((g.owners??[]).join(" or ")+(o.cto?" (or "+o.cto+")":"")+" for "+g.files.join(", "));
+  }
+  return short.length?wait("Needs an approving review from "+short.join("; "),"person"):null;
 }
 
 // Both sides of a base update must leave what the PR itself changes as it was. skip: files joined by their own tool.
@@ -155,7 +190,16 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
             if(v){applyVerdicts(s,v,newest,now());delete s.judgeFail}else s.judgeFail={n:(s.judgeFail?.n??0)+1,at:stamp()}}
         }
       }
-      const d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
+      let d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
+      // The repository's own check before a merge (policy.precheck): run once per PR head and base tip, by the controller.
+      if(policy.precheck&&io.precheck&&(d.do==="merge"||d.ready)){
+        const at2=pr.head+":"+(pr.baseOid??"");
+        // A check that could not run (r.retry: a busy clone, a timeout) is not kept, so it runs again next pass.
+        let pre=s.pre?.key===at2?s.pre:null;
+        if(!pre){let r;try{r=await io.precheck(row,pr,policy)}catch(e){r={ok:false,retry:true,why:String(e.message).split("\n")[0].slice(0,200)}}
+          pre={key:at2,ok:!!r?.ok,why:r?.why??null,at:stamp()};if(!r?.retry)s.pre=pre}
+        if(!pre.ok)d=wait("Pitwall's own check before the merge: "+(pre.why??"did not pass"),"you");
+      }
       if(preview||!["update","fix","merge"].includes(d.do)){
         if(!preview&&d.request?.length&&s.requested!==pr.head&&io.allowed()){
           s.requested=pr.head;
