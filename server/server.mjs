@@ -30,6 +30,7 @@ import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
 import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
 import { settings as dockerEngineSettings, tick as dockerEngineTick } from "../core/docker-engine.mjs";
 import { settings as cleanupSettings, tick as cleanupTick } from "../core/proc-cleanup.mjs";
+import { settle as settleNeeds } from "../core/needs-you.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -307,7 +308,10 @@ async function build() {
       if(more.length)ap.prs=[...(ap.prs??[]),...more.filter(x=>!ap.prs?.some(p=>p.url===x.url))];
     }
     const needs = [...(ap.needsYou ?? []), ...notion.needs()];
-    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), prFollowUp: projectFollowUp(ap), needsYou: DEMO ? needs : stampNeeds(needs), extra }, error: null };
+    // 2.33: every card, the brain's and ours, goes through the same rules: only what needs the owner, one card per item,
+    // heads-ups as status lines (core/needs-you.mjs). The brain may have settled its own already; settle() is idempotent.
+    const settled = settleNeeds(DEMO ? needs : stampNeeds(needs), { me: ap.authors?.me ?? null });
+    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();

@@ -1278,11 +1278,12 @@ function lines(hist) {
 const tone = (x) => x == null ? "mute" : x >= 0.9 ? "bad" : x >= 0.7 ? "warn" : "ok";
 const pc = (x) => x == null ? "?" : Math.round(x * 100) + "%";
 // Only what needs you counts. "Fixing itself" and "Waiting on someone" sit in a quiet fold under the real ones.
-const quiet = (n) => n.owner === "auto" || n.owner === "waiting";
+// 2.33: a note (owner "info") is quiet too; a note about someone else's issue gets its own fold (withOthers).
+const quiet = (n) => (n.owner === "auto" || n.owner === "waiting" || n.owner === "info") && !withOthers(n);
 // A heads-up (owner "info", 2.28.0: the usage warning) shows with the real cards but is never counted as needing you.
-const counts = (n) => !quiet(n) && n.owner !== "info";
+const counts = (n) => (n.owner ?? "you") === "you";
 // A note on an issue that someone else holds: about an issue (its key starts with "issue"), and not yours to act on.
-const withOthers = (n) => n.owner === "info" && /^issue/i.test(String(n.key ?? ""));
+const withOthers = (n) => (n.owner === "info" || n.owner === "waiting") && /^issue/i.test(String(n.key ?? ""));
 // What a broken health check means for the owner, and where to act. A brain's own check may send its sentence (why or fix).
 const HEALTH_SAYS = {
   "Docker": ["Docker is not running. Builds and checks that need it wait until it is back.", "builder", "Docker auto-start"],
@@ -1326,7 +1327,8 @@ function prLine() {
 function overview(x) {
   try { prLine(); } catch {}
   try { nLine(); } catch {}
-  const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = all.filter(quiet), nolive = notLive();
+  // 2.33: heads-ups the server took out of Needs you (S.headsUp) sit in the quiet fold; the usage one is the limit line's.
+  const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = [...all.filter(quiet), ...(S.headsUp ?? []).filter((n) => n?.key !== "usage-runout")], nolive = notLive();
   // Each card: who is on it (fixing itself / waiting on someone / needs you), the status line, and safe buttons.
   const OWN = { auto: ["info", "Fixing itself"], waiting: ["mute", "Waiting on someone"], you: ["warn", "Needs you"], info: ["info", "Note"] };
   // A card button pressed in the last 3 minutes stays visibly "sent" until the controller's state catches up.

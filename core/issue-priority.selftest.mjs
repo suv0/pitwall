@@ -79,7 +79,7 @@ test("warnings: an urgent issue that is held, or that nobody works on, and only 
 });
 test("warnings: another person's issue is a heads-up that names them, with no Do next", () => {
   const c = cards([I(1, "urgent", "2026-12-17", { mine: false, canQueue: true })])[0];
-  assert.equal(c.owner, "info"); assert.equal(c.severity, "medium", "someone else's issue never turns the tray red"); assert.match(c.status, /Maya has it/); assert.ok(!c.actions.some((a) => a.verb)); assert.match(c.text, /urgent, due tomorrow/);
+  assert.equal(c.owner, "waiting"); assert.equal(c.waitingOn, "Maya"); assert.equal(c.severity, "medium", "someone else's issue never turns the tray red"); assert.match(c.status, /Maya has it/); assert.ok(!c.actions.some((a) => a.verb)); assert.match(c.text, /urgent, due tomorrow/);
   assert.equal(cards([I(1, "normal", "2026-12-17", { mine: true, canQueue: true })])[0].actions[1].verb, "build");
 });
 test("warnings: an unreadable deadline says so", () => assert.match(cards([I(1, "low", null, { badDue: "next Friday" })])[0].status, /next Friday.*YYYY-MM-DD/));

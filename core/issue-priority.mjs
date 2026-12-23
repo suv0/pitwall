@@ -133,9 +133,10 @@ export function warningCards(items, { today, soon = DEFAULTS.dueSoonDays, builde
       : !i.mine ? (people ? `${people} has it, with no open PR yet.` : "Nobody is assigned.")
       : builder !== "on" ? `Nobody is working on it: the builder is ${builder}.` : i.queued ? `${i.queued}.` : "Nobody is working on it.";
     const bad = i.badDue ? `Its deadline line can't be read ("${i.badDue}"). Write it as Deadline: YYYY-MM-DD.` : "";
-    // "high" turns the tray red, so it is only for your own issues; another person's stays a heads-up.
+    // "high" turns the tray red, so it is only for your own issues. Another person's is "waiting" on them (2.33): it sits in the
+    // quiet fold, never in Needs you.
     const severity = !i.mine ? "medium" : ["overdue", "today"].includes(stage) || alone || (stage === "tomorrow" && idle) ? "high" : "medium";
-    out.push({ key: `issue-due:${i.repo}#${i.n}`, severity, owner: i.mine ? "you" : "info", text: `${label}${lead ? ` (${lead})` : ""}: ${i.title}`,
+    out.push({ key: `issue-due:${i.repo}#${i.n}`, severity, owner: i.mine ? "you" : "waiting", ...(i.mine ? {} : { waitingOn: people || "nobody (unassigned)" }), text: `${label}${lead ? ` (${lead})` : ""}: ${i.title}`,
       fix: `${label}: ${[stage ? `${stage === "soon" ? `due on ${dayText(i.due)}` : stage === "overdue" ? `overdue since ${dayText(i.due)}` : `due ${stage}, ${dayText(i.due)}`}` : "", alone ? "urgent and waiting" : "", bad ? "deadline not readable" : ""].filter(Boolean).join("; ")}.`,
       status: [state, bad].filter(Boolean).join(" "), stage: stage ?? null, due: i.due ?? null,
       actions: [{ label: "Open issue", url: i.url }, ...(i.canQueue && i.mine && !i.held && !i.working ? [{ label: "Do next", verb: "build", args: args(i) }] : []), { label: "Priority and date", go: "builder", filter: "priority" }],
