@@ -13,6 +13,7 @@ export const DEFAULTS = {
   write: false, // off: the page shows what it would write, and nothing can be confirmed
   ask: true, // each write waits for the owner's yes; false lets checked repeat writes go without a card
   everyMin: 15, maxPages: 40, lookbackDays: 120,
+  maxCalls: 300, leaveCalls: 2000, // GitHub requests a pass may make, and how many of the hour's it always leaves to the builder and the reviewer
   tokenFile: "", tokenEnv: "PITWALL_NOTION_TOKEN", // the token itself never goes in config.json
   dataSource: "", // the requests table: collection://<id> or the id
   owner: { notionUser: "", github: "" }, // default: notion.owner
@@ -40,7 +41,7 @@ export function settings(cfg) {
   const own = { ...obj(n.owner), ...obj(o.owner) }, f = obj(o.fields), v = obj(o.values), l = obj(o.live);
   const s = {
     on: o.on === true, write: o.on === true && o.write === true, ask: o.ask !== false,
-    everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365),
+    everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000),
     tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
     me: { notion: ids(String(own.notionUser ?? ""))[0] ?? "", github: lc(own.github) },
     repos: list(o.repos ?? n.repos).map(lc), docRepos: list(o.docRepos).map(lc), issuesSince: /^\d{4}-\d\d-\d\d$/.test(o.issuesSince) ? o.issuesSince : "",

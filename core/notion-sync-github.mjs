@@ -6,11 +6,14 @@ import { prNames, ghRef } from "./notion-sync.mjs";
 export const getArgs = (path) => ["api", "--method", "GET", path];
 // cache: kept between passes by the caller ({ issues, compare, seen }). Without it every fact is read fresh, which is what
 // happens before a write.
-export function githubFacts(s, gh, { working = () => false, cache = null } = {}) {
-  const ALL = [...s.repos, ...s.docRepos], OLD = 6 * 3600_000;
+export function githubFacts(s, gh, { working = () => false, cache = null, paused = () => false } = {}) {
+  const ALL = [...s.repos, ...s.docRepos], OLD = 24 * 3600_000;
+  let calls = 0;
   const memo = new Map(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)); // one pass reads each address once
   const get = (path) => {
     if (!memo.has(path)) memo.set(path, (async () => {
+      if (paused()) throw new Error("GitHub's limit is used up, so it waits");
+      if (cache && ++calls > s.maxCalls) throw Object.assign(new Error("this pass has used its share of GitHub requests; the next one goes on"), { later: true });
       let o = await gh(getArgs(path)); if (o == null) { await sleep(500); o = await gh(getArgs(path)); }
       if (o == null) throw new Error("GitHub could not be read"); return JSON.parse(o);
     })());
@@ -112,5 +115,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null } = {})
       cache.seen[repo] = new Date(Date.parse(start) - 120_000).toISOString();
     }
   }
-  return { gather, mine, changed, liveSha };
+  // What is left of GitHub's hourly limit; asking costs nothing. null when GitHub does not say.
+  const left = async () => { try { return JSON.parse(await gh(getArgs("rate_limit"))).resources.core.remaining; } catch { return null; } };
+  return { gather, mine, changed, liveSha, left };
 }

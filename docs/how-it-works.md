@@ -309,7 +309,7 @@ With several issues, the one that is furthest behind decides.
 - `owners`: `file` (the ownership document on this PC), `start` and `end` (the words around its list, written as "login owns Module, Module; login owns Module") and `aliases` (a module label's name to the name in the list). The module comes from labels like "Payment Module". When the list cannot be read, that evidence is missing and the panel says so.
 - `live`: `repo`, `ref`, `path` and `pattern`, a regular expression whose first group is the 40-character commit. Without it nothing becomes Done. `trunk`: the branches that count as merged (default: the repository's default branch).
 - `fields` (`status`, `assignee`, `topic`, `ref`), `values` (`start`, `progress`, `review`, `done`) and `sources` (the heading), when yours differ. `leaveAlone`: pages never to touch.
-- `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over a few passes), `lookbackDays` (120).
+- `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over a few passes), `lookbackDays` (120). `maxCalls` (300 GitHub requests a pass; the first look at many issues takes a few passes) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.
 
 ## Updates
 

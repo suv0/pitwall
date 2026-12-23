@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { settings, sources, pageLinks, requestRefs, planRow, cardHash, mayAuto, whose, ownersFrom, stageOf, wrote, undone, line, linkLine, prName, MARK } from "../core/notion-sync.mjs";
 import { notionApi, readToken } from "../core/notion-api.mjs";
 import { githubFacts } from "../core/notion-sync-github.mjs";
+import { activeLimit } from "../core/ghlimit.mjs";
 import { realGh } from "./notion.mjs";
 
 export const FILE = "notion-sync.json", KEEP = 300;
@@ -14,7 +15,7 @@ const NO_TOKEN = "Notion needs a token: make a connection in Notion, share the r
 // One queue for every write to Notion: one at a time, in the order they were asked for; a failed one never blocks the next.
 export function makeQueue() { let last = Promise.resolve(); return (job) => { const p = last.then(job); last = p.catch(() => {}); return p; }; }
 
-export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
+export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), paused = () => !demo && !!activeLimit(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
   const s = settings(CFG), file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
   let store = { rows: {}, led: {}, cards: {}, pages: {}, log: [], broken: false, issues: null, cache: { issues: {}, compare: {}, seen: {} } }, busy = false;
   if (!demo) try { store = { ...store, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
@@ -27,7 +28,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   const stopped = () => (!s.on ? "Notion sync is off in the local config." : store.broken ? `${FILE} could not be read, so Pitwall does not know what it wrote before. Repair or move that file, then restart the panel.` : s.missing.length ? `Notion sync is missing ${s.missing.map((k) => `notion.sync.${k}`).join(", ")} in the local config.` : !token() ? NO_TOKEN : null);
   // The builder's own work: an issue it is building or finishing right now.
   const working = (repo, n) => { const st = getState() ?? {}, b = st.builderDetail ?? {}, jobs = Array.isArray(b.jobs) && b.jobs.length ? b.jobs : [b.job]; return jobs.some((j) => j && ["build", "finish"].includes(j.kind) && +j.target === +n && String(j.repo ?? st.issuePriority?.repo ?? s.repos[0]).toLowerCase() === repo); };
-  const facts = (cache = null) => githubFacts(s, gh, { working, cache });
+  const facts = (cache = null) => githubFacts(s, gh, { working, cache, paused });
   // Who owns which module, from the document on this PC the local config names; read again every time.
   const owners = () => { if (demo?.owners) return ownersFrom(demo.owners, s.owners); if (!s.owners.file) return null; try { return ownersFrom(readFileSync(s.owners.file, "utf8"), s.owners); } catch { return null; } };
   const named = (refs, extra) => [...new Map([...refs, ...extra].map((r) => [r.key, r])).values()];
@@ -55,9 +56,11 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   async function refresh() {
     if (!s.on || busy || store.paused) return;
     store.triedAt = iso(); const no = stopped(); if (no && no !== NO_TOKEN) { store.error = no; return; }
-    busy = true; touched.clear(); let failed = 0, why = "";
+    if (paused()) { store.error = "GitHub's limit is used up; the sync waits, like the builder."; return; }
+    busy = true; touched.clear(); let failed = 0, later = 0, why = "";
     try {
       const G = facts(store.cache), own = owners(), since = s.issuesSince || new Date(now() - s.lookbackDays * 86400_000).toISOString().slice(0, 10);
+      const room = await G.left(); if (room !== null && room < s.leaveCalls) { store.error = `Only ${room} GitHub requests are left this hour; they are kept for the builder and the reviewer.`; return; }
       await G.changed(); const { list: mine, failed: dark } = await G.mine(since), seen = [];
       for (let k = 0; k < mine.length; k += 4) seen.push(...await Promise.all(mine.slice(k, k + 4).map(async (m) => { // a few at a time
         try { const { items: [i] } = await G.gather([m]), w = whose([i], own, s), st = i.doc ? { stage: i.state === "open" ? "open" : "closed", why: "a document issue, in no build" } : stageOf(i); return { key: m.key, title: i.title, url: i.url, state: i.state, stage: st.stage, why: st.why, whose: w, prs: i.prs.map((p) => ({ key: p.key, url: p.url, state: p.draft && p.state === "open" ? "draft" : p.state })) }; }
@@ -88,7 +91,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
           if (!items.some((i) => i.mine) && w.who !== s.me.github && !r.assignees.includes(me)) { delete store.rows[r.id]; delete store.cards[r.id]; continue; } // nothing to do with the owner
           const plan = planRow({ ...r, links: new Set(p.links) }, items, sides, store.led[r.id], s, w), h = keep(r, plan, Object.assign([...extra], { items }));
           if (h && s.write && mayAuto(plan, s) && store.cards[r.id]?.status === "open") auto.push([r.id, h]);
-        } catch (e) { failed++; why = e.message; } // this request stays as it was; the next pass tries again
+        } catch (e) { if (e.later) later++; else { failed++; why = e.message; } } // this request stays as it was; the next pass tries again
       }
       // Every issue of the owner's and its requests: named under Sources or by number, or only mentioned elsewhere on a page.
       const byIssue = {}, ment = {};
@@ -96,7 +99,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       for (const i of store.issues.list) { i.requests = byIssue[i.key] ?? []; i.mentioned = i.requests.length ? [] : ment[i.key] ?? []; }
       store.issues.notion = true;
       if (dark.length) { failed += dark.length; why = `${dark.join(", ")} did not answer`; }
-      store.at = iso(); store.error = failed ? `${failed} thing${failed > 1 ? "s" : ""} could not be checked this time: ${why}.` : null;
+      store.at = iso(); store.later = later; store.error = failed ? `${failed} thing${failed > 1 ? "s" : ""} could not be checked this time: ${why}.` : null;
       for (const [id, h] of auto) log(`notion sync: ${(await write(id, h, true)).output}`);
     } catch (e) { store.error = `The Notion sync stopped: ${e.message}.`; }
     finally { busy = false; save(); }
@@ -194,7 +197,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   function view() {
     if (!s.on) return null;
     const head = (id) => ({ id, title: store.rows[id].title, ref: store.rows[id].ref, url: store.rows[id].url }), ids = Object.keys(store.rows);
-    return { on: true, write: s.write, ask: s.ask, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? store.error ?? null, unread: store.unread ?? 0, live: store.live ?? null,
+    return { on: true, write: s.write, ask: s.ask, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? store.error ?? null, unread: (store.unread ?? 0) + (store.later ?? 0), live: store.live ?? null,
       plans: cards().map(([id, c]) => ({ ...head(id), why: store.rows[id].stage?.why ?? "", lines: c.changes.map((x) => line(x, s)) })),
       diffs: ids.filter((id) => store.rows[id].diffs.length).map((id) => ({ ...head(id), items: store.rows[id].diffs.map((d) => ({ field: d.field === "links" ? "PR link" : s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
       conflicts: ids.filter((id) => store.rows[id].conflict).map((id) => ({ ...head(id), names: store.rows[id].names, why: store.rows[id].skip, sure: store.rows[id].whose?.sure ?? 0, evidence: store.rows[id].whose?.why ?? [], gaps: store.rows[id].whose?.gaps ?? [] })),

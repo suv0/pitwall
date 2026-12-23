@@ -63,6 +63,7 @@ export function fakeGitHub({ issues = {}, prs = {}, live = 0 } = {}) {
     if (args[0] !== "api" || args[1] !== "--method" || args[2] !== "GET" || args.length !== 4) throw new Error("the sync may only read GitHub");
     const u = new URL("https://x/" + args[3]), path = u.pathname.slice(1), q = u.searchParams, J = JSON.stringify; if (G.down?.(path)) return null;
     let m;
+    if (path === "rate_limit") return J({ resources: { core: { remaining: G.left ?? 5000 } } });
     if (path === `repos/${REPO}`) return J({ default_branch: "main" });
     if (path === `repos/${OPS}/contents/production/images.yaml`) return J({ content: Buffer.from(`# made up\nbuildVersion: "${sha(G.live)}"\n`).toString("base64") });
     if ((m = new RegExp(`^repos/${REPO}/compare/a*(\\d+)\\.\\.\\.`).exec(path))) return J({ status: +m[1] === G.live ? "identical" : +m[1] < G.live ? "ahead" : "behind" });

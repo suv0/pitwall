@@ -136,6 +136,12 @@ run("every issue of yours is matched, documents too; the ones with no request ar
   w.G.issues[50].state = "closed"; await w.y.refresh(); assert.equal(card(w).changes[0].to, "Done");
   w.G.down = (p) => p === `repos/${DOCS}/issues`; await w.y.refresh(); assert.match(w.y.view().error, /handbook did not answer/); // said, not hidden
 });
+run("the builder's share of GitHub is left alone: a pause, a low hour and a cap all stop the sync, not the builder", async (mk) => {
+  const w = mk(one()); w.G.left = 100; await w.y.refresh(); assert.equal(w.G.calls.length, 1); assert.match(w.y.view().error, /kept for the builder/); assert.equal(w.N.calls.length, 0);
+  w.G.calls.length = 0; const p = makeNotionSync({ cfg: syncConfig(), dataDir: w.dir, gh: w.G.gh, fetch: w.N.fetch, env: { PITWALL_NOTION_TOKEN: "made-up-token" }, now: NOW, paused: () => true }); await p.refresh(); assert.equal(w.G.calls.length, 0); assert.match(p.view().error, /limit is used up/);
+  const issues = {}, prs = {}; for (let n = 100; n < 120; n++) { issues[n] = {}; prs[n + 100] = { for: n }; } const m = mk({ requests: [{ n: 7, title: "Late one", sources: [issueUrl(119)] }], issues, prs, sync: { maxCalls: 60 } });
+  await m.y.refresh(); assert.ok(m.G.calls.length <= 61, String(m.G.calls.length)); assert.equal(card(m), undefined); for (let k = 0; k < 4; k++) await m.y.refresh(); assert.equal(card(m).changes[0].to, "In review"); // it gets there over a few passes
+});
 run("a second pass reads only what changed", async (mk) => {
   const w = mk(one()); await w.y.refresh(); w.G.calls.length = 0; await w.y.refresh(); assert.ok(!w.G.calls.some((a) => /timeline|commits/.test(a[3])));
   w.G.prs[20].draft = true; await w.y.refresh(); assert.equal(row(w).stage.stage, "progress"); w.G.prs[21] = { for: 10 }; await w.y.refresh(); assert.equal(row(w).stage.stage, "review"); // a new PR for a known issue
