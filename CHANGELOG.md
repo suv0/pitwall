@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Docker's cost on the PC, in one line.** A brain that sends `dockerLoad` gets a line under Docker auto-start: how many cores Docker uses, the cause, and what it did. `core/health-pace.mjs` gives local stacks calmer health checks: every 2 s while a container starts, then every 60 s. On the author's PC, 16 services each started a Node process every 10 s for their check, about 0.45 of a core in all (`node core/health-pace.selftest.mjs`).
+
 - **A job never runs twice at once.** The builder and the reviewer read their state before taking their tick lock. If a tick waited behind the one before it, it could save that old copy over the new state. That dropped the job the earlier tick had just started, so the next tick started the same job again in the same checkout. Now each tick takes the lock before it reads the state. Two ticks that start at the same moment also leave only one running.
 
 - **Pitwall keeps itself running.** A brain's watch can start any background part that stopped with nobody asking (review watcher, builder checks, issue sync, the panel), and the panel runs the watch itself when its heartbeat is older than 3 minutes, until the scheduler is back (`keepAlive` in `config.json`). Your own switches win, at most 4 failed starts an hour, and no scheduled task is ever changed. Health shows one chip per part and a Start button on a stopped one.
