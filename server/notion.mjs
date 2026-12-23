@@ -15,7 +15,7 @@ const short = (k) => String(k).replace(/^[^/#]*\//, ""); // "owner/repo#12" -> "
 const dayIn = (tz, at) => new Date(at + (Number(tz) || 0) * 3600_000).toISOString().slice(0, 10);
 export const realGh = (args) => new Promise((ok) => execFile("gh", args, { windowsHide: true, timeout: 60_000, maxBuffer: 8e6 }, (e, out) => ok(e ? null : out)));
 
-export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh = realGh, getState = () => ({}), log = () => {}, now = () => Date.now() }) {
+export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh = realGh, getState = () => ({}), log = () => {}, now = () => Date.now(), queue = (job) => job() }) {
   const cfg = settings(CFG), file = join(dataDir, FILE), tz = CFG?.ui?.tzOffsetHours ?? 0;
   let store = read(file, {}), busy = false;
   const save = () => { if (demo) return; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); } catch (e) { log(`notion: save failed: ${e.message}`); } };
@@ -66,7 +66,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
         byIssue: idx.byIssue, only: idx.only, releases: idx.releases, today: d };
       if (cfg.write) {
         store = mergeCards(store, proposals({ idx, newIssues: await newIssues(), today: d, facts: f, cfg }), now());
-        if (cfg.writeWithoutAsking) for (const c of Object.values(store.cards)) if (c.status === "open") log(`notion: ${(await confirmWrite(store, c.key, { auto: true }, cfg, { verify, write })).output}`);
+        if (cfg.writeWithoutAsking) for (const c of Object.values(store.cards)) if (c.status === "open") log(`notion: ${(await queue(() => confirmWrite(store, c.key, { auto: true }, cfg, { verify, write }))).output}`);
       }
     } catch (e) { err = `The Notion read stopped: ${e.message}`; }
     finally { busy = false; store.error = err; store.triedAt = new Date(now()).toISOString(); save(); }
@@ -123,7 +123,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
     if (!/^[0-9a-f]{12}$/.test(key ?? "")) return { code: 400, body: { ok: false, output: "Unknown card." } };
     if (verb === "notion-skip") { const r = skip(store, key); save(); return { code: r.ok ? 200 : 409, body: r }; }
     if (verb !== "notion-confirm" || !/^[0-9a-f]{12}$/.test(h ?? "")) return { code: 400, body: { ok: false, output: "not allowed" } };
-    const r = await confirmWrite(store, key, { confirm: true, hash: h }, cfg, { verify, write, now: now() });
+    const r = await queue(() => confirmWrite(store, key, { confirm: true, hash: h }, cfg, { verify, write, now: now() }));
     save(); return { code: r.ok ? 200 : 409, body: r };
   }
   return { settings: cfg, refresh, view, needs: () => (cfg.on && cfg.write ? needCards(store) : []), act, store: () => store };

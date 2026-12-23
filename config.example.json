@@ -34,9 +34,22 @@
     "modules": ["Checkout", "Billing"],
     "repos": ["your-org/your-repo"],
     "requests": { "view": "view://<requests table view id>", "dataSource": "collection://<requests data source id>" },
-    "plan": { "view": "view://<release plan view id>" },
+    "plan": { "view": "view://<release plan view id>", "readOnly": true },
     "releases": { "view": "view://<release dates view id>" },
-    "leaveAlone": []
+    "leaveAlone": [],
+    "sync": {
+      "on": false,
+      "write": false,
+      "ask": true,
+      "tokenFile": "C:/Users/you/.secrets/notion-token.txt",
+      "dataSource": "collection://<requests data source id>",
+      "docRepos": [],
+      "issuesSince": "",
+      "owners": { "file": "", "start": "", "end": "", "aliases": {} },
+      "live": { "repo": "your-org/your-deploy-repo", "ref": "production", "path": "production/images.yaml", "pattern": "^buildVersion: \"([0-9a-f]{40})\"" },
+      "fields": { "status": "Status", "assignee": "Assignee" },
+      "everyMin": 15
+    }
   },
   "cleanup": { "on": false, "live": true, "askModel": true, "busyPercent": 75, "heavyPercent": 50, "heavyMB": 2048, "protect": [] },
   "phone": {

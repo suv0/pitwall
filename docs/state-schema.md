@@ -146,6 +146,27 @@ Not from the brain: the panel server adds it when `config.json` `notion.on` is t
 - `issues` is keyed by the repository's short name and the issue number, lowercase. `kind` is `plan` (a Release plan row) or `request`. A plan row wins over the request it carries.
 - Write cards arrive in `needsYou` with `key` `notion-<12 hex>`, `will` and two actions: `notion-confirm` with `[key, hash]` and `notion-skip` with `[key]`. The server handles these two verbs itself and never passes them to the brain. Confirm with a hash that is not the card's current one is refused. `set` of any `notion.*` key is refused: these settings live in the local config file only.
 
+### Notion in step (optional, added by the server)
+
+Not from the brain: the panel server adds it when `config.json` `notion.sync.on` is true (server/notion-sync.mjs, rules in core/notion-sync.mjs). It never holds the token or page text.
+
+```json
+"notionSync": {
+  "on": true, "write": false, "ask": true, "stopped": null, "at": "2026-12-23T10:00:00Z", "error": null, "unread": 0, "live": "<commit production runs>", "same": 4,
+  "plans": [{ "id": "<page id>", "title": "…", "ref": "REQ-32", "url": "…", "why": "issue 409: PR 1188 is open", "lines": ["Status: Untriaged → In review"] }],
+  "diffs": [{ "id": "…", "title": "…", "ref": "…", "url": "…", "items": [{ "field": "Status", "has": "Done", "says": "In progress", "why": "A person changed it. …" }] }],
+  "conflicts": [{ "id": "…", "title": "…", "ref": "…", "url": "…", "names": "Sam", "why": "the evidence says it is yours, Notion names Sam", "sure": 80, "evidence": ["assigned on GitHub: you"], "gaps": ["no module label the docs list has"] }],
+  "issues": { "at": "…", "since": "2026-12-15", "notion": true, "docs": true, "dark": [], "total": 40, "matched": 31,
+    "none": [{ "key": "owner/repo#12", "title": "…", "url": "…", "state": "open", "stage": "review", "why": "PR 20 is open", "whose": { "who": "you", "sure": 80, "why": ["…"], "gaps": [] }, "prs": [{ "key": "…", "url": "…", "state": "open" }], "mentioned": ["REQ-8"] }] },
+  "left": [{ "id": "…", "title": "…", "ref": "…", "url": "…", "why": "someone else is on it in Notion too" }],
+  "log": [{ "n": 3, "title": "…", "url": "…", "at": "…", "by": "you", "state": "written", "note": "", "lines": ["…"], "undo": true }]
+}
+```
+
+- `issues.none` holds the owner's issues with no request; with `notion` false (no token) it holds all of them, because their requests are not known. `dark` names repositories that did not answer, `docs` is false when the ownership document could not be read.
+- `live` is `null` when no live build is configured and `""` when it could not be read. `by` is `you` or `auto`. `state` is `written`, `part`, `unsure` (the answer was lost), `failed`, `undone` or `writing`.
+- With writing on, each plan is also a `needsYou` card: `key` `notion-sync-<page id>`, `will`, and `notion-sync-confirm` and `notion-sync-skip` with `[page id, hash]`. The page also sends `notion-sync-take` with `[page id]`, `notion-sync-undo` with `[n]`, and `notion-sync-stop` and `notion-sync-start`. The server handles them all and never passes them to the brain. A start only lifts a stop: it cannot turn on what the local config has off.
+
 ### Health chips
 
 ```json

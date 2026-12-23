@@ -6,7 +6,7 @@ export const ME = "11111111-2222-4333-8444-555555555555", TEAMMATE = "99999999-8
 const gh = (n) => `https://github.com/octo-org/storefront/issues/${n}`;
 export const demoConfig = (extra = {}) => ({ notion: {
   on: true, write: true, owner: { notionUser: `user://${ME}`, github: "you" }, modules: ["Checkout", "Images"], repos: ["octo-org/storefront"],
-  requests: { view: "view://requests", dataSource: "collection://requests" }, plan: { view: "view://plan" }, releases: { view: "view://releases" }, ...extra } });
+  requests: { view: "view://requests", dataSource: "collection://requests" }, plan: { view: "view://plan", readOnly: false }, releases: { view: "view://releases" }, ...extra } });
 // Releases relative to "today" so the demo always has a shipped one and two planned ones on the 1st and the 15th.
 export function demoRows(today = new Date().toISOString().slice(0, 10)) {
   const [y, m, d] = today.split("-").map(Number), at = (yy, mm, dd) => { const t = new Date(Date.UTC(yy, mm - 1, dd)); return t.toISOString().slice(0, 10); };
