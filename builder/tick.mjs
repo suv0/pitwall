@@ -10,6 +10,7 @@
 //
 //   node tick.mjs [--config file] [--repo owner/name] [--assignee login]
 //   node tick.mjs --dry     read GitHub, print what it would start and why each item is skipped, start nothing
+import { takeLock, releaseLock } from "../core/tick-lock.mjs";
 import { notionFor } from "../server/notion.mjs";
 import { hint } from "../core/efficiency.mjs";
 import { desktopToolPrompt } from "../core/desktop-tools.mjs";
@@ -72,12 +73,21 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.assignee) {
 }
 const [OWNER, NAME] = cfg.repo.split("/");
 
+// One tick at a time, and the lock comes before the state is read: a tick that read the state first and then waited
+// behind the previous tick would save that old copy over the new one and drop the job the previous tick had just
+// started, so the same job ran twice in one checkout (core/tick-lock.mjs).
+if (!DRY) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  if (!takeLock(P.lock, { holdMs: 15 * 60_000 })) process.exit(0);
+  process.on("exit", () => releaseLock(P.lock));
+}
 // State belongs to one repo: if the config names another repo now, the old PR and issue numbers are dropped.
 const saved = readJson(P.state, {});
 const switched = !!saved.repo && saved.repo !== cfg.repo;
 const state = switched ? {} : saved;
 state.repo = cfg.repo;
-state.job ??= null; state.more ??= []; state.checks ??= []; state.retry ??= {}; state.prs ??= {}; state.issues ??= {}; state.history ??= []; state.rounds ??= {}; state.starts ??= []; state.alerts ??= {};
+const stateDefaults = (s) => { s.job ??= null; s.more ??= []; s.checks ??= []; s.retry ??= {}; s.prs ??= {}; s.issues ??= {}; s.history ??= []; s.rounds ??= {}; s.starts ??= []; s.alerts ??= {}; };
+stateDefaults(state);
 // A real provider rejection takes precedence over the cached usage reading. Older pauses didn't name an account.
 const routeConfig = cfg.router ? loadRouteConfig() : null;
 const peers = Array.isArray(routeConfig?.providers) || routeConfig?.otherBuilder?.enabled;
@@ -113,15 +123,10 @@ const RULES_SIG = { held: rulesSig([promptText("held"), cfg.merge.method, cfg.me
 // ---- one tick at a time --------------------------------------------------------------------------------------------
 if (!DRY) {
   mkdirSync(cfg.dataDir, { recursive: true });
-  const l = readJson(P.lock, null);
-  let up = false; try { if (l?.pid) { process.kill(l.pid, 0); up = true; } } catch {}
-  if (l && up && Date.now() - l.at < 15 * 60_000) process.exit(0);
-  writeFileSync(P.lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
   if (switched) { // the old repo's job must not keep running in the checkout
     for (const j of [saved.job, ...(saved.more ?? [])]) if (j?.pid && pidUp(j.pid)) killTree(j.pid);
     log(`repo changed from ${saved.repo} to ${cfg.repo}: state started empty`);
   }
-  process.on("exit", () => { try { if (readJson(P.lock, {}).pid === process.pid) writeFileSync(P.lock, "{}"); } catch {} });
 }
 
 // Self-heal (core/self-heal.mjs, off unless the config file sets it up): a failure in Pitwall's own scripts gets one
