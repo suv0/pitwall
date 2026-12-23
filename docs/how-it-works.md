@@ -312,18 +312,18 @@ After a pause or resume the message at the bottom has an **Undo** button for abo
 
 ## Keeping Pitwall running (keep-alive)
 
-Pitwall has a few background parts: the brain's watch (a scheduled job that runs every minute), the review watcher, the builder's checks, the daily issue sync and this panel's server. Any one of them can stop with nobody asking: a crash, a killed process, or a scheduled task that ends up disabled. Keep-alive brings it back without a new program and without AI.
+A brain usually has a few background parts: a watch script a scheduler runs every minute, a review watcher, the builder's checks, a daily job, and this panel's server. Any one of them can stop with nobody asking: a crash, a killed process, or a scheduled task that ends up disabled. Keep-alive brings it back without a new program and without AI. The panel does its half; the brain does the rest and tells the panel what it keeps (`background` in the state schema).
 
-- **Two sides watch each other.** The brain's watch checks the other parts every minute and starts any that stopped, the panel's server included. The panel's server checks the watch's heartbeat file once a minute and starts the watch when it is older than 5 minutes. Whichever side is alive brings back the other.
+- **Two sides watch each other.** The brain's watch checks its other parts every minute and starts any that stopped, the panel's server included. The panel's server checks the watch's heartbeat file once a minute; when it is older than 3 minutes the server runs the watch itself, every minute or two, one run at a time, until the scheduler runs it again. Whichever side is alive brings back the other.
 - **Your switches win.** A part you stopped with its own switch (Reviews or Builder set to Stopped, the issue sync turned off) is never started. Pause all leaves the parts running but idle, as before. Turning off "Keep Pitwall's background parts running" in Settings stops all restarts; Health still shows what is stopped.
-- **No restart loops.** At most 4 starts per part in an hour, a few minutes apart. After that you get one alert, and the part's Health row says it could not be started.
-- **It never changes a scheduled task.** A disabled task stays disabled; the part runs straight from the brain instead. The watch writes each change of a task's state (with the time window) to the activity log, so the next unexplained one can be traced.
+- **No restart loops.** A start that does not bring the part back counts as a failed try; after 4 in an hour Pitwall stops trying, you get one alert, and the part's Health row says it could not be started. A run of the watch that hangs for 3 minutes is ended before the next one.
+- **It never changes a scheduled task.** A disabled task stays disabled; the part runs without it. A brain may also note when one of its tasks is turned off, with the time window, so an unexplained one can be traced and you are told once.
 - **Where you see it.** Overview, Health: one chip per part (running, starting, late, switched off). A stopped part gets its own row with a **Start** button that tries at once.
 
 The panel side is set in `config.json`:
 
 ```json
-"keepAlive": { "heartbeat": "<file the watch writes on every run>", "start": ["<program>", "<script>"], "staleMin": 5, "maxPerHour": 4 }
+"keepAlive": { "heartbeat": "<file the watch writes on every run>", "start": ["<program>", "<script>"], "staleMin": 3, "maxPerHour": 4 }
 ```
 
 Without it the panel restarts nothing. The brain reports `background` (see the state schema) and answers `start-part <key>`.
