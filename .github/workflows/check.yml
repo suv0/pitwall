@@ -49,7 +49,7 @@ jobs:
       - name: Page wording and time rules
         run: node server/page.selftest.mjs
       - name: Panel stays live on a busy PC (calm note, stale after minutes, heavy jobs at idle)
-        run: node --test server/liveness.selftest.mjs server/liveness-server.selftest.mjs
+        run: node --test server/liveness.selftest.mjs server/liveness-server.selftest.mjs server/keepalive.selftest.mjs
       - name: Project routing and discussion completeness
         run: node core/project-routing.selftest.mjs
       - name: Issue sync policy

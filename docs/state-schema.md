@@ -38,6 +38,7 @@ The server checks every call against this list before it runs anything. A brain 
 | `pause` | one of `reviews`, `builder`, `base`, `docker`, `all` | Finish what's running, start nothing new. |
 | `resume` | same | Back to normal. |
 | `stop` | one of `reviews`, `builder`, `base`, `all` | End what's running now. The page asks first. |
+| `start-part` | a part key from `background.parts` | Start that background part now (the Start button in Health). The brain refuses a part switched off in Pitwall. `autopilot` is answered by the panel itself (keep-alive). |
 | `review` | a PR number (1 to 6 digits) | Review this PR next. |
 | `review-stop` | a PR number | Stop that PR's running review, or skip it while it waits, until its next push. |
 | `review-unskip` | a PR number (or the same target `review-stop` took) | Take back a skip: the PR is queued again at its current commit. The page sends it from the Undo button after **Skip this version**. A brain without it refuses, and the page says so. |
@@ -158,7 +159,8 @@ Not from the brain: the panel server adds it when `config.json` `notion.on` is t
 | `docker` | `"up"` (anything else is red "down") | Docker |
 | `stack` | `{ "missing": ["web"], "unhealthy": [] }` | Build stack: red when something is missing, amber when unhealthy, green otherwise |
 | `base` | `{ "status": "ready" \| "building" \| "failing", "at": "10:05 UTC" }` | Review base |
-| `watch` | `{ "alive": true, "lastRunMin": 1 }` | Autopilot: green with "N min ago", or red "not running" |
+| `watch` | `{ "alive": true, "lastRunMin": 1 }` | Autopilot: green with "N min ago", or red "not running" with Start |
+| `background` | `{ "on": true, "parts": [{ "key": "reviews", "name": "Review watcher", "state": "running", "text": "running", "start": false }] }` | Keep-alive: one Health chip per part; `state` `stopped` or `failed` makes a red row, and `start: true` adds a Start button that sends `start-part <key>`. `on: false` shows one "Keep-alive off" chip and stops the panel restarting the watch |
 | `ci` | `{ "label": "CI", "color": "g", "text": "main green", "blocked": false }` | see below |
 | `phone` | `{ "state": "ok" \| "fallback" \| "down" \| "starting" \| "off", "url": "http://my-pc", "port": 80 }` | Phone door (hidden when `off`) |
 

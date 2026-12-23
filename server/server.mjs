@@ -26,6 +26,7 @@ import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { liveness } from "./liveness.mjs";
+import { makeKeepAlive } from "./keepalive.mjs";
 import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
 import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
 import { settings as dockerEngineSettings, tick as dockerEngineTick } from "../core/docker-engine.mjs";
@@ -106,6 +107,8 @@ const demo = DEMO ? await import("./demo.mjs") : null;
 const notion = makeNotion({ cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
 const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
+// Keep-alive (23 Dec 2026): this server restarts the brain's watch when its heartbeat goes stale; the watch restarts this server.
+const keepAlive = makeKeepAlive(DEMO ? {} : CFG, { log: (m) => console.log(m), isOn: () => cache.data?.background?.on !== false });
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
 const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
 
@@ -300,7 +303,7 @@ async function build() {
     if (!DEMO) recordUsage(ap);
     const own = ap.extra ?? {}; // a brain may send its own verdicts, builds, stats, activity and usage history
     const vs = own.verdicts ?? allVerdicts(), bs = own.builds ?? builds();
-    const extra = { verdicts: vs.slice(0, 40), builds: withRunDirs(bs.slice(0, 40)), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k,
+    const extra = { verdicts: vs.slice(0, 40), builds: withRunDirs(bs.slice(0, 40)), stats: own.stats ?? stats(vs, bs), usageHistory: own.usageHistory ?? usageHistory(), activity: own.activity ?? activity(), keeper: own.keeper ?? k, keepAlive: keepAlive.status(),
       at: new Date().toISOString(), port: PORT };
     if(!DEMO){
       ap.projects=extraProjects.view();
@@ -371,6 +374,7 @@ function argsFor(verb, args) {
 }
 function argsCheck(verb, a) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
+  if (verb === "start-part") return a.length === 1 && /^[a-z][\w-]{0,30}$/.test(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
   if (verb === "mode") return a.length === 3 && ["reviews", "builder"].includes(a[0]) && ["auto", "selective"].includes(a[1]) && ["keep", "empty"].includes(a[2]) ? a : null;
   if (verb === "pick") return a.length === 2 && a[0] === "builder" && /^[1-9]\d{0,5}$/.test(a[1]) ? a : null;
@@ -805,6 +809,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, r.code, r.body);
       }
       if (body.verb === "set" && notionKey(Array.isArray(body.args) ? body.args[0] : "")) return send(res, 400, { ok: false, output: "Notion settings are set only in the local config file." });
+      // Start on the Autopilot health row: the panel starts the watch itself, since the brain's watch is what stopped.
+      if (body.verb === "start-part" && Array.isArray(body.args) && body.args[0] === "autopilot") {
+        if (DEMO) return send(res, 200, { ok: true, output: "Starting the autopilot. (demo)" });
+        if (!keepAlive.settings.on) return send(res, 400, { ok: false, output: "Keep-alive is not set up in config.json (keepAlive)." });
+        const d = keepAlive.tick({ force: true });
+        return send(res, 200, { ok: true, output: d.go ? "Starting the autopilot." : "The autopilot is already running." });
+      }
       const args = argsFor(String(body.verb), body.args);
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
@@ -880,6 +891,7 @@ function listen(port) {
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
 if (notion.settings.on) { const nr = () => notion.refresh().then(() => refresh(true)).catch((e) => console.log(`notion: ${e.message}`)); setTimeout(nr, DEMO ? 500 : 30_000).unref(); if (!DEMO) setInterval(nr, notion.settings.everyMin * 60_000).unref(); }
+if (!DEMO && keepAlive.settings.on) { setTimeout(() => { keepAlive.tick(); setInterval(() => keepAlive.tick(), 60_000).unref(); }, 120_000).unref(); }
 if (!DEMO && cleanupSettings(CFG).on) { let cleanBusy = false; const clean = () => { if (cleanBusy) return; cleanBusy = true; cleanupTick(CFG, { log: (m) => console.log(m), dataDir: DATA }).catch((e) => console.log(`cleanup: ${e.message}`)).finally(() => { cleanBusy = false; }); }; setTimeout(clean, 60_000).unref(); setInterval(clean, 5 * 60_000).unref(); }
 if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports = () => { if (portsBusy) return; portsBusy = true; dockerPortsTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker ports: ${e.message}`)).finally(() => { portsBusy = false; }); }; ports(); setInterval(ports, 60_000).unref(); }
 // Docker's engine (core/docker-engine.mjs): its state for the queues, the recovery order, the doctor, and what closed it.
