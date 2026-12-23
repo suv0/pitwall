@@ -326,7 +326,7 @@ The panel side is set in `config.json`:
 "keepAlive": { "heartbeat": "<file the watch writes on every run>", "start": ["<program>", "<script>"], "staleMin": 3, "maxPerHour": 4 }
 ```
 
-`start` is an argument list run with no shell. Name the program itself (for example node and the script): on Windows a console wrapper such as `conhost --headless` started this way sometimes exits at once without running anything (seen on 23 Dec 2026, 2 of 4 tries). Without it the panel restarts nothing. The brain reports `background` (see the state schema) and answers `start-part <key>`.
+`start` is an argument list run with no shell. Name the program itself (for example node and the script): on Windows a console wrapper such as `conhost --headless` started this way sometimes exits at once without running anything (seen on 23 Dec 2026: more than half of the tries). Without it the panel restarts nothing. The brain reports `background` (see the state schema) and answers `start-part <key>`.
 
 ## The GitHub limit pause
 
