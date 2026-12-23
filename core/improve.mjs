@@ -111,18 +111,30 @@ export function revert(ledger, id, now = new Date().toISOString()) {
 export const activeLines = (ledger) => Object.values(ledger?.entries ?? {}).filter((e) => e.on).map((e) => `- Instead of \`${e.step}\`, use ${e.use} (${e.why}).`);
 
 // ---- Newer model versions --------------------------------------------------------------------------------------
-// A model id splits into family and version: "gpt-6.2-sol" -> family "gpt-*-sol", version [6, 2]. In each tier list,
-// for each family it already uses, a strictly newer available version goes in just before that family's best one;
+// A model id splits into family and version: "gpt-6.2-sol" -> family "gpt-*-sol", version [6, 2]; "claude-opus-5-6"
+// -> "claude-opus-*", [5, 6]; a dated snapshot ("qwen3.8-max-0902") is its family's ("qwen*-max", [3, 8]). In each tier
+// list, for each family it already uses, a strictly newer available version goes in just before that family's best one;
 // the old ones stay after it as fallbacks. Families a tier does not use are never added (no new family, no tier change).
 export function splitModel(id) {
-  const m = String(id).match(/^(.*?)(\d+(?:\.\d+)*)(.*)$/);
-  return m ? { family: `${m[1]}*${m[3]}`, version: m[2].split(".").map(Number) } : null;
+  const s = String(id).replace(/-\d{4}$/, "");
+  const m = s.match(/^(.*?[^\d.]|)(\d+(?:[.-]\d+)*)(.*)$/);
+  return m ? { family: `${m[1]}*${m[3]}`, version: m[2].split(/[.-]/).map(Number) } : null;
 }
-const cmpV = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; } return 0; };
-export function freshModels(tiers, available) {
+export const cmpV = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; } return 0; };
+// The newest available id of `id`'s family, or null when `id` is already the newest.
+export function newestOf(id, available) {
+  const me = splitModel(id);
+  if (!me) return null;
+  const top = (available ?? []).map((x) => ({ x, ...splitModel(x) })).filter((a) => a.family === me.family && cmpV(a.version, me.version) > 0)
+    .sort((a, b) => cmpV(b.version, a.version) || a.x.length - b.x.length)[0];
+  return top?.x ?? null;
+}
+// tool: which entries of each tier this list of available ids is for ("codex" by default, "opencode" for OpenRouter).
+export function freshModels(tiers, available, tool = null) {
   const changes = [], out = {};
   const avail = available.map((id) => ({ id, ...splitModel(id) })).filter((x) => x.family);
-  for (const [tier, list] of Object.entries(tiers ?? {})) {
+  for (const [tier, list0] of Object.entries(tiers ?? {})) {
+    const list = tool ? list0.filter((e) => e.tool === tool) : list0;
     let next = [...list];
     const families = [...new Set(list.map((e) => splitModel(e.model)?.family).filter(Boolean))];
     for (const fam of families) {
@@ -130,26 +142,37 @@ export function freshModels(tiers, available) {
       const best = mine.reduce((p, e) => (cmpV(splitModel(e.model).version, splitModel(p.model).version) > 0 ? e : p));
       const newer = avail.filter((x) => x.family === fam && cmpV(x.version, splitModel(best.model).version) > 0 && !next.some((e) => e.model === x.id));
       if (!newer.length) continue;
-      const top = newer.reduce((p, x) => (cmpV(x.version, p.version) > 0 ? x : p));
+      const top = newer.reduce((p, x) => (cmpV(x.version, p.version) > 0 || (!cmpV(x.version, p.version) && x.id.length < p.id.length) ? x : p));
       const at = next.indexOf(best);
       next = [...next.slice(0, at), { ...best, model: top.id }, ...next.slice(at)];
-      changes.push({ tier, family: fam, from: best.model, to: top.id });
+      changes.push({ tier, family: fam, from: best.model, to: top.id, tool: best.tool ?? tool ?? null });
     }
     out[tier] = next;
   }
   return { tiers: out, changes };
 }
 
-// A tier's entries in their order, with the codex entries replaced by the new codex order (freshModels inserts only).
-export function mergeTier(orig, codexNew) {
+// A tier's entries in their order, with one tool's entries replaced by that tool's new order (freshModels inserts only).
+export function mergeTier(orig, fresh, tool = "codex") {
   const res = []; let ci = 0;
   for (const e of orig) {
-    if (e.tool !== "codex") { res.push(e); continue; }
-    while (ci < codexNew.length && codexNew[ci].model !== e.model) res.push(codexNew[ci++]);
-    if (ci < codexNew.length) res.push(codexNew[ci++]);
+    if (e.tool !== tool) { res.push(e); continue; }
+    while (ci < fresh.length && fresh[ci].model !== e.model) res.push(fresh[ci++]);
+    if (ci < fresh.length) res.push(fresh[ci++]);
   }
-  while (ci < codexNew.length) res.push(codexNew[ci++]);
+  while (ci < fresh.length) res.push(fresh[ci++]);
   return res;
+}
+
+// Claude: the command moves its aliases (opus, sonnet, fable, haiku) to the newest versions when it updates. Update it
+// only when it is behind and no job runs (a running job uses the program); otherwise wait for the next run.
+// installed/latest = version strings; running = jobs running now. { update, why }
+export function cliPlan({ installed, latest, running = 0 }) {
+  const v = (x) => String(x ?? "").split(/[^\d]+/).filter(Boolean).map(Number);
+  if (!installed || !latest) return { update: false, why: "version unknown" };
+  if (cmpV(v(latest), v(installed)) <= 0) return { update: false, why: `up to date (${installed})` };
+  if (running > 0) return { update: false, wait: true, why: `${installed} -> ${latest} waits: ${running} job${running > 1 ? "s" : ""} running` };
+  return { update: true, why: `${installed} -> ${latest}` };
 }
 
 // ---- Research --------------------------------------------------------------------------------------------------

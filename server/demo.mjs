@@ -322,7 +322,7 @@ function baseState() {
       }
       return rows;
     })(),
-    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting | Codex preferences: gpt-6.1-sol, then gpt-6.1-mini`, checkedMin: 1, held: 0,
+    reviews: { state: W.control.reviews, headline: `Reviewing ${W.reviews.length} PRs side by side · ${W.waiting.length} waiting | Codex preferences: gpt-6.2-sol, then gpt-6.1-mini`, checkedMin: 1, held: 0,
       // A review you picked that the daily allowance holds (2.28.0): Claude primary keeps the rest of today's allowance
       // for builds, and both Claude accounts still have room, so Run anyway and Run on either account are offered.
       paceHeld: demoMode() === "spread" && W.waiting.some((r) => r.n === HELD) && !W.reviews.some((r) => r.n === HELD) ? [{ repo: "storefront", n: HELD, head: null,
@@ -353,8 +353,8 @@ function baseState() {
     // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
     builderChecks: [
       // at: when it was saved; checkedAt: when its own check finished (both optional). Rows stay in view until they become a PR; dropped and superseded ones fold.
-      { n: "421", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude", at: iso(now - 50 * MIN) },
-      { n: "433", by: "codex gpt-6.1-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: iso(now - 2 * D - 3 * H), checkedAt: iso(now - 2 * D - 2 * H) },
+      { n: "421", by: "codex gpt-6.2-sol", checker: "codex gpt-6.1-mini", phase: "Checks incomplete · 0 findings. Still needed: tests, typecheck.", status: "Checks incomplete · 0 findings", writtenOffline: true, missing: ["tests", "typecheck"], pushedBy: "Claude", at: iso(now - 50 * MIN) },
+      { n: "433", by: "codex gpt-6.2-sol", checker: "codex gpt-6.1-mini", phase: "Changes suggested · 2 findings. Still needed: tests.", status: "Changes suggested · 2 findings", writtenOffline: true, missing: ["tests"], pushedBy: "Claude", at: iso(now - 2 * D - 3 * H), checkedAt: iso(now - 2 * D - 2 * H) },
     ],
     base: { status: W.baseStatus, at: hhmm(T0 - 31 * MIN) + " UTC" },
     docker: "up",
@@ -381,11 +381,9 @@ function baseState() {
           models: [{ model: "Opus", runs: 139, items: 70, rate: 0.94, rework: 1.2, usd: 1.63 }] },
         { kind: "review", lane: "light", model: "Opus", why: "Opus: 81% of light reviews left nothing for a person to add over 254 runs at about $1.48", others: [],
           models: [{ model: "Opus", runs: 254, items: 194, rate: 0.81, rework: 0.1, usd: 1.48 }] },
-        { kind: "merge", lane: null, model: "Opus", why: "Opus: ships 100% of merges over 52 runs at about $0.58", others: [{ model: "Sonnet", ok: true, why: "Sonnet on merges: 97% good against 100%, as good within noise" }],
+        { kind: "merge", lane: null, model: "Sonnet", why: "Sonnet: the cheapest proven for merges, ships 97% of merges over 38 runs at about $0.25 (best: Opus 100% at $0.58)", others: [{ model: "Opus", ok: true, why: "the strongest: 100% good over 52 runs" }],
           models: [{ model: "Opus", runs: 52, items: 52, rate: 1, rework: 0, usd: 0.58 }, { model: "Sonnet", runs: 38, items: 37, rate: 0.97, rework: 0, usd: 0.25 }] },
       ],
-      questions: [{ kind: "merge", lane: null, model: "Sonnet", today: "Opus", why: "below the opus floor", numbers: "Sonnet 97% good against 100%, as good within noise over 38 runs (37 items), $0.25 a job against Opus $0.58" }],
-      better: [],
     },
     providerRouting: (() => {
       const usage = { at: iso(W.usageAt), providers: {
@@ -721,7 +719,7 @@ export function routeConfig() {
     providers: [
       { id: "primary", label: "Claude primary", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }, { id: "haiku", tier: 1, capability: CAP.haiku }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
       { id: "review", label: "Claude review", kind: "claude", models: [{ id: "opus", tier: 4, capability: CAP.opus }, { id: "sonnet", tier: 3, capability: CAP.sonnet }], tools: ["pen", "browser"], reviewAllowedTools: ["mcp__pencil__get_screenshot"], meter: "claude" },
-      { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.1-sol", tier: 4, capability: { words: 8, light: 9, critical: 9 } }, { id: "gpt-6.1-mini", tier: 2, capability: { words: 8, light: 7 } }], tools: ["browser"], meter: "unknown", checkedBy: ["primary", "review"], jobCost: { build: 0.03, fix: 0.01, finish: 0.015 }, command: ["codex", "exec", "-m", "{model}", "-"] },
+      { id: "codex", label: "Codex", kind: "cli", models: [{ id: "gpt-6.2-sol", tier: 4, capability: { words: 8, light: 9, critical: 9 } }, { id: "gpt-6.1-mini", tier: 2, capability: { words: 8, light: 7 } }], tools: ["browser"], meter: "unknown", checkedBy: ["primary", "review"], jobCost: { build: 0.03, fix: 0.01, finish: 0.015 }, command: ["codex", "exec", "-m", "{model}", "-"] },
       // A seat: a monthly token plan on an Anthropic-compatible endpoint with a credit allowance; the rest file, end date and
       // credit rates are local config.
       { id: "teamseat", label: "Team seat", kind: "claude", configDir: "/demo/.claude-seat", models: [{ id: "seat-large", tier: 4, capability: { words: 8, light: 8 } }], tools: [], meter: "unknown", seat: { endsAt: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), restFile: "/demo/seat-rest.json", remindDays: 7,

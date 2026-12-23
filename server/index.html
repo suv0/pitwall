@@ -2850,10 +2850,10 @@ const ROLE_LIMITS = {
 };
 function limitSel(key, label, sub) {
   const rs = S.settings ?? {}, M = key === "review.slots" ? [1, 2, 3, 4] : S.modelChoices ?? ["fable", "opus", "sonnet", "haiku"];
-  // What the router really runs: the setting is a ceiling, code reviews have an Opus floor.
-  const RK = { haiku: 0, sonnet: 1, opus: 2, fable: 3 }, cap = (m, c) => (RK[c] != null && RK[c] < RK[m] ? c : m), floor = (m) => (RK[m] < RK.opus ? "opus" : m), Cap = (m) => m[0].toUpperCase() + m.slice(1);
+  // What the router really runs: the setting is a ceiling; under it the recorded results pick the cheapest proven model.
+  const RK = { haiku: 0, sonnet: 1, opus: 2, fable: 3 }, cap = (m, c) => (RK[c] != null && RK[c] < RK[m] ? c : m), Cap = (m) => m[0].toUpperCase() + m.slice(1);
   const c = rs[key];
-  const words = key === "review.model" ? `${Cap(floor(cap("opus", c)))} for code, ${Cap(cap("sonnet", c))} for text.` : key === "review.criticalModel" ? `${Cap(floor(cap("fable", c)))} for critical and design reviews.` : key === "review.slots" ? sub + slotsCutText(S.reviews?.slots, " <b>Now ", "</b>.") : sub;
+  const words = key === "review.model" ? `Up to ${Cap(cap("opus", c))}: the cheapest model proven good enough for each review.` : key === "review.criticalModel" ? `Up to ${Cap(cap("fable", c))} for critical and design reviews, proven in that lane.` : key === "review.slots" ? sub + slotsCutText(S.reviews?.slots, " <b>Now ", "</b>.") : sub;
   return `<div class="set rlim"><div><label for="set-${key}">${label}</label><div class="sub">${words}</div></div><select id="set-${key}" data-set="${key}">${M.map((o) => `<option ${String(c) === String(o) ? "selected" : ""}>${o}</option>`).join("")}</select></div>`;
 }
 const roleLimits = (role) => (ROLE_LIMITS[role] ?? []).filter(([k]) => k === "review.slots" || !hidesLimits()).map((x) => limitSel(...x)).join("");
@@ -2895,8 +2895,8 @@ function providerRoutingView() {
   const why = data.decisions?.now?.length || ex ? `<details class="more" data-review-key="who:how"><summary>How Pitwall chooses models</summary><div class="small dim">${intro0(ro, data)}</div>${data.decisions?.now?.length ? decisionsBlock({ now: data.decisions.now }, false) : ""}${ex ? `<div class="pdh">Examples by task</div>${ex}` : ""}${data.decisions?.recent?.length ? '<div class="small dim">Who got each recent job: <a href="#activity">Activity</a>.</div>' : ""}</details>` : "";
   V("providerSettings").html = `<div class="small dim">${ro ? "Pitwall picks for each job" : "A change takes effect on the next job"}.</div>${data.error ? `<div class="rerr" role="status">${esc(data.error)}</div>` : ""}${rows}${why}${providers.length ? `<details class="more" data-review-key="who:providers"><summary>Configured providers (${providers.length})</summary><div class="small dim">Read only. Examples use local settings; actual jobs may need different tools or models.</div>${inventory}</details>` : ""}`;
 }
-// Recorded results (brain field modelResults, 2.33): per kind of work the model it runs on and why in one line, the
-// numbers behind it under Details, and what the data favours outside the owner's rules as questions.
+// Recorded results (brain field modelResults, 2.33): per kind of work the model it runs on and why in one line, and the
+// numbers behind it under Details. Nothing is pinned, so nothing is asked (2026-12-23).
 function modelResultsHtml(m) {
   if (!Array.isArray(m?.rows) || !m.rows.length) return "";
   const num = (x) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -2904,11 +2904,9 @@ function modelResultsHtml(m) {
   const pc = (x) => (num(x) == null ? "-" : `${Math.round(num(x) * 100)}%`);
   const list = (x) => (Array.isArray(x) ? x : []);
   const nums = (r) => list(r.models).map((x) => `${esc(x.model)} ${plural(num(x.runs) ?? 0, "run")}, ${pc(x.rate)} good${num(x.usd) != null ? `, about $${num(x.usd).toFixed(2)}` : ""}${num(x.rework) != null ? `, ${num(x.rework).toFixed(1)} later rounds` : ""}`).join(" · ");
-  const ask = (qs, head) => list(qs).length ? `<div class="ssec">${head}</div>` + list(qs).map((q) => `<div class="set"><div>${work(q)}: ${esc(q.model)} instead of ${esc(q.today)}<div class="sub">${esc(q.numbers)}. Not used: ${esc(q.why)}.</div></div></div>`).join("") : "";
-  return `<div class="ssec">What each kind of work runs on</div><div class="small dim">${m.on === false ? "Off: the fixed lane rules pick the model. " : ""}The cheapest model whose results${num(m.windowDays) ? ` over the last ${num(m.windowDays)} days` : ""} are as good as today's pick; too little data${num(m.minRuns) ? ` (under ${num(m.minRuns)} runs)` : ""} keeps today's pick.</div>`
+  return `<div class="ssec">What each kind of work runs on</div><div class="small dim">${m.on === false ? "Off: the fixed lane rules pick the model. " : ""}Before each job, the cheapest model with room whose results${num(m.windowDays) ? ` over the last ${num(m.windowDays)} days` : ""} are as good as the best one's; one that got worse lately loses the work. Nobody proven${num(m.minRuns) ? ` (${num(m.minRuns)} runs each)` : ""}: the default model (Opus here). A small share of low-risk work tries unproven models, never critical work.</div>`
     + m.rows.map((r) => `<div class="set"><div>${work(r)}<div class="sub">${esc(r?.why ?? "")}${list(r?.others).some((o) => o?.ok === false) ? `. Not used: ${esc(list(r.others).filter((o) => o?.ok === false).map((o) => o.why).join("; "))}` : ""}</div></div><b>${esc(r?.model ?? "")}</b></div>`).join("")
-    + `<details class="more" data-review-key="who:models"><summary>Every model's numbers</summary>${m.rows.filter((r) => list(r?.models).length).map((r) => `<div class="small"><b>${work(r)}</b>: ${nums(r)}</div>`).join("")}</details>`
-    + ask(m.questions, "Cheaper, if you allow it") + ask(m.better, "Better, at more cost");
+    + `<details class="more" data-review-key="who:models"><summary>Every model's numbers</summary>${m.rows.filter((r) => list(r?.models).length).map((r) => `<div class="small"><b>${work(r)}</b>: ${nums(r)}</div>`).join("")}</details>`;
 }
 // Improvement engine (brain field improve): per kind of step, what it costs, the faster ways it proved and now uses
 // (with the measured times), newer model versions it moved to, and ideas that wait for the owner. Read only.

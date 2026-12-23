@@ -1,6 +1,6 @@
 // node core/model-results.selftest.mjs: the recorded-results table and its pick (core/model-results.mjs), and route()'s
 // use of it. Exits 1 on any failure.
-import { computeTable, decide, providerVerdict, qualifies } from "./model-results.mjs";
+import { computeTable, decide, providerVerdict, qualifies, pickModel, share } from "./model-results.mjs";
 import { route } from "./route.mjs";
 import { DEFAULTS } from "./config.mjs";
 
@@ -32,28 +32,55 @@ check("worse beyond noise does not qualify, against the pooled baseline", pv.ok 
 check("a small gap inside the margin qualifies", qualifies({ runs: 40, rate: 0.88, rework: 0 }, { runs: 40, rate: 0.9, rework: 0 }).ok === true);
 check("more rework does not qualify", qualifies({ runs: 40, rate: 0.9, rework: 1.5 }, { runs: 40, rate: 0.9, rework: 0.5 }).ok === false);
 
-// The floor holds: a cheaper model the data likes but the caller may not use becomes a question with its numbers.
-t = computeTable([...mk(40, 36, "opus"), ...mk(40, 37, "sonnet")], { now: NOW });
-r = decide(t, "build", "light", { today: "opus", options: ["opus"], blocked: { sonnet: "below the opus floor" } });
-check("the floor holds and the data becomes a question", r.model === "opus" && r.questions.length === 1 && /below the opus floor/.test(r.questions[0].why) && /\$0\.50/.test(r.questions[0].numbers));
-
-// A pricier model that ships more beyond noise is a note, never the pick.
-t = computeTable([...mk(40, 30, "opus", "fix", "critical"), ...mk(30, 30, "fable", "fix", "critical")], { now: NOW });
-r = decide(t, "fix", "critical", { today: "opus", options: ["opus"], blocked: { fable: "above the ceiling" } });
-check("a better, pricier model is a note", r.model === "opus" && r.better.length === 1 && r.better[0].model === "fable");
+// pickModel: nothing pinned, no floor, nobody asked (2026-12-23).
+const C4 = ["haiku", "sonnet", "opus", "fable"];
+const seedFor = (kind, lane, want) => { for (let i = 0; i < 500; i++) if ((share(`${kind}|${lane}|${i}`) < 0.1) === want) return String(i); };
+t = computeTable([...mk(40, 36, "opus"), ...mk(40, 37, "sonnet"), ...mk(40, 20, "haiku")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus" });
+check("the cheapest proven model wins, below Opus too, with no question", r.model === "sonnet" && r.questions === undefined && /cheapest proven/.test(r.why));
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", hasRoom: (m) => m !== "sonnet" });
+check("no room on the cheapest: the next proven", r.model === "opus");
+t = computeTable([...mk(40, 36, "opus"), ...mk(60, 60, "sonnet", "build", "light", { at: undefined }).map((x, i) => ({ ...x, at: NOW - (300 + i) * 3600_000 })), ...mk(8, 2, "sonnet")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus" });
+check("a model whose recent results got worse moves the work to the next best", r.model === "opus" && r.rows.find((x) => x.model === "sonnet").ok === false);
+t = computeTable([...mk(200, 172, "opus").map((x, i) => ({ ...x, at: NOW - (300 + i) * 3600_000 })), ...mk(30, 24, "opus"), ...mk(48, 28, "haiku")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus" });
+check("a dip inside the noise moves nothing, and never hands the work to a weaker model", r.model === "opus" && r.rows.find((x) => x.model === "haiku").ok === false);
+t = computeTable([...mk(5, 5, "sonnet")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", seed: seedFor("build", "light", false) });
+check("nobody proven: the fallback (Opus)", r.model === "opus" && /nobody proven/.test(r.why));
+t = computeTable([...mk(40, 36, "opus")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", lowRisk: true, seed: seedFor("build", "light", true) });
+check("low-risk share: a trial on an unproven model, checked by the proven one", r.trial === true && r.checkBy === "opus" && r.model !== "opus");
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", lowRisk: true, seed: seedFor("build", "light", false) });
+check("outside the share: the proven pick", !r.trial && r.model === "opus");
+r = pickModel(computeTable(mk(40, 36, "opus", "build", "critical"), { now: NOW }), "build", "critical", { candidates: C4, fallback: "opus", critical: true, lowRisk: true, seed: seedFor("build", "critical", true) });
+check("critical work never runs a trial", !r.trial && r.model === "opus");
+t = computeTable([...mk(40, 36, "opus", "build", "screens"), ...mk(40, 40, "sonnet", "build", "screens"), ...mk(40, 36, "opus", "build", "critical"), ...mk(3, 3, "sonnet", "build", "critical")], { now: NOW });
+r = pickModel(t, "build", "critical", { candidates: C4, fallback: "opus", critical: true });
+check("critical work counts only proof in its own lane", r.model === "opus");
+const v = (n, ok, ver, lane = "light") => mk(n, ok, "sonnet", "build", lane).map((x) => ({ ...x, version: ver }));
+t = computeTable([...mk(40, 36, "opus"), ...v(40, 37, "claude-sonnet-5-5"), ...v(3, 3, "claude-sonnet-5-6")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", current: { sonnet: "claude-sonnet-5-6" } });
+check("a new version starts on its family's record", r.model === "sonnet" && r.rows.find((x) => x.model === "sonnet").inherited === true);
+t = computeTable([...mk(40, 36, "opus"), ...v(40, 37, "claude-sonnet-5-5"), ...v(20, 8, "claude-sonnet-5-6")], { now: NOW });
+r = pickModel(t, "build", "light", { candidates: C4, fallback: "opus", current: { sonnet: "claude-sonnet-5-6" } });
+check("then earns its own record", r.model === "opus" && r.rows.find((x) => x.model === "sonnet").version === "claude-sonnet-5-6");
+t = computeTable([...mk(10, 10, "haiku", "build", "light", { trial: true }), ...mk(5, 5, "haiku", "build", "light", { trial: true, checked: true })], { now: NOW });
+check("a trial counts only once a check judged it", t.cells["build|light"].haiku.runs === 5 && t.cells["build|light"].haiku.unchecked === 10);
 
 // Old records fall out of the window.
 t = computeTable(mk(20, 20, "sonnet").map((x) => ({ ...x, at: NOW - 90 * 86400_000 })), { now: NOW });
 check("records older than the window are left out", !t.cells["build|light"]);
 
-// route(): the legacy table's first model for a light build is opus; recorded results pick sonnet (inside the floor).
+// route(): the legacy table's first model for a light build is opus; recorded results pick the cheapest proven one.
 const cfg = { ...DEFAULTS, accounts: [{ key: "a", label: "A", configDir: "/a", tokenEnv: "" }], models: ["haiku", "sonnet", "opus"], floor: "sonnet", ceiling: "opus", first: { build: { "*": "opus" }, "*": { "*": "opus" } } };
 const usage = { at: new Date(NOW).toISOString(), accounts: { a: { fiveHour: 0.1, week: 0.1, fiveResets: NOW + 2 * 3600_000, weekResets: NOW + 48 * 3600_000 } } };
 t = computeTable([...mk(40, 36, "opus"), ...mk(40, 37, "sonnet"), ...mk(40, 40, "haiku")], { now: NOW });
 let rr = route({ kind: "build", size: "light" }, { usage, config: cfg, now: NOW, history: [], results: t });
-check("route picks the cheapest qualified model inside the floor", rr.model === "sonnet" && /^Sonnet: ships/.test(rr.why) && rr.modelData.questions.some((q) => q.model === "haiku"));
+check("route picks the cheapest proven model, under the old floor too", rr.model === "haiku" && /^Haiku: the cheapest proven/.test(rr.why) && rr.modelData.questions === undefined);
 rr = route({ kind: "build", size: "critical" }, { usage, config: cfg, now: NOW, history: [], results: computeTable([...mk(40, 36, "opus", "build", "critical"), ...mk(40, 37, "sonnet", "build", "critical")], { now: NOW }) });
-check("critical work keeps its model", rr.model === "opus" && rr.modelData.questions.some((q) => q.model === "sonnet" && /keeps its model/.test(q.why)));
+check("critical work takes the cheapest proven in its own size", rr.model === "sonnet");
 rr = route({ kind: "build", size: "light" }, { usage, config: cfg, now: NOW, history: [] });
 check("no table: the first model, as before", rr.model === "opus" && !rr.modelData);
 rr = route({ kind: "build", size: "light" }, { usage, config: { ...cfg, dataPick: false }, now: NOW, history: [], results: t });
