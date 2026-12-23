@@ -43,7 +43,7 @@ You can instead fix a role to a locally configured pair:
 
 ```json
 "roles": {
-  "builder": { "provider": "codex", "model": "gpt-6.1-sol", "fallbackToAuto": false },
+  "builder": { "provider": "codex", "model": "gpt-6.2-sol", "fallbackToAuto": false },
   "reviewer": "auto", "quick": "auto", "live": "auto"
 }
 ```

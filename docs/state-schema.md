@@ -289,11 +289,11 @@ Two optional fields (2.18.0) let a brain explain its choices:
 ```json
 "providerRouting": {
   "readOnly": true,
-  "providers": [ ... ], "roles": { "builder": { "pick": "auto", "auto": { "provider": "codex", "model": "gpt-6.1-sol", "hold": false, "why": "..." } } },
+  "providers": [ ... ], "roles": { "builder": { "pick": "auto", "auto": { "provider": "codex", "model": "gpt-6.2-sol", "hold": false, "why": "..." } } },
   "decisions": {
-    "now": [{ "kind": "fix", "lane": "light", "label": "Light fix", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.1-sol high",
-              "hold": false, "why": "Best fit with room: 8 of 10 at light work, on pace.", "candidates": ["Codex gpt-6.1-sol: 8 of 10 at light work, score 8 (...)", "Claude review: no room (...)"] }],
-    "recent": [{ "at": "2026-12-11T05:12:08Z", "target": "2794", "kind": "fix", "lane": "light", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.1-sol high", "hold": false, "why": "...", "candidates": ["..."] }]
+    "now": [{ "kind": "fix", "lane": "light", "label": "Light fix", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.2-sol high",
+              "hold": false, "why": "Best fit with room: 8 of 10 at light work, on pace.", "candidates": ["Codex gpt-6.2-sol: 8 of 10 at light work, score 8 (...)", "Claude review: no room (...)"] }],
+    "recent": [{ "at": "2026-12-11T05:12:08Z", "target": "2794", "kind": "fix", "lane": "light", "provider": "codex", "providerLabel": "Codex", "model": "codex-strong", "modelName": "gpt-6.2-sol high", "hold": false, "why": "...", "candidates": ["..."] }]
   }
 }
 ```
@@ -603,7 +603,7 @@ An optional plain-text `prs[].nextAction` describes queued or running work on th
 
 ### Recorded results per kind of work (2.33, optional)
 
-`modelResults` fills "What each kind of work runs on" in Settings, Who does the work. Without it nothing shows. A brain builds it from its own records with `computeTable(records)` and `decide(table, kind, lane, { today, options, blocked })` in `core/model-results.mjs`; a record is `{ kind, lane, model, at, result: "ok" | "fail" | "neutral" | "env", rework, usd, minutes, target }`, where `env` (Docker down, a panel stop) never counts against a model.
+`modelResults` fills "What each kind of work runs on" in Settings, Who does the work. Without it nothing shows. A brain builds it from its own records with `computeTable(records)` and `pickModel(table, kind, lane, { candidates, canRun, hasRoom, costOf, critical, lowRisk, seed, fallback, current })` in `core/model-results.mjs`; a record is `{ kind, lane, model, version?, at, result: "ok" | "fail" | "neutral" | "env", rework, usd, minutes, target, trial?, checked? }` (`model` is the family, `version` the exact id; a new version starts on its family's record and earns its own at `minRuns`; a trial counts only with `checked: true`), where `env` (Docker down, a panel stop) never counts against a model.
 
 ```json
 "modelResults": {
@@ -613,19 +613,17 @@ An optional plain-text `prs[].nextAction` describes queued or running work on th
       "why": "Opus: ships 90% of all builds over 135 runs at about $5.91",
       "others": [{ "model": "Coding CLI", "ok": false, "why": "Coding CLI on light builds: 22% good against 90%" }],
       "models": [{ "model": "Opus", "runs": 135, "items": 120, "rate": 0.9, "rework": 1.7, "usd": 5.91, "minutes": 40 }] }
-  ],
-  "questions": [{ "kind": "merge", "lane": null, "model": "Sonnet", "today": "Opus", "why": "below the opus floor", "numbers": "Sonnet 97% good against 100% over 38 runs, $0.25 a job against Opus $0.58" }],
-  "better": []
+  ]
 }
 ```
 
-`rows[].why` is one plain sentence; `others[].ok` is true (as good), false (worse, so not used) or null (too little data). `questions` are cheaper models the data likes that the owner's rules keep out; `better` are pricier models that ship more. The page only shows them: the owner decides.
+`rows[].why` is one plain sentence; `others[].ok` is true (as good), false (worse, or worse lately, so not used) or null (too little data). Nothing is pinned and nothing is asked: the pick is the cheapest model with room whose results are as good as the best proven one's; nobody proven gives the fallback. Critical work counts only proof in its own lane and never runs a trial; a low-risk job may be a trial on an unproven model (`exploreShare`, 10%).
 
-A starter brain with the legacy route table can pass the table to `route(job, { results })` (or set `resultsFile` in the route config): the job then runs on the cheapest model between `floor` and its first model whose results are as good, `critical` and `noStepDown` sizes keep their model, and the result carries `modelData`. `dataPick: false` turns it off.
+A starter brain with the legacy route table can pass the table to `route(job, { results })` (or set `resultsFile` in the route config): the job then runs on the cheapest model up to the `ceiling` whose results are as good as the best proven one's (no floor), `critical` and `noStepDown` sizes count only proof in their own size, a job with `lowRisk: true` may be a trial, and the result carries `modelData` (and `trial`, `checkBy`). `dataPick: false` turns it off.
 
 ### Improvement engine (optional)
 
-`improve` fills "Making the work faster" in Settings, Who does the work. Without it nothing shows. A brain builds it with `core/improve.mjs`: `measure(logs)` and `stackPhases(lines)` for where the time goes, a trial such as `npxTrial` that proves the same result, `decide(trial)`, and `applyDefault` / `revert` for the defaults it keeps. Ideas from a model are shown only; installs and anything not proven equal are questions for the owner.
+`improve` fills "Making the work faster" in Settings, Who does the work. Without it nothing shows. A brain builds it with `core/improve.mjs`: `measure(logs)` and `stackPhases(lines)` for where the time goes, a trial such as `npxTrial` that proves the same result, `decide(trial)`, and `applyDefault` / `revert` for the defaults it keeps, `freshModels(tiers, available, tool)` and `newestOf(id, available)` for newer versions of the model families in use (each answers a test prompt before the brain switches), and `cliPlan` to update a command-line tool that holds a version back only while no job runs. Ideas from a model are shown only; installs and anything not proven equal are questions for the owner.
 
 ```json
 "improve": {

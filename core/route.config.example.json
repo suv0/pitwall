@@ -21,9 +21,8 @@
       "label": "Codex",
       "kind": "cli",
       "models": [
-        { "id": "gpt-6-sol", "tier": 3 },
-        { "id": "gpt-6.1-sol", "tier": 4 },
-        { "id": "gpt-6-astra", "tier": 4 }
+        { "id": "gpt-6.2-sol", "tier": 4 },
+        { "id": "gpt-6.3-astra", "tier": 4 }
       ],
       "meter": "unknown",
       "tools": ["read", "edit", "shell"],

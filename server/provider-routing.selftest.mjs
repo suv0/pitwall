@@ -133,7 +133,7 @@ assert.equal(element("providerSummary").hidden, true);
 state.reviews.headline = headline;
 render();
 assert.equal(element("providerSettings").hidden, false);
-assert.match(element("providerSettings").html, /Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.1-sol, then gpt-6\.1-mini/s);
+assert.match(element("providerSettings").html, /Reviewer.*Preferred Codex models for reviews, in order: gpt-6\.2-sol, then gpt-6\.1-mini/s);
 assert.doesNotMatch(element("providerSettings").html, /<select /);
 assert.equal(element("providerSummary").hidden, true);
 demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
