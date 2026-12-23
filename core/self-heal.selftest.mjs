@@ -73,6 +73,8 @@ await t("limits: one try, a second only after the cool-down, never a third", () 
 await t("the result line and the files a job may never change", () => {
   assert.equal(parseResult("RESULT: fixed\nshoot.mjs reads lanes from its config.").summary, "shoot.mjs reads lanes from its config.");
   assert.equal(parseResult("done").state, "not-fixed");
+  { const r = parseResult("RESULT: owner\nThe key is outside this setup.\nWAITING-ON: teammate (acme/shop#7)"); assert.equal(r.state, "owner"); assert.equal(r.waitingOn, "teammate (acme/shop#7)"); assert.equal(r.summary, "The key is outside this setup."); }
+  assert.equal(parseResult("RESULT: fixed\nWAITING-ON: x").waitingOn, undefined, "only an owner result waits on someone");
   for (const f of ["core/shoot.selftest.mjs", "builder/brain.mjs", "builder/common.mjs", "server/server.mjs", ".git/config", ".git/hooks/pre-push", "builder/builder.config.json", "config.json", "data/settings.json", ".env", "core/self-heal.mjs", "builder/self-heal-job.mjs", ".github/workflows/check.yml", "app/package.json"]) assert.equal(OFF_LIMITS.some((re) => re.test(f)), true, f);
   assert.equal(OFF_LIMITS.some((re) => re.test("core/shoot.mjs")), false);
 });
