@@ -10,7 +10,7 @@ import { pacePlan, readHistory, SLOWNESS, brakeOf, priorityOf, allowanceSettings
 export { priorityOf };
 import { providersFor, roleFor, rolePick, localDecision } from './providers.mjs';
 import { dirname } from "node:path";
-import { decide as decideModel } from "./model-results.mjs";
+import { pickModel } from "./model-results.mjs";
 import { peerRoute, peerState, providerRooms, steerPlanState } from './peer-route.mjs';
 import { readProviderUsage } from './provider-meter.mjs';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -36,21 +36,22 @@ function room(a, now) {
   return { five: f ?? 0, week: w ?? 0, fiveResets: a.fiveResets ?? null, weekResets: a.weekResets ?? null };
 }
 
-// Recorded results (model-results.mjs): the cheapest model, between the floor and the first model for this job, whose
-// results for this kind and size are as good as the first model's. A size that never steps down keeps its model. Too
-// little data keeps the first model. The table comes from route()'s `results` option or config.resultsFile;
-// config.dataPick false turns it off. What the data favours outside these limits comes back as questions.
-export function dataPick(cfg, kind, size, model, results) {
+// Recorded results (model-results.mjs pickModel): nothing pinned and no floor. Every model up to the ceiling is checked
+// against its results for this kind and size; the cheapest one proven good enough takes the job, a model whose recent
+// results got worse loses it, and with nobody proven the first model for this job runs. Critical work (size "critical"
+// or in noStepDown) counts only proof in its own size and never runs a trial; a low-risk job (job.lowRisk) may be a
+// trial on an unproven model (config.exploreShare, default 10%), counted once a later check judged it. The table comes
+// from route()'s `results` option or config.resultsFile; config.dataPick false turns it off.
+export function dataPick(cfg, kind, size, model, results, { lowRisk = false, seed = "", current = {} } = {}) {
   if (cfg.dataPick === false) return null;
   let t = results;
   if (t === undefined && cfg.resultsFile) try { t = JSON.parse(readFileSync(cfg.resultsFile, "utf8")); } catch { t = null; }
   if (!t?.cells || !Array.isArray(cfg.models)) return null;
-  const lo = Math.max(cfg.models.indexOf(cfg.floor), 0), hi = cfg.models.indexOf(model);
-  if (hi < 0 || hi < lo) return null;
-  const keep = size === "critical" || (cfg.noStepDown ?? []).includes(size);
-  const options = keep ? [model] : cfg.models.slice(lo, hi + 1);
-  const blocked = Object.fromEntries(cfg.models.map((m, i) => [m, i < lo ? `below the ${cfg.floor} floor` : keep && m !== model ? `${size} work keeps its model` : i > hi ? `above the first model for this job` : undefined]));
-  return decideModel(t, kind, size, { today: model, options, blocked });
+  const top = cfg.models.indexOf(cfg.ceiling) >= 0 ? cfg.models.indexOf(cfg.ceiling) : cfg.models.length - 1;
+  if (cfg.models.indexOf(model) < 0) return null;
+  const critical = size === "critical" || (cfg.noStepDown ?? []).includes(size);
+  return pickModel(t, kind, size, { candidates: cfg.models.slice(0, top + 1), critical, lowRisk: lowRisk && !critical, seed, current, fallback: model,
+    ...(cfg.exploreShare != null ? { exploreShare: cfg.exploreShare } : {}) });
 }
 
 // runAnyway: true = skip the daily allowance for this one job; a provider key = skip it and use only that account.
@@ -153,9 +154,9 @@ export function route(job, { usage, config = loadRouteConfig(), now = Date.now()
   try {
     const legacy = cfg.providers === undefined && !cfg.otherBuilder?.enabled && !cfg.requirements && !cfg.engine && !job.needs?.length && !job.exclude?.length && rolePick(cfg, roleFor(job)) === 'auto';
     if (legacy) {
-      let dp = null; try { dp = dataPick(cfg, job.kind, job.size, firstModel(cfg, job.kind, job.size), results); } catch {}
+      let dp = null; try { dp = dataPick(cfg, job.kind, job.size, firstModel(cfg, job.kind, job.size), results, { lowRisk: job.lowRisk === true, seed: job.target ?? "" }); } catch {}
       const r = legacyRoute(job, { usage, config: cfg, now, running, history, startModel: dp?.model });
-      return dp ? { ...r, why: r.why ? `${dp.why}; ${r.why}` : dp.why, modelData: { why: dp.why, questions: dp.questions, better: dp.better } } : r;
+      return dp ? { ...r, why: r.why ? `${dp.why}; ${r.why}` : dp.why, modelData: { why: dp.why, rows: dp.rows }, ...(dp.trial ? { trial: true, checkBy: dp.checkBy } : {}) } : r;
     }
     return peerRoute(job, { usage, config: cfg, now, running, persist: history === undefined, history: history ?? (cfg.pace?.enabled === false ? [] : readHistory(30)) });
   } catch (e) {

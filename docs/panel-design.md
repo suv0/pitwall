@@ -279,7 +279,8 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 - **Row**: the kind of work (Build, light) with the model on the right, and one dim line saying why in numbers ("Opus: ships 90% of all builds over 135 runs at about $5.91"), plus "Not used: ..." for a provider whose results are worse. Two lines, like every row.
 - **Details**: "Every model's numbers" folded: runs, percent good, dollars a job and later rounds per model, per kind of work.
 - **Questions**: "Cheaper, if you allow it" and "Better, at more cost" list what the data favours outside the owner's floor, ceiling or rules, with the numbers and the rule that keeps it out. They never change anything by themselves.
-- **No data**: the section does not show. Too little data keeps today's pick and the row says so.
+- **No questions**: nothing is pinned, so the data decides and nobody is asked: the row names the cheapest proven model, the strongest one beside it, and a model that lost the work because its recent results got worse.
+- **No data**: the section does not show. With nobody proven the row says so and names the default model.
 
 ## Keep-alive in Health (23 Dec 2026)
 
