@@ -6,6 +6,7 @@
 //
 // By default it is a dry run: a finished review is written to <dataDir>/runs/<run>/review.md and nothing is posted.
 // Set "post": true in the config to post it as a plain PR comment.
+import { takeLock, releaseLock } from "../core/tick-lock.mjs";
 import { notionFor } from "../server/notion.mjs";
 import { hint } from "../core/efficiency.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
@@ -52,6 +53,14 @@ if (!cfg.repos.length || !cfg.trustedAuthors.length) {
   process.exit(1);
 }
 
+// One tick at a time, and the lock comes before the state is read: a tick that read the state first and then waited
+// behind the previous tick would save that old copy over the new one and drop what the previous tick did
+// (core/tick-lock.mjs).
+if (!PLAN) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  if (!takeLock(P.lock, { holdMs: 15 * 60_000 })) process.exit(0);
+  process.on("exit", () => releaseLock(P.lock));
+}
 const state = readJson(P.state, {});
 state.prs ??= {}; state.jobs ??= []; state.history ??= []; state.alerts ??= {}; state.starts ??= [];
 const save = () => { if (!PLAN) { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.state, state); } };
@@ -88,10 +97,6 @@ function limitStop(e) {
 // ---- one tick at a time -------------------------------------------------------------------------------------------
 if (!PLAN) {
   mkdirSync(cfg.dataDir, { recursive: true });
-  const l = readJson(P.lock, null);
-  if (l?.pid && pidUp(l.pid) && Date.now() - l.at < 15 * 60_000) process.exit(0);
-  writeFileSync(P.lock, JSON.stringify({ pid: process.pid, at: Date.now() }));
-  process.on("exit", () => { try { if (readJson(P.lock, {}).pid === process.pid) writeFileSync(P.lock, "{}"); } catch {} });
 }
 
 // ---- 1. running jobs: still going, over the limit, or done ----------------------------------------------------------

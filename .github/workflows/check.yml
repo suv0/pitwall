@@ -90,6 +90,8 @@ jobs:
         run: node --test core/base-health.selftest.mjs core/build-work-selection.selftest.mjs core/pr-readiness.selftest.mjs server/follow-up.selftest.mjs
       - name: Docker port proxy
         run: node --test core/docker-ports.selftest.mjs
+      - name: One tick at a time, on the state as it is
+        run: node core/tick-lock.selftest.mjs
       - name: Docker engine recovery
         run: node --test core/docker-engine.selftest.mjs
       - name: PC cleanup
