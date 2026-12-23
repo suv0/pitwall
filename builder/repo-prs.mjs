@@ -118,12 +118,17 @@ export function decide(pr,s={},options={}){
 }
 
 // A hold note anywhere: a comment, a review, a thread, or pr.holdNotes (the PR body and linked issues, read by the
-// controller). It holds until the same person approves later or says a lifting word later.
+// controller). It holds until the same person approves later or says a lifting word later. Only strong words count
+// (STRONG), and never inside code, a diagram, a quote line or quotation marks: a PR about payments quotes "waits for"
+// and "holding" from its documents all the time.
+const STRONG=/\b(do not merge|don'?t merge|not (?:ready )?to (?:be )?merged?|hold (?:this|it|the merge|off)\b|holding (?:this|it|the merge|off|until)\b|please hold|hold (?:until|till)\b)/i;
+export const ownWords=text=>String(text??"").replace(/```[\s\S]*?(```|$)/g," ").replace(/`[^`\n]*`/g," ").split(/\r?\n/).filter(l=>!/^\s*>/.test(l)).join("\n")
+  .replace(/"[^"\n]*"/g," ").replace(/\u201c[^\u201d\n]*\u201d/g," ");
 export function holdNote(pr){
   const said=[...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments),...(pr.holdNotes??[])].filter(x=>!x.bot);
-  const note=said.filter(x=>HOLD.test(x.body??"")&&!said.some(y=>y.by&&y.by===x.by&&at(y)>at(x)&&(y.state==="APPROVED"||LIFT.test(y.body??"")))).sort((a,b)=>at(b)-at(a))[0];
+  const note=said.filter(x=>STRONG.test(ownWords(x.body))&&!said.some(y=>y.by&&y.by===x.by&&at(y)>at(x)&&(y.state==="APPROVED"||LIFT.test(y.body??"")))).sort((a,b)=>at(b)-at(a))[0];
   if(!note)return null;
-  const words=String(note.body).match(new RegExp(".{0,40}"+HOLD.source+".{0,40}","i"))?.[0]??"";
+  const words=ownWords(note.body).match(new RegExp(".{0,40}"+STRONG.source+".{0,40}","i"))?.[0]??"";
   return wait((note.by??"Someone")+" wrote a hold note"+(note.where?" in "+note.where:"")+": \""+words.replace(/\s+/g," ").trim()+"\"","person");
 }
 // Owners of the changed files, from the controller: pr.owners = {groups:[{label,files,owners,secondary,away}],unowned,error}.
