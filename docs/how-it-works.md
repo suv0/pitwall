@@ -285,14 +285,14 @@ Optional, off by default, and separate from the part above: it needs neither `no
 **What the status becomes:**
 
 - **In progress**: the builder is working on the issue, a PR is open, merged only into another PR's branch or closed without merging, or the issue was reopened.
-- **Done**: a PR is merged and no other is open. Merged is enough: it need not be live, and the issue need not be closed. A PR in a document repository, a revert or a "part 1 of" PR never finishes a code issue.
+- **Done**: a PR is merged and no other is open. Merged is enough: it need not be live, and the issue need not be closed. A PR in a document repository, and a PR titled as a revert or as a numbered part is not tied by its title.
 - **Planned**: the issue is open and nothing was picked up.
 
 A request with several issues is Done only when every one is, and while it names a teammate's issue that is still open it stays In progress. A status is never moved back.
 
 **What a person wrote stays.** Pitwall never changes page text, a topic, or any property but the status, the assignee, **GitHub issues** and **PRs**, and it never writes to the Release plan. Links are added after what is there. Your name is put only where there is none; a request that names somebody else is listed under **Conflicts** and left alone. A value you or a teammate changed after Pitwall wrote it stays, and the **Notion in step** card (Builder, Issues) shows both. **Use GitHub's value** gives it back to Pitwall, and the change still waits for your yes.
 
-**Writing.** With `write` off, the card only lists what it would write. With it on, each request is a Needs you card (ten at a time) with every old and new value. **Confirm** reads Notion and GitHub again and writes only when that gives exactly the same changes. Writes go one at a time, and a request is never created twice, also when Notion's answer was lost. **Last writes** has an **Undo** for each: old values go back where Notion still has Pitwall's, and a request Pitwall created goes to Notion's trash if nobody has changed it. **Stop** on the card stops all reading and writing at once, also after a restart. Nothing in the builder or the reviewer waits for any of this.
+**Writing.** With `write` off, the card only lists what it would write. With it on, each request is a Needs you card (ten at a time) with every old and new value. **Confirm** reads Notion and GitHub again and writes only when that gives exactly the same changes. Writes go one at a time, and a request is never created twice, also when Notion's answer was lost. **Last writes** has an **Undo** for each: old values go back where Notion still has Pitwall's, and a request Pitwall created goes to Notion's trash if nobody has changed it (comments are not looked at; the trash keeps them). **Stop** on the card stops all reading and writing at once, also after a restart. Nothing in the builder or the reviewer waits for any of this.
 
 **Setting it up.** Somebody allowed to make connections in your Notion workspace makes an internal connection with the read, update and insert content capabilities, shares the requests database with it, and saves its token in a file outside this repository. Then, in `config.json` under `notion.sync` (none can be set from the panel):
 

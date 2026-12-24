@@ -22,7 +22,7 @@ export function makeQueue() { let last = Promise.resolve(); return (job) => { co
 export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), paused = () => !demo && !!activeLimit(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
   const s = settings(CFG), file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
   let store = { v: VERSION, items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {} } }, busy = false, writes = 0;
-  if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v === VERSION) store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
+  if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v !== VERSION) store.broken = true; else store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
   // A write that was running when the server stopped: nobody knows whether it landed. Undo looks before it touches it.
   for (const e of store.log) if (e.state === "writing") { e.state = "unsure"; e.note = "Pitwall stopped during this write."; }
   const save = () => { if (demo) return true; if (store.broken) return false; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); return true; } catch (e) { log(`notion sync: save failed: ${e.message}`); return false; } };
@@ -56,7 +56,17 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     }
     return out;
   }
-  const plan = (rows, issues, open) => planSync({ issues, rows, open, led: store.led, prefix: rows.find((r) => r.prefix)?.prefix }, s);
+  // A link property that cannot be sent back as it is does not get links; the request's other changes still go.
+  function plan(rows, issues, open) {
+    const by = new Map(rows.map((r) => [r.id, r]));
+    return planSync({ issues, rows, open, led: store.led, prefix: rows.find((r) => r.prefix)?.prefix }, s).map((e) => {
+      const r = by.get(e.id); if (!r) return e;
+      const stuck = e.changes.filter((c) => (c.field === "issues" || c.field === "prs") && !appendLinks(r.rich[c.field], c.to));
+      if (!stuck.length) return e;
+      const changes = e.changes.filter((c) => !stuck.includes(c));
+      return { ...e, changes, kind: changes.length ? "update" : "same", diffs: [...e.diffs, ...stuck.map((c) => ({ field: c.field, has: "text Pitwall cannot keep as it is, or too much of it", says: c.to.map((l) => l.name).join(", "), why: "Add these by hand" }))] };
+    });
+  }
   // One entry joins the store with its card. A skipped card stays skipped while its changes are the same.
   function keep(entry, id = entry?.id) {
     store.items = store.items.filter((x) => x.id !== id);

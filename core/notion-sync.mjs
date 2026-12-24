@@ -80,7 +80,7 @@ export function requestRefs(issue, prefix) {
 export function prNames(pr, repo, n) {
   const full = esc(repo), own = lc(pr.repo) === lc(repo) ? `#${n}|` : "";
   const num = `(?:${own}${full}#${n}|https?://github\\.com/${full}/issues/${n})(?!\\d)`;
-  const title = /^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|part \S+ of|after|see|like|from)\s+\S*#\d+/gi, "");
+  const title = /^\s*(\[[^\]]*\]\s*)*revert\b|\bpart\s+\d+\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
   return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+${num}`, "i").test(pr.body ?? "") || new RegExp(`(?:^|[^\\w/.-])${num}`, "i").test(title);
 }
 
@@ -155,6 +155,7 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
   for (const r of rows) {
     const items = byRow.get(r.id); if (!items || s.leaveAlone.includes(r.id) || items.some((i) => i.unread)) continue;
     const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: items.map((i) => i.key), changes: [], diffs: [] };
+    if (!r.page) { out.push({ ...base, kind: "unsure", why: "its page has not been read, so what it names is not all known" }); continue; }
     const mine = r.assignees.includes(me), also = r.assignees.filter((a) => a !== me);
     if (also.length) { out.push({ ...base, kind: mine ? "unsure" : "conflict", why: mine ? "someone else is on it in Notion too" : `your issue, but Notion names ${r.names || "someone else"}` }); continue; }
     const others = [...new Set([...r.issueKeys, ...(r.page?.sources ?? [])])].filter((k) => open.has(k) && !base.issues.includes(k));

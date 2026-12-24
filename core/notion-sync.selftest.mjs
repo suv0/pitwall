@@ -236,3 +236,17 @@ test("undo leaves what a person added since", async () => {
 test("a link property with many mentions is not rewritten", () => {
   assert.equal(appendLinks(Array(25).fill({ type: "mention", mention: { type: "user", user: { id: ME } } }), []), null);
 });
+
+test("a request whose page is not read is not judged", () => {
+  const [e] = one([issue(1, { prs: [pr(2, "merged")] })], [row(1, { issueKeys: [`${REPO}#1`], page: null })]);
+  assert.equal(e.kind, "unsure"); assert.deepEqual(e.changes, []);
+  assert.ok(!prNames({ repo: REPO, title: "Save a search, part 1 (#9)" }, REPO, 9));
+});
+
+test("a link property Pitwall cannot keep does not block the rest", async () => {
+  const w = world(base());
+  w.N.pages.get(pid(1)).issues.push({ type: "mention", mention: { type: "link_preview" } });
+  await w.P.refresh();
+  const item = w.P.store().items.find((x) => x.id === pid(1));
+  assert.ok(item.changes.some((c) => c.field === "status")); assert.ok(!item.changes.some((c) => c.field === "issues"));
+});
