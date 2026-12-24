@@ -1,6 +1,7 @@
-// One comment on someone else's PR that says where the review of it is. It is posted when the review starts and then
-// edited in place, never posted again: a re-review edits the same comment. The words are the fixed ones below, so no
-// command, path, model name or log text can reach GitHub. It works beside the reviews: a failure here is a log line.
+// One comment on someone else's PR that says where the review of it is. It is posted when the review starts, edited in
+// place as the review moves on, and deleted once the real review is on GitHub. The next round starts a new one. The words
+// are the fixed ones below, so no command, path, model name or log text can reach GitHub. It works beside the reviews: a
+// failure here is a log line.
 import { execFile } from "node:child_process";
 
 export const MARK = "<!-- pitwall-review-note -->";
@@ -12,7 +13,6 @@ export const STEPS = [
   "I'm reviewing this PR. Now: getting a second opinion.",
   "I'm reviewing this PR. Now: writing the review.",
 ];
-export const POSTED = "My review is posted.";
 export const PAUSED = "My review of this PR is paused. It isn't finished yet.";
 export const CLOSED = "This PR closed before my review was finished.";
 export const isNote = (body) => String(body ?? "").includes(MARK);
@@ -55,10 +55,23 @@ export async function syncNotes({ store, live, me, posted, save = () => {}, gh =
       n.text = text; n.at = now(); delete n.waitUntil;
       save(); return true;
     } catch (e) {
-      if (n.id && /HTTP 404|Not Found/i.test(`${e?.stderr ?? ""} ${e?.message ?? ""}`)) { n.deleted = true; n.open = false; log(`${key}: the review comment was deleted on GitHub, so it is left out from now on`); }
+      if (n.id && /HTTP 404|Not Found/i.test(`${e?.stderr ?? ""} ${e?.message ?? ""}`)) { n.deleted = true; n.open = false; log(`${key}: the review comment was deleted on GitHub, so this review goes on without it`); }
       else { n.waitUntil = now() + retryMs; log(`${key}: the review comment was not updated: ${first(e)}`); }
       save(); return false;
     }
+  };
+  // Only our own comment: the saved id, by our account, with our mark. Anything else is left alone.
+  const remove = async (key, n) => {
+    if (n.id && !n.deleted) {
+      try {
+        const [by, ...body] = (await gh(["api", `repos/${n.repo}/issues/comments/${n.id}`, "--jq", '.user.login + "\\n" + .body'])).split("\n");
+        if (same(by.trim(), me) && isNote(body.join("\n"))) await gh(["api", "--method", "DELETE", `repos/${n.repo}/issues/comments/${n.id}`, "--silent"]);
+        else log(`${key}: comment ${n.id} is not our review comment, so it was left alone`);
+      } catch (e) {
+        if (!/HTTP 404|Not Found/i.test(`${e?.stderr ?? ""} ${e?.message ?? ""}`)) { n.waitUntil = now() + retryMs; log(`${key}: the review comment was not deleted: ${first(e)}`); save(); return; }
+      }
+    }
+    delete store[key]; save();
   };
   const seen = new Set();
   for (const r of live) {
@@ -68,18 +81,22 @@ export async function syncNotes({ store, live, me, posted, save = () => {}, gh =
     let n = store[key];
     if (!n && r.step < 0) continue;
     if (!n) n = store[key] = { repo: r.repo, number: r.number };
-    if (n.run !== r.run) { if (r.step < 0) { n.seenAt = now(); continue; } Object.assign(n, { run: r.run, head: r.head, step: -1, open: true }); }
+    if (n.run !== r.run && n.open && n.id && !n.deleted && n.head !== r.head) {
+      let done = false; try { done = await posted(n); } catch {}
+      if (done) { await remove(key, n); if (store[key] || r.step < 0) continue; n = store[key] = { repo: r.repo, number: r.number }; }
+    }
+    if (n.run !== r.run) { if (r.step < 0) { n.seenAt = now(); continue; } if (n.deleted) { delete n.deleted; delete n.id; delete n.text; delete n.at; } Object.assign(n, { run: r.run, head: r.head, step: -1, open: true }); }
     n.seenAt = now();
     n.step = Math.max(n.step ?? 0, r.step, 0);
     if (n.at && now() - n.at < gapMs) continue;
     await put(key, n, STEPS[Math.min(n.step, STEPS.length - 1)]);
   }
-  // A review that is no longer running never stays on "testing": posted, closed, or paused.
+  // A review that is no longer running never stays on "testing": its comment is deleted, or says closed or paused.
   for (const [key, n] of Object.entries(store)) {
     if (!n.open || seen.has(key) || now() - (n.seenAt ?? 0) < goneMs || now() < (n.waitUntil ?? 0)) continue;
     let text = null;
     try {
-      if (await posted(n)) text = POSTED;
+      if (await posted(n)) { await remove(key, n); continue; }
       else if (!n.id) { n.open = false; save(); continue; }
       else text = (await gh(["api", `repos/${n.repo}/pulls/${n.number}`, "--jq", ".state"])) === "closed" ? CLOSED : PAUSED;
     } catch (e) { n.waitUntil = now() + retryMs; log(`${key}: the review comment was not closed: ${first(e)}`); save(); continue; }

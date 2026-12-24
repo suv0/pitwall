@@ -9,7 +9,7 @@ import { backoffMin, codexDecision, composeReview, eligibility, holdVerdict, map
 import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { looking } from "./looking.mjs";
-import { CLOSED, furthest, isNote, MARK as NOTE_MARK, PAUSED, POSTED, stepOf, STEPS, syncNotes } from "./review-note.mjs";
+import { CLOSED, furthest, isNote, MARK as NOTE_MARK, PAUSED, stepOf, STEPS, syncNotes } from "./review-note.mjs";
 import { parseCodexWeek } from "./codexmeter.mjs";
 import { mapPrompt, spentThisWeek } from "./prmap.mjs";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
@@ -413,9 +413,9 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   const sh = (command) => use("Bash", { command });
   check("each step of a run log maps to its fixed words", [use("Read"), sh("pnpm --filter x test a.spec.ts"), use("mcp__pencil__execute"), use("Agent"), sh("node post.mjs 7")].map(stepOf).join() === "0,1,2,3,4" && stepOf("noise") === -1 && stepOf(sh("git grep test")) === 0, null);
   check("the furthest step counts", furthest([use("Read"), use("Agent"), use("Read")]) === 3 && furthest([]) === -1, null);
-  check("no dash and no log text in the words", [...STEPS, POSTED, PAUSED, CLOSED].every((s) => !/[\u2013\u2014`/\\]/.test(s)), null);
-  let t = 1_000_000, calls = [], state = "open", fail = null, there = "", isPosted = false;
-  const gh = async (a) => { calls.push(a); if (fail) throw Object.assign(new Error("x"), { stderr: fail }); return a.includes("--paginate") ? there : a.includes("POST") ? "55" : a.includes(".state") ? state : ""; };
+  check("no dash and no log text in the words", [...STEPS, PAUSED, CLOSED].every((s) => !/[\u2013\u2014`/\\]/.test(s)), null);
+  let t = 1_000_000, calls = [], state = "open", fail = null, there = "", isPosted = false, next = 55, onGitHub = null;
+  const gh = async (a) => { calls.push(a); if (fail) throw Object.assign(new Error("x"), { stderr: fail }); return a.includes("--paginate") ? there : a.includes("POST") ? String(next++) : a.includes(".state") ? state : a.some((x) => x.startsWith(".user.login")) ? onGitHub ?? `Me\nwords\n\n${NOTE_MARK}` : ""; };
   const run = (store, live) => syncNotes({ store, live, me: "Me", posted: () => isPosted, gh, now: () => t });
   const writes = () => calls.filter((a) => a.includes("POST") || a.includes("PATCH")).map((a) => `${a[2]} ${a[a.indexOf("-f") + 1].slice(5).split("\n")[0]}`);
   const r = (step, more = {}) => ({ repo: "o/r", number: 7, head: "h1", author: "mate", run: "a", step, ...more });
@@ -429,9 +429,20 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   t += 60_000; await run(s, []);
   check("a review that stopped never stays on a step", s["o/r#7"].text === PAUSED && s["o/r#7"].open === false, s);
   await run(s, [r(0, { run: "b", head: "h2" })]); t += 50_000; await run(s, [r(0, { run: "b", head: "h2" })]);
-  check("the next review edits the same comment", s["o/r#7"].id === 55 && s["o/r#7"].text === STEPS[0] && calls.filter((a) => a.includes("POST")).length === 1, writes());
-  isPosted = true; t += 100_000; await run(s, []);
-  check("a posted review says so", s["o/r#7"].text === POSTED, s);
+  check("a paused review that runs again edits the same comment", s["o/r#7"].id === 55 && s["o/r#7"].text === STEPS[0] && calls.filter((a) => a.includes("POST")).length === 1, writes());
+  const gone = () => calls.filter((a) => a.includes("DELETE")).map((a) => a[3]);
+  isPosted = true; t += 100_000; onGitHub = `someone\nwords\n\n${NOTE_MARK}`; const other = structuredClone(s); await run(other, []);
+  onGitHub = "Me\na real comment"; const real = structuredClone(s); await run(real, []);
+  check("a comment that is not ours, or has no mark, is never deleted", gone().length === 0, gone());
+  onGitHub = null; await run(s, []);
+  check("once the review is posted its comment is deleted, by its own id", gone().join() === "repos/o/r/issues/comments/55" && !s["o/r#7"], [gone(), s]);
+  isPosted = false; calls = []; t += 100_000;
+  await run(s, [r(0, { run: "c2", head: "h3" })]); t += 50_000; await run(s, [r(1, { run: "c2", head: "h3" })]);
+  check("the second round posts a new comment and edits that one", writes().join("|") === `POST ${STEPS[0]}|PATCH ${STEPS[1]}` && s["o/r#7"].id === 56, writes());
+  isPosted = true; calls = []; t += 50_000; await run(s, [r(0, { run: "d", head: "h4" })]);
+  check("a round that starts at once still removes the last comment first", gone().join() === "repos/o/r/issues/comments/56" && writes().join() === `POST ${STEPS[0]}` && s["o/r#7"].id === 57, [gone(), writes()]);
+  fail = "gh: Server Error (HTTP 502)"; t += 100_000; await run(s, []); const kept = !!s["o/r#7"]; fail = null; t += 130_000; await run(s, []);
+  check("a delete that failed is tried again", kept && !s["o/r#7"], s);
   isPosted = false; calls = []; await run({}, [r(2, { author: "ME" })]); await run({}, [r(2, { author: "" })]);
   check("nothing on your own PR or an unknown author's", calls.length === 0, calls);
   there = "91"; const s2 = {}; await run(s2, [r(0)]);
@@ -441,7 +452,9 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   there = ""; fail = "gh: Server Error (HTTP 502)"; const s3 = {}; await run(s3, [r(0)]);
   check("a failure waits and is no error", !s3["o/r#7"].id && s3["o/r#7"].waitUntil > t, s3);
   fail = "gh: Not Found (HTTP 404)"; t += 50_000; await run(s2, [r(0, { run: "c" })]); fail = null; calls = []; t += 200_000; await run(s2, [r(1, { run: "c" })]);
-  check("a comment someone deleted stays deleted", s2["o/r#7"].deleted === true && writes().length === 0 && isNote(NOTE_MARK), writes());
+  check("a comment someone deleted is not posted again in that review", s2["o/r#7"].deleted === true && writes().length === 0 && isNote(NOTE_MARK), writes());
+  t += 50_000; await run(s2, [r(0, { run: "e", head: "h9" })]);
+  check("the next review posts its own again", writes().join() === `POST ${STEPS[0]}`, writes());
   check("the comment is off until it is a real true", DEFAULTS.statusComment === false, null);
 }
 rmSync(dir, { recursive: true, force: true });
