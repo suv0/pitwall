@@ -10,6 +10,8 @@ For each finding open the file it names and the source that would settle it: a r
 - `not`: it is wrong, already handled, or forbidden by a rule in force.
 - `unsure`: you could not settle it from the files.
 
+A finding marked `quoteNotFound` quotes words that are not in that file on the PR head: often a removed line or a deleted file. Look in `_check/diff.patch`, and answer `not` when the reader simply made the words up.
+
 `real` and `not` both need `proof`: a path and words quoted exactly from that file. `source` says what kind it is: `decision`, `owning-document`, `standing-rule`, `code` or `other`.
 
 For every finding that is not `not`, judge scope after you have checked it, against what the pull request and its issue set out to do (`_check/context.md`):

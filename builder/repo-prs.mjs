@@ -3,6 +3,8 @@
 // controller supplies every read and write (io), so a repository differs only by its policy, never by its own code.
 import {alike,pushNeeded} from "../core/pr-check.mjs";
 const HOUR=3600000;
+// A note about these is never held back to keep an approval.
+const RISKY=/secur|password|secret|token|leak|money|refund|charge|payment|data loss|production|log ?in/i;
 export const MODES=["follow","build"];
 const NOTES=/\b(nit|nits|non-?blocking|follow-?up|small points?|minor|suggest(?:ion)?s?|findings?|optional)\b/i;
 const HOLD=/\b(do not merge|don'?t merge|hold (?:this|off|until)|holding (?:this|it|off|until)|please hold|wait(?:ing)? (?:for|until|on)|blocked (?:on|by|until))\b/i;
@@ -64,7 +66,7 @@ export function decide(pr,s={},options={}){
   // make the approvals stale). A conflict, a red check, a change request or an open thread still gets its job.
   // Only approvals that count for this head, and only when everything new is an approval with notes.
   const standingNow=approvals.filter(r=>r.commit===pr.head||!pr.rules?.lastPush&&s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
-  const notesOnly=o.holdPushes===true&&standingNow.length>=Math.max(1,pr.rules?.approvals??1)&&words.every(w=>w.state==="APPROVED")&&
+  const notesOnly=o.holdPushes===true&&standingNow.length>=Math.max(1,pr.rules?.approvals??1)&&words.every(w=>w.state==="APPROVED"&&!RISKY.test(w.body??""))&&
     !pushNeeded({approved:true,conflict,mustBeCurrent:!!(pr.rules?.upToDate&&pr.state==="BEHIND"),redCheck:bad.length>0,changesAsked:asked.length>0||left.length>0});
   if((points.length||hard)&&!notesOnly){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
@@ -221,7 +223,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
         else{
           d=await checkFirst(row,pr,s,d,{io,policy,stamp,me:io.me});
           // The check takes minutes: ask or fix only if the PR is still what it was.
-          if(d.request?.length||d.check){const live=await io.read(row,pr.n,policy);
+          if(d.request?.length||d.check){let live=null;try{live=await io.read(row,pr.n,policy)}catch{}
             if(!live||live.head!==pr.head||live.draft||JSON.stringify(live.labels)!==JSON.stringify(pr.labels))d=wait("Changed while it was checked: looked at again next time","time")}
         }
       }
@@ -289,8 +291,8 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   const counts=f=>f.severity==="must"||f.risk,fixable=c.findings.filter(f=>!f.owner&&counts(f)),used=s.checkRounds??0,max=policy.checkRounds??3;
   const business=(policy.askFirst??[]).some(a=>[pr.title,...(pr.labels??[])].some(t=>String(t??"").toLowerCase().includes(a.toLowerCase())));
   // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
-  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at));
-  if(c.status==="findings"&&!fixable.length&&c.findings.length&&answered)return d;
+  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&!JOB_MARK.test(x.body??""));
+  if(c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
   if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
     return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false};
   return wait("Not asked for review yet: "+(used>=max&&c.status==="findings"?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check did not finish"),c.status==="error"?"time":"you");
@@ -374,6 +376,9 @@ export function mergeNear(cards,same=0.6){
     out[i]={...o,raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
       ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived}:{}),
       also:[...new Set([...(o.also??[]),c.point,...(c.also??[])])]};
+    // The other wording stays in what you read, so a question that only looked the same is not lost.
+    const other=c.question??c.point;
+    if(!String(o.question??o.point).includes(other))out[i].question=(o.question??o.point)+" Also asked: "+other;
   }
   return out;
 }

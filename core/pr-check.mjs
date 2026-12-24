@@ -205,7 +205,8 @@ export function applyVerify(findings, parsed, read, readBase = read) {
   findings.forEach((f, i) => {
     const v = by.get(i);
     // The check's own files prove nothing.
-    const proof = v?.proof && !/(^|\/)_check\//.test(String(v.proof.path)) && quoted(read, v.proof.path, v.proof.quote) ? { path: String(v.proof.path), quote: str(v.proof.quote, 300) } : null;
+    const at = String(v?.proof?.path ?? "").replaceAll("\\", "/").replace(/^(\.\/)+/, "");
+    const proof = v?.proof && !/(^|\/)_check(\/|$)/i.test(at) && quoted(read, at, v.proof.quote) ? { path: at, quote: str(v.proof.quote, 300) } : null;
     const out = { ...f, ...(proof ? { proof } : {}), why: str(v?.why, 400) };
     if (v?.verdict === "not" && proof) return void dropped.push(out);
     const found = v?.verdict === "real" && proof, risk = v?.risk === true;
@@ -239,7 +240,7 @@ export function canRun(state, cfg) {
 // io.verify(findings) -> {real, unsure, dropped, usd}; io.fix(real) -> {changed, usd} (optional: without it one round).
 export async function runCheck({ cfg, io }) {
   const state = { rounds: 0, usd: 0 }, log = [];
-  const done = (status, why, extra = {}) => ({ status, why, rounds: state.rounds, usd: Math.round(state.usd * 100) / 100, log, ...extra });
+  const done = (status, why, extra = {}) => ({ status, why: state.partial && !why.includes(state.partial) ? `${why} Not a full check: ${state.partial}.` : why, rounds: state.rounds, usd: Math.round(state.usd * 100) / 100, log, ...extra });
   let last = { real: [], unsure: [], dropped: [], extra: [] };
   for (;;) {
     const may = canRun(state, cfg);
@@ -252,6 +253,7 @@ export async function runCheck({ cfg, io }) {
     state.usd += checked.usd ?? 0;
     if (checked.failed) return done(checked.broke ? "limit" : "error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
     // Left-out items collect over the rounds and never decide whether another round runs.
+    if (found.partial) state.partial = found.partial;
     last = { real: checked.real, unsure: checked.unsure, dropped: checked.dropped, extra: mergeFindings([...last.extra, ...(checked.extra ?? [])]) };
     log.push({ round: state.rounds, found: found.findings.length, real: last.real.length, unsure: last.unsure.length });
     // A risk counts however small a reader called it.
@@ -264,7 +266,7 @@ export async function runCheck({ cfg, io }) {
     if (!spent.ok) return done("limit", `Stopped before the PR was clean: ${spent.why}.`, last);
     const fixed = await io.fix(mine);
     state.usd += fixed.usd ?? 0;
-    if (!fixed.changed) return done("findings", "The fix step changed nothing.", last);
+    if (!fixed.changed) return fixed.broke ? done("limit", "Stopped before the PR was clean: the cost limit is reached.", last) : done("findings", "The fix step changed nothing.", last);
   }
 }
 

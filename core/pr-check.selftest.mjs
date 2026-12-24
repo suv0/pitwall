@@ -138,3 +138,9 @@ assert.equal(mergeCards([q("1", "Should the refund wait after seven days 7 pass"
 const once = { check: { head: H, status: "findings", findings: [{ severity: "must", owner: false }], fixTried: true, at } };
 assert.equal((await checkFirst({}, { head: H }, once, d, { io: {}, policy: {}, stamp })).on, "you");
 console.log("review follow-ups ok");
+
+assert.equal(applyVerify([f(1)], { verdicts: [{ id: 0, verdict: "not", proof: { path: "_check\\findings.json", quote: "still undecided" } }] }, () => "still undecided").dropped.length, 0);
+assert.equal(decide({ ...pr, reviews: [{ ...pr.reviews[0], body: "minor: the token is logged" }] }, {}, { ...o, holdPushes: true }).do, "fix");
+const both = mergeCards([q("1", "Should the profile page show the phone number to buyers")], [q("2", "Should the profile page show the phone number to dealers")], { keep: true });
+assert.ok(both.map((c) => c.question).join(" ").includes("to dealers"), "no question disappears");
+console.log("second review follow-ups ok");
