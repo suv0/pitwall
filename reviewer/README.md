@@ -48,6 +48,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `checkouts` | `{ "owner/name": "path" }`, a throwaway clone per repo. Optional. One review per clone at a time. |
 | `post` | `false` (default) writes `review.md` only. `true` posts it as a comment. Only a real `true` counts. |
 | `startReaction` | `false` (default) adds nothing. `true`, together with `post`, puts an eyes reaction from your GitHub account on someone else's PR when its review starts. It never delays a review, and it stays after the review. |
+| `statusComment` | `false` (default) adds nothing. `true`, together with `post`, keeps one comment from your GitHub account on someone else's PR while it is reviewed: reading the code, testing, checking the screens, getting a second opinion, writing the review, then posted or paused. It is edited in place on each tick, never posted twice. The words are fixed in `review-note.mjs`. |
 | `maxParallel` | Reviews at once (default 2). |
 | `dataDir` | State, log, settings and `runs/`. Default `reviewer/data`. A relative path is relative to the config file. `~` is your home folder. |
 | `claudeCommand` | How `claude` is started. A full path works too. |
