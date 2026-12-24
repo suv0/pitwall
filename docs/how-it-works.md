@@ -276,40 +276,32 @@ Optional, and off until the local config file (`config.json`, key `notion`) turn
 
 ## Notion in step
 
-Optional, off by default, and separate from the part above: it needs neither `notion.on` nor an agent. Pitwall compares your Notion requests with your GitHub issues and PRs and prepares the updates: the status, your name, and links to the PRs. It is plain code: HTTP to Notion with a token, and read-only `gh` calls to GitHub.
+Optional, off by default, and separate from the part above: it needs neither `notion.on` nor an agent. Pitwall keeps the requests in your Notion table in step with the GitHub issues assigned to you. It is plain code: HTTP to Notion with a token, and read-only `gh` calls to GitHub.
 
-**What ties a request to GitHub.** An issue or PR link under the request's **Sources** heading, or the request's number (like REQ-12) in one of your issues: in its title, or as the only request number in its text. Never a title that looks alike. A link to a comment, a review or a file does not count.
+**It starts from your issues.** All open issues assigned to you in `repos` and `docRepos`, and those closed since `issuesSince`. Each one goes to the request that already names it: first in the request's **GitHub issues** property, then under its **Sources** heading, then by the request's number (like REQ-12) in the issue's title, or as the only request number in its text. When no request names it, a new request is planned with the issue's title as its topic, your name, and the links.
 
-**Every issue of yours.** All open issues assigned to you in `repos` and `docRepos`, and those closed since `issuesSince`, are matched to their requests. The ones with no request are listed apart, and an issue a page only mentions outside Sources says where.
-
-**Whose a request is.** Decided by evidence, never by the name in Notion: who is assigned to its issues on GitHub (40 points), who opened their PRs (25), who owns the module in your ownership document (20) and who wrote the commits (15). An issue closed as not planned does not count. The points are shared when people share the work, and a kind of evidence that is missing gives none, so less evidence is less sure. The percentage shown is these points, at most 95: a rule of thumb, not a measured chance. Under 30 points, or with less than 10 between the first two, nobody is named and the request is left alone.
-
-When the evidence says a request is yours and Notion names somebody else, or the other way round, it is listed under **Conflicts** with the evidence, what was missing, and the percentage. Pitwall never writes anything on such a request, not even with `ask` off. Change the name in Notion, or the assignee on GitHub, and it goes on from there.
-
-It writes only on requests that are yours by evidence, name an issue or PR assigned to you, and have you alone, or nobody, as assignee. A request with nobody on it that also names a teammate's work is left alone. On your own request, a teammate's issue can hold the status back but never moves it forward.
+**Anything not certain is listed and not written:** two requests name the issue; a page mentions it outside Sources; a request has a close topic (`close`, half the words shared by default); the issue was closed with no PR Pitwall can tie to it; a request page has not been read yet, so nothing new is created. Matching is by links, numbers and words only, never by meaning, so read the planned new requests before the first yes: one could say the same thing as an old request in different words.
 
 **What the status becomes:**
 
-- **In progress**: the builder is working on the issue, its PR is a draft, its PR was closed without merging, or the issue was reopened.
-- **In review**: a PR is open, or merged to the main line.
-- **Done**: every issue is closed and every one of their merged PRs is in the build production runs. Pitwall reads that build's commit from the file you name in `notion.sync.live` and asks GitHub whether the PR's commit is in it. That file says which build production should run; it does not prove the rollout finished. An open document issue also keeps a request from Done, and a request that names only document issues gets no status, since documents are in no build.
-- **No change**: the PR merged into another PR's branch and that branch has not reached the main line yet, nothing was picked up, or GitHub could not be read.
+- **In progress**: the builder is working on the issue, a PR is open, merged only into another PR's branch or closed without merging, or the issue was reopened.
+- **Done**: a PR is merged and no other is open. Merged is enough: it need not be live, and the issue need not be closed.
+- **Planned**: the issue is open and nothing was picked up.
 
-With several issues, the one that is furthest behind decides.
+A request with several issues is Done only when every one is, and while it names a teammate's issue that is still open it stays In progress. A status is never moved back.
 
-**What a person set stays.** Pitwall remembers the last value it wrote or agreed with. When the field holds something else, a person changed it: it stays, and the **Notion in step** card (Builder, Issues) shows both values. **Use GitHub's value** gives the field back to Pitwall, and the change still waits for your yes. A later status somebody set before Pitwall ever wrote is not moved back either.
+**What a person wrote stays.** Pitwall never changes page text, a topic, or any property but the status, the assignee, **GitHub issues** and **PRs**, and it never writes to the Release plan. Links are added after what is there. Your name is put only where there is none; a request that names somebody else is listed under **Conflicts** and left alone. A value you or a teammate changed after Pitwall wrote it stays, and the **Notion in step** card (Builder, Issues) shows both. **Use GitHub's value** gives it back to Pitwall, and the change still waits for your yes.
 
-**Writing.** With `write` off, the card only lists what it would write. With it on, each request is one Needs you card with every old and new value. **Confirm** reads the page and GitHub again and writes only when that gives exactly the same changes. Writes go one at a time, and the same change is never written twice. PR links have no column, so they are one line at the end of the page. **Last writes** has an **Undo** for each, which puts back only what still holds Pitwall's value. **Stop** on the card stops all reading and writing at once, also after a restart. Nothing in the builder or the reviewer waits for any of this. Pitwall writes only the two mapped properties and that one line, and only on rows of the one table you name.
+**Writing.** With `write` off, the card only lists what it would write. With it on, each request is a Needs you card (ten at a time) with every old and new value. **Confirm** reads Notion and GitHub again and writes only when that gives exactly the same changes. Writes go one at a time, and a request is never created twice, also when Notion's answer was lost. **Last writes** has an **Undo** for each: old values go back where Notion still has Pitwall's, and a request Pitwall created goes to Notion's trash if nobody has changed it. **Stop** on the card stops all reading and writing at once, also after a restart. Nothing in the builder or the reviewer waits for any of this.
 
-**Setting it up.** Make an internal connection in Notion with the read, update and insert content capabilities, share the requests page with it, and save its token in a file outside this repository. Without the token the card still lists your issues with their stage, PRs and evidence, and says that their requests are not known. Then, in `config.json` under `notion.sync` (none can be set from the panel):
+**Setting it up.** Somebody allowed to make connections in your Notion workspace makes an internal connection with the read, update and insert content capabilities, shares the requests database with it, and saves its token in a file outside this repository. Then, in `config.json` under `notion.sync` (none can be set from the panel):
 
-- `on` (false), `write` (false), `ask` (true). With `ask` off, repeat updates of a value Pitwall itself wrote go without a card; a first write on a request, and one after an undo, still ask.
-- `tokenFile` (or the environment variable named in `tokenEnv`, `PITWALL_NOTION_TOKEN`), `dataSource` (the requests table, `collection://…`), `owner` (default: `notion.owner`), `repos` (your code repositories).
-- `docRepos` (document repositories) and `issuesSince` (a day like 2026-12-15).
-- `owners`: `file` (the ownership document on this PC), `start` and `end` (the words around its list, written as "login owns Module, Module; login owns Module") and `aliases` (a module label's name to the name in the list). The module comes from labels like "Payment Module". When the list cannot be read, that evidence is missing and the panel says so.
-- `live`: `repo`, `ref`, `path` and `pattern`, a regular expression whose first group is the 40-character commit. Without it nothing becomes Done. `trunk`: the branches that count as merged (default: the repository's default branch).
-- `fields` (`status`, `assignee`, `topic`, `ref`), `values` (`start`, `progress`, `review`, `done`) and `sources` (the heading), when yours differ. `leaveAlone`: pages never to touch.
-- `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over a few passes), `lookbackDays` (120). `maxCalls` (300 GitHub requests a pass; the first look at many issues takes a few passes) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.
+- `on` (false), `write` (false), `ask` (true). With `ask` off, repeat updates of a request Pitwall already set the status on go without a card; new requests, your name, and anything after an undo still ask.
+- `tokenFile` (or the environment variable named in `tokenEnv`, `PITWALL_NOTION_TOKEN`), `dataSource` (the requests table, `collection://…`), `owner` (default: `notion.owner`), `repos` (your code repositories), `docRepos` (document repositories), `issuesSince` (a day like 2026-12-15).
+- `linkNames`: the word each repository gets in a link, as in "[Repo #12]" and "[Repo PR #20]".
+- `fields` (`status`, `assignee`, `topic`, `ref`, `type`, `issues`, `prs`): your table's names. `status` and `assignee` must be properties that can be written. A formula or rollup cannot: if your table shows a status worked out from another table, name the plain status property here, and know that the shown one does not move.
+- `values` (`start`, `planned`, `progress`, `review`, `done`, `bugType`, `newType`, `bugLabels`, `featureLabels`), `sources` (the heading), `leaveAlone` (pages never to touch), `trunk` (the branches that count as merged; default: the default branch).
+- `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over several passes), `lookbackDays` (120), `maxCalls` (300 GitHub requests a pass) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.
 
 ## Updates
 

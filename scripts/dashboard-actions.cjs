@@ -45,14 +45,15 @@ async function check(browser, width) {
   // Notion in step: the values are shown as text, each button sends its own verb, and Undo asks first.
   await page.evaluate(() => {
     const id = "0".repeat(32), row = { id, title: "Save a search <img src=x>", ref: "REQ-7", url: "https://www.notion.so/example/" + id };
-    S.notionSync = { on: true, write: true, ask: true, stopped: null, at: new Date().toISOString(), error: null, unread: 0, live: "", same: 0, plans: [{ ...row, why: "PR 20 is open", lines: ["Status: Untriaged → In review"] }],
-      diffs: [{ ...row, items: [{ field: "Status", has: "Planned", says: "Done", why: "A person changed it." }] }], left: [{ ...row, why: "someone else is on it in Notion" }], log: [{ n: 3, title: row.title, url: row.url, at: new Date().toISOString(), by: "you", state: "written", note: "", lines: ["Status: Planned → Done"], undo: true }] };
+    const some = (...list) => ({ n: list.length, list });
+    S.notionSync = { on: true, write: true, ask: true, stopped: null, at: new Date().toISOString(), error: null, unread: 0, issues: 3, same: 0, plans: some({ ...row, why: "PR 20 is open", lines: ["Status: Untriaged → In progress"] }),
+      diffs: some({ ...row, items: [{ field: "Status", has: "Planned", says: "Done", why: "A person changed it." }] }), conflicts: some(), unsure: some({ ...row, why: "more than one request names it" }), log: [{ n: 3, title: row.title, url: row.url, at: new Date().toISOString(), by: "you", state: "written", note: "", lines: ["Status: Planned → Done"], undo: true }] };
     location.hash = "#builder/issues"; render(); document.querySelectorAll("#nstepRows details").forEach((d) => { d.open = true; });
   });
   const sync = page.locator("#nstepCard");
   await sync.waitFor();
   assert.match(await sync.innerText(), /Notion has Planned, GitHub says Done/);
-  assert.match(await sync.innerText(), /nothing becomes Done/);
+  assert.match(await sync.innerText(), /every write waits for your yes/);
   assert.equal(await sync.locator("img").count(), 0);
   assert.ok(await sync.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   const syncPosts = async (label) => { const n = posts.length; await sync.getByRole("button", { name: label, exact: true }).click(); if (label === "Undo") { assert.equal(posts.length, n); await page.getByRole("button", { name: "Go ahead" }).click(); } await page.waitForTimeout(150); return posts.slice(n).map((p) => [p.verb, ...(p.args ?? [])].filter(Boolean).join(" ")); };

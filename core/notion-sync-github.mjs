@@ -27,21 +27,6 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   const lc = (x) => String(x ?? "").toLowerCase(), isMe = (u) => lc(u?.login) === s.me.github, split = (k) => { const [repo, n] = k.split("#"); return [repo, +n]; };
   const trunk = async (repo) => (s.trunk.length ? s.trunk : [(await get(`repos/${repo}`)).default_branch]);
 
-  // The commit production runs, from the file the local config names; null when it cannot be read.
-  let live;
-  const liveSha = () => (live ??= (async () => {
-    const l = s.live; if (!l.repo || !l.path || !l.pattern) return null;
-    try {
-      const f = await get(`repos/${l.repo}/contents/${l.path}${l.ref ? `?ref=${encodeURIComponent(l.ref)}` : ""}`);
-      const m = new RegExp(l.pattern, "m").exec(Buffer.from(f.content, "base64").toString("utf8"));
-      return /^[0-9a-f]{40}$/.test(m?.[1] ?? "") ? m[1] : null;
-    } catch { return null; }
-  })());
-  const inLive = async (repo, sha) => {
-    const l = await liveSha(), k = `${sha}...${l}`; if (!l || !sha) return null;
-    if (cache && k in cache.compare) return cache.compare[k]; // two commits never change
-    try { const r = ["ahead", "identical"].includes((await get(`repos/${repo}/compare/${k}?per_page=1`)).status); if (cache) cache.compare[k] = r; return r; } catch { return null; }
-  };
   // The commit that brought a merged PR to the trunk, or null while it only sits in another PR's branch.
   async function landing(repo, p, depth = 0) {
     if ((await trunk(repo)).includes(p.base.ref)) return p.merge_commit_sha;
@@ -57,12 +42,11 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     if (p.merged_at) { out.at = await landing(repo, p); out.parked = !out.at; }
     return out;
   }
-  const lived = async (p, repo) => (p.state === "merged" ? { ...p, live: p.at ? (s.repos.includes(repo) ? await inLive(repo, p.at) : false) : false } : p);
   async function issue(repo, n) {
     const k = `${repo}#${n}`, kept = cache?.issues[k];
     let i = kept && Date.now() - kept.read < OLD ? kept : null;
     if (!i) { i = await readIssue(repo, n); if (i && cache) cache.issues[k] = { ...i, read: Date.now() }; }
-    return i && { ...i, working: working(repo, n), prs: await Promise.all(i.prs.map((p) => lived(p, p.key.split("#")[0]))) };
+    return i && { ...i, working: working(repo, n) };
   }
   async function readIssue(repo, n) {
     const i = await get(`repos/${repo}/issues/${n}`); if (i.pull_request) return null;
@@ -74,20 +58,14 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     }
     const back = t.filter((e) => e.event === "reopened").map((e) => e.created_at).sort().pop() ?? null, who = i.assignees ?? [];
     return { key: `${repo}#${n}`, kind: "issue", updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
-      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, doc: s.docRepos.includes(repo), prs: await Promise.all([...prs].map((k) => pr(...split(k)))) };
+      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), doc: s.docRepos.includes(repo), prs: await Promise.all([...prs].map((k) => pr(...split(k)))) };
   }
-  // refs: what the request names ([{ key, kind }]). Gives its code items, and the open issues it names elsewhere.
-  async function gather(refs) {
-    const items = [], sides = [], direct = [];
-    for (const r of refs) {
-      const [repo, n] = split(r.key);
-      if (!ALL.includes(repo)) { if (r.kind === "issue") { const x = await get(`repos/${repo}/issues/${n}`); if (x.state === "open" && !x.pull_request) sides.push(r.key); } continue; }
-      const i = r.kind === "issue" ? await issue(repo, n) : null;
-      if (i) items.push(i); else if (s.repos.includes(repo)) direct.push(await lived(await pr(repo, n), repo));
-    }
-    const known = new Set(items.flatMap((i) => i.prs.map((p) => p.key))); // a named PR of a named issue counts once
-    for (const p of direct) if (!known.has(p.key)) items.push({ key: p.key, kind: "pr", state: p.state === "open" ? "open" : "closed", mine: p.mine, assigned: true, assignees: [], labels: [], prs: [p] });
-    return { items, sides };
+  // Is this issue, of anybody's, still open? Kept with the other facts for a day.
+  async function isOpen(k) {
+    const kept = cache?.open?.[k]; if (kept && Date.now() - kept.read < OLD) return kept.open;
+    const [repo, n] = split(k), x = await get(`repos/${repo}/issues/${n}`), open = x.state === "open" && !x.pull_request;
+    if (cache) (cache.open ??= {})[k] = { open, read: Date.now() };
+    return open;
   }
   // Every issue of the owner's: all the open ones, and the ones closed since that day. One repository that cannot be read
   // does not hide the others: it is named in `failed`.
@@ -117,5 +95,5 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   }
   // What is left of GitHub's hourly limit; asking costs nothing. null when GitHub does not say.
   const left = async () => { try { return JSON.parse(await gh(getArgs("rate_limit"))).resources.core.remaining; } catch { return null; } };
-  return { gather, mine, changed, liveSha, left };
+  return { issue: (k) => issue(...split(k)), isOpen, mine, changed, left };
 }

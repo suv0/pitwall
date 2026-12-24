@@ -44,10 +44,9 @@
       "tokenFile": "C:/Users/you/.secrets/notion-token.txt",
       "dataSource": "collection://<requests data source id>",
       "docRepos": [],
+      "linkNames": { "your-org/your-repo": "Repo" },
       "issuesSince": "",
-      "owners": { "file": "", "start": "", "end": "", "aliases": {} },
-      "live": { "repo": "your-org/your-deploy-repo", "ref": "production", "path": "production/images.yaml", "pattern": "^buildVersion: \"([0-9a-f]{40})\"" },
-      "fields": { "status": "Status", "assignee": "Assignee" },
+      "fields": { "status": "Status", "assignee": "Assignee", "issues": "GitHub issues", "prs": "PRs" },
       "everyMin": 15
     }
   },

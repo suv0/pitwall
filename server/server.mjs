@@ -109,7 +109,7 @@ const demo = DEMO ? await import("./demo.mjs") : null;
 const notionQueue = makeQueue(); // every write to Notion, from either part, one at a time
 const notion = makeNotion({ queue: notionQueue, cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
 // Notion kept in step with GitHub (server/notion-sync.mjs): plain HTTP, off unless config.json "notion.sync" turns it on.
-const notionSync = makeNotionSync({ queue: notionQueue, cfg: DEMO ? syncConfig({ fields: { status: "Status", assignee: "Assignee" } }) : CFG, dataDir: DATA, demo: DEMO ? demoSync({ status: "Status", assignee: "Assignee" }) : null, getState: () => cache.data, log: (m) => console.log(m) });
+const notionSync = makeNotionSync({ queue: notionQueue, cfg: DEMO ? syncConfig() : CFG, dataDir: DATA, demo: DEMO ? demoSync() : null, getState: () => cache.data, log: (m) => console.log(m) });
 const syncNotion = () => notionSync.refresh().then(() => refresh(true)).catch((e) => console.log(`notion sync: ${e.message}`));
 const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});

@@ -94,7 +94,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | The Notion row linked to an issue (title, status, release, the tag the release rule would set) | A small chip right after that issue's link, wherever an issue is listed: Issues, Build queue, Next in line, picks, Recent jobs, Analysis, Priorities, Needs you cards that link an issue, and Your PRs (the chip of the issue the PR names) | none: the chip is the fact |
 | Notion work of yours with no GitHub issue yet | Builder, Issues, "Only in Notion" | Overview: one line under Your open PRs ("Notion: 31 issues linked, 2 only in Notion, next release ...") |
 | A write Pitwall would make to Notion | Overview, Needs you: one card per write with its exact words, Confirm and Skip | Overview Notion line: "N writes to confirm" |
-| A request whose status, assignee or PR links differ from GitHub | Builder, Issues, "Notion in step" (planned, different, last writes, left alone) | Overview, Needs you: one card per request, only when writing is on |
+| A Notion request to create or update from your issues | Builder, Issues, "Notion in step" (planned, different, conflicts, not certain, last writes) | Overview, Needs you: one card per request, only when writing is on |
 | Background desktop checks (Windows x64 only) | Setup, its own card after Check coding agents: Verified, or the copyable local setup command; once verified, the verified check names and the copyable setup and disable commands. Never a button that runs a check | none |
 
 ## Principles, and what each one decided
@@ -267,7 +267,8 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 
 ## Notion in step (23 Dec 2026)
 
-- **One card on the Issues tab**, after Only in Notion. Its note says when it last checked and whether writing is off. Folds, each only when it has rows: what it would write, what differs because a person set it, conflicts about whose a request is (evidence, what is missing, percent sure; no button, because only a person settles it), your issues with no request, last writes, and what it left alone. The differences and the conflicts start open.
+- **One card on the Issues tab**, after Only in Notion. Its note says when it last checked and whether writing is off. Folds, each only when it has rows: what it would write, what differs because a person set it, requests that name somebody else (no button, because only a person settles it), what is not certain, and last writes. The differences and the conflicts start open. A long fold shows the first 200 and says how many there are.
+- **Needs you** holds ten requests at a time.
 - **Old value → new value** on every line, in the table's own column names, on the plan, the Needs you card and the log.
 - **Buttons.** Stop or Start on the card; Use GitHub's value on a difference; Undo on a write, with a confirm. Turning the sync or its writes on is only in the local config file.
 - **Phone**: the same rows; the buttons go under their lines.

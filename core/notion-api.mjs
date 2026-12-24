@@ -1,10 +1,11 @@
-// Plain HTTP to Notion for the sync (23 Dec 2026): no agent, no connector, no package. It can read the requests table, a
-// page and a page's text; set the two mapped properties on a request; add Pitwall's one line to a page; and take that
-// line off again. Any other table, property or person is refused here, before a request leaves the PC.
-// The token comes from a file or an environment variable named in the local config; it is never logged or shown.
+// Plain HTTP to Notion for the sync: no agent, no connector, no package. It can read the requests table and a page's
+// text; create a request in that table; set the status, assignee and two link properties on one; and trash a request it
+// made itself, on Undo. It never writes page text, and any other table, property or person is refused here, before a
+// request leaves the PC. The token comes from a file or an environment variable named in the local config; never logged.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { pageId, ids } from "./notion.mjs";
+import { keysOf } from "./notion-sync.mjs";
 
 export const VERSION = "2025-09-03", HOST = "https://api.notion.com/v1/";
 export function readToken(s, env = process.env, read = (f) => readFileSync(f, "utf8")) {
@@ -39,9 +40,12 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
   const id = (x) => { const p = pageId(x); if (!p) throw new Error("not a Notion id"); return p; };
   const row = (p) => {
     const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
+    const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));
     return { id: pageId(p.id), url: p.url ?? "", gone: !!(p.in_trash ?? p.archived), table: pageId(p.parent?.data_source_id), edited: p.last_edited_time ?? "",
       title: plain(v[F.topic]?.title).trim(), n: u?.number ?? null, prefix: u?.prefix ?? "", ref: u?.number ? `${u.prefix ? u.prefix + "-" : ""}${u.number}` : "",
-      typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people", status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", ") };
+      typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
+      status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
+      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs) };
   };
   const block = (b) => {
     const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? [])];
@@ -66,33 +70,41 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
   }
   const page = async (pid) => row(await call("GET", `pages/${id(pid)}`));
 
-  // Every write is for a row of the requests table that was read a moment ago, with writing on in the local config.
-  const guard = (r) => {
-    if (!s.on || !s.write) throw new Error("Writing to Notion is off in the local config.");
-    if (!r?.id || r.gone || !s.dataSource || r.table !== s.dataSource) throw new Error("This page is not a row of the requests table.");
-  };
-  async function setProps(r, { status, assignees }) {
-    guard(r); const properties = {};
-    if (status !== undefined) properties[s.fields.status] = { status: status ? { name: status } : null };
+  // Every write is for the requests table, with writing on in the local config.
+  const on = () => { if (!s.on || !s.write) throw new Error("Writing to Notion is off in the local config."); };
+  const guard = (r) => { on(); if (!r?.id || r.gone || !s.dataSource || r.table !== s.dataSource) throw new Error("This page is not a row of the requests table."); };
+  const props = ({ status, assignees, issues, prs }) => {
+    const out = {}, F = s.fields;
+    if (status !== undefined) out[F.status] = { status: status ? { name: status } : null };
     if (assignees !== undefined) {
       if (assignees.some((a) => a !== s.me.notion)) throw new Error("Pitwall sets nobody's name but yours.");
-      properties[s.fields.assignee] = { people: assignees.map((a) => ({ object: "user", id: a })) };
+      out[F.assignee] = { people: assignees.map((a) => ({ object: "user", id: a })) };
     }
-    return row(await call("PATCH", `pages/${r.id}`, { properties }));
+    if (issues !== undefined) out[F.issues] = { rich_text: issues };
+    if (prs !== undefined) out[F.prs] = { rich_text: prs };
+    return out;
+  };
+  async function setProps(r, values) { guard(r); return row(await call("PATCH", `pages/${r.id}`, { properties: props(values) })); }
+  async function create({ topic, type, status, assignees, issues, prs }) {
+    on(); if (!s.dataSource) throw new Error("No requests table is set.");
+    const properties = { ...props({ status, assignees, issues, prs }), [s.fields.topic]: { title: [{ type: "text", text: { content: topic.slice(0, 2000) } }] }, [s.fields.type]: { select: { name: type } } };
+    return row(await call("POST", "pages", { parent: { type: "data_source_id", data_source_id: s.dataSource }, properties }));
   }
-  // prs: [{ name, url }]. Gives the new line's block id, which the undo log keeps.
-  async function addLine(r, mark, prs) {
-    guard(r); const t = (content, url) => ({ type: "text", text: { content, ...(url ? { link: { url } } : {}) } });
-    const rich_text = [t(mark + " "), ...prs.flatMap((p, i) => [...(i ? [t(", ")] : []), t(p.name, p.url)])];
-    const j = await call("PATCH", `blocks/${r.id}/children`, { children: [{ type: "paragraph", paragraph: { rich_text } }] });
-    return pageId(j.results?.[0]?.id);
+  async function trash(r) { guard(r); return row(await call("PATCH", `pages/${r.id}`, { in_trash: true })); }
+  return { rows, page, blocks, setProps, create, trash };
+}
+
+// A link property's text with more links after it. What is there stays as it is, item by item; null when the text holds
+// something that cannot be sent back unchanged, or would grow past Notion's 100 items.
+export function appendLinks(rich, add) {
+  const kept = [];
+  for (const x of rich ?? []) {
+    const notes = x.annotations ? { annotations: x.annotations } : {};
+    if (x.type === "text") kept.push({ type: "text", text: { content: x.text?.content ?? x.plain_text ?? "", ...(x.text?.link ? { link: x.text.link } : {}) }, ...notes });
+    else if (x.type === "equation") kept.push({ type: "equation", equation: x.equation, ...notes });
+    else if (x.type === "mention" && ["user", "page", "database", "date"].includes(x.mention?.type)) kept.push({ type: "mention", mention: { type: x.mention.type, [x.mention.type]: x.mention[x.mention.type] }, ...notes });
+    else return null;
   }
-  // Takes back only a line that is on this page and is still, word for word, the one Pitwall added.
-  async function dropLine(r, blockId, words) {
-    guard(r); const b = (await blocks(r.id)).find((x) => x.id === blockId || (!blockId && x.text === words));
-    if (!b) return "gone";
-    if (b.text !== words) return "changed";
-    await call("DELETE", `blocks/${b.id}`); return "removed";
-  }
-  return { rows, page, blocks, setProps, addLine, dropLine };
+  for (const l of add) { if (kept.length) kept.push({ type: "text", text: { content: " \u00b7 " } }); kept.push({ type: "text", text: { content: l.name, link: { url: l.url } } }); }
+  return kept.length > 100 ? null : kept;
 }
