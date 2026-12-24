@@ -300,7 +300,8 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   if(c.status==="clean"){delete s.checkRounds;return d}
   // Never passed, and never held for good: after the last try the reviewers are asked, and it says the PR was not checked.
   if(unchecked(c)){
-    if(c.final||(c.tries??1)>=max0)return {...d,why:d.why+" (not checked before review: "+c.why+")",unchecked:true,note:{key:ck+":unchecked",why:"Reviewers are asked WITHOUT the check before review, because it did not finish: "+c.why}};
+    // A cost or round limit would only be reached again, so it is not tried twice.
+    if(c.final||c.status==="limit"||(c.tries??1)>=max0)return {...d,why:d.why+" (not checked before review: "+c.why+")",unchecked:true,note:{key:ck+":unchecked",why:"Reviewers are asked WITHOUT the check before review, because it did not finish: "+c.why}};
     return wait("Not checked yet, tried again in an hour: "+c.why,"time");
   }
   const counts=f=>f.severity==="must"||f.risk,fixable=c.findings.filter(f=>!f.owner&&counts(f)),used=s.checkRounds??0,max=policy.checkRounds??3;
@@ -308,11 +309,13 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   const note=yours.length?{key:ck+":yours",why:"The check before review left "+yours.length+" point"+(yours.length>1?"s":"")+" for you to decide: "+yours.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)}:undefined;
   const business=(policy.askFirst??[]).some(a=>[pr.title,...(pr.labels??[])].some(t=>String(t??"").toLowerCase().includes(a.toLowerCase())));
   // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
-  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&!JOB_MARK.test(x.body??""));
+  // Only words you wrote count: a job's reply, a posted pick or an empty review around a thread reply does not.
+  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[]),...(pr.threads??[]).flatMap(t=>t.comments??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&String(x.body??"").trim()&&!JOB_MARK.test(x.body)&&!MARKED.test(x.body));
   if(c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
   if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
     return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false,note};
-  return {...wait("Not asked for review yet: "+(used>=max?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check left points open")+". Write on the PR to ask anyway","you"),note};
+  const open=c.findings.filter(counts),stuck=note??{key:ck+":open",why:"Reviewers wait: the check before review left "+open.length+" point"+(open.length===1?"":"s")+" open. Write on the PR to ask them anyway. "+open.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)};
+  return {...wait("Not asked for review yet: "+(used>=max?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check left points open")+". Write on the PR to ask anyway","you"),note:stuck};
 }
 // Ends a fix job that is over. result: what it wrote, or null when it died.
 export function finish(state,result,now=Date.now(),{cards=false,keep=false}={}){

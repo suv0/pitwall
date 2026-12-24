@@ -204,15 +204,34 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
 // number. The same key means the same content was already checked.
 export function patchKey(patch) {
   const out = [];
-  for (const [path, f] of [...diffLines(patch)].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const own = (lines) => lines.map((l) => l.text.replace(/\r$/, "")).filter((t) => !/^\*\*Version:\*\*/.test(t))
-      .map((t) => /(^|\/)INDEX\.md$/.test(path) || t.startsWith("**Status:**") ? t.replace(/\d+\.\d+/g, "N") : t);
-    const added = own(f.added), removed = own(f.removed);
-    // A line that only changed its number is no change.
-    for (let i = added.length - 1; i >= 0; i--) { const at = removed.indexOf(added[i]); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
-    if (added.length || removed.length) out.push([path, added, removed]);
+  let index = "";
+  let path = "", before = "", run = null;
+  const own = (t) => /(^|\/)INDEX\.md$/.test(path) || t.startsWith("**Status:**") ? t.replace(/\d+\.\d+/g, "N") : t;
+  const close = () => {
+    if (!run) return;
+    const { added, removed } = run;
+    // Within one block, a line that differs from the old one only by its number is no change.
+    for (let i = added.length - 1; i >= 0; i--) { const at = removed.findIndex((r) => r.same === added[i].same && r.raw !== added[i].raw); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
+    if (added.length || removed.length) out.push([path, run.before, added.map((l) => l.same), removed.map((l) => l.same)]);
+    run = null;
+  };
+  let body = false;
+  for (const line of String(patch ?? "").split("\n").map((l) => l.replace(/\r$/, ""))) {
+    if (line.startsWith("diff --git ")) { close(); path = line.split(" b/").at(-1).trim(); before = ""; body = false; continue; }
+    // A binary file shows no lines: its blob ids are its content.
+    if (!body && line.startsWith("Binary files ")) { out.push([path, "binary", index]); continue; }
+    if (!body && line.startsWith("index ")) { index = line; continue; }
+    if (line.startsWith("@@")) { close(); body = true; before = ""; continue; }
+    if (!body) continue;
+    if (line[0] === "+" || line[0] === "-") {
+      const raw = line.slice(1);
+      if (/^\*\*Version:\*\*/.test(raw)) continue;
+      run ??= { before, added: [], removed: [] };
+      run[line[0] === "+" ? "added" : "removed"].push({ raw, same: own(raw) });
+    } else if (line[0] === " ") { close(); before = own(line.slice(1)).trim(); }
   }
-  return createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 24);
+  close();
+  return createHash("sha256").update(JSON.stringify(out.sort((a, b) => a[0].localeCompare(b[0])))).digest("hex").slice(0, 24);
 }
 
 // The second read's answers, by index. Real findings only; a finding it did not answer is kept as unsure.
