@@ -20,7 +20,8 @@ import { appendLog, gh, ghJson, hasFlag, killTree, loadConfig, now, paths, pidUp
 import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, modelFor, MAX_RETRIES, parseRun, publishReview, reviewMode, splitVerdict, holdVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, matcher, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
-import { furthest, syncNotes } from "./review-note.mjs";
+import { compose, slim, syncNotes } from "./review-note.mjs";
+import { reviewSteps } from "../server/review-steps.mjs";
 import { readCodexWeek } from "./codexmeter.mjs";
 import { spentThisWeek, startMap } from "./prmap.mjs";
 import { routeNow, pacingState } from "../core/route.mjs"; // used only when the config has "router": true
@@ -420,7 +421,7 @@ if (!PLAN && cfg.post && cfg.statusComment && !activeLimit()) {
     state.notes ??= {};
     await syncNotes({
       store: state.notes, me: gh(["api", "user", "--jq", ".login"]).trim(), save, log,
-      live: state.jobs.map((j) => ({ repo: j.repo, number: j.number, head: j.head, author: j.author, run: j.startedAt, step: furthest(tailText(join(j.runDir, "run.log"), 400_000).split("\n")) })),
+      live: state.jobs.map((j) => ({ repo: j.repo, number: j.number, head: j.head, author: j.author, run: j.startedAt, text: () => compose(reviewSteps(readText(join(j.runDir, "run.log")).split("\n").map(slim).filter(Boolean), { live: true }).steps) })),
       posted: (n) => { const st = state.prs[prKey(n.repo, n.number)]; return st?.lastHead === n.head && st?.lastReview?.posted === true; },
     });
   } catch (e) { log(`review comments: ${oneLine(e.message)}`); }

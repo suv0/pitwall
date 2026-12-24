@@ -9,7 +9,8 @@ import { backoffMin, codexDecision, composeReview, eligibility, holdVerdict, map
 import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
 import { looking } from "./looking.mjs";
-import { CLOSED, furthest, isNote, MARK as NOTE_MARK, PAUSED, stepOf, STEPS, syncNotes } from "./review-note.mjs";
+import { CLOSED, compose, isNote, MARK as NOTE_MARK, OPENING, PAUSED, slim, syncNotes, WORDS } from "./review-note.mjs";
+import { LABELS, reviewSteps } from "../server/review-steps.mjs";
 import { parseCodexWeek } from "./codexmeter.mjs";
 import { mapPrompt, spentThisWeek } from "./prmap.mjs";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
@@ -409,21 +410,35 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   check("the reaction is off until it is a real true", DEFAULTS.startReaction === false, DEFAULTS.startReaction);
 }
 { // the one comment that says where a review is
-  const use = (name, input = {}) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name, input }] } });
-  const sh = (command) => use("Bash", { command });
-  check("each step of a run log maps to its fixed words", [use("Read"), sh("pnpm --filter x test a.spec.ts"), use("mcp__pencil__execute"), use("Agent"), sh("node post.mjs 7")].map(stepOf).join() === "0,1,2,3,4" && stepOf("noise") === -1 && stepOf(sh("git grep test")) === 0, null);
-  check("the furthest step counts", furthest([use("Read"), use("Agent"), use("Read")]) === 3 && furthest([]) === -1, null);
-  check("no dash and no log text in the words", [...STEPS, PAUSED, CLOSED].every((s) => !/[\u2013\u2014`/\\]/.test(s)), null);
+  let clock = Date.parse("2027-01-04T10:00:00Z"), id = 0;
+  const log = [], ts = () => new Date(clock).toISOString();
+  const use = (name, input, min, text) => {
+    log.push(JSON.stringify({ type: "assistant", timestamp: ts(), message: { content: [...(text ? [{ type: "text", text }] : []), { type: "tool_use", id: `t${++id}`, name, input }] } }));
+    if (min === null) return;
+    clock += min * 60_000;
+    log.push(JSON.stringify({ type: "user", timestamp: ts(), message: { content: [{ type: "tool_result", tool_use_id: `t${id}`, content: "secret output" }] } }));
+  };
+  const words = () => compose(reviewSteps(log.map(slim).filter(Boolean), { live: true, now: clock }).steps);
+  check("no step yet, no words", words() === "", words());
+  use("Bash", { command: "gh pr view 7" }, 1);
+  use("Read", { file_path: "/x/docs/design.md" }, 3, "step: private words of the model");
+  use("Bash", { command: "pnpm vitest run a.spec.ts" }, null);
+  check("the comment lists the log's steps with their times and the running one", words() === `${OPENING}\n\n- ${WORDS.pr[0]} (1 min)\n- ${WORDS.docs[0]} (3 min)\n- Now: running the tests and the typecheck`, words());
+  check("none of the log's own text is in it", !/private|secret|vitest|gh pr|design\.md/.test(words()), words());
+  check("between two tools the last step is the current one", compose([{ key: "pr", state: "done", sec: 60, lastSec: 0 }, { key: "reading", state: "done", sec: 20, lastSec: 90 }]).endsWith("- Now: going through the code"), null);
+  check("every step of the Review log has its words, a free step has none", Object.keys(LABELS).filter((k) => k !== "start").every((k) => WORDS[k]?.length === 2) && compose([{ key: "m:private", state: "running" }]) === "", null);
+  check("no dash and no code in the words", [OPENING, PAUSED, CLOSED, ...Object.values(WORDS).flat()].every((s) => !/[\u2013\u2014`/\\]/.test(s)), null);
+  const STEPS = ["one", "two", "three", "four"];
   let t = 1_000_000, calls = [], state = "open", fail = null, there = "", isPosted = false, next = 55, onGitHub = null;
   const gh = async (a) => { calls.push(a); if (fail) throw Object.assign(new Error("x"), { stderr: fail }); return a.includes("--paginate") ? there : a.includes("POST") ? String(next++) : a.includes(".state") ? state : a.some((x) => x.startsWith(".user.login")) ? onGitHub ?? `Me\nwords\n\n${NOTE_MARK}` : ""; };
   const run = (store, live) => syncNotes({ store, live, me: "Me", posted: () => isPosted, gh, now: () => t });
   const writes = () => calls.filter((a) => a.includes("POST") || a.includes("PATCH")).map((a) => `${a[2]} ${a[a.indexOf("-f") + 1].slice(5).split("\n")[0]}`);
-  const r = (step, more = {}) => ({ repo: "o/r", number: 7, head: "h1", author: "mate", run: "a", step, ...more });
+  const r = (step, more = {}) => ({ repo: "o/r", number: 7, head: "h1", author: "mate", run: "a", text: () => STEPS[step] ?? "", ...more });
   const s = {};
   await run(s, [r(-1)]);
   check("nothing is posted before the first real step", calls.length === 0, calls);
-  await run(s, [r(0)]); t += 50_000; await run(s, [r(1)]); t += 10_000; await run(s, [r(3)]); t += 50_000; await run(s, [r(0)]);
-  check("one post, then edits, forward only and not too often", writes().join("|") === [`POST ${STEPS[0]}`, `PATCH ${STEPS[1]}`, `PATCH ${STEPS[3]}`].join("|"), writes());
+  await run(s, [r(0)]); t += 61_000; await run(s, [r(1)]); t += 10_000; await run(s, [r(2)]); t += 51_000; await run(s, [r(3)]); t += 61_000; await run(s, [r(3)]);
+  check("one post, then edits, not too often and only when the words change", writes().join("|") === [`POST ${STEPS[0]}`, `PATCH ${STEPS[1]}`, `PATCH ${STEPS[3]}`].join("|"), writes());
   t += 60_000; await run(s, []);
   check("a review that just ended gets a moment first", s["o/r#7"].text === STEPS[3], s);
   t += 60_000; await run(s, []);
@@ -437,7 +452,7 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   onGitHub = null; await run(s, []);
   check("once the review is posted its comment is deleted, by its own id", gone().join() === "repos/o/r/issues/comments/55" && !s["o/r#7"], [gone(), s]);
   isPosted = false; calls = []; t += 100_000;
-  await run(s, [r(0, { run: "c2", head: "h3" })]); t += 50_000; await run(s, [r(1, { run: "c2", head: "h3" })]);
+  await run(s, [r(0, { run: "c2", head: "h3" })]); t += 61_000; await run(s, [r(1, { run: "c2", head: "h3" })]);
   check("the second round posts a new comment and edits that one", writes().join("|") === `POST ${STEPS[0]}|PATCH ${STEPS[1]}` && s["o/r#7"].id === 56, writes());
   isPosted = true; calls = []; t += 50_000; await run(s, [r(0, { run: "d", head: "h4" })]);
   check("a round that starts at once still removes the last comment first", gone().join() === "repos/o/r/issues/comments/56" && writes().join() === `POST ${STEPS[0]}` && s["o/r#7"].id === 57, [gone(), writes()]);
