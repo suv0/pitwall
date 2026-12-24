@@ -149,4 +149,6 @@ console.log("second review follow-ups ok");
 const doc = (name, v, at, body) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,3 @@\n-**Version:** 1.1\n+**Version:** ${v}\n-**Status:** At 1.1, first.\n+**Status:** At 1.1, first. At ${at}, the fee line.\n ${body}\n+A fee of 2.5 percent.\n`;
 assert.equal(patchKey(doc("a.md", "1.2", "1.2", "x")), patchKey(doc("a.md", "1.7", "1.7", "x")));
 assert.notEqual(patchKey(doc("a.md", "1.2", "1.2", "x")), patchKey(doc("a.md", "1.2", "1.2", "x").replace("2.5", "3.5")), "a changed figure in the text is new content");
+const index = (note) => doc("INDEX.md", "2.9", "2.9", "x").replace("first.", note);
+assert.equal(patchKey(index("first.")), patchKey(index("first. Somebody else's note.")), "a base merge in the index buys no second check");
 console.log("content key ok");

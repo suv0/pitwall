@@ -213,6 +213,8 @@ export function patchKey(patch) {
     const { added, removed } = run;
     // Within one block, a line that differs from the old one only by its number is no change.
     for (let i = added.length - 1; i >= 0; i--) { const at = removed.findIndex((r) => r.same === added[i].same && r.raw !== added[i].raw); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
+    // An index file gathers everyone's notes and rows, so a base merge rewrites its lines: it is not part of the key.
+    if (/(^|\/)INDEX\.md$/.test(path)) { run = null; return; }
     if (added.length || removed.length) out.push([path, head, run.before, after, added.map((l) => l.same), removed.map((l) => l.same)]);
     run = null;
   };
