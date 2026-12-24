@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { settings, ghRef, pageRefs, requestRefs, prNames, isPart, stageOf, statusOf, planSync, topicOf, DEFAULTS } from "./notion-sync.mjs";
 import { notionApi, readToken, appendLinks } from "./notion-api.mjs";
+import { githubFacts } from "./notion-sync-github.mjs";
 import { makeNotionSync, makeQueue, FILE } from "../server/notion-sync.mjs";
 import { fakeNotion, fakeGitHub, syncConfig, issueUrl, prUrl, pid, ME, MATE, REPO, DOCS, TABLE } from "../server/notion-sync-demo.mjs";
 
@@ -252,4 +253,13 @@ test("a link property Pitwall cannot keep does not block the rest", async () => 
   await w.P.refresh();
   const item = w.P.store().items.find((x) => x.id === pid(1));
   assert.ok(item.changes.some((c) => c.field === "status")); assert.ok(!item.changes.some((c) => c.field === "issues"));
+});
+
+test("a documents part stays a documents PR, and a held word stops a new request", async () => {
+  const G = fakeGitHub({ issues: [{ n: 11, title: "Save a search", state: "closed" }], prs: [{ n: 5, issue: 11, repo: DOCS, title: "Part 1 (" + REPO + "#11)", merged: T1 }] });
+  G.gh = ((inner) => async (args) => (String(args.at(-1)).startsWith(`repos/${REPO}/issues/11/timeline`) ? JSON.stringify([{ event: "cross-referenced", source: { issue: { pull_request: {}, html_url: prUrl(5, DOCS), title: `Part 1 (${REPO}#11)` } } }]) : inner(args)))(G.gh);
+  const i = await githubFacts(S, G.gh).issue(`${REPO}#11`);
+  assert.equal(i.prs.length, 1); assert.equal(stageOf(i).stage, "unknown");
+  const [e] = planSync({ issues: [issue(1, { title: "The Secret Walk step 2" })], rows: [] }, settings(syncConfig({ holdTitles: ["secret walk"] })));
+  assert.equal(e.kind, "unsure"); assert.deepEqual(e.changes, []);
 });

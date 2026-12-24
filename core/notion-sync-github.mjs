@@ -57,7 +57,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     }
     const back = t.filter((e) => e.event === "reopened").map((e) => e.created_at).sort().pop() ?? null, who = i.assignees ?? [];
     return { key: `${repo}#${n}`, kind: "issue", updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
-      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), doc: s.docRepos.includes(repo), prs: (await Promise.all([...prs].map((k) => pr(...split(k))))).map((p) => (!s.docRepos.includes(repo) && s.docRepos.includes(p.key.split("#")[0]) ? { ...p, side: true } : p)) };
+      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), doc: s.docRepos.includes(repo), prs: (await Promise.all([...prs].map((k) => pr(...split(k))))).map((p) => (!s.docRepos.includes(repo) && s.docRepos.includes(p.key.split("#")[0]) ? { ...p, side: true, part: false } : p)) };
   }
   // Is this issue, of anybody's, still open? Kept with the other facts for a day.
   async function isOpen(k) {

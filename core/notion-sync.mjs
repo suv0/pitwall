@@ -25,6 +25,7 @@ export const DEFAULTS = {
   fields: { status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
   values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
   leaveAlone: [],
+  holdTitles: [], // words: an issue with one in its title never gets a new request, since its title would become the topic
 };
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const list = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
@@ -43,7 +44,7 @@ export function settings(cfg) {
     me: { notion: ids(String(own.notionUser ?? ""))[0] ?? "", github: lc(own.github) },
     repos: list(o.repos ?? n.repos).map(lc), docRepos: list(o.docRepos).map(lc), issuesSince: /^\d{4}-\d\d-\d\d$/.test(o.issuesSince) ? o.issuesSince : "",
     linkNames: Object.fromEntries(Object.entries(obj(o.linkNames)).map(([k, x]) => [lc(k), String(x).replace(/[[\]]/g, "")])), trunk: list(o.trunk),
-    sources: str(o.sources, d.sources), leaveAlone: list(o.leaveAlone ?? n.leaveAlone).map(pageId).filter(Boolean),
+    sources: str(o.sources, d.sources), holdTitles: list(o.holdTitles).map(lc), leaveAlone: list(o.leaveAlone ?? n.leaveAlone).map(pageId).filter(Boolean),
     fields: Object.fromEntries(Object.entries(d.fields).map(([k, x]) => [k, str(f[k], x)])),
     values: Object.fromEntries(Object.entries(d.values).map(([k, x]) => [k, Array.isArray(x) ? (list(v[k]).length ? list(v[k]) : x) : str(v[k], x)])),
   };
@@ -149,7 +150,8 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
     const mention = rows.filter((r) => r.page?.all.includes(i.key)), close = rows.filter((r) => similar(r.title, topicOf(i.title)) >= s.close);
     const st = statusOf([i], [], s.values);
     const create = { topic: topicOf(i.title), type: typeOf(i, s), status: st.want, assignee: me, issues: links(s, [i]), prs: links(s, prsOf([i]), true) };
-    if (made !== undefined) side("unsure", i, made ? "Pitwall made a request for it, and that request no longer names it" : "a request may already have been made for it; the answer was lost");
+    if (s.holdTitles.some((w) => lc(i.title).includes(w))) side("unsure", i, "its title has a word you hold back");
+    else if (made !== undefined) side("unsure", i, made ? "Pitwall made a request for it, and that request no longer names it" : "a request may already have been made for it; the answer was lost");
     else if (mention.length) side("unsure", i, `${several(mention)} mentions it outside ${s.sources}, so it may belong there`);
     else if (close.length) side("unsure", i, `${several(close.slice(0, 3))} has a close topic, so it may be the same thing`);
     else if (unread) side("unsure", i, "not every request page has been read yet", { waiting: true });
