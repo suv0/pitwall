@@ -167,6 +167,9 @@ export function findingsOf(parsed) {
   }));
 }
 
+// The model's family, so "opus" and a full model id of the same family count as one.
+export const family = (m) => String(m ?? "").toLowerCase().match(/opus|sonnet|fable|haiku|astra|codex|gpt|qwen/)?.[0] ?? String(m ?? "").toLowerCase();
+
 // Is the quoted text really in that file? A finding or an answer that quotes words that are not there is dropped.
 export function quoted(read, path, quote) {
   const q = squash(quote).replace(/^\.\.\.|\.\.\.$/g, "").toLowerCase();
@@ -195,31 +198,35 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
 }
 
 // The second read's answers, by index. Real findings only; a finding it did not answer is kept as unsure.
-export function applyVerify(findings, parsed, read) {
+export function applyVerify(findings, parsed, read, readBase = read) {
   const list = Array.isArray(parsed) ? parsed : parsed?.verdicts;
   const by = new Map((Array.isArray(list) ? list : []).map((v) => [Number(v?.id), v]));
   const real = [], unsure = [], dropped = [], extra = [];
   findings.forEach((f, i) => {
     const v = by.get(i);
-    const proof = v?.proof && quoted(read, v.proof.path, v.proof.quote) ? { path: String(v.proof.path), quote: str(v.proof.quote, 300) } : null;
+    // The check's own files prove nothing.
+    const proof = v?.proof && !/(^|\/)_check\//.test(String(v.proof.path)) && quoted(read, v.proof.path, v.proof.quote) ? { path: String(v.proof.path), quote: str(v.proof.quote, 300) } : null;
     const out = { ...f, ...(proof ? { proof } : {}), why: str(v?.why, 400) };
     if (v?.verdict === "not" && proof) return void dropped.push(out);
     const found = v?.verdict === "real" && proof, risk = v?.risk === true;
     // Scope is judged only after the finding was checked. Extra scope is left out, with its reason, unless it is a
     // risk (money, login, data loss, security, a break in production): that is never waved off.
-    if (v?.scope === "extra" && !risk) return void extra.push({ ...out, leftOut: str(v.scopeWhy, 300) || "beyond what the pull request set out to do" });
-    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof) || (risk && v?.scope === "extra") : true });
+    // Left out only when the second read also said plainly that it is no risk.
+    if (v?.scope === "extra" && v.risk === false) return void extra.push({ ...out, leftOut: str(v.scopeWhy, 300) || "beyond what the pull request set out to do" });
+    // Settled only with a line that already stood on the base: what the PR itself added cannot settle its own point.
+    const onBase = proof && quoted(readBase, proof.path, proof.quote);
+    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof) || !onBase || (risk && v?.scope === "extra") : true });
   });
   return { real, unsure, dropped, extra };
 }
 
-// Settled or a decision: the general rule. It is also in builder/prompts/common.md for the jobs that fix points.
+// Settled or a decision: the general rule. It is also in builder/prompts/sorting.md for the jobs that fix points.
 // Who decides how it is fixed. The owner's rule stays: anything with two possible answers, or touching business,
 // money, law or a named decider, goes to the owner. It is not a decision only when the second reader found exactly
 // one answer, quoted it from a recorded rule or the owning document, and says none of those topics is touched.
 // Any doubt, or anything missing, means the owner.
 export function ownerCall(v, proof) {
-  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && ["decision", "owning-document", "standing-rule", "code"].includes(v.proof.source));
+  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && ["decision", "owning-document", "standing-rule"].includes(v.proof.source));
 }
 
 export function canRun(state, cfg) {
@@ -240,14 +247,16 @@ export async function runCheck({ cfg, io }) {
     state.rounds++;
     const found = await io.find(state.rounds);
     state.usd += found.usd ?? 0;
-    if (found.failed) return done("error", `The check could not run: ${found.failed}`, last);
+    if (found.failed) return done(found.broke ? "limit" : "error", `The check could not run: ${found.failed}`, last);
     const checked = found.findings.length ? await io.verify(found.findings) : { real: [], unsure: [], dropped: [], extra: [] };
     state.usd += checked.usd ?? 0;
-    if (checked.failed) return done("error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
+    if (checked.failed) return done(checked.broke ? "limit" : "error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
     // Left-out items collect over the rounds and never decide whether another round runs.
     last = { real: checked.real, unsure: checked.unsure, dropped: checked.dropped, extra: mergeFindings([...last.extra, ...(checked.extra ?? [])]) };
     log.push({ round: state.rounds, found: found.findings.length, real: last.real.length, unsure: last.unsure.length });
-    const must = [...last.real, ...last.unsure].filter((f) => f.severity === "must");
+    // A risk counts however small a reader called it.
+    const must = [...last.real, ...last.unsure].filter((f) => f.severity === "must" || f.risk);
+    if (!must.length && found.partial) return done("error", `Not a full check: ${found.partial}.`, last);
     if (!must.length) return done("clean", "No real finding left that must be fixed. A reviewer still decides.", last);
     const mine = last.real.filter((f) => !f.owner);
     if (!io.fix || !mine.length) return done("findings", `${must.length} to fix or decide.`, last);
@@ -280,6 +289,6 @@ export function report(result, { title = "Pre-review check" } = {}) {
   const part = (head, list) => list?.length ? `\n## ${head}\n\n${list.map(line).join("\n")}\n` : "";
   const out = [...(result.real ?? []), ...(result.unsure ?? [])].sort((a, b) => !!b.risk - !!a.risk);
   const left = result.extra?.length ? `\n## Left out as extra scope (${result.extra.length})\n\n${result.extra.map((f) => `- ${f.file ?? "?"} ${f.problem} (${f.leftOut})`).join("\n")}\n` : "";
-  return `# ${title}\n\n${result.why}\nRounds ${result.rounds}, cost $${result.usd}. Left out as extra scope: ${result.extra?.length ?? 0}.\n`
+  return `# ${title}\n\n${result.why}\nRounds ${result.rounds}, cost $${result.usd}. Left out as extra scope: ${result.extra?.length ?? 0}.\n` + (result.notes?.length ? result.notes.join("\n") + "\n" : "")
     + part("Real", out.filter((f) => result.real?.includes(f))) + part("Not proven either way", out.filter((f) => result.unsure?.includes(f))) + left;
 }

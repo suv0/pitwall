@@ -1130,7 +1130,7 @@ if (desktop) header += `\n${desktop}\n`;
 const tip = hint(cfg.repo, job.kind);
 header += tip;
 // preCheck.enabled (off by default): the whole PR is checked by other models before anyone is asked to review it.
-if (cfg.preCheck?.enabled && ["build", "fix", "finish"].includes(job.kind)) header += preCheckSection(cfg.preCheck, { script: join(here, "..", "scripts", "pr-check.mjs"), base: cfg.preCheck.base, runDir, writer: routed?.model });
+if (cfg.preCheck?.enabled && ["build", "fix", "finish"].includes(job.kind)) header += "\n" + read(join(here, "prompts", "sorting.md")) + preCheckSection(cfg.preCheck, { script: join(here, "..", "scripts", "pr-check.mjs"), base: cfg.preCheck.base, runDir, writer: routed?.model });
 // The Notion page linked to the issue, when the panel's Notion read has it (server/notion.mjs): data in the prompt, not a connector.
 if (job.kind === "build" || job.checkOf === "build") header += notionFor(cfg.repo, [job.target]);
 const assembled = assemblePrompt({ common: commonText, prompt: kindText, rules: rulesText, lessons, header });

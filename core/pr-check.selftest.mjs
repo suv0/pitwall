@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyVerify, changedFacts, compactDiff, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
+import { applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
 import { decide, finish, mergeCards, checkFirst, pass } from "../builder/repo-prs.mjs";
 
 // off unless a repository turns it on
@@ -46,7 +46,7 @@ for (const v of [{ answers: 2, ownerTopic: false, proof }, { answers: 1, ownerTo
 const f = (n) => ({ severity: "must", file: "faq.md", line: n, problem: "p" + n });
 const v = applyVerify([f(1), f(2), f(3), f(4), f(5)], { verdicts: [
   { id: 0, verdict: "real", proof, answers: 1, ownerTopic: false },
-  { id: 1, verdict: "real", proof, scope: "extra", scopeWhy: "more than asked" },
+  { id: 1, verdict: "real", proof, scope: "extra", scopeWhy: "more than asked", risk: false },
   { id: 2, verdict: "real", proof, scope: "extra", risk: true },
   { id: 3, verdict: "not", proof },
 ] }, read);
@@ -118,3 +118,23 @@ await pass({ rows: [{ repo: "o/r", mode: "follow" }], state: {}, io: io("clean")
 assert.equal(asked.length, 1);
 
 console.log("pr-check selftest ok");
+
+// from the fresh review: proof must stand on the base, risk always counts, a lost reader is never "clean"
+const ok = { verdicts: [{ id: 0, verdict: "real", proof, answers: 1, ownerTopic: false }] };
+assert.equal(applyVerify([f(1)], ok, read, read).real[0].owner, false);
+assert.equal(applyVerify([f(1)], ok, read, () => null).real[0].owner, true, "a line the PR added cannot settle its own point");
+assert.equal(applyVerify([f(1)], { verdicts: [{ id: 0, verdict: "real", proof: { path: "_check/findings.json", quote: "still undecided" } }] }, () => "still undecided").unsure.length, 1);
+assert.equal(applyVerify([f(1)], { verdicts: [{ id: 0, verdict: "unsure", scope: "extra" }] }, read).extra.length, 0, "no plain 'no risk', not left out");
+const none = { real: [], unsure: [], dropped: [] };
+assert.equal((await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [{ ...must, severity: "optional" }] }), verify: async () => ({ ...none, real: [{ ...must, severity: "optional", risk: true }] }) } })).status, "findings");
+assert.equal((await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], partial: "1 of 2 readers did not finish" }) } })).status, "error");
+assert.equal(family("claude-opus-4-8"), family("opus"));
+// lane: notes hold only for approvals, never over a plain comment
+assert.equal(decide({ ...pr, comments: [{ by: "bo", at: new Date(T).toISOString(), body: "this loses money" }] }, {}, { ...o, holdPushes: true }).do, "fix");
+// cards with other numbers or other threads stay apart
+const q = (id, question, link = null) => ({ id, point: id, question, link, status: "open", options: [], raisedBy: [] });
+assert.equal(mergeCards([q("1", "Should the refund wait after seven days 7 pass")], [q("2", "Should the refund wait after seven days 30 pass")], { keep: true }).length, 2);
+// a fix that changed nothing is not started again on the same head
+const once = { check: { head: H, status: "findings", findings: [{ severity: "must", owner: false }], fixTried: true, at } };
+assert.equal((await checkFirst({}, { head: H }, once, d, { io: {}, policy: {}, stamp })).on, "you");
+console.log("review follow-ups ok");
