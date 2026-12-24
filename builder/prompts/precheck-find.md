@@ -38,7 +38,7 @@ Only things a careful reviewer would ask to change, held against what the pull r
 End your answer with one JSON block and nothing after it:
 
 ```json
-{"findings": [{"kind": "family|decision|open|landing|walk|issue|other", "severity": "must|optional", "file": "path", "line": 0, "quote": "exact words from that file", "problem": "what is wrong, in plain words", "fix": "what to change"}]}
+{"complete": true, "findings": [{"kind": "family|decision|open|landing|walk|issue|other", "severity": "must|optional", "file": "path", "line": 0, "quote": "exact words from that file", "problem": "what is wrong, in plain words", "fix": "what to change"}]}
 ```
 
-With nothing to report, answer `{"findings": []}` in the block.
+With nothing to report, answer `{"complete": true, "findings": []}` in the block. Set `complete` to false when you skipped any of the steps above, or left a file they need unread, for cost or time.

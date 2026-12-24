@@ -253,6 +253,9 @@ async function main() {
         if (share <= 0.05) { results.push({ failed: "the cost limit is reached", broke: true }); continue; }
         const r = await reader(seat, `${find}\n---\n\n${run.header}\n`, run.tree, { tools: "Read,Grep,Glob", usd: share, log: `find-${n}-${i}.json` });
         spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", ...r.usage });
+        // A reader is told its cap and cuts its own reading to fit, so an answer from close to the cap, or one that says
+        // it did not finish, is not a full read.
+        if (!r.failed && ((r.usd ?? 0) >= share * 0.85 || parseJson(r.text)?.complete === false)) r.capped = true;
         results.push(r);
       }
       const lists = results.map((r) => r.failed ? null : findingsOf(parseJson(r.text)));
