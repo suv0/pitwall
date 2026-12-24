@@ -14,7 +14,7 @@
   "preCheck": { "enabled": false, "config": "", "maxRounds": 3 },
   "blockedLabels": ["blocked"],
   "holds": { "liftOnAnswer": [] },
-  "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80, "mergeLane": { "enabled": false, "checkout": "" } },
+  "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80, "fillSlots": false, "mergeLane": { "enabled": false, "checkout": "" } },
   "decisions": { "on": false, "command": [], "timeoutSec": 600, "readDirs": [], "askable": {} },
   "caps": {
     "triesPerHead": 2,

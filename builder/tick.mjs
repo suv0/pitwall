@@ -44,7 +44,7 @@ import { baseFix, causeFrom, explains, mayUpdate, pushedAt, waitersOf, waitsFor 
 import { choiceFrom, jamHoursOf, jammed, kindOfWait, mayUnstick, pickedOption, trackJam } from "./jam.mjs";
 import { freshAsk, capLift, retryFailedFix, pickKey } from "./pickup.mjs";
 import { answerLifts, liftLabelsOf } from "./holds.mjs";
-import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
+import { approvedByOthers, capOf, cpuPct, cpuRoom, fillAfterStart, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { docsFirstConfig, docsHold, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
@@ -1157,3 +1157,10 @@ if (job.kind === "build" && (control.buildFirst ?? []).map(Number).includes(Numb
 }
 log(`started ${job.kind} ${job.target}${job.mergeLane ? " in the merge lane" : SLOT ? ` in checkout ${SLOT + 1}` : ""} (${job.why}) with ${MODEL}${routed ? ` on ${routed.account}` : ""} -> ${runDir}`);
 save();
+// One check starts one job. With fillSlots on, one more check follows two minutes later while a slot is still free,
+// instead of waiting for the scheduler; its own CPU and usage limits decide.
+if (!mergesOnly && fillAfterStart(cfg, busySlots, reserved, SLOT, LANE, CAP, SLOTS.length)) {
+  const argv = JSON.stringify([join(here, "tick.mjs"), ...process.argv.slice(2)]);
+  const again = `setTimeout(() => require("child_process").spawn(process.execPath, ${argv}, { cwd: ${JSON.stringify(here)}, detached: true, stdio: "ignore", windowsHide: true }).unref(), 120000)`;
+  spawn(process.execPath, ["-e", again], { cwd: here, detached: true, stdio: "ignore", windowsHide: true }).unref();
+}
