@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { applyVerify, changedFacts, compactDiff, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
+import { decide, finish, mergeCards, checkFirst, pass } from "../builder/repo-prs.mjs";
+
+// off unless a repository turns it on
+assert.equal(settings({}).enabled, false);
+assert.equal(settings({ maxRounds: null }).maxRounds, 3);
+
+const patch = "diff --git a/guide.md b/guide.md\n--- a/guide.md\n+++ b/guide.md\n@@ -1,3 +1,3 @@\n Title\n-The kettle keeps water warm for ten minutes after `boilWater` ends.\n+The kettle keeps water warm for twenty minutes after `boilWater` ends.\n end";
+assert.deepEqual(diffLines(patch).get("guide.md").added.map((a) => a.n), [2]);
+const facts = changedFacts(patch);
+assert.ok(facts.names.includes("boilWater"));
+assert.ok(facts.phrases.length);
+const files = { "guide.md": "Title\nThe kettle keeps water warm for twenty minutes after `boilWater` ends.\nend", "faq.md": "Q\nThe kettle keeps water warm for ten minutes after `boilWater` ends.\nWhether it beeps is still undecided." };
+const read = (p) => files[p] ?? null;
+const hits = familyHits(facts, Object.keys(files), read, { changed: diffLines(patch) });
+assert.ok(hits.flatMap((h) => h.hits).some((h) => h.path === "faq.md" && h.line === 2), "the old statement elsewhere is a lead");
+assert.ok(!hits.flatMap((h) => h.hits).some((h) => h.path === "guide.md"), "the changed line itself is not");
+assert.equal(openLines(new Map([["faq.md", { added: [] }]]), read)[0].line, 3);
+assert.equal(landingList(["docs/a.md"], [{ when: "^docs/", needs: "INDEX.md", what: "row" }])[0].changedToo, false);
+
+const long = "x".repeat(700) + " [-old-]{+new+} " + "y".repeat(700);
+const cut = compactDiff(long);
+assert.ok(cut.includes("[-old-]{+new+}") && cut.length < 700);
+
+const ver = { line: "^Version: ([0-9.]+)", noteLine: "^Status:", noteNumber: "(?<=At )[0-9]+\\.[0-9]+" };
+const stale = () => "Version: 2.5\nStatus: At 2.4, a change. Later 2.5 too.";
+assert.equal(versionProblems(["i.md"], stale, ver)[0].quote, "2.4", "the note's opening number must equal the version line, however often the new number appears");
+assert.equal(versionProblems(["i.md"], () => "Version: 2.5\nStatus: At 2.5, fine.", ver).length, 0);
+
+assert.equal(parseJson('words\n```json\n{"findings": []}\n```').findings.length, 0);
+assert.equal(parseJson("no json here"), null);
+assert.equal(findingsOf({ findings: [{ problem: "p" }, { nothing: 1 }] }).length, 1);
+assert.equal(findingsOf("x"), null);
+assert.equal(quoted(read, "faq.md", "still undecided"), true);
+assert.equal(quoted(read, "faq.md", "never written"), false);
+assert.equal(mergeFindings([{ file: "a", line: 3, problem: "the old time of ten minutes stands here" }, { file: "a", line: 4, problem: "old ten minutes time still stands", severity: "must" }]).length, 1);
+
+// settled or the owner's: any doubt is the owner's
+const proof = { path: "faq.md", quote: "still undecided", source: "decision" };
+assert.equal(ownerCall({ answers: 1, ownerTopic: false, proof }, proof), false);
+for (const v of [{ answers: 2, ownerTopic: false, proof }, { answers: 1, ownerTopic: true, proof }, { answers: 1, proof }, { answers: 1, ownerTopic: false, proof: { ...proof, source: "other" } }])
+  assert.equal(ownerCall(v, proof), true);
+
+// verify and scope
+const f = (n) => ({ severity: "must", file: "faq.md", line: n, problem: "p" + n });
+const v = applyVerify([f(1), f(2), f(3), f(4), f(5)], { verdicts: [
+  { id: 0, verdict: "real", proof, answers: 1, ownerTopic: false },
+  { id: 1, verdict: "real", proof, scope: "extra", scopeWhy: "more than asked" },
+  { id: 2, verdict: "real", proof, scope: "extra", risk: true },
+  { id: 3, verdict: "not", proof },
+] }, read);
+assert.deepEqual([v.real.length, v.extra.length, v.dropped.length, v.unsure.length], [2, 1, 1, 1]);
+assert.equal(v.extra[0].leftOut, "more than asked");
+assert.ok(v.real.some((x) => x.risk), "a risk is never left out as extra scope");
+assert.equal(applyVerify([f(1)], { verdicts: [{ id: 0, verdict: "real", proof: { path: "faq.md", quote: "made up words" } }] }, read).unsure.length, 1, "a quote that is not there proves nothing");
+
+// the loop: stops clean, stops at a limit, never counts extra scope
+const must = { severity: "must", file: "a", problem: "the kettle note is stale", owner: false };
+let n = 0;
+let r = await runCheck({ cfg: settings({ maxRounds: 3 }), io: { find: async () => ({ findings: [must], usd: 1 }), verify: async () => ({ real: n++ ? [] : [must], unsure: [], dropped: [], extra: [{ ...must, leftOut: "x" }] }), fix: async () => ({ changed: true }) } });
+assert.equal(r.status, "clean");
+assert.equal(r.rounds, 2);
+assert.equal(r.extra.length, 1);
+r = await runCheck({ cfg: settings({ maxRounds: 2 }), io: { find: async () => ({ findings: [must] }), verify: async () => ({ real: [must], unsure: [], dropped: [] }), fix: async () => ({ changed: true }) } });
+assert.equal(r.status, "limit");
+assert.match(r.why, /limit of 2 rounds/);
+r = await runCheck({ cfg: settings({ maxUsd: 1 }), io: { find: async () => ({ findings: [must], usd: 2 }), verify: async () => ({ real: [must], unsure: [], dropped: [] }), fix: async () => ({ changed: true }) } });
+assert.equal(r.status, "limit");
+r = await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], failed: "no model" }) } });
+assert.equal(r.status, "error");
+assert.match(report({ why: "w", rounds: 1, usd: 0, real: [must], unsure: [], extra: [{ file: "a", problem: "q", leftOut: "why" }] }), /Left out as extra scope: 1/);
+assert.match(preCheckSection({ maxRounds: 2 }, { script: "s.mjs", base: "main", runDir: "run" }), /Stop after 2 runs/);
+
+// no push only for notes once the approvals stand
+assert.equal(pushNeeded({ approved: true }), false);
+assert.equal(pushNeeded({ approved: true, conflict: true }), true);
+assert.equal(pushNeeded({ approved: false }), true);
+const H = "a".repeat(40), T = Date.parse("2026-01-02T12:00:00Z"), at = new Date(T - 3600000).toISOString();
+const pr = { n: 1, title: "t", head: H, base: "main", labels: [], mergeable: "MERGEABLE", state: "CLEAN", requested: [], threads: [], comments: [],
+  reviews: [{ by: "ann", state: "APPROVED", at, commit: H, body: "nit: a small point" }], checks: [{ name: "ci", state: "SUCCESS" }], rules: { approvals: 1, lastPush: true } };
+const o = { me: "me", base: "main", now: T };
+assert.equal(decide(pr, {}, o).do, "fix", "as before when the rule is off");
+assert.equal(decide(pr, {}, { ...o, holdPushes: true }).do, "merge");
+assert.equal(decide({ ...pr, mergeable: "CONFLICTING" }, {}, { ...o, holdPushes: true }).do, "fix", "a conflict still gets its job");
+
+// cards: none dropped, near repeats merged
+const cards = Array.from({ length: 40 }, (_, i) => ({ id: "c" + i, point: `question number${i} about topic${i} alone${i}`, status: "open", options: [], raisedBy: ["a"] }));
+assert.equal(mergeCards(cards, []).length, 30, "as before when the rule is off");
+assert.equal(mergeCards(cards, [], { keep: true }).length, 40);
+const twins = mergeCards([{ id: "1", point: "a", question: "Should the list name the bell button after help", status: "open", options: [], raisedBy: ["a"] }],
+  [{ id: "2", point: "b", question: "Should the list name a bell button after help", status: "open", options: [], raisedBy: ["b"] }], { keep: true });
+assert.equal(twins.length, 1);
+assert.deepEqual(twins[0].raisedBy, ["a", "b"]);
+const st = { job: { key: "k" }, prs: {} };
+finish(st, { outcome: "fixed", decisions: Array.from({ length: 25 }, (_, i) => `point${i} only${i} here${i}`) }, T, { keep: true });
+assert.equal(st.prs.k.decisions.length, 25);
+
+// review is asked only after a clean check
+const d = { do: "wait", why: "asked", request: ["ann"] }, stamp = () => at, run = (res, s = {}) => checkFirst({}, { head: H }, s, d, { io: { reviewCheck: async () => res }, policy: {}, stamp });
+assert.equal(await run({ status: "clean" }), d);
+const fix = await run({ status: "findings", findings: [{ severity: "must", owner: false }] });
+assert.equal(fix.do, "fix");
+assert.equal((await run({ status: "findings", findings: [{ severity: "must", owner: true }], why: "1 to fix or decide." })).on, "you");
+assert.match((await run({ status: "findings", findings: [{ severity: "must", owner: false }] }, { checkRounds: 3 })).why, /limit of 3/);
+const busy = {};
+assert.equal((await run({ status: "error", retry: true, why: "no model" }, busy)).on, "time");
+assert.equal(busy.check, undefined);
+
+// through a whole pass: with findings nobody is asked, and one fix job starts
+const asked = [], jobs = [];
+const open = { ...pr, mergeable: "MERGEABLE", state: "BLOCKED", checks: [], reviews: [{ by: "ann", state: "CHANGES_REQUESTED", at, commit: H, body: "no" }], comments: [{ by: "me", at: new Date(T - 60000).toISOString(), body: "done" }] };
+const io = (status) => ({ me: "me", policy: async () => ({ base: "main", reviewCheck: true }), list: async () => [open], read: async () => open, holder: () => null, claim: () => true, release: () => {}, allowed: () => true,
+  request: async () => asked.push(1), fix: async (row, p, x) => { jobs.push(x); return { id: 1 }; }, reviewCheck: async () => ({ status, findings: status === "clean" ? [] : [{ severity: "must", owner: false }] }) });
+await pass({ rows: [{ repo: "o/r", mode: "follow" }], state: {}, io: io("findings"), now: () => T });
+assert.deepEqual([asked.length, jobs.length], [0, 1]);
+await pass({ rows: [{ repo: "o/r", mode: "follow" }], state: {}, io: io("clean"), now: () => T });
+assert.equal(asked.length, 1);
+
+console.log("pr-check selftest ok");

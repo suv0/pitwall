@@ -11,6 +11,7 @@
   "dataDir": "~/.pitwall-builder",
   "lessonsDir": "~/.pitwall-builder/lessons",
   "rulesFile": "~/.pitwall-builder/my-rules.md",
+  "preCheck": { "enabled": false, "config": "", "maxRounds": 3 },
   "blockedLabels": ["blocked"],
   "holds": { "liftOnAnswer": [] },
   "parallel": { "maxJobs": 1, "checkouts": [], "cpuPct": 80, "mergeLane": { "enabled": false, "checkout": "" } },

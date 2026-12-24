@@ -393,3 +393,28 @@ The trusted policy specifies `repo`, `base`, `prefix: "pitwall/draft/"`, (or a r
 Run `node builder/draft-delivery.selftest.mjs` for the same-provider/two-model acceptance and all blocking cases.
 
 For a private draft only, a trusted policy may explicitly opt into a single writer by setting `publication` to `draft` and `allowSelfReview` to true. The receipt must record the identical provider and model under codes and review, with review.mode set to self. Checks and review must pass on the pinned head. The draft is labelled self-reviewed. The default still requires different models, as do policies with requireIndependentReview and all ready-for-review publications.
+
+## Checking a whole pull request before review (off by default)
+
+`node scripts/pr-check.mjs --repo <checkout> --base <ref> [--head <ref>] [--config file.json] [--fix]`
+
+What it does, in order: a free search for leads (old wording that still stands elsewhere, lines that call something open, places a change must also reach, a version note that opens with an old number), one or two readers that are not the writer, a second read of every finding at its source, then a scope check. Findings that would make the pull request bigger than its goal are listed and left out. The readers get Read, Grep and Glob inside an exported copy with no git history, in safe mode, so none of your own instructions or hooks reach them. Exit code: 0 clean, 1 findings left, 2 a limit was reached, 3 it could not run.
+
+The config file (every field optional):
+
+| Field | Default | What it is |
+| --- | --- | --- |
+| `kind` | `code` | `code` or `docs` |
+| `authority` | none | files that record decisions, best first |
+| `rules` | none | your instruction files inside the repository |
+| `landing` | none | `[{when, needs, what}]`: a change in a file matching `when` must be checked against `needs` |
+| `version` | off | `{line, noteLine, noteNumber}` regular expressions: the note must open with the file's version |
+| `openWords` | open, undecided, pending and the like | words that mark a line as unanswered |
+| `models` | none | the other readers, by model name |
+| `routeCommand` | Pitwall's router | a command that prints `{model, account, hold}` for `precheck critical --json` |
+| `writer` | none | the model that wrote the change: it never checks it |
+| `finders` | 2 | how many readers |
+| `maxRounds`, `maxUsd` | 3, 8 | the hard limits |
+
+In the builder, `preCheck: { "enabled": true, "config": "<file>" }` tells build, fix and finish jobs to run it before asking for review. In the repository lane, `reviewCheck: true` in a repository's policy holds the review request until the controller's `io.reviewCheck(row, pr, policy)` answers `{status: "clean"}`.
+
