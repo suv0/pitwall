@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { settings, ghRef, pageRefs, requestRefs, prNames, stageOf, statusOf, planSync, topicOf, DEFAULTS } from "./notion-sync.mjs";
+import { settings, ghRef, pageRefs, requestRefs, prNames, isPart, stageOf, statusOf, planSync, topicOf, DEFAULTS } from "./notion-sync.mjs";
 import { notionApi, readToken, appendLinks } from "./notion-api.mjs";
 import { makeNotionSync, makeQueue, FILE } from "../server/notion-sync.mjs";
 import { fakeNotion, fakeGitHub, syncConfig, issueUrl, prUrl, pid, ME, MATE, REPO, DOCS, TABLE } from "../server/notion-sync-demo.mjs";
@@ -199,7 +199,7 @@ test("the queue runs one at a time and a failure does not block the next", async
 
 test("a documents PR, a part or a revert never finishes a code issue", () => {
   assert.equal(stageOf(issue(1, { prs: [pr(2, "merged", { side: true })] })).stage, "none");
-  assert.ok(!prNames({ repo: REPO, title: "Part 1 of #9" }, REPO, 9));
+  assert.ok(isPart({ title: "Part 1 of #9" }));
   assert.ok(!prNames({ repo: REPO, title: 'Revert "Fix it (#9)"' }, REPO, 9));
 });
 
@@ -240,7 +240,7 @@ test("a link property with many mentions is not rewritten", () => {
 test("a request whose page is not read is not judged", () => {
   const [e] = one([issue(1, { prs: [pr(2, "merged")] })], [row(1, { issueKeys: [`${REPO}#1`], page: null })]);
   assert.equal(e.kind, "unsure"); assert.deepEqual(e.changes, []);
-  assert.ok(!prNames({ repo: REPO, title: "Save a search, part 1 (#9)" }, REPO, 9));
+  assert.ok(isPart({ title: "Save a search, part 1 (#9)" })); assert.ok(!isPart({ title: "Part 2 (#9)", body: "Closes #9" }));
 });
 
 test("a link property Pitwall cannot keep does not block the rest", async () => {

@@ -80,9 +80,12 @@ export function requestRefs(issue, prefix) {
 export function prNames(pr, repo, n) {
   const full = esc(repo), own = lc(pr.repo) === lc(repo) ? `#${n}|` : "";
   const num = `(?:${own}${full}#${n}|https?://github\\.com/${full}/issues/${n})(?!\\d)`;
-  const title = /^\s*(\[[^\]]*\]\s*)*revert\b|\bpart\s+\d+\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
+  const title = /^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
   return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+${num}`, "i").test(pr.body ?? "") || new RegExp(`(?:^|[^\\w/.-])${num}`, "i").test(title);
 }
+
+// A numbered part of the work, with no closing word for the issue: it shows the work going on and never finishes it.
+export const isPart = (pr) => /\bpart\s+\d+\b/i.test(pr.title ?? "") && !/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+\S*#\d+/i.test(pr.body ?? "");
 
 // ---- how far one issue is ----------------------------------------------------------------------------------------
 // item: { key, state, reason, reopenedAt, working, prs: [{ key, url, state: open|merged|closed, mergedAt, parked }] }
@@ -93,7 +96,7 @@ export function stageOf(item) {
   if (item.state === "closed" && item.reason && item.reason !== "completed") return { stage: "dropped", why: "closed as not planned" };
   if (open.length) return { stage: "progress", why: `PR ${num(open[0])} is open` };
   if (item.working) return { stage: "progress", why: "the builder is working on it" };
-  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && !p.side); // side: a documents PR on a code issue
+  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && !p.side); // side: a documents PR on a code issue, or one numbered part
   if (parked) return { stage: "progress", why: `PR ${num(parked)} merged into another PR's branch` };
   if (landed.length) return { stage: "done", why: `PR ${landed.map(num).join(", ")} is merged${item.state === "closed" ? "" : ", the issue is still open"}` };
   if (item.state === "closed") return { stage: "unknown", why: "closed, with no PR Pitwall can tie to it" };

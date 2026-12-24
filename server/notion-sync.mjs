@@ -64,7 +64,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       const stuck = e.changes.filter((c) => (c.field === "issues" || c.field === "prs") && !appendLinks(r.rich[c.field], c.to));
       if (!stuck.length) return e;
       const changes = e.changes.filter((c) => !stuck.includes(c));
-      return { ...e, changes, kind: changes.length ? "update" : "same", diffs: [...e.diffs, ...stuck.map((c) => ({ field: c.field, has: "text Pitwall cannot keep as it is, or too much of it", says: c.to.map((l) => l.name).join(", "), why: "Add these by hand" }))] };
+      return { ...e, changes, kind: changes.length ? "update" : "same", diffs: [...e.diffs, ...stuck.map((c) => ({ field: c.field, has: "text Pitwall cannot keep as it is, or too much of it", says: c.to.map((l) => l.name).join(", "), why: "Add these by hand", byHand: true }))] };
     });
   }
   // One entry joins the store with its card. A skipped card stays skipped while its changes are the same.
@@ -202,7 +202,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
 
   // "Use GitHub's value" on a difference: the owner gives the request back to Pitwall. It still becomes a card first.
   const take = (id) => queue(async () => {
-    const g = stopped(); if (g) return no(g); if (!store.items.find((x) => x.id === id)?.diffs.length) return no("There is no difference here any more.");
+    const g = stopped(); if (g) return no(g); if (!store.items.find((x) => x.id === id)?.diffs.some((d) => !d.byHand)) return no("There is nothing here Pitwall can take over.");
     try {
       writes++;
       store.led.rows[id] = { ...store.led.rows[id], take: true, ask: true };
@@ -237,7 +237,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const part = (l, f) => ({ n: l.length, list: l.slice(0, SHOWN).map(f) }), why = (x) => ({ ...head(x), why: x.why });
     return { on: true, write: s.write, ask: s.ask, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? store.error ?? null, unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
       plans: part(plans, (x) => ({ ...head(x), kind: x.kind, why: x.why, lines: x.changes.map((c) => line(c, s)) })),
-      diffs: part(diffs, (x) => ({ ...head(x), items: x.diffs.map((d) => ({ field: s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
+      diffs: part(diffs, (x) => ({ ...head(x), byHand: x.diffs.every((d) => d.byHand), items: x.diffs.map((d) => ({ field: s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
       unsure: part(of("unsure"), why), conflicts: part(of("conflict"), why),
       log: store.log.slice(-20).reverse().map((e) => ({ n: e.n, title: e.title, url: e.url, at: e.at, by: e.by, state: e.state, note: e.note ?? "", lines: e.ops.map((o) => line(o, s)), undo: canUndo(e) && !gate() })) };
   }

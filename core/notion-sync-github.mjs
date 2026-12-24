@@ -1,7 +1,7 @@
 // What GitHub says about the issues and PRs a request names (23 Dec 2026). GET requests through `gh` only: nothing here
 // can comment, edit, label or merge. A read that fails throws, so a request is left as it is instead of being judged on
 // half the facts.
-import { prNames, ghRef } from "./notion-sync.mjs";
+import { prNames, isPart, ghRef } from "./notion-sync.mjs";
 
 export const getArgs = (path) => ["api", "--method", "GET", path];
 // cache: kept between passes by the caller ({ issues, compare, seen }). Without it every fact is read fresh, which is what
@@ -37,7 +37,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   }
   async function pr(repo, n) {
     const p = await get(`repos/${repo}/pulls/${n}`), who = p.assignees ?? [];
-    const out = { key: `${repo}#${n}`, url: p.html_url, draft: !!p.draft, state: p.merged_at ? "merged" : p.state, mergedAt: p.merged_at, mine: who.length ? who.some(isMe) : isMe(p.user) };
+    const out = { key: `${repo}#${n}`, url: p.html_url, draft: !!p.draft, state: p.merged_at ? "merged" : p.state, mergedAt: p.merged_at, ...(isPart(p) ? { side: true } : {}), mine: who.length ? who.some(isMe) : isMe(p.user) };
     if (p.merged_at) { out.at = await landing(repo, p); out.parked = !out.at; }
     return out;
   }

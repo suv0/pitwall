@@ -1088,7 +1088,7 @@ function nstepView() {
   const note = (o) => row(o, `<div class="small dim">${esc(o.why)}</div>`);
   V("nstepRows").html = [
     some(N.write ? "Waiting for your yes, in Needs you" : "Would write, once writing is on", N.plans, (p) => row(p, li(p.lines) + `<div class="small dim">${esc(p.why)}</div>`), !N.write),
-    some("Different, left as a person set it", N.diffs, (d) => row(d, li(d.items.map((i) => `${i.field}: Notion has ${i.has}, GitHub says ${i.says}. ${i.why}`)), doBtn("notion-sync-take", [d.id], "Use GitHub's value", N.write ? "Makes a card with the old and new value; nothing is written before your yes" : "Moves it to the planned list; writing is off")), true),
+    some("Different, left as a person set it", N.diffs, (d) => row(d, li(d.items.map((i) => `${i.field}: Notion has ${i.has}, GitHub says ${i.says}. ${i.why}`)), d.byHand ? "" : doBtn("notion-sync-take", [d.id], "Use GitHub's value", N.write ? "Makes a card with the old and new value; nothing is written before your yes" : "Moves it to the planned list; writing is off")), true),
     some("Conflicts: Notion names somebody else", N.conflicts, note, true),
     some("Not certain, so not written", N.unsure, note, false),
     part("Last writes", N.log.map((e) => row(e, li(e.lines) + `<div class="small dim">${esc(STATE[e.state] ?? e.state)} ${esc(when(Date.parse(e.at)))}${e.note ? ". " + esc(e.note) : ""}</div>`, e.undo ? doBtn("notion-sync-undo", [String(e.n)], "Undo", "Puts the old values back where Notion still has these", "Put the old values back in Notion?") : "")), false),
