@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {decide,newWords,samePatch,pass,finish,cardOf,mergeCards,cardsFromStrings,collapseCards,hashText,replyCandidates,applyVerdicts,markPosted,PICK_MARK} from "./repo-prs.mjs";
+import {decide,newWords,samePatch,pass,finish,cardOf,mergeCards,cardsFromStrings,collapseCards,hashText,replyCandidates,applyVerdicts,markPosted,PICK_MARK,checkFirst} from "./repo-prs.mjs";
 const T=Date.parse("2026-01-02T12:00:00Z"),ago=h=>new Date(T-h*3600000).toISOString();
 const H="a".repeat(40),OLD="b".repeat(40);
 const base={n:1,title:"Fix menu",head:H,base:"main",draft:false,fork:false,labels:[],mergeable:"MERGEABLE",state:"CLEAN",requested:[],
@@ -315,5 +315,39 @@ assert.equal(rp.do,"wait");assert.equal(rp.ready,true);assert.equal(rp.why,"Read
   assert.equal(m,2,"a check that could not run is not kept");
   rr=await run({...base},{precheck:pre,policy:async()=>({base:"main",precheck:true,merge:"person"})},{},"follow",{preview:true});
   assert.equal(rr.log.length,0);assert.match(rr.report[0].why,/own check/,"the dry run shows the check's answer too");
+}
+// The whole-PR check before reviewers are asked: never passed when it did not finish, never held for good.
+{
+  const H1 = "a".repeat(40), H2 = "b".repeat(40), pr1 = { head: H1, title: "t", labels: [], comments: [], reviews: [] }, ask = { do: "wait", why: "Answered", on: "person", request: ["rev"] };
+  let clock = T, runs = 0, answer = { status: "running" };
+  const stamp = () => new Date(clock).toISOString(), io = { reviewCheck: async () => { runs++; return answer; }, checkKey: async (r, p) => p.head === H2 || p.head === H1 ? "same content" : p.head };
+  const s = {};
+  let d = await checkFirst({}, pr1, s, ask, { io, policy: {}, stamp });
+  assert.equal(d.request, undefined); assert.equal(s.check, undefined, "a running check is not kept");
+  answer = { status: "error", why: "timed out" };
+  d = await checkFirst({}, pr1, s, ask, { io, policy: {}, stamp });
+  assert.equal(d.request, undefined); assert.match(d.why, /^Not checked yet/);
+  clock += 2 * 3600000;
+  d = await checkFirst({}, pr1, s, ask, { io, policy: {}, stamp });
+  assert.deepEqual(d.request, ["rev"], "after the last try they are asked");
+  assert.match(d.why, /not checked before review: timed out/); assert.equal(d.unchecked, true); assert.match(d.note.why, /WITHOUT/);
+  assert.equal(runs, 3);
+  const capped = await checkFirst({}, pr1, {}, ask, { io: { reviewCheck: async () => ({ status: "limit", why: "cost cap", final: true }) }, policy: {}, stamp });
+  assert.deepEqual(capped.request, ["rev"]); assert.match(capped.why, /not checked/);
+  const s2 = {}; answer = { status: "clean" }; runs = 0;
+  await checkFirst({}, pr1, s2, ask, { io, policy: {}, stamp });
+  await checkFirst({}, { ...pr1, head: H2 }, s2, ask, { io, policy: {}, stamp });
+  assert.equal(runs, 1, "a new head with the same content is not checked again");
+  answer = { status: "findings", findings: [{ severity: "must", owner: true, file: "a.md", line: 3, problem: "two answers" }] };
+  d = await checkFirst({}, pr1, {}, ask, { io, policy: {}, stamp });
+  assert.equal(d.request, undefined); assert.equal(d.on, "you"); assert.match(d.note.why, /a\.md:3 two answers/);
+
+  let asked = 0;
+  const lane = async (extra, policy = {}, opts = {}) => run({ ...base, reviews: [asks] }, { policy: async () => ({ base: "main", reviewCheck: true, ...policy }), reviewCheck: async () => { asked++; return { status: "clean" }; }, ...extra }, { prs: { "org/any#1": { handled: T } } }, "follow", opts);
+  let x = await lane({}, {}, { preview: true });
+  assert.equal(asked, 0); assert.match(x.report[0].why, /whole-PR check would run/);
+  x = await lane({}, { checkIgnore: [1] });
+  assert.equal(asked, 0); assert.ok(x.log.some((l) => l.startsWith("request")), "a skipped PR is asked as before");
+  console.log("check before review ok");
 }
 console.log("Repository PR lane checks passed");

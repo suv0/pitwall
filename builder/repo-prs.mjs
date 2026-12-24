@@ -12,7 +12,7 @@ const STOP=/blocked|on hold|do not (?:build|merge)|needs decision|wontfix/i;
 const at=x=>Date.parse(x?.at)||0;
 // Words that lift a hold note, when the person who wrote the hold says them later (or approves later).
 const LIFT=/\b(go ahead|un-?hold|hold (?:is )?(?:lifted|over)|no longer hold|(?:ok|okay|good|fine|free) to merge|can merge( it| this)?( now)?)\b/i;
-export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3};
+export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3,checkTries:2,checkIgnore:[]};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
 // after: the newest word a finished job already dealt with; a thank-you must not start the same job again.
@@ -217,11 +217,15 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       }
       // policy.reviewCheck: nobody is asked to look until the whole PR was checked on this head (scripts/pr-check.mjs,
       // run by io.reviewCheck). Findings the check may fix start one fix job; the rounds are limited.
-      if(!preview&&policy.reviewCheck&&d.request?.length&&s.requested!==pr.head){
+      const checkHere=policy.reviewCheck&&d.request?.length&&s.requested!==pr.head&&!(policy.checkIgnore??[]).map(Number).includes(Number(pr.n));
+      if(preview&&checkHere)d={...d,why:d.why+" (the whole-PR check would run before asking "+d.request.join(", ")+")"};
+      if(!preview&&checkHere){
         if(!io.reviewCheck)d=wait("Not asked for review: the check is on, but this controller cannot run it","you");
         else if(!io.allowed())d=wait("The builder is paused","you");
         else{
           d=await checkFirst(row,pr,s,d,{io,policy,stamp,me:io.me});
+          // Points that are yours, and a check that never ran, are told once per content.
+          if(d.note&&s.toldCheck!==d.note.key){s.toldCheck=d.note.key;io.tell(key,pr,d.note.why)}
           // The check takes minutes: ask or fix only if the PR is still what it was.
           if(d.request?.length||d.check){let live=null;try{live=await io.read(row,pr.n,policy)}catch{}
             if(!live||live.head!==pr.head||live.draft||JSON.stringify(live.labels)!==JSON.stringify(pr.labels))d=wait("Changed while it was checked: looked at again next time","time")}
@@ -279,23 +283,39 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
 // The decision to ask for review, held back until the check of this head is clean. status: clean | findings | limit |
 // error. A check that could not run (retry) is not kept. It never says the PR will be approved.
 export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
-  let c=s.check?.head===pr.head?s.check:null;
-  // A check that failed to run is tried again after an hour, never kept for good.
-  if(c?.status==="error"&&Date.parse(stamp())-Date.parse(c.at)>=HOUR)c=null;
+  // The key is the PR's content (io.checkKey), so a base merge or a new version number does not buy a second check.
+  let ck=pr.head;if(io.checkKey)try{ck=await io.checkKey(row,pr,policy)??pr.head}catch{}
+  const same=s.check&&(s.check.key===ck||s.check.head===pr.head);
+  let c=same?s.check:null;
+  const unchecked=x=>x?.status==="error"||x?.status==="limit";
+  // A check that did not run to the end is tried again after an hour, up to policy.checkTries times in all.
+  const tries=same?s.check.tries??1:0,max0=policy.checkTries??2;
+  if(unchecked(c)&&tries<max0&&Date.parse(stamp())-Date.parse(c.at)>=HOUR)c=null;
   if(!c){
-    let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",retry:true,why:String(e.message).split("\n")[0].slice(0,200)}}
-    c={head:pr.head,status:r?.status??"error",why:String(r?.why??"").slice(0,300),findings:(r?.findings??[]).slice(0,40),at:stamp()};
-    if(!r?.retry)s.check=c;
+    let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",why:String(e.message).split("\n")[0].slice(0,200)}}
+    if(r?.status==="running")return wait("The check before review is running","time");
+    c={head:pr.head,key:ck,tries:tries+1,final:!!r?.final,status:r?.status??"error",why:String(r?.why??"").slice(0,300),findings:(r?.findings??[]).slice(0,40),at:stamp()};
+    if(!r?.retry)s.check=c;else return wait("The check before review waits: "+c.why,"time");
   }
   if(c.status==="clean"){delete s.checkRounds;return d}
+  // Never passed, and never held for good: after the last try the reviewers are asked, and it says the PR was not checked.
+  if(unchecked(c)){
+    // A cost or round limit would only be reached again, so it is not tried twice.
+    if(c.final||c.status==="limit"||(c.tries??1)>=max0)return {...d,why:d.why+" (not checked before review: "+c.why+")",unchecked:true,note:{key:ck+":unchecked",why:"Reviewers are asked WITHOUT the check before review, because it did not finish: "+c.why}};
+    return wait("Not checked yet, tried again in an hour: "+c.why,"time");
+  }
   const counts=f=>f.severity==="must"||f.risk,fixable=c.findings.filter(f=>!f.owner&&counts(f)),used=s.checkRounds??0,max=policy.checkRounds??3;
+  const yours=c.findings.filter(f=>f.owner&&counts(f));
+  const note=yours.length?{key:ck+":yours",why:"The check before review left "+yours.length+" point"+(yours.length>1?"s":"")+" for you to decide: "+yours.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)}:undefined;
   const business=(policy.askFirst??[]).some(a=>[pr.title,...(pr.labels??[])].some(t=>String(t??"").toLowerCase().includes(a.toLowerCase())));
   // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
-  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&!JOB_MARK.test(x.body??""));
+  // Only words you wrote count: a job's reply, a posted pick or an empty review around a thread reply does not.
+  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[]),...(pr.threads??[]).flatMap(t=>t.comments??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&String(x.body??"").trim()&&!JOB_MARK.test(x.body)&&!MARKED.test(x.body));
   if(c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
   if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
-    return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false};
-  return wait("Not asked for review yet: "+(used>=max&&c.status==="findings"?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check did not finish"),c.status==="error"?"time":"you");
+    return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false,note};
+  const open=c.findings.filter(counts),stuck=note??{key:ck+":open",why:"Reviewers wait: the check before review left "+open.length+" point"+(open.length===1?"":"s")+" open. Write on the PR to ask them anyway. "+open.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)};
+  return {...wait("Not asked for review yet: "+(used>=max?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check left points open")+". Write on the PR to ask anyway","you"),note:stuck};
 }
 // Ends a fix job that is over. result: what it wrote, or null when it died.
 export function finish(state,result,now=Date.now(),{cards=false,keep=false}={}){

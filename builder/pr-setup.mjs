@@ -84,7 +84,9 @@ export function planSetup(pr, s, existingLabels = []) {
     if (!exists.has(lc(l))) { plan.notes.push(`label "${l}" does not exist in the repository`); continue; }
     plan.labels.push(exists.get(lc(l)));
   }
+  const held = !pr.isDraft && s.holdReviewers ? s.holdReviewers(pr) : null;
   if (pr.isDraft && !s.reviewersOnDrafts) { if (s.reviewers.length) plan.notes.push("reviewers wait until the PR is ready"); }
+  else if (held) { plan.held = held; plan.notes.push("reviewers wait: " + held); }
   else {
     const asked = new Set([...logins(pr.reviewRequests), ...logins(pr.latestReviews), ...logins(pr.reviews)].map(lc));
     for (const r of s.reviewers) if (lc(r) !== author && !asked.has(lc(r)) && !plan.reviewers.some((x) => lc(x) === lc(r))) plan.reviewers.push(r);
@@ -116,7 +118,7 @@ export function applySetup(plan, t) {
 }
 const short = (e) => String(e?.stderr || e?.message || e).split(/\r?\n/).find((l) => l.trim())?.slice(0, 160) ?? "failed";
 
-export const PR_FIELDS = "number,title,author,isDraft,headRefName,files,assignees,labels,reviewRequests,latestReviews";
+export const PR_FIELDS = "number,title,author,isDraft,headRefName,headRefOid,baseRefName,url,files,assignees,labels,reviewRequests,latestReviews";
 // gh(args) -> stdout. REST calls are additive (POST adds, never replaces).
 export function ghSetupTransport({ repo, number, gh }) {
   const many = (name, xs) => xs.flatMap((x) => ["-f", `${name}[]=${x}`]);
@@ -164,7 +166,9 @@ export function setupOpenPrs({ prs, store, repo, settings, gh, dry = false, log 
       const notes = plan.notes.length ? ` (${plan.notes.join("; ")})` : "";
       if (dry) { log(`PR ${pr.number}: setup would add ${describePlan(plan)}${notes}`); done.push({ number: pr.number, plan }); continue; }
       if (result && !result.ok) throw new Error([...result.failed, ...result.missing.map((m) => `${m} did not stick`)].join("; ") || "read-back did not match");
-      rec[plan.phase] = new Date().toISOString(); delete rec.fails; delete rec.nextTry; delete rec.lastError;
+      // Held reviewers: this PR stays due, and is looked at again in a few minutes.
+      if (plan.held) rec.nextTry = new Date(Date.now() + 5 * 60_000).toISOString(); else { rec[plan.phase] = new Date().toISOString(); delete rec.nextTry; }
+      delete rec.fails; delete rec.lastError;
       if (result) log(`PR ${pr.number}: setup added ${describePlan(plan)}${notes}`);
       done.push({ number: pr.number, plan, result });
     } catch (e) {

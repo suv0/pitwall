@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 // The check of a whole pull request before anyone is asked to review it. Pure rules only: what to look at, what counts
 // as a finding, what still needs the owner, when to stop. scripts/pr-check.mjs does the reading and runs the models.
@@ -7,6 +8,8 @@ export const DEFAULTS = {
   enabled: false,
   kind: "code",              // "code" or "docs"
   authority: [],             // files that record decisions (a file or a folder ending in "/"), best first
+  references: [],            // [{repo, ref, paths, as}]: documents kept elsewhere, read only, shown under _ref/<as>/
+  brief: [],                 // lines added to what the reader is told: what your own reviewers look for
   landing: [],               // [{when, needs, what}]: a change in a file matching `when` needs a look at `needs`
   rules: [],                 // your own instruction files for the reader, as paths inside the repository
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
@@ -197,8 +200,43 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
   return out;
 }
 
+// What a pull request says, without what moves on its own: a merge of the base, a new version number or the note
+// number. The same key means the same content was already checked.
+export function patchKey(patch) {
+  const out = [];
+  let index = "";
+  let path = "", before = "", run = null;
+  const own = (t) => /(^|\/)INDEX\.md$/.test(path) || t.startsWith("**Status:**") ? t.replace(/\d+\.\d+/g, "N") : t;
+  let head = "";
+  const close = (after = "") => {
+    if (!run) return;
+    const { added, removed } = run;
+    // Within one block, a line that differs from the old one only by its number is no change.
+    for (let i = added.length - 1; i >= 0; i--) { const at = removed.findIndex((r) => r.same === added[i].same && r.raw !== added[i].raw); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
+    if (added.length || removed.length) out.push([path, head, run.before, after, added.map((l) => l.same), removed.map((l) => l.same)]);
+    run = null;
+  };
+  let body = false;
+  for (const line of String(patch ?? "").split("\n").map((l) => l.replace(/\r$/, ""))) {
+    if (line.startsWith("diff --git ")) { close(); path = line.split(" b/").at(-1).trim(); before = ""; body = false; continue; }
+    // A binary file shows no lines: its blob ids are its content.
+    if (!body && line.startsWith("Binary files ")) { out.push([path, "binary", index]); continue; }
+    if (!body && line.startsWith("index ")) { index = line; continue; }
+    if (line.startsWith("@@")) { close(); body = true; before = ""; head = own(line.replace(/^@@[^@]*@@/, "")).trim(); continue; }
+    if (!body) continue;
+    if (line[0] === "+" || line[0] === "-") {
+      const raw = line.slice(1);
+      if (/^\*\*Version:\*\*/.test(raw)) continue;
+      run ??= { before, added: [], removed: [] };
+      run[line[0] === "+" ? "added" : "removed"].push({ raw, same: own(raw) });
+    } else if (line[0] === " ") { close(own(line.slice(1)).trim()); before = own(line.slice(1)).trim(); }
+  }
+  close();
+  return createHash("sha256").update(JSON.stringify(out.sort((a, b) => a[0].localeCompare(b[0])))).digest("hex").slice(0, 24);
+}
+
 // The second read's answers, by index. Real findings only; a finding it did not answer is kept as unsure.
-export function applyVerify(findings, parsed, read, readBase = read) {
+export function applyVerify(findings, parsed, read, readBase = read, kind = "docs") {
   const list = Array.isArray(parsed) ? parsed : parsed?.verdicts;
   const by = new Map((Array.isArray(list) ? list : []).map((v) => [Number(v?.id), v]));
   const real = [], unsure = [], dropped = [], extra = [];
@@ -215,8 +253,10 @@ export function applyVerify(findings, parsed, read, readBase = read) {
     // Left out only when the second read also said plainly that it is no risk.
     if (v?.scope === "extra" && v.risk === false) return void extra.push({ ...out, leftOut: str(v.scopeWhy, 300) || "beyond what the pull request set out to do" });
     // Settled only with a line that already stood on the base: what the PR itself added cannot settle its own point.
-    const onBase = proof && quoted(readBase, proof.path, proof.quote);
-    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof) || !onBase || (risk && v?.scope === "extra") : true });
+    // In code a plain bug is proven by the code itself, the pull request's own lines included.
+    const bug = kind === "code" && proof && v?.proof?.source === "code";
+    const onBase = proof && (bug || quoted(readBase, proof.path, proof.quote));
+    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof, kind) || !onBase || (risk && v?.scope === "extra") : true });
   });
   return { real, unsure, dropped, extra };
 }
@@ -226,8 +266,9 @@ export function applyVerify(findings, parsed, read, readBase = read) {
 // money, law or a named decider, goes to the owner. It is not a decision only when the second reader found exactly
 // one answer, quoted it from a recorded rule or the owning document, and says none of those topics is touched.
 // Any doubt, or anything missing, means the owner.
-export function ownerCall(v, proof) {
-  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && ["decision", "owning-document", "standing-rule"].includes(v.proof.source));
+export function ownerCall(v, proof, kind = "docs") {
+  const sources = ["decision", "owning-document", "standing-rule", ...(kind === "code" ? ["code"] : [])];
+  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && sources.includes(v.proof.source));
 }
 
 export function canRun(state, cfg) {
@@ -253,12 +294,12 @@ export async function runCheck({ cfg, io }) {
     state.usd += checked.usd ?? 0;
     if (checked.failed) return done(checked.broke ? "limit" : "error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
     // Left-out items collect over the rounds and never decide whether another round runs.
-    if (found.partial) state.partial = found.partial;
+    if (found.partial) { state.partial = found.partial; state.capped ||= !!found.capped; }
     last = { real: checked.real, unsure: checked.unsure, dropped: checked.dropped, extra: mergeFindings([...last.extra, ...(checked.extra ?? [])]) };
     log.push({ round: state.rounds, found: found.findings.length, real: last.real.length, unsure: last.unsure.length });
     // A risk counts however small a reader called it.
     const must = [...last.real, ...last.unsure].filter((f) => f.severity === "must" || f.risk);
-    if (!must.length && found.partial) return done("error", `Not a full check: ${found.partial}.`, last);
+    if (!must.length && found.partial) return done(found.capped ? "limit" : "error", `Not a full check: ${found.partial}.`, last);
     if (!must.length) return done("clean", "No real finding left that must be fixed. A reviewer still decides.", last);
     const mine = last.real.filter((f) => !f.owner);
     if (!io.fix || !mine.length) return done("findings", `${must.length} to fix or decide.`, last);

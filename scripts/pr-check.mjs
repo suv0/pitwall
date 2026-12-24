@@ -7,7 +7,7 @@
 // checkout (never commit or push). Exit 0 clean, 1 findings left, 2 a limit was hit, 3 it could not run.
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyVerify, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
@@ -35,10 +35,12 @@ const git = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8"
 
 // ---- the copy the readers see: plain files only, and no .git
 // Written from the git objects, so the PR's own attributes (export-ignore) hide nothing, and no link is followed.
-function writeHead(tree) {
-  const entries = git("ls-tree", "-r", "-z", "--full-tree", headRef).split("\0").filter(Boolean).map((l) => l.match(/^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/))
+function writeHead(tree, { from = repo, ref = headRef, paths = [] } = {}) {
+  const at_ = (...a) => execFileSync("git", ["-C", from, ...a], { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
+  const entries = at_("ls-tree", "-r", "-z", "--full-tree", ref, "--", ...paths).split("\0").filter(Boolean).map((l) => l.match(/^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/))
     .filter((m) => m && m[2] === "blob" && m[1] !== "120000");
-  const all = execFileSync("git", ["-C", repo, "cat-file", "--batch"], { input: entries.map((m) => m[3]).join("\n") + "\n", maxBuffer: 1 << 30, windowsHide: true });
+  if (!entries.length) return 0;
+  const all = execFileSync("git", ["-C", from, "cat-file", "--batch"], { input: entries.map((m) => m[3]).join("\n") + "\n", maxBuffer: 1 << 30, windowsHide: true });
   let at = 0;
   for (const m of entries) {
     const end = all.indexOf(10, at), size = Number(all.subarray(at, end).toString().split(" ")[2]);
@@ -46,6 +48,20 @@ function writeHead(tree) {
     if (!outside(tree, full) && !/(^|\/)\.git(\/|$)/i.test(m[4])) { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, all.subarray(end + 1, end + 1 + size)); }
     at = end + 2 + size;
   }
+  return entries.length;
+}
+
+// Documents the change is held against but does not live in (a docs repository, a specification). Read only: they are
+// no part of the change. A reference that cannot be read fails the check, so it never passes without them.
+function writeReferences(tree) {
+  rmSync(join(tree, "_ref"), { recursive: true, force: true });
+  return (cfg.references ?? []).map((r) => {
+    const as = String(r.as ?? "docs").replace(/[^\w-]/g, "") || "docs", from = resolve(r.repo), ref = r.ref ?? "HEAD";
+    const sha = execFileSync("git", ["-C", from, "rev-parse", "--verify", ref + "^{commit}"], { encoding: "utf8", windowsHide: true }).trim();
+    const files = writeHead(join(tree, "_ref", as), { from, ref: sha, paths: r.paths ?? [] });
+    if (!files) throw new Error(`the reference documents "${as}" hold no file`);
+    return { as, sha, files };
+  });
 }
 
 const DIFF = ["-c", "core.quotepath=off", "-c", "diff.noprefix=false", "-c", "diff.mnemonicprefix=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv"];
@@ -75,8 +91,10 @@ function exportTree() {
 }
 
 function prepare() {
-  const { tree, patch, wordDiff, messages, baseText } = exportTree();
+  const { tree, patch, wordDiff, messages, baseText: inRepo } = exportTree();
+  const refs = writeReferences(tree);
   const files = diffLines(patch), changed = [...files.keys()];
+  if (!changed.length) throw new Error("there is no change to check: the head holds nothing the base does not");
   const cache = new Map();
   const read = (p) => {
     if (cache.has(p)) return cache.get(p);
@@ -86,8 +104,10 @@ function prepare() {
     cache.set(p, t);
     return t;
   };
+  // A reference line did not come from this pull request, so it stands as a source.
+  const baseText = (p) => p.startsWith("_ref/") ? read(p) : inRepo(p);
   const paths = [];
-  const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) { if (!["node_modules", ".git", "_check"].includes(e.name)) walk(p); } else paths.push(relative(tree, p).replaceAll("\\", "/")); } };
+  const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) { if (!["node_modules", ".git", "_check", "_ref"].includes(e.name)) walk(p); } else paths.push(relative(tree, p).replaceAll("\\", "/")); } };
   walk(tree);
   const searchable = paths.filter((p) => /\.(md|mdx|txt|json|ya?ml|tsx?|jsx?|mjs|cjs|py|prisma|sql|css|sh)$/i.test(p) && !/(^|\/)(package-lock\.json|pnpm-lock\.yaml|graphify-out\/)/.test(p));
   const family = familyHits(changedFacts(patch), searchable, read, { changed: files });
@@ -107,9 +127,12 @@ function prepare() {
     "Read `_check/diff.patch`, `_check/context.md` and `_check/leads.md`.",
     cfg.authority.length ? `Files that record decisions, best first: ${cfg.authority.join(", ")}.` : "Find the files that record decisions yourself.",
     cfg.rules.length ? `The repository's own rules, read them first: ${cfg.rules.join(", ")}.` : "",
+    refs.length ? "Reference documents kept outside this repository, read only and no part of the change: " + refs.map((r) => `_ref/${r.as}/`).join(", ") + ". Hold the change against them." : "",
+    cfg.kind === "code" ? "Before the JSON block, write one line for each value that the changed code, or anything it calls, keeps after reading it (a module variable, a cached promise, a ref, state filled once): its name and file, how long it lives, and what must make it read again. Then judge each line: a value that outlives what the documents or the user expect is a finding." : "",
+    cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -150,13 +173,13 @@ export function seats(list, writer, n) {
 }
 
 // One headless reader or fixer. Safe mode: no user files, hooks, skills or servers, so it sees only what it is given.
-function claude(seat, prompt, cwd, { tools, usd, edit = false, log }) {
+function claude(seat, prompt, cwd, { tools, usd, edit = false, log, keep = false, resume = null }) {
   return new Promise((done) => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE/i.test(k)));
     if (seat.configDir) env.CLAUDE_CONFIG_DIR = seat.configDir;
     // Restricted: no commands, and the file tools stay inside the working folder.
-    const args = ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--model", seat.model, "--tools", tools, "--output-format", "json", "--no-session-persistence",
-      "--max-budget-usd", String(Math.max(0.5, usd).toFixed(2)), ...(edit ? ["--permission-mode", "acceptEdits"] : [])];
+    const args = ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--model", seat.model, "--tools", tools, "--output-format", "json", ...(keep ? [] : ["--no-session-persistence"]), ...(resume ? ["--resume", resume] : []),
+      "--max-budget-usd", String(Math.max(resume ? 0.25 : 0.5, usd).toFixed(2)), ...(edit ? ["--permission-mode", "acceptEdits"] : [])];
     const started = Date.now();
     const child = spawn(cfg.claudeCommand ?? "claude", args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     let text = "", err = "";
@@ -170,11 +193,32 @@ function claude(seat, prompt, cwd, { tools, usd, edit = false, log }) {
       let r = null; try { r = JSON.parse(text); } catch {}
       const usage = { model: seat.model, usd: r?.total_cost_usd ?? (killed ? Number(Math.max(0.5, usd).toFixed(2)) : 0), minutes: Math.round((Date.now() - started) / 6000) / 10, turns: r?.num_turns ?? null, denied: r?.permission_denials?.length ?? 0 };
       if (log) writeFileSync(join(out, log), JSON.stringify({ ...usage, code, subtype: r?.subtype ?? null, result: r?.result ?? null, err: err.slice(-2000) }, null, 1));
-      if (!r || r.is_error || typeof r.result !== "string") done({ failed: killed ? "timed out" : r?.subtype ?? (err.trim().split("\n").at(-1) || "exit " + code), broke: /budget/i.test(r?.subtype ?? ""), usd: usage.usd, usage });
+      if (!r || r.is_error || typeof r.result !== "string") done({ failed: killed ? "timed out" : r?.subtype ?? (err.trim().split("\n").at(-1) || "exit " + code), broke: /budget/i.test(r?.subtype ?? ""), session: r?.session_id ?? null, usd: usage.usd, usage });
       else done({ text: r.result, usd: usage.usd, usage });
     });
     child.stdin.end(prompt);
   });
+}
+
+// One reader. When its cost cap stops it, it is asked once, on a small extra cap, for what it has found by then. That
+// answer is kept, and the check still counts as not full.
+const ASK_NOW = "Your cost limit is reached. Read nothing more. Answer now in the asked form with the findings you have so far.";
+async function reader(seat, prompt, cwd, opts) {
+  const first = await claude(seat, prompt, cwd, { ...opts, keep: true });
+  let out2 = first;
+  if (first.broke && first.session) {
+    const last = await claude(seat, ASK_NOW, cwd, { ...opts, tools: "Read", usd: 0.6, keep: true, resume: first.session, log: opts.log.replace(".json", "-last.json") });
+    const usd = (first.usd ?? 0) + (last.usd ?? 0);
+    out2 = last.failed ? { ...first, usd } : { text: last.text, usd, capped: true, usage: { ...first.usage, usd } };
+  }
+  dropSession(seat, cwd);
+  return out2;
+}
+// The saved session only exists so it can be asked again: it goes right after.
+function dropSession(seat, cwd) {
+  const name = cwd.replace(/[^a-zA-Z0-9]/g, "-");
+  if (!name.includes("pwcheck-")) return;
+  rmSync(join(seat.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects", name), { recursive: true, force: true });
 }
 
 async function main() {
@@ -207,18 +251,23 @@ async function main() {
       for (const [i, seat] of finders.entries()) {
         const share = (cfg.maxUsd - spent) * 0.7 / (finders.length - i);
         if (share <= 0.05) { results.push({ failed: "the cost limit is reached", broke: true }); continue; }
-        const r = await claude(seat, `${find}\n---\n\n${run.header}\n`, run.tree, { tools: "Read,Grep,Glob", usd: share, log: `find-${n}-${i}.json` });
+        const r = await reader(seat, `${find}\n---\n\n${run.header}\n`, run.tree, { tools: "Read,Grep,Glob", usd: share, log: `find-${n}-${i}.json` });
         spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", ...r.usage });
+        // A reader is told its cap and cuts its own reading to fit, so an answer from close to the cap, or one that says
+        // it did not finish, is not a full read.
+        if (!r.failed && ((r.usd ?? 0) >= share * 0.85 || parseJson(r.text)?.complete === false)) r.capped = true;
         results.push(r);
       }
       const lists = results.map((r) => r.failed ? null : findingsOf(parseJson(r.text)));
       const usd = results.reduce((a, r) => a + (r.usd ?? 0), 0);
       const lost = results.filter((r, i) => lists[i] == null);
       if (lost.length === results.length) return { findings: [], usd, failed: results[0]?.failed ?? "no reader answered in the asked form", broke: lost.every((r) => r.broke) };
-      const partial = lost.length ? `${lost.length} of ${results.length} readers did not finish (${lost[0].failed ?? "no answer in the asked form"})` : null;
+      const capped = results.filter((r) => r.capped).length;
+      const partial = lost.length ? `${lost.length} of ${results.length} readers did not finish (${lost[0].failed ?? "no answer in the asked form"})`
+        : capped ? `${capped} of ${results.length} readers stopped at the cost cap before reading everything` : null;
       const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => l ?? [])];
       // A quote that is not in the file (a removed line, a deleted file) is marked for the second read, never dropped.
-      return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd, partial };
+      return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd, partial, capped: capped > 0 };
     },
     async verify(findings) {
       if (cfg.maxUsd - spent <= 0.05) return { failed: "the cost limit is reached", broke: true };
@@ -228,7 +277,7 @@ async function main() {
       spent += r.usd ?? 0; if (r.usage) usage.push({ step: "verify", ...r.usage });
       const parsed = r.failed ? null : parseJson(r.text);
       if (!parsed) return { failed: r.failed ?? "no answer in the asked form", broke: r.broke, usd: r.usd };
-      return { ...applyVerify(findings, parsed, run.read, run.baseText), usd: r.usd };
+      return { ...applyVerify(findings, parsed, run.read, run.baseText, cfg.kind), usd: r.usd };
     },
     ...(flag("fix") ? {
       async fix(real) {
@@ -251,7 +300,7 @@ async function main() {
   const result = await runCheck({ cfg, io });
   result.notes = [...notes, skipped ? `${skipped} new file(s) not added to git were not read (--untracked reads them).` : ""].filter(Boolean);
   rmSync(run.tree, { recursive: true, force: true });
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), finders: finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

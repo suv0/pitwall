@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
+import { applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, patchKey, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
 import { decide, finish, mergeCards, checkFirst, pass } from "../builder/repo-prs.mjs";
 
 // off unless a repository turns it on
@@ -144,3 +144,9 @@ assert.equal(decide({ ...pr, reviews: [{ ...pr.reviews[0], body: "minor: the tok
 const both = mergeCards([q("1", "Should the profile page show the phone number to buyers")], [q("2", "Should the profile page show the phone number to dealers")], { keep: true });
 assert.ok(both.map((c) => c.question).join(" ").includes("to dealers"), "no question disappears");
 console.log("second review follow-ups ok");
+
+// The same content has the same key: a new version number or note number buys no second check.
+const doc = (name, v, at, body) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,3 @@\n-**Version:** 1.1\n+**Version:** ${v}\n-**Status:** At 1.1, first.\n+**Status:** At 1.1, first. At ${at}, the fee line.\n ${body}\n+A fee of 2.5 percent.\n`;
+assert.equal(patchKey(doc("a.md", "1.2", "1.2", "x")), patchKey(doc("a.md", "1.7", "1.7", "x")));
+assert.notEqual(patchKey(doc("a.md", "1.2", "1.2", "x")), patchKey(doc("a.md", "1.2", "1.2", "x").replace("2.5", "3.5")), "a changed figure in the text is new content");
+console.log("content key ok");
