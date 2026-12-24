@@ -15,7 +15,7 @@ export function fakeNotion(requests, names = {}) {
   const F = { status: "Status", assignee: "Assignee", ...names }, calls = [], pages = new Map(); let next = 500, tick = 0;
   const stamp = () => `2026-12-20T10:${String(Math.floor(tick / 60)).padStart(2, "0")}:${String(tick++ % 60).padStart(2, "0")}.000Z`;
   for (const r of requests) pages.set(pid(r.n), { status: "Untriaged", assignees: [], edited: stamp(), trashed: false, ...r, issues: (r.issues ?? []).map((u, i) => text(`#${i}`, u)), prs: (r.prs ?? []).map((u, i) => text(`#${i}`, u)) });
-  const json = (id, p) => ({ object: "page", id, url: `https://www.notion.so/example/${id}`, in_trash: p.trashed, last_edited_time: p.edited, parent: { data_source_id: TABLE }, properties: {
+  const json = (id, p) => structuredClone({ object: "page", id, url: `https://www.notion.so/example/${id}`, in_trash: p.trashed, last_edited_time: p.edited, parent: { data_source_id: TABLE }, properties: {
     Topic: { type: "title", title: [text(p.title)] }, ID: { type: "unique_id", unique_id: { prefix: "REQ", number: p.n } },
     [F.status]: { type: "status", status: p.status ? { name: p.status } : null }, [F.assignee]: { type: "people", people: p.assignees.map((a) => ({ id: a, name: a === ME ? "You" : "Sam" })) },
     "GitHub issues": { type: "rich_text", rich_text: p.issues }, PRs: { type: "rich_text", rich_text: p.prs } } });
@@ -32,8 +32,9 @@ export function fakeNotion(requests, names = {}) {
     const path = url.split("/v1/")[1].split("?")[0], body = o.body ? JSON.parse(o.body) : null, [kind, raw, sub] = path.split("/"), id = (raw ?? "").replace(/-/g, "");
     calls.push({ method: o.method, path, body });
     const ok = (j) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => j });
+    if (kind === "data_sources" && !sub) return ok({ properties: { [F.status]: { status: { options: ["Untriaged", "Planned", "In progress", "In review", "Done"].map((name) => ({ name })) } }, Type: { select: { options: ["Existing issue", "Feature request", "Critical issue"].map((name) => ({ name })) } } } });
     if (kind === "data_sources" && sub === "query") return ok({ results: [...pages].filter(([, p]) => !p.trashed).map(([k, p]) => json(k, p)), has_more: false });
-    if (kind === "blocks") return ok({ results: blocks(pages.get(id)), has_more: false });
+    if (kind === "blocks") return ok({ results: structuredClone(blocks(pages.get(id))), has_more: false });
     if (kind === "pages" && o.method === "POST") { const k = pid(next), p = { n: next++, title: "", status: "", assignees: [], issues: [], prs: [], trashed: false }; apply(p, body.properties); pages.set(k, p); return ok(json(k, p)); }
     const p = pages.get(id);
     if (o.method === "PATCH") { if (body.in_trash) { p.trashed = true; p.edited = stamp(); } else apply(p, body.properties); }
@@ -62,7 +63,7 @@ export function fakeGitHub({ issues = [], prs = [] }) {
     if (n) return out(prJson(prs.find((p) => p.n === +n && inRepo(p))));
     return out(prs.filter(inRepo).map(prJson));
   };
-  return { gh, calls };
+  return { gh, calls, issues };
 }
 
 export function demoSync(names = {}) {

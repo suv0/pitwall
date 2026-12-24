@@ -10,16 +10,19 @@ import { githubFacts } from "../core/notion-sync-github.mjs";
 import { activeLimit } from "../core/ghlimit.mjs";
 import { realGh } from "./notion.mjs";
 
-export const FILE = "notion-sync.json", KEEP = 300, CARDS = 10, SHOWN = 200;
+export const FILE = "notion-sync.json", VERSION = 2, KEEP = 300, CARDS = 10, SHOWN = 200;
 const NO_TOKEN = "Notion needs a token: make a connection in Notion, share the requests page with it, and name the token's file in notion.sync.tokenFile.";
 const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+// Everything a property's text holds, to tell whether anyone has touched it.
+const sig = (rich) => JSON.stringify((rich ?? []).map((x) => [x.type, x.text?.content ?? x.plain_text ?? "", x.text?.link?.url ?? x.href ?? "", x.mention ?? null]));
+const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), sig(r.rich.issues), sig(r.rich.prs)]);
 // One queue for every write to Notion: one at a time, in the order they were asked for; a failed one never blocks the next.
 export function makeQueue() { let last = Promise.resolve(); return (job) => { const p = last.then(job); last = p.catch(() => {}); return p; }; }
 
 export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), paused = () => !demo && !!activeLimit(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
   const s = settings(CFG), file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
-  let store = { items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {} } }, busy = false, writes = 0;
-  if (!demo) try { store = { ...store, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
+  let store = { v: VERSION, items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {} } }, busy = false, writes = 0;
+  if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v === VERSION) store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
   // A write that was running when the server stopped: nobody knows whether it landed. Undo looks before it touches it.
   for (const e of store.log) if (e.state === "writing") { e.state = "unsure"; e.note = "Pitwall stopped during this write."; }
   const save = () => { if (demo) return true; if (store.broken) return false; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); return true; } catch (e) { log(`notion sync: save failed: ${e.message}`); return false; } };
@@ -34,11 +37,13 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     if (all.length && !all.some((r) => r.typed)) throw new Error(`the requests table does not have "${s.fields.status}" as a status, "${s.fields.assignee}" as a person, and "${s.fields.issues}" and "${s.fields.prs}" as text`);
     return all.filter((r) => r.typed);
   };
-  // Page text is read again only when the page changed; at most `max` pages this time.
+  // Page text is read again only when the page changed, or was read so close to its last edit that a second edit could
+  // carry the same time; at most `max` pages this time. A page that cannot be read stays unread and is named.
+  const fresh = (r) => { const p = store.pages[r.id]; return !!p && p.edited === r.edited && p.read - Date.parse(r.edited) > 120_000; };
   async function readPages(A, rows, max) {
-    const stale = rows.filter((r) => store.pages[r.id]?.edited !== r.edited);
-    for (const r of stale.slice(0, max)) store.pages[r.id] = { edited: r.edited, refs: pageRefs(await A.blocks(r.id), s.sources) };
-    return Math.max(0, stale.length - max);
+    const stale = rows.filter((r) => !fresh(r)), bad = [];
+    for (const r of stale.slice(0, max)) try { store.pages[r.id] = { edited: r.edited, read: now(), refs: pageRefs(await A.blocks(r.id), s.sources) }; } catch (e) { delete store.pages[r.id]; bad.push(`${r.ref || r.title} (${e.message})`); }
+    return { left: Math.max(0, stale.length - max), bad };
   }
   const withPages = (rows) => rows.map((r) => ({ ...r, page: store.pages[r.id]?.edited === r.edited ? store.pages[r.id].refs : null }));
   // Issues a request names that are not the owner's and still open. One that cannot be read counts as open.
@@ -67,7 +72,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const old = store.items.find((x) => x.id === id); if (!old) return { entry: null, rows: [] };
     const now_ = await table(A); await readPages(A, now_, Infinity);
     const rows = withPages(now_), G = facts(), issues = [];
-    for (const k of old.issues) { const i = await G.issue(k); if (i) issues.push(i); }
+    for (const k of old.issues) { const i = await G.issue(k); if (i?.mine) issues.push(i); }
     const found = plan(rows, issues, await openOnes(G, rows, old.issues)).find((x) => x.id === id);
     return { entry: found ?? null, rows };
   }
@@ -90,13 +95,13 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       }))).filter(Boolean));
       const A = api(), all = await table(A);
       const known = new Set(all.map((r) => r.id)); for (const id of Object.keys(store.pages)) if (!known.has(id)) delete store.pages[id];
-      const unread = await readPages(A, all, s.maxPages), rows = withPages(all);
+      const { left: unread, bad } = await readPages(A, all, s.maxPages), rows = withPages(all);
       const entries = plan(rows, issues, await openOnes(G, rows, mine.map((m) => m.key)));
       if (writes !== before || dark.length) { store.error = dark.length ? `${dark.join(", ")} did not answer, so nothing was planned this time.` : null; return; } // read before a write, or half the issues
       const ids = new Set(entries.map((e) => e.id)); for (const id of Object.keys(store.cards)) if (!ids.has(id)) delete store.cards[id];
       store.items = [];
-      for (const e of entries) { const h = keep(e); if (h && s.write && mayAuto(e, store.led.rows[e.id], s) && store.cards[e.id].status === "open") auto.push([e.id, h]); }
-      store.at = iso(); store.unread = unread; store.later = later; store.total = mine.length; store.error = failed ? `${failed} issue${failed > 1 ? "s" : ""} could not be read this time: ${why}.` : null;
+      for (const e of entries) { const was = store.led.rows[e.id]; if (e.agreed && was?.status) was.status = e.agreed; const h = keep(e); if (h && s.write && mayAuto(e, store.led.rows[e.id], s) && store.cards[e.id].status === "open") auto.push([e.id, h]); }
+      store.at = iso(); store.unread = unread; store.later = later; store.total = mine.length; store.error = failed ? `${failed} issue${failed > 1 ? "s" : ""} could not be read this time: ${why}.` : bad.length ? `${bad.length} request page${bad.length > 1 ? "s" : ""} could not be read, so nothing new is created: ${bad.slice(0, 3).join(", ")}.` : null;
     } catch (e) { store.error = `The Notion sync stopped: ${e.message}.`; }
     finally { busy = false; save(); }
     for (const [id, h] of auto) log(`notion sync: ${(await write(id, h, true)).output}`);
@@ -129,17 +134,21 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       }
       e = { n: (store.log.at(-1)?.n ?? 0) + 1, id, page: create ? null : id, title: entry.title, url: entry.url, at: iso(), by: auto ? "auto" : "you", ops, before, state: "writing" };
       store.log = [...store.log, e].slice(-KEEP);
+      const late = async () => { if (row && seen(await A.page(id)) !== seen(row)) return "the request changed in Notion while Pitwall was checking"; return gate(); };
       if (create) store.led.made[key] = ""; // remembered before the request leaves, so there is never a second one
       if (!save()) { store.log.pop(); if (create) delete store.led.made[key]; e = null; return no("Not written: the undo log could not be saved first."); }
+      const stop = await late();
+      if (stop) { store.log.pop(); if (create) delete store.led.made[key]; e = null; return no(`Not written: ${stop}.`); }
       if (create) {
         const made = await A.create({ ...create, assignees: [create.assignee], issues: appendLinks([], create.issues), prs: appendLinks([], create.prs) });
-        store.led.made[key] = made.id; Object.assign(e, { page: made.id, url: made.url, edited: made.edited });
+        store.led.made[key] = made.id; Object.assign(e, { page: made.id, url: made.url, edited: made.edited, after: seen(made) });
         store.led.rows[made.id] = wrote({}, [{ field: "status", to: create.status }, { field: "assignee" }, { field: "issues", to: create.issues }, { field: "prs", to: create.prs }]);
         keep(null, id);
       } else {
         const back = await A.setProps(row, values);
         const landed = (!values.status || back.status === values.status) && (!values.assignees || back.assignees.includes(s.me.notion)) && ["issues", "prs"].every((f) => !values[f] || of(f).every((l) => back[f === "issues" ? "issueKeys" : "prKeys"].includes(l.key)));
         if (!landed) throw Object.assign(new Error("Notion did not show the new value when read back"), { unsure: true });
+        e.after = { issues: sig(back.rich.issues), prs: sig(back.rich.prs) };
         store.led.rows[id] = wrote(store.led.rows[id], ops);
         delete store.cards[id]; delete store.pages[id];
       }
@@ -162,7 +171,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       const A = api(), r = await A.page(e.page), back = [], left = [], values = {};
       const create = e.ops.find((o) => o.field === "create")?.to;
       if (create) {
-        const untouched = !r.gone && r.edited === e.edited && r.status === create.status && same(r.issueKeys, create.issues.map((l) => l.key)) && same(r.prKeys, create.prs.map((l) => l.key));
+        const untouched = !r.gone && r.edited === e.edited && seen(r) === e.after && !(await A.blocks(e.page)).length;
         if (!untouched) return no("Not undone: somebody changed this request since Pitwall made it. Delete it in Notion if it should go.");
         await A.trash(r); e.state = "undone"; e.note = "The request is in Notion's trash. Pitwall will not make it again.";
         return { ok: true, output: e.note };
@@ -170,11 +179,8 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       for (const o of e.ops) {
         if (o.field === "status") { if (r.status === o.to) { values.status = o.from; back.push(o); } else left.push(o); }
         else if (o.field === "assignee") { if (r.assignees.join() === o.to) { values.assignees = []; back.push(o); } else left.push(o); }
-        else {
-          const have = o.field === "issues" ? r.issueKeys : r.prKeys, was = e.before[o.field].map((x) => x.text?.link?.url).filter(Boolean);
-          const expect = new Set([...pageRefs([{ type: "paragraph", links: was }]).all, ...o.to.map((l) => l.key)]);
-          if (same(have, expect)) { values[o.field] = e.before[o.field]; back.push(o); } else left.push(o);
-        }
+        else if (e.after && sig(r.rich[o.field]) === e.after[o.field]) { values[o.field] = e.before[o.field]; back.push(o); }
+        else left.push(o);
       }
       if (back.length) await A.setProps(r, values);
       e.state = "undone"; e.note = left.length ? `Left as it is, because it changed since: ${left.map((o) => s.fields[o.field]).join(", ")}.` : "";

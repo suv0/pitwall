@@ -80,7 +80,7 @@ export function requestRefs(issue, prefix) {
 export function prNames(pr, repo, n) {
   const full = esc(repo), own = lc(pr.repo) === lc(repo) ? `#${n}|` : "";
   const num = `(?:${own}${full}#${n}|https?://github\\.com/${full}/issues/${n})(?!\\d)`;
-  const title = String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
+  const title = /^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|part \S+ of|after|see|like|from)\s+\S*#\d+/gi, "");
   return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+${num}`, "i").test(pr.body ?? "") || new RegExp(`(?:^|[^\\w/.-])${num}`, "i").test(title);
 }
 
@@ -93,7 +93,7 @@ export function stageOf(item) {
   if (item.state === "closed" && item.reason && item.reason !== "completed") return { stage: "dropped", why: "closed as not planned" };
   if (open.length) return { stage: "progress", why: `PR ${num(open[0])} is open` };
   if (item.working) return { stage: "progress", why: "the builder is working on it" };
-  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked);
+  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && !p.side); // side: a documents PR on a code issue
   if (parked) return { stage: "progress", why: `PR ${num(parked)} merged into another PR's branch` };
   if (landed.length) return { stage: "done", why: `PR ${landed.map(num).join(", ")} is merged${item.state === "closed" ? "" : ", the issue is still open"}` };
   if (item.state === "closed") return { stage: "unknown", why: "closed, with no PR Pitwall can tie to it" };
@@ -160,6 +160,7 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
     const others = [...new Set([...r.issueKeys, ...(r.page?.sources ?? [])])].filter((k) => open.has(k) && !base.issues.includes(k));
     const { want, why } = statusOf(items, others, s.values), was = led.rows?.[r.id] ?? {}, cur = r.status ?? "";
     const diff = (field, has, says, w) => base.diffs.push({ field, has, says, why: w });
+    if (want && lc(cur) === lc(want)) base.agreed = cur;
     if (want && lc(cur) !== lc(want)) {
       if (!was.take && was.status && lc(cur) !== lc(was.status)) diff("status", cur || "empty", want, `A person changed it. GitHub: ${why}`);
       else if (!was.take && cur && (rank(cur) < 0 || rank(want) < rank(cur))) diff("status", cur, want, `A status is never moved back. GitHub: ${why}`);

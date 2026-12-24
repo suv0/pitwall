@@ -48,7 +48,7 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
       rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs) };
   };
   const block = (b) => {
-    const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? [])];
+    const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? []), ...(c.cells ?? []).flat()];
     return { id: pageId(b.id), type: b.type, text: plain(rt), links: [...rt.map((x) => x.href ?? x.text?.link?.url), c.url].filter(Boolean), kids: !!b.has_children && !/^child_/.test(b.type) };
   };
   async function rows() {
@@ -87,6 +87,8 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
   async function setProps(r, values) { guard(r); return row(await call("PATCH", `pages/${r.id}`, { properties: props(values) })); }
   async function create({ topic, type, status, assignees, issues, prs }) {
     on(); if (!s.dataSource) throw new Error("No requests table is set.");
+    const has = (await call("GET", `data_sources/${s.dataSource}`)).properties ?? {};
+    for (const [name, kind, value] of [[s.fields.status, "status", status], [s.fields.type, "select", type]]) if (!has[name]?.[kind]?.options?.some((o) => o.name === value)) throw new Error(`"${name}" has no option "${value}"`);
     const properties = { ...props({ status, assignees, issues, prs }), [s.fields.topic]: { title: [{ type: "text", text: { content: topic.slice(0, 2000) } }] }, [s.fields.type]: { select: { name: type } } };
     return row(await call("POST", "pages", { parent: { type: "data_source_id", data_source_id: s.dataSource }, properties }));
   }
@@ -106,5 +108,5 @@ export function appendLinks(rich, add) {
     else return null;
   }
   for (const l of add) { if (kept.length) kept.push({ type: "text", text: { content: " \u00b7 " } }); kept.push({ type: "text", text: { content: l.name, link: { url: l.url } } }); }
-  return kept.length > 100 ? null : kept;
+  return kept.length > 100 || kept.filter((x) => x.type === "mention").length >= 25 ? null : kept;
 }

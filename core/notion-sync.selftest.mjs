@@ -196,3 +196,43 @@ test("the queue runs one at a time and a failure does not block the next", async
   await assert.rejects(a); await b;
   assert.deepEqual(seen, ["a", "b"]);
 });
+
+test("a documents PR, a part or a revert never finishes a code issue", () => {
+  assert.equal(stageOf(issue(1, { prs: [pr(2, "merged", { side: true })] })).stage, "none");
+  assert.ok(!prNames({ repo: REPO, title: "Part 1 of #9" }, REPO, 9));
+  assert.ok(!prNames({ repo: REPO, title: 'Revert "Fix it (#9)"' }, REPO, 9));
+});
+
+test("an edit, a reassignment or Stop during the check keeps the write back", async () => {
+  for (const meddle of [(w) => Object.assign(w.N.pages.get(pid(1)), { assignees: [MATE_ID] }), (w) => w.P.act("notion-sync-stop", [])]) {
+    let armed = false, w;
+    const during = (N) => async (url, o) => { if (armed && o.method === "GET" && url.includes("/pages/")) { armed = false; await meddle(w); } return N.fetch(url, o); };
+    w = world({ ...base(), fetch: during });
+    await w.P.refresh();
+    const card = w.P.needs().find((c) => c.text.includes("update"));
+    armed = true;
+    assert.equal((await w.P.act("notion-sync-confirm", card.actions[0].args)).body.ok, false);
+    assert.equal(w.N.writes().length, 0);
+  }
+  const w = world(base());
+  await w.P.refresh();
+  const card = w.P.needs().find((c) => c.text.includes("update")), input = base().issues[0];
+  w.G.issues.find((i) => i.n === input.n).assignees = ["sam"];
+  assert.equal((await w.P.act("notion-sync-confirm", card.actions[0].args)).body.ok, false);
+  assert.equal(w.N.writes().length, 0);
+});
+
+test("undo leaves what a person added since", async () => {
+  const w = world(base());
+  await w.P.refresh();
+  const card = w.P.needs().find((c) => c.text.includes("update"));
+  assert.ok((await w.P.act("notion-sync-confirm", card.actions[0].args)).body.ok);
+  w.N.pages.get(pid(1)).prs.push({ type: "text", text: { content: " hand note" } });
+  await w.P.act("notion-sync-undo", ["1"]);
+  assert.equal(w.N.pages.get(pid(1)).prs.at(-1).text.content, " hand note");
+  assert.equal(w.N.pages.get(pid(1)).status, "Untriaged");
+});
+
+test("a link property with many mentions is not rewritten", () => {
+  assert.equal(appendLinks(Array(25).fill({ type: "mention", mention: { type: "user", user: { id: ME } } }), []), null);
+});
