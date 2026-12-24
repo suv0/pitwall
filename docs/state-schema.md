@@ -624,6 +624,16 @@ optional tool allow a suggestion. No tools, settings or job permissions change.
 
 An optional plain-text `prs[].nextAction` describes queued or running work on the observed head. It is informational and carries no authority to merge. The builder reads classic branch protection and applicable rulesets, checks required contexts, and counts unresolved review threads. Incomplete, outdated or inaccessible evidence stays unverified. A current approval can prioritize feedback from that reviewer without dismissing it. A later push requires a new observation.
 
+### Docker load (2.33, optional)
+
+`dockerLoad` is one plain line under Docker auto-start: what Docker costs the PC now, the cause, and what the brain did about it.
+
+```json
+"dockerLoad": { "at": "2026-12-24T00:00:00Z", "line": "Docker 1.8 cores (PC 100%): health checks ran 85 times a minute; calmed the health checks of base (same images and data)." }
+```
+
+A brain can calm its own stacks with `calm(healthcheck)` and `calmOverride(services)` in `core/health-pace.mjs`: a check runs every 2 s while the container starts (`start_interval`), then every 60 s, so stacks come up as fast as before and an idle stack stops starting a check process every few seconds. Recreate only a stack nothing uses, with the same images and volumes.
+
 ### Recorded results per kind of work (2.33, optional)
 
 `modelResults` fills "What each kind of work runs on" in Settings, Who does the work. Without it nothing shows. A brain builds it from its own records with `computeTable(records)` and `pickModel(table, kind, lane, { candidates, canRun, hasRoom, costOf, critical, lowRisk, seed, fallback, current })` in `core/model-results.mjs`; a record is `{ kind, lane, model, version?, at, result: "ok" | "fail" | "neutral" | "env", rework, usd, minutes, target, trial?, checked? }` (`model` is the family, `version` the exact id; a new version starts on its family's record and earns its own at `minRuns`; a trial counts only with `checked: true`), where `env` (Docker down, a panel stop) never counts against a model.
