@@ -152,3 +152,17 @@ test("the tick step: dry run writes nothing, a real run marks the phase, three f
   assert.equal(st[1].fails, 3);
   assert.deepEqual(alerts, ["pr-setup-1"]);
 });
+
+test("reviewers can be held for a ready PR; a held one stays due", async () => {
+  const { setupOpenPrs } = await import("./pr-setup.mjs");
+  const s = settingsFrom(TEAM), pr = { number: 7, isDraft: false, headRefName: "fix/x", author: { login: "owner1" }, files: [], assignees: [], labels: [], reviewRequests: [], latestReviews: [] };
+  const plan = planSetup(pr, { ...s, holdReviewers: () => "the check is running" }, []);
+  assert.deepEqual(plan.reviewers, []);
+  assert.equal(plan.held, "the check is running");
+  assert.ok(planSetup(pr, { ...s, holdReviewers: () => null }, []).reviewers.length);
+  const store = {};
+  const gh = (args) => args[0] === "label" ? "[]" : args[1] === "view" ? JSON.stringify({ ...pr, assignees: [{ login: "owner1" }] }) : "";
+  setupOpenPrs({ prs: [pr], store, repo: "o/r", settings: { ...s, holdReviewers: () => "waiting" }, gh });
+  assert.equal(store[7].ready, undefined);
+  assert.ok(Date.parse(store[7].nextTry) > Date.now());
+});

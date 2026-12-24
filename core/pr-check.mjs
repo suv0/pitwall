@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 // The check of a whole pull request before anyone is asked to review it. Pure rules only: what to look at, what counts
 // as a finding, what still needs the owner, when to stop. scripts/pr-check.mjs does the reading and runs the models.
@@ -7,6 +8,8 @@ export const DEFAULTS = {
   enabled: false,
   kind: "code",              // "code" or "docs"
   authority: [],             // files that record decisions (a file or a folder ending in "/"), best first
+  references: [],            // [{repo, ref, paths, as}]: documents kept elsewhere, read only, shown under _ref/<as>/
+  brief: [],                 // lines added to what the reader is told: what your own reviewers look for
   landing: [],               // [{when, needs, what}]: a change in a file matching `when` needs a look at `needs`
   rules: [],                 // your own instruction files for the reader, as paths inside the repository
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
@@ -197,8 +200,23 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
   return out;
 }
 
+// What a pull request says, without what moves on its own: a merge of the base, a new version number or the note
+// number. The same key means the same content was already checked.
+export function patchKey(patch) {
+  const out = [];
+  for (const [path, f] of [...diffLines(patch)].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const own = (lines) => lines.map((l) => l.text.replace(/\r$/, "")).filter((t) => !/^\*\*Version:\*\*/.test(t))
+      .map((t) => /(^|\/)INDEX\.md$/.test(path) || t.startsWith("**Status:**") ? t.replace(/\d+\.\d+/g, "N") : t);
+    const added = own(f.added), removed = own(f.removed);
+    // A line that only changed its number is no change.
+    for (let i = added.length - 1; i >= 0; i--) { const at = removed.indexOf(added[i]); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
+    if (added.length || removed.length) out.push([path, added, removed]);
+  }
+  return createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 24);
+}
+
 // The second read's answers, by index. Real findings only; a finding it did not answer is kept as unsure.
-export function applyVerify(findings, parsed, read, readBase = read) {
+export function applyVerify(findings, parsed, read, readBase = read, kind = "docs") {
   const list = Array.isArray(parsed) ? parsed : parsed?.verdicts;
   const by = new Map((Array.isArray(list) ? list : []).map((v) => [Number(v?.id), v]));
   const real = [], unsure = [], dropped = [], extra = [];
@@ -215,8 +233,10 @@ export function applyVerify(findings, parsed, read, readBase = read) {
     // Left out only when the second read also said plainly that it is no risk.
     if (v?.scope === "extra" && v.risk === false) return void extra.push({ ...out, leftOut: str(v.scopeWhy, 300) || "beyond what the pull request set out to do" });
     // Settled only with a line that already stood on the base: what the PR itself added cannot settle its own point.
-    const onBase = proof && quoted(readBase, proof.path, proof.quote);
-    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof) || !onBase || (risk && v?.scope === "extra") : true });
+    // In code a plain bug is proven by the code itself, the pull request's own lines included.
+    const bug = kind === "code" && proof && v?.proof?.source === "code";
+    const onBase = proof && (bug || quoted(readBase, proof.path, proof.quote));
+    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof, kind) || !onBase || (risk && v?.scope === "extra") : true });
   });
   return { real, unsure, dropped, extra };
 }
@@ -226,8 +246,9 @@ export function applyVerify(findings, parsed, read, readBase = read) {
 // money, law or a named decider, goes to the owner. It is not a decision only when the second reader found exactly
 // one answer, quoted it from a recorded rule or the owning document, and says none of those topics is touched.
 // Any doubt, or anything missing, means the owner.
-export function ownerCall(v, proof) {
-  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && ["decision", "owning-document", "standing-rule"].includes(v.proof.source));
+export function ownerCall(v, proof, kind = "docs") {
+  const sources = ["decision", "owning-document", "standing-rule", ...(kind === "code" ? ["code"] : [])];
+  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && sources.includes(v.proof.source));
 }
 
 export function canRun(state, cfg) {
