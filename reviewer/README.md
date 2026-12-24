@@ -47,6 +47,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `skipLabels` | A PR with one of these labels is skipped (default `no-review`). Drafts are always skipped. |
 | `checkouts` | `{ "owner/name": "path" }`, a throwaway clone per repo. Optional. One review per clone at a time. |
 | `post` | `false` (default) writes `review.md` only. `true` posts it as a comment. Only a real `true` counts. |
+| `startReaction` | `false` (default) adds nothing. `true`, together with `post`, puts an eyes reaction from your GitHub account on someone else's PR when its review starts. It never delays a review, and it stays after the review. |
 | `maxParallel` | Reviews at once (default 2). |
 | `dataDir` | State, log, settings and `runs/`. Default `reviewer/data`. A relative path is relative to the config file. `~` is your home folder. |
 | `claudeCommand` | How `claude` is started. A full path works too. |

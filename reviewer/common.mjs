@@ -23,6 +23,7 @@ export const DEFAULTS = {
   trustedAuthors: [], // only PRs opened by these logins are reviewed. Empty means nothing is reviewed.
   skipLabels: ["no-review"],
   checkouts: {}, // { "owner/name": "~/path/to/a/throwaway/clone" }. Without one the reviewer sees only the diff.
+  startReaction: false, // true, with "post": true: an eyes reaction on the PR when its review starts, from your GitHub account
   post: false, // false = dry run: the review is written to a file in the run folder and nothing is posted
   maxParallel: 2,
   dataDir: "",
@@ -70,6 +71,7 @@ export function loadConfig(file) {
   c.checkouts = Object.fromEntries(Object.entries(c.checkouts ?? {}).map(([k, v]) => [k, home(v, dir)]));
   c.trustedAuthors = (Array.isArray(c.trustedAuthors) ? c.trustedAuthors : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   c.repos = (Array.isArray(c.repos) ? c.repos : []).map(String).filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r));
+  c.startReaction = c.startReaction === true;
   c.post = c.post === true; // anything but a real true keeps the dry run
   return c;
 }
