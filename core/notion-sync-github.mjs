@@ -37,7 +37,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   }
   async function pr(repo, n) {
     const p = await get(`repos/${repo}/pulls/${n}`), who = p.assignees ?? [];
-    const out = { key: `${repo}#${n}`, url: p.html_url, draft: !!p.draft, state: p.merged_at ? "merged" : p.state, mergedAt: p.merged_at, ...(isPart(p) ? { side: true } : {}), mine: who.length ? who.some(isMe) : isMe(p.user) };
+    const out = { key: `${repo}#${n}`, url: p.html_url, draft: !!p.draft, state: p.merged_at ? "merged" : p.state, mergedAt: p.merged_at, ...(isPart(p) ? { side: true, part: true } : {}), mine: who.length ? who.some(isMe) : isMe(p.user) };
     if (p.merged_at) { out.at = await landing(repo, p); out.parked = !out.at; }
     return out;
   }

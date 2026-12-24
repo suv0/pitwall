@@ -285,7 +285,7 @@ Optional, off by default, and separate from the part above: it needs neither `no
 **What the status becomes:**
 
 - **In progress**: the builder is working on the issue, a PR is open, merged only into another PR's branch or closed without merging, or the issue was reopened.
-- **Done**: a PR is merged and no other is open. Merged is enough: it need not be live, and the issue need not be closed. A PR in a document repository, a PR titled as a revert is not tied by its title, and a numbered part ("part 1") with no closing word shows the work going on but never finishes it.
+- **Done**: a PR is merged and no other is open. Merged is enough: it need not be live, and the issue need not be closed. A PR in a document repository never finishes a code issue. A PR titled as a revert is not tied by its title. A numbered part ("part 1") with no closing word keeps an open issue In progress.
 - **Planned**: the issue is open and nothing was picked up.
 
 A request with several issues is Done only when every one is, and while it names a teammate's issue that is still open it stays In progress. A status is never moved back.

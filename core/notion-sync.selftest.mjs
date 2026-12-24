@@ -200,6 +200,9 @@ test("the queue runs one at a time and a failure does not block the next", async
 test("a documents PR, a part or a revert never finishes a code issue", () => {
   assert.equal(stageOf(issue(1, { prs: [pr(2, "merged", { side: true })] })).stage, "none");
   assert.ok(isPart({ title: "Part 1 of #9" }));
+  const part = pr(2, "merged", { side: true, part: true });
+  assert.equal(stageOf(issue(1, { prs: [part] })).stage, "progress");
+  assert.equal(stageOf(issue(1, { state: "closed", prs: [part] })).stage, "done");
   assert.ok(!prNames({ repo: REPO, title: 'Revert "Fix it (#9)"' }, REPO, 9));
 });
 

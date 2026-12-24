@@ -96,9 +96,11 @@ export function stageOf(item) {
   if (item.state === "closed" && item.reason && item.reason !== "completed") return { stage: "dropped", why: "closed as not planned" };
   if (open.length) return { stage: "progress", why: `PR ${num(open[0])} is open` };
   if (item.working) return { stage: "progress", why: "the builder is working on it" };
-  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && !p.side); // side: a documents PR on a code issue, or one numbered part
+  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && (!p.side || (p.part && item.state === "closed"))); // side: a documents PR on a code issue, or one numbered part
   if (parked) return { stage: "progress", why: `PR ${num(parked)} merged into another PR's branch` };
   if (landed.length) return { stage: "done", why: `PR ${landed.map(num).join(", ")} is merged${item.state === "closed" ? "" : ", the issue is still open"}` };
+  const part = merged.find((p) => p.part);
+  if (part) return { stage: "progress", why: `PR ${num(part)} is merged, one part of the work` };
   if (item.state === "closed") return { stage: "unknown", why: "closed, with no PR Pitwall can tie to it" };
   if (item.reopenedAt) return { stage: "progress", why: "the issue was reopened" };
   const shut = all.find((p) => p.state === "closed");
