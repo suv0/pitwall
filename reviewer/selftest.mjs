@@ -8,6 +8,7 @@ import { killCommandTree } from "../builder/common.mjs";
 import { backoffMin, codexDecision, composeReview, eligibility, holdVerdict, mapDecision, MARK, MAX_RETRIES, modelFor, parseRun, publishReview, reviewMode, splitVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, globToRegExp, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
+import { looking, reactionArgs } from "./looking.mjs";
 import { parseCodexWeek } from "./codexmeter.mjs";
 import { mapPrompt, spentThisWeek } from "./prmap.mjs";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
@@ -395,6 +396,16 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   let pp = {}; try { pp = JSON.parse(tp.out.slice(tp.out.indexOf("{"))); } catch {}
   check("D9 Docker's port proxy broken: no review starts, the plan says why", tp.code === 0 && pp.wouldStart?.length === 0 && /port proxy/.test(pp.waiting), { out: tp.out.slice(0, 400) });
   rmDir(root);
+}
+{ // the eyes reaction at a review's start
+  const calls = [], run = async (a) => { calls.push(a); return a[1] === "user" ? "Me" : ""; };
+  check("a review's start reacts on someone else's PR", await looking({ repo: "o/r", number: 7, author: "mate" }, { run }) === "added" && calls.length === 2 && calls[1].join(" ") === "api --method POST repos/o/r/issues/7/reactions -f content=eyes --silent", calls);
+  calls.length = 0;
+  check("no reaction on your own PR, in any letter case", await looking({ repo: "o/r", number: 7, author: "ME" }, { run }) === "own PR" && calls.length === 1, calls);
+  check("no reaction when the author is not known", await looking({ repo: "o/r", number: 7, author: "" }, { run }) === "unknown author" && calls.length === 1, calls);
+  const bad = await looking({ repo: "o/r", number: 7, author: "mate", me: "me" }, { run: async () => { throw new Error("HTTP 403\nmore"); } });
+  check("a failed reaction is an answer, never an error", bad === "failed: HTTP 403", bad);
+  check("the reaction is off until it is a real true", DEFAULTS.startReaction === false, DEFAULTS.startReaction);
 }
 rmSync(dir, { recursive: true, force: true });
 let failed = 0;

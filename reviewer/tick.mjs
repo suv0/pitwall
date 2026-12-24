@@ -344,6 +344,9 @@ function startJob(p) {
   child.unref();
   state.jobs.push({ repo, number: pr.number, title: pr.title, head: pr.headRefOid, lane: tri.lane, mode: p.mode, model: p.model, provider: job.provider, builder: job.builder, account: p.route?.account ?? null, runDir, pid: child.pid, startedAt: now(), minutes: job.minutes, codex: Boolean(job.codex), checkout: Boolean(co), log: `${runDir}/run.log` });
   state.starts.push(now());
+  if (cfg.post && cfg.startReaction) { // beside the review, never in its way (looking.mjs)
+    try { const l = spawn(process.execPath, [join(HERE, "looking.mjs"), repo, String(pr.number), String(pr.author?.login ?? "")], { detached: true, stdio: "ignore", windowsHide: true, env: process.env }); l.on("error", () => {}); l.unref(); } catch {}
+  }
   log(`started review ${key} (${p.mode}, ${tri.lane} lane: ${tri.reasons.join("; ")}) with ${p.model}${p.route?.account ? ` on ${p.route.account}` : ""}; Codex: ${p.codex.why}; map: ${p.map.why} -> ${runDir}`);
 }
 
