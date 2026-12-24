@@ -20,6 +20,8 @@ import { appendLog, gh, ghJson, hasFlag, killTree, loadConfig, now, paths, pidUp
 import { backoffMin, codexDecision, composeReview, eligibility, mapDecision, modelFor, MAX_RETRIES, parseRun, publishReview, reviewMode, splitVerdict, holdVerdict } from "./plan.mjs";
 import { filesFromDiff, filterDiff, matcher, riskyFiles, triage } from "./triage.mjs";
 import { assemble, readFixed, runHeader } from "./prompt.mjs";
+import { compose, slim, syncNotes } from "./review-note.mjs";
+import { reviewSteps } from "../server/review-steps.mjs";
 import { readCodexWeek } from "./codexmeter.mjs";
 import { spentThisWeek, startMap } from "./prmap.mjs";
 import { routeNow, pacingState } from "../core/route.mjs"; // used only when the config has "router": true
@@ -342,7 +344,7 @@ function startJob(p) {
   if (p.route?.tokenEnv && process.env[p.route.tokenEnv]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[p.route.tokenEnv];
   const child = spawn(process.execPath, [join(HERE, "runner.mjs"), runDir], { detached: true, stdio: "ignore", windowsHide: true, env });
   child.unref();
-  state.jobs.push({ repo, number: pr.number, title: pr.title, head: pr.headRefOid, lane: tri.lane, mode: p.mode, model: p.model, provider: job.provider, builder: job.builder, account: p.route?.account ?? null, runDir, pid: child.pid, startedAt: now(), minutes: job.minutes, codex: Boolean(job.codex), checkout: Boolean(co), log: `${runDir}/run.log` });
+  state.jobs.push({ repo, number: pr.number, title: pr.title, author: String(pr.author?.login ?? ""), head: pr.headRefOid, lane: tri.lane, mode: p.mode, model: p.model, provider: job.provider, builder: job.builder, account: p.route?.account ?? null, runDir, pid: child.pid, startedAt: now(), minutes: job.minutes, codex: Boolean(job.codex), checkout: Boolean(co), log: `${runDir}/run.log` });
   state.starts.push(now());
   if (cfg.post && cfg.startReaction) { // beside the review, never in its way (looking.mjs)
     try { const l = spawn(process.execPath, [join(HERE, "looking.mjs"), repo, String(pr.number), String(pr.author?.login ?? "")], { detached: true, stdio: "ignore", windowsHide: true, env: process.env }); l.on("error", () => {}); l.unref(); } catch {}
@@ -413,6 +415,17 @@ if (!PLAN) { for (const k of Object.keys(state.paceHeld ?? {})) if (!paceHeld[k]
 state.checkedAt = now();
 state.lastReport = report;
 save();
+// The one comment that says where a review is (review-note.mjs). After everything else, so it can't hold up a review.
+if (!PLAN && cfg.post && cfg.statusComment && !activeLimit()) {
+  try {
+    state.notes ??= {};
+    await syncNotes({
+      store: state.notes, me: gh(["api", "user", "--jq", ".login"]).trim(), save, log,
+      live: state.jobs.map((j) => ({ repo: j.repo, number: j.number, head: j.head, author: j.author, run: j.startedAt, text: () => compose(reviewSteps(readText(join(j.runDir, "run.log")).split("\n").map(slim).filter(Boolean), { live: true }).steps) })),
+      posted: (n) => { const st = state.prs[prKey(n.repo, n.number)]; return st?.lastHead === n.head && st?.lastReview?.posted === true; },
+    });
+  } catch (e) { log(`review comments: ${oneLine(e.message)}`); }
+}
 // Acknowledge only after persisting the skip and only for repositories we could read.
 if (!PLAN && (stops.length || first.length || unskips.length || anyway.length || (control.runAnyway ?? []).length)) {
   const latest = readJson(P.control, {});
