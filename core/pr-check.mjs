@@ -207,12 +207,13 @@ export function patchKey(patch) {
   let index = "";
   let path = "", before = "", run = null;
   const own = (t) => /(^|\/)INDEX\.md$/.test(path) || t.startsWith("**Status:**") ? t.replace(/\d+\.\d+/g, "N") : t;
-  const close = () => {
+  let head = "";
+  const close = (after = "") => {
     if (!run) return;
     const { added, removed } = run;
     // Within one block, a line that differs from the old one only by its number is no change.
     for (let i = added.length - 1; i >= 0; i--) { const at = removed.findIndex((r) => r.same === added[i].same && r.raw !== added[i].raw); if (at >= 0) { removed.splice(at, 1); added.splice(i, 1); } }
-    if (added.length || removed.length) out.push([path, run.before, added.map((l) => l.same), removed.map((l) => l.same)]);
+    if (added.length || removed.length) out.push([path, head, run.before, after, added.map((l) => l.same), removed.map((l) => l.same)]);
     run = null;
   };
   let body = false;
@@ -221,14 +222,14 @@ export function patchKey(patch) {
     // A binary file shows no lines: its blob ids are its content.
     if (!body && line.startsWith("Binary files ")) { out.push([path, "binary", index]); continue; }
     if (!body && line.startsWith("index ")) { index = line; continue; }
-    if (line.startsWith("@@")) { close(); body = true; before = ""; continue; }
+    if (line.startsWith("@@")) { close(); body = true; before = ""; head = own(line.replace(/^@@[^@]*@@/, "")).trim(); continue; }
     if (!body) continue;
     if (line[0] === "+" || line[0] === "-") {
       const raw = line.slice(1);
       if (/^\*\*Version:\*\*/.test(raw)) continue;
       run ??= { before, added: [], removed: [] };
       run[line[0] === "+" ? "added" : "removed"].push({ raw, same: own(raw) });
-    } else if (line[0] === " ") { close(); before = own(line.slice(1)).trim(); }
+    } else if (line[0] === " ") { close(own(line.slice(1)).trim()); before = own(line.slice(1)).trim(); }
   }
   close();
   return createHash("sha256").update(JSON.stringify(out.sort((a, b) => a[0].localeCompare(b[0])))).digest("hex").slice(0, 24);
@@ -293,12 +294,12 @@ export async function runCheck({ cfg, io }) {
     state.usd += checked.usd ?? 0;
     if (checked.failed) return done(checked.broke ? "limit" : "error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
     // Left-out items collect over the rounds and never decide whether another round runs.
-    if (found.partial) state.partial = found.partial;
+    if (found.partial) { state.partial = found.partial; state.capped ||= !!found.capped; }
     last = { real: checked.real, unsure: checked.unsure, dropped: checked.dropped, extra: mergeFindings([...last.extra, ...(checked.extra ?? [])]) };
     log.push({ round: state.rounds, found: found.findings.length, real: last.real.length, unsure: last.unsure.length });
     // A risk counts however small a reader called it.
     const must = [...last.real, ...last.unsure].filter((f) => f.severity === "must" || f.risk);
-    if (!must.length && found.partial) return done("error", `Not a full check: ${found.partial}.`, last);
+    if (!must.length && found.partial) return done(found.capped ? "limit" : "error", `Not a full check: ${found.partial}.`, last);
     if (!must.length) return done("clean", "No real finding left that must be fixed. A reviewer still decides.", last);
     const mine = last.real.filter((f) => !f.owner);
     if (!io.fix || !mine.length) return done("findings", `${must.length} to fix or decide.`, last);

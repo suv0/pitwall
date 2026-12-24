@@ -267,7 +267,7 @@ async function main() {
         : capped ? `${capped} of ${results.length} readers stopped at the cost cap before reading everything` : null;
       const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => l ?? [])];
       // A quote that is not in the file (a removed line, a deleted file) is marked for the second read, never dropped.
-      return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd, partial };
+      return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd, partial, capped: capped > 0 };
     },
     async verify(findings) {
       if (cfg.maxUsd - spent <= 0.05) return { failed: "the cost limit is reached", broke: true };
