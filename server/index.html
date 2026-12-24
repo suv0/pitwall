@@ -782,6 +782,7 @@ a.qh{width:24px;height:24px}
       <div class="tabp" data-tab="issues" data-label="Issues">
       <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
       <div class="card" id="notionCard" data-sec="notion" hidden><div class="sh"><h2>Only in Notion</h2><a class="qh" href="#help/notion" aria-label="How Notion shows here" title="How Notion shows here">?</a><span class="note" id="notionNote"></span></div><div id="notionRows"></div></div>
+      <div class="card" id="nstepCard" data-sec="notion-sync" hidden><div class="sh"><h2>Notion in step</h2><a class="qh" href="#help/notion-in-step" aria-label="How Notion is kept in step" title="How Notion is kept in step">?</a><span class="note" id="nstepNote"></span><span class="sp"></span><span id="nstepBtn"></span></div><div id="nstepRows"></div></div>
       <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
         <form class="row addf" id="priForm" onsubmit="return false"><label class="sr" for="priIssue">Issue number or link</label><input id="priIssue" type="text" maxlength="200" placeholder="Issue number or link"><label class="sr" for="priLevel">Priority</label><select id="priLevel"><option value="urgent">Urgent</option><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select><label class="sr" for="priDue">Deadline</label><input id="priDue" type="date"><button type="submit" class="go" id="priSave">Save on GitHub</button></form>
         <div id="priList"></div></details>
@@ -1070,6 +1071,28 @@ function notionView() {
   $("notionNote").textContent = [N.error ? "Notion could not be read: " + N.error : N.at ? "read " + when(Date.parse(N.at)) : "first read pending", N.unread ? `${N.unread} request pages not read yet` : "", N.next ? "next release " + N.next.name : ""].filter(Boolean).join(" · ");
   const row = (o) => `<div class="nrow"><div class="nt">${lk(o.url, esc(o.title))} <span class="isarea">${o.kind === "plan" ? "Release plan" : "Request" + (o.ref ? " " + esc(o.ref) : "")}</span></div><div class="small dim">${esc([o.status || "no status", o.release || "no release", /^module /.test(o.why ?? "") ? "" : o.module, o.why].filter(Boolean).join(" · "))}. No GitHub issue yet.</div></div>`;
   V("notionRows").html = only.length ? only.slice(0, 8).map(row).join("") + (only.length > 8 ? `<details class="more" data-review-key="notion:more"><summary>${only.length - 8} more</summary>${only.slice(8).map(row).join("")}</details>` : "") : `<div class="isempty">Every open Notion item of yours has a GitHub issue.</div>`;
+}
+// Notion kept in step (server/notion-sync.mjs): what differs, what it would write, what it wrote with Undo.
+function nstepView() {
+  const N = S?.notionSync, card = $("nstepCard"); if (!card) return;
+  if (!N?.on) { card.hidden = true; return; }
+  card.hidden = false;
+  const doBtn = (verb, args, label, help, ask) => Date.now() - (sent.get(`${verb}:${args.join(",")}`) ?? 0) < 20_000 ? `<button class="small" disabled>Sent ✓</button>` : `<button class="small" data-do="${esc(verb)}:${esc(args.join(","))}" title="${esc(help)}"${ask ? ` data-confirm="${esc(ask)}"` : ""}>${esc(label)}</button>`;
+  const head = (o) => `<div class="nt">${lk(o.url, esc(o.title))}${o.ref ? ` <span class="isarea">${esc(o.ref)}</span>` : ""}</div>`, li = (a) => `<ul class="will">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const row = (o, body, btn = "") => `<div class="nrow">${head(o)}${body}${btn ? `<div class="row">${btn}</div>` : ""}</div>`;
+  const part = (title, rows, open) => (rows.length ? `<details class="more" data-review-key="sync:${esc(title)}"${open ? " open" : ""}><summary>${esc(title)} (${rows.length})</summary>${rows.join("")}</details>` : "");
+  $("nstepNote").textContent = [N.stopped ? "stopped " + when(Date.parse(N.stopped)) : N.error || (N.at ? "checked " + when(Date.parse(N.at)) : "first check pending"), N.write ? (N.ask ? "every write waits for your yes" : "repeat updates go without asking") : "writing is off", N.unread ? `${N.unread} not read yet` : ""].filter(Boolean).join(" · ");
+  V("nstepBtn").html = N.stopped ? doBtn("notion-sync-start", [], "Start", "Reads Notion and GitHub again") : doBtn("notion-sync-stop", [], "Stop", "Nothing is read or written until you start it");
+  const STATE = { written: "Written", part: "Partly written", unsure: "Not clear whether it was written", failed: "Not written", undone: "Undone", writing: "Being written" };
+  const some = (title, p, draw, open) => part(p.n > p.list.length ? `${title}, first ${p.list.length} of ${p.n}` : title, p.list.map(draw), open);
+  const note = (o) => row(o, `<div class="small dim">${esc(o.why)}</div>`);
+  V("nstepRows").html = [
+    some(N.write ? "Waiting for your yes, in Needs you" : "Would write, once writing is on", N.plans, (p) => row(p, li(p.lines) + `<div class="small dim">${esc(p.why)}</div>`), !N.write),
+    some("Different, left as a person set it", N.diffs, (d) => row(d, li(d.items.map((i) => `${i.field}: Notion has ${i.has}, GitHub says ${i.says}. ${i.why}`)), d.byHand ? "" : doBtn("notion-sync-take", [d.id], "Use GitHub's value", N.write ? "Makes a card with the old and new value; nothing is written before your yes" : "Moves it to the planned list; writing is off")), true),
+    some("Conflicts: Notion names somebody else", N.conflicts, note, true),
+    some("Not certain, so not written", N.unsure, note, false),
+    part("Last writes", N.log.map((e) => row(e, li(e.lines) + `<div class="small dim">${esc(STATE[e.state] ?? e.state)} ${esc(when(Date.parse(e.at)))}${e.note ? ". " + esc(e.note) : ""}</div>`, e.undo ? doBtn("notion-sync-undo", [String(e.n)], "Undo", "Puts the old values back where Notion still has these", "Put the old values back in Notion?") : "")), false),
+  ].join("") || `<div class="isempty">${N.at ? "Notion and GitHub agree on every request of yours." : "Nothing read yet."}</div>`;
 }
 // "PR 3013 1281" from a target like "owner/repo#3013@<commit>" or "repo#3013": the same words, for toasts and titles.
 const targetText = (t, kind = "pr") => { const m = /^(?:([\w.-]+\/)?([\w.-]+))?#(\d+)/.exec(String(t ?? "")); return m ? refText(kind, m[3], m[2]) : refText(kind, String(t ?? "").replace(/\D/g, "")); };
@@ -3964,6 +3987,7 @@ function isRepoView(r) {
 }
 function skips(list) {
   try { notionView(); } catch {}
+  try { nstepView(); } catch {}
   const box = $("bldSkip"), other = $("isOther");
   const rows = skRows(list);
   const sent = dSentBox();

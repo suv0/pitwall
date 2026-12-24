@@ -4,6 +4,8 @@ import {handlePick} from "./docs-picks.mjs";
 import { makeNotion } from "./notion.mjs";
 import { refusedKey as notionKey } from "../core/notion.mjs";
 import { demoNotion, demoConfig } from "./notion-demo.mjs";
+import { makeNotionSync, makeQueue } from "./notion-sync.mjs";
+import { demoSync, syncConfig } from "./notion-sync-demo.mjs";
 // Pitwall server. Plain node, no npm. 127.0.0.1 only (plus an optional Tailscale door).
 // A "brain" command is the one source of truth: this server reads `<brain> --json` and runs whitelisted
 // `<brain> <verb> ...` calls (contract: docs/state-schema.md). It never writes the brain's own files.
@@ -104,7 +106,11 @@ const UI = {
 UI.links = { pr: null, issue: null, defaultRepo: "", ...(CFG.ui?.links ?? {}) };
 const demo = DEMO ? await import("./demo.mjs") : null;
 // Notion beside GitHub (server/notion.mjs): off unless config.json "notion" turns it on. The demo uses a made-up Notion.
-const notion = makeNotion({ cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
+const notionQueue = makeQueue(); // every write to Notion, from either part, one at a time
+const notion = makeNotion({ queue: notionQueue, cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
+// Notion kept in step with GitHub (server/notion-sync.mjs): plain HTTP, off unless config.json "notion.sync" turns it on.
+const notionSync = makeNotionSync({ queue: notionQueue, cfg: DEMO ? syncConfig() : CFG, dataDir: DATA, demo: DEMO ? demoSync() : null, getState: () => cache.data, log: (m) => console.log(m) });
+const syncNotion = () => notionSync.refresh().then(() => refresh(true)).catch((e) => console.log(`notion sync: ${e.message}`));
 const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 // Keep-alive (23 Dec 2026): this server restarts the brain's watch when its heartbeat goes stale; the watch restarts this server.
@@ -310,11 +316,11 @@ async function build() {
       const more=ap.projects.flatMap(x=>x.prs??[]);
       if(more.length)ap.prs=[...(ap.prs??[]),...more.filter(x=>!ap.prs?.some(p=>p.url===x.url))];
     }
-    const needs = [...(ap.needsYou ?? []), ...notion.needs()];
+    const needs = [...(ap.needsYou ?? []), ...notion.needs(), ...notionSync.needs()];
     // 2.33: every card, the brain's and ours, goes through the same rules: only what needs the owner, one card per item,
     // heads-ups as status lines (core/needs-you.mjs). The brain may have settled its own already; settle() is idempotent.
     const settled = settleNeeds(DEMO ? needs : stampNeeds(needs), { me: ap.authors?.me ?? null });
-    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
+    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), notionSync: notionSync.view(), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();
@@ -808,6 +814,11 @@ const server = http.createServer(async (req, res) => {
         refresh(true).catch(() => {});
         return send(res, r.code, r.body);
       }
+      if (/^notion-sync-/.test(String(body.verb))) {
+        const r = await notionSync.act(String(body.verb), Array.isArray(body.args) ? body.args.slice(0, 2) : []);
+        if (r.body.start) void syncNotion(); else refresh(true).catch(() => {});
+        return send(res, r.code, r.body);
+      }
       if (body.verb === "set" && notionKey(Array.isArray(body.args) ? body.args[0] : "")) return send(res, 400, { ok: false, output: "Notion settings are set only in the local config file." });
       // Start on the Autopilot health row: the panel starts the watch itself, since the brain's watch is what stopped.
       if (body.verb === "start-part" && Array.isArray(body.args) && body.args[0] === "autopilot") {
@@ -891,6 +902,7 @@ function listen(port) {
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
 if (notion.settings.on) { const nr = () => notion.refresh().then(() => refresh(true)).catch((e) => console.log(`notion: ${e.message}`)); setTimeout(nr, DEMO ? 500 : 30_000).unref(); if (!DEMO) setInterval(nr, notion.settings.everyMin * 60_000).unref(); }
+if (notionSync.settings.on) { setTimeout(syncNotion, DEMO ? 500 : 45_000).unref(); if (!DEMO) setInterval(syncNotion, notionSync.settings.everyMin * 60_000).unref(); }
 if (!DEMO && keepAlive.settings.on) { setTimeout(() => { keepAlive.tick(); setInterval(() => keepAlive.tick(), 60_000).unref(); }, 120_000).unref(); }
 if (!DEMO && cleanupSettings(CFG).on) { let cleanBusy = false; const clean = () => { if (cleanBusy) return; cleanBusy = true; cleanupTick(CFG, { log: (m) => console.log(m), dataDir: DATA }).catch((e) => console.log(`cleanup: ${e.message}`)).finally(() => { cleanBusy = false; }); }; setTimeout(clean, 60_000).unref(); setInterval(clean, 5 * 60_000).unref(); }
 if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports = () => { if (portsBusy) return; portsBusy = true; dockerPortsTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker ports: ${e.message}`)).finally(() => { portsBusy = false; }); }; ports(); setInterval(ports, 60_000).unref(); }

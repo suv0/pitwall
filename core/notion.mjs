@@ -13,7 +13,8 @@ export const DEFAULTS = {
   command: ["claude"], configDir: "", model: "haiku", toolPrefix: TOOL_PREFIX,
   everyMin: 30, timeoutMin: 10, maxBodies: 30, newIssueDays: 14,
   owner: { notionUser: "", github: "" }, modules: [], repos: [],
-  requests: { view: "", dataSource: "" }, plan: { view: "" }, releases: { view: "" },
+  requests: { view: "", dataSource: "" }, plan: { view: "", readOnly: true }, // readOnly: no write ever goes to the Release plan
+  releases: { view: "" },
   fields: { topic: "Topic", status: "Status", assignee: "Assignee", module: "Module", release: "Release", issue: "GitHub issue", request: "Request", date: "Date", updated: "Updated", ref: "userDefined:ID", type: "Type" },
   values: { shipped: "Shipped", frozen: "Frozen", done: ["Done"], review: ["In review"], progress: ["In progress"], newType: "Feature request", bugType: "Existing issue", bugLabels: ["bug"] },
   leaveAlone: [],
@@ -30,6 +31,7 @@ export function settings(cfg) {
   s.modules = list(n.modules); s.repos = list(n.repos).map((r) => r.toLowerCase()); s.leaveAlone = list(n.leaveAlone).map(pageId).filter(Boolean);
   for (const k of ["done", "review", "progress", "bugLabels"]) s.values[k] = list(s.values[k]).length ? list(s.values[k]) : d.values[k];
   for (const [k, lo, hi] of [["everyMin", 5, 1440], ["timeoutMin", 1, 60], ["maxBodies", 0, 100], ["newIssueDays", 1, 90]]) { const v = Number(n[k]); s[k] = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d[k]; }
+  s.plan.readOnly = n.plan?.readOnly !== false;
   s.ready = s.on && !!(s.requests.view && s.plan.view && s.releases.view);
   return s;
 }
@@ -160,7 +162,7 @@ export function proposals({ idx, newIssues = [], today, facts = {}, cfg }) {
         "No request in Notion links this issue, and none has a close topic."));
     }
   }
-  for (const p of idx.plan) {
+  for (const p of cfg.plan.readOnly ? [] : idx.plan) {
     if (!me || p.assignees.length !== 1 || p.assignees[0] !== me) continue; // only rows that are the owner's alone
     if (!p.title || cfg.leaveAlone.includes(p.id) || p.release) continue; // incomplete, left alone, or already tagged
     const k = p.issues[0], f = (k && facts[k]) || {};
@@ -177,7 +179,7 @@ export function wouldTag(item, idx, today, facts = {}, cfg) {
   const p = idx.plan.find((x) => x.id === item.id); if (!p) return null;
   const f = (p.issues[0] && facts[p.issues[0]]) || {};
   const r = releaseFor({ today, releases: idx.releases, item: { status: p.status, doneAt: f.doneAt, due: f.due, releaseId: p.release?.id }, cfg });
-  const me = ownerId(cfg), writes = !!r.release && !!me && p.assignees.length === 1 && p.assignees[0] === me && !!p.title && !p.release && !cfg.leaveAlone.includes(p.id);
+  const me = ownerId(cfg), writes = !cfg.plan.readOnly && !!r.release && !!me && p.assignees.length === 1 && p.assignees[0] === me && !!p.title && !p.release && !cfg.leaveAlone.includes(p.id);
   return { name: r.release?.name ?? "", why: r.why, writes }; // writes: Pitwall itself would set it (with writes on)
 }
 
@@ -187,6 +189,7 @@ export function wouldTag(item, idx, today, facts = {}, cfg) {
 export function gate(c, cfg, how = {}) {
   if (!cfg?.on) return { ok: false, why: "Notion is off in the local config." };
   if (!cfg.write) return { ok: false, why: "Writing to Notion is off in the local config." };
+  if (c?.kind === "tag" && cfg.plan?.readOnly !== false) return { ok: false, why: "The Release plan is read only in the local config." };
   if (!c || c.status !== "open") return { ok: false, why: c ? `This card is ${c.status}.` : "This card is no longer there. Refresh the page." };
   if (how.confirm === true && typeof how.hash === "string" && how.hash === c.hash) return { ok: true, by: "confirm" };
   if (how.confirm === true) return { ok: false, why: "The words changed. Look at the card again before you confirm." };

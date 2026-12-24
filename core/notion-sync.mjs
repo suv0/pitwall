@@ -1,0 +1,220 @@
+// Notion kept in step with GitHub. Pure rules, no network and no files. It starts from the owner's GitHub issues: each
+// one updates the request that names it, or plans a new request when none does. Anything not certain is listed, not written.
+//   settings():  config.json "notion.sync"; off, and writing off, unless the file says so
+//   stageOf():   how far one issue is, from its PRs
+//   planSync():  the whole list: create, update, same, unsure, conflict
+// The reads and writes are plain HTTP and `gh` (core/notion-api.mjs, core/notion-sync-github.mjs), never an agent run.
+import { hash, pageId, ids, similar } from "./notion.mjs";
+
+export const DEFAULTS = {
+  on: false, // the one switch: off reads nothing, shows nothing and writes nothing
+  write: false, // off: the page shows what it would write, and nothing can be confirmed
+  ask: true, // each write waits for the owner's yes; false lets repeat updates go without a card
+  everyMin: 15, maxPages: 40, lookbackDays: 120,
+  maxCalls: 300, leaveCalls: 2000, // GitHub requests a pass may make, and how many of the hour's it leaves to the builder and the reviewer
+  tokenFile: "", tokenEnv: "PITWALL_NOTION_TOKEN", // the token itself never goes in config.json
+  dataSource: "", // the requests table: collection://<id> or the id
+  owner: { notionUser: "", github: "" }, // default: notion.owner
+  repos: [], // the code repositories whose issues count
+  docRepos: [], // document repositories
+  linkNames: {}, // repository -> the word in a link, "[Word #12]"; default: the repository's name
+  issuesSince: "", // closed issues count from this day on (YYYY-MM-DD); empty = the last `lookbackDays` days
+  trunk: [], // the branches that count as merged; empty = the repository's default branch
+  sources: "Sources", close: 0.5, // a topic this alike (shared words) may be the same request, so it is listed
+  // The table's own names. status and assignee must be the properties that can be written.
+  fields: { status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
+  values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
+  leaveAlone: [],
+};
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const list = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
+const str = (v, d) => (typeof v === "string" && v.trim() ? v.trim() : d);
+const lc = (v) => String(v ?? "").trim().toLowerCase();
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function settings(cfg) {
+  const n = obj(cfg?.notion), o = obj(n.sync), d = DEFAULTS;
+  const num = (k, lo, hi) => { const v = Number(o[k]); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d[k]; };
+  const own = { ...obj(n.owner), ...obj(o.owner) }, f = obj(o.fields), v = obj(o.values);
+  const s = {
+    on: o.on === true, write: o.on === true && o.write === true, ask: o.ask !== false,
+    everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000), close: num("close", 0.2, 1),
+    tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
+    me: { notion: ids(String(own.notionUser ?? ""))[0] ?? "", github: lc(own.github) },
+    repos: list(o.repos ?? n.repos).map(lc), docRepos: list(o.docRepos).map(lc), issuesSince: /^\d{4}-\d\d-\d\d$/.test(o.issuesSince) ? o.issuesSince : "",
+    linkNames: Object.fromEntries(Object.entries(obj(o.linkNames)).map(([k, x]) => [lc(k), String(x).replace(/[[\]]/g, "")])), trunk: list(o.trunk),
+    sources: str(o.sources, d.sources), leaveAlone: list(o.leaveAlone ?? n.leaveAlone).map(pageId).filter(Boolean),
+    fields: Object.fromEntries(Object.entries(d.fields).map(([k, x]) => [k, str(f[k], x)])),
+    values: Object.fromEntries(Object.entries(d.values).map(([k, x]) => [k, Array.isArray(x) ? (list(v[k]).length ? list(v[k]) : x) : str(v[k], x)])),
+  };
+  s.missing = [!s.dataSource && "dataSource", !s.me.notion && "owner.notionUser", !s.me.github && "owner.github", !s.repos.length && "repos"].filter(Boolean);
+  return s;
+}
+
+// ---- what a page names -------------------------------------------------------------------------------------------
+// One GitHub issue or PR address. A link into it (a comment, a review, a file) is a citation, not a tie.
+export function ghRef(u) {
+  const m = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull)\/(\d{1,7})\/?(?:\?[^#]*)?$/i.exec(String(u ?? "").trim());
+  return m ? { key: `${m[1]}/${m[2]}`.toLowerCase() + "#" + +m[4], kind: m[3].toLowerCase() === "pull" ? "pr" : "issue" } : null;
+}
+export const keysOf = (urls) => [...new Set((urls ?? []).map((u) => ghRef(u)?.key).filter(Boolean))];
+// blocks: [{ type, text, links: [url] }] in page order. sources: what stands under the Sources heading, up to the next
+// heading. all: every issue or PR the page links anywhere.
+export function pageRefs(blocks, heading = DEFAULTS.sources) {
+  const src = [], all = []; let inside = false;
+  for (const b of blocks ?? []) {
+    if (/^heading_/.test(b.type)) { inside = lc(b.text).replace(/:$/, "") === lc(heading); continue; }
+    all.push(...(b.links ?? [])); if (inside) src.push(...(b.links ?? []));
+  }
+  return { sources: keysOf(src), all: keysOf(all) };
+}
+// The request numbers a GitHub issue names ("REQ-12"): those in its title, or the only one in its text.
+export function requestRefs(issue, prefix) {
+  if (!prefix) return [];
+  const re = new RegExp(`(?<![\\w-])${esc(prefix)}-(\\d{1,7})(?!\\d)`, "gi");
+  const find = (t) => [...new Set([...String(t ?? "").matchAll(re)].map((m) => +m[1]))];
+  const title = find(issue?.title), body = find(issue?.body);
+  return title.length ? title : body.length === 1 ? body : [];
+}
+// Does this PR say it is for that issue: a closing word with its number, or its number in the title (not as a follow-up).
+export function prNames(pr, repo, n) {
+  const full = esc(repo), own = lc(pr.repo) === lc(repo) ? `#${n}|` : "";
+  const num = `(?:${own}${full}#${n}|https?://github\\.com/${full}/issues/${n})(?!\\d)`;
+  const title = /^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
+  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+${num}`, "i").test(pr.body ?? "") || new RegExp(`(?:^|[^\\w/.-])${num}`, "i").test(title);
+}
+
+// A numbered part of the work, with no closing word for the issue: it shows the work going on and never finishes it.
+export const isPart = (pr) => /\bpart\s+\d+\b/i.test(pr.title ?? "") && !/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+\S*#\d+/i.test(pr.body ?? "");
+
+// ---- how far one issue is ----------------------------------------------------------------------------------------
+// item: { key, state, reason, reopenedAt, working, prs: [{ key, url, state: open|merged|closed, mergedAt, parked }] }
+// parked: merged into another PR's branch that has not reached the trunk itself. Merged is Done, live or not.
+export function stageOf(item) {
+  const all = item.prs ?? [], open = all.filter((p) => p.state === "open"), num = (p) => p.key.split("#")[1];
+  const merged = all.filter((p) => p.state === "merged" && !(item.reopenedAt && Date.parse(p.mergedAt) <= Date.parse(item.reopenedAt)));
+  if (item.state === "closed" && item.reason && item.reason !== "completed") return { stage: "dropped", why: "closed as not planned" };
+  if (open.length) return { stage: "progress", why: `PR ${num(open[0])} is open` };
+  if (item.working) return { stage: "progress", why: "the builder is working on it" };
+  const parked = merged.find((p) => p.parked), landed = merged.filter((p) => !p.parked && (!p.side || (p.part && item.state === "closed"))); // side: a documents PR on a code issue, or one numbered part
+  if (parked) return { stage: "progress", why: `PR ${num(parked)} merged into another PR's branch` };
+  if (landed.length) return { stage: "done", why: `PR ${landed.map(num).join(", ")} is merged${item.state === "closed" ? "" : ", the issue is still open"}` };
+  const part = merged.find((p) => p.part);
+  if (part) return { stage: "progress", why: `PR ${num(part)} is merged, one part of the work` };
+  if (item.state === "closed") return { stage: "unknown", why: "closed, with no PR Pitwall can tie to it" };
+  if (item.reopenedAt) return { stage: "progress", why: "the issue was reopened" };
+  const shut = all.find((p) => p.state === "closed");
+  if (shut) return { stage: "progress", why: `PR ${num(shut)} was closed without merging` };
+  return { stage: "none", why: "not picked up yet" };
+}
+// The request's status from all its issues. others: issues it names that are still open and not the owner's.
+export function statusOf(items, others, values) {
+  const st = items.map((i) => ({ i, ...stageOf(i) })).filter((x) => x.stage !== "dropped");
+  const why = st.map((x) => `issue ${x.i.key.split("#")[1]}: ${x.why}`).join("; "), known = st.filter((x) => x.stage !== "unknown");
+  if (!known.length) return { want: null, why: why || "closed as not planned" };
+  if (known.some((x) => x.stage === "progress")) return { want: values.progress, why };
+  if (known.every((x) => x.stage === "none")) return { want: values.planned, why };
+  if (known.some((x) => x.stage === "none")) return { want: values.progress, why };
+  if (others.length) return { want: values.progress, why: `${why}; still open for someone else: ${others.map((k) => k.split("/").pop()).join(", ")}` };
+  return known.length === st.length ? { want: values.done, why } : { want: null, why };
+}
+
+// ---- links -------------------------------------------------------------------------------------------------------
+export const linkName = (s, key, pr) => { const [repo, n] = key.split("#"); return `${s.linkNames[repo] ?? repo.split("/")[1]}${pr ? " PR" : ""} #${n}`; };
+const links = (s, items, pr) => [...new Map(items.map((x) => [x.key, { key: x.key, url: x.url, name: linkName(s, x.key, pr) }])).values()].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
+const prsOf = (items) => items.flatMap((i) => i.prs ?? []).filter((p) => p.state !== "closed");
+export const topicOf = (title) => String(title ?? "").replace(/^\s*(\[[^\]]*\]\s*)+/, "").replace(/(\s*\((?:[^()]*#\d+|PR\s*\d+)[^()]*\))+\s*$/i, "").trim();
+const typeOf = (i, s) => { const has = (l) => (i.labels ?? []).some((x) => l.map(lc).includes(lc(x))); return has(s.values.featureLabels) ? s.values.newType : has(s.values.bugLabels) || i.doc ? s.values.bugType : s.values.newType; };
+
+// ---- the whole list ----------------------------------------------------------------------------------------------
+// issues: the owner's issues with their PRs, and `body`. An issue with `unread: true` holds its request back.
+// rows: { id, url, ref, n, title, status, assignees, issueKeys, prKeys, page: pageRefs() or null when not read }
+// open: the keys of open issues that are not the owner's. led: { rows: { id: {...} }, made: { issue key: page id } }
+// Gives [{ id, kind: create|update|same|unsure|conflict, title, url, ref, issues, changes, diffs, why }].
+export function planSync({ issues, rows, open = new Set(), led = {}, prefix = "" }, s) {
+  const out = [], byRow = new Map(), me = s.me.notion, unread = rows.some((r) => !r.page);
+  const named = (r) => r.ref || `"${r.title}"`, several = (l) => l.map(named).join(", ");
+  const side = (kind, i, why, extra = {}) => out.push({ id: hash(i.key) + hash([i.key, "new"]) + hash([i.key, "request"]).slice(0, 8), kind, title: i.title, url: i.url, ref: "", issues: [i.key], changes: [], diffs: [], why, ...extra });
+  const put = (r, i) => byRow.set(r.id, [...(byRow.get(r.id) ?? []), i]);
+  for (const i of [...issues].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
+    if (i.unread) { for (const r of rows) if (r.issueKeys.includes(i.key) || r.page?.sources.includes(i.key)) put(r, i); continue; }
+    const dropped = stageOf(i).stage === "dropped";
+    let hit = rows.filter((r) => r.issueKeys.includes(i.key));
+    if (!hit.length) hit = rows.filter((r) => r.page?.sources.includes(i.key));
+    if (!hit.length) { const nos = requestRefs(i, prefix); hit = rows.filter((r) => nos.includes(r.n)); }
+    if (hit.length === 1) { put(hit[0], i); continue; }
+    if (hit.length > 1) { if (!dropped) side("unsure", i, `more than one request names it: ${several(hit)}`); continue; }
+    if (dropped) continue;
+    const made = led.made?.[i.key];
+    const mention = rows.filter((r) => r.page?.all.includes(i.key)), close = rows.filter((r) => similar(r.title, topicOf(i.title)) >= s.close);
+    const st = statusOf([i], [], s.values);
+    const create = { topic: topicOf(i.title), type: typeOf(i, s), status: st.want, assignee: me, issues: links(s, [i]), prs: links(s, prsOf([i]), true) };
+    if (made !== undefined) side("unsure", i, made ? "Pitwall made a request for it, and that request no longer names it" : "a request may already have been made for it; the answer was lost");
+    else if (mention.length) side("unsure", i, `${several(mention)} mentions it outside ${s.sources}, so it may belong there`);
+    else if (close.length) side("unsure", i, `${several(close.slice(0, 3))} has a close topic, so it may be the same thing`);
+    else if (unread) side("unsure", i, "not every request page has been read yet", { waiting: true });
+    else if (!st.want) side("unsure", i, st.why);
+    else side("create", i, st.why, { changes: [{ field: "create", from: "", to: create, why: st.why }] });
+  }
+  const order = [...s.values.start, s.values.planned, s.values.progress, s.values.review, s.values.done].map(lc), rank = (x) => order.indexOf(lc(x));
+  for (const r of rows) {
+    const items = byRow.get(r.id); if (!items || s.leaveAlone.includes(r.id) || items.some((i) => i.unread)) continue;
+    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: items.map((i) => i.key), changes: [], diffs: [] };
+    if (!r.page) { out.push({ ...base, kind: "unsure", why: "its page has not been read, so what it names is not all known" }); continue; }
+    const mine = r.assignees.includes(me), also = r.assignees.filter((a) => a !== me);
+    if (also.length) { out.push({ ...base, kind: mine ? "unsure" : "conflict", why: mine ? "someone else is on it in Notion too" : `your issue, but Notion names ${r.names || "someone else"}` }); continue; }
+    const others = [...new Set([...r.issueKeys, ...(r.page?.sources ?? [])])].filter((k) => open.has(k) && !base.issues.includes(k));
+    const { want, why } = statusOf(items, others, s.values), was = led.rows?.[r.id] ?? {}, cur = r.status ?? "";
+    const diff = (field, has, says, w) => base.diffs.push({ field, has, says, why: w });
+    if (want && lc(cur) === lc(want)) base.agreed = cur;
+    if (want && lc(cur) !== lc(want)) {
+      if (!was.take && was.status && lc(cur) !== lc(was.status)) diff("status", cur || "empty", want, `A person changed it. GitHub: ${why}`);
+      else if (!was.take && cur && (rank(cur) < 0 || rank(want) < rank(cur))) diff("status", cur, want, `A status is never moved back. GitHub: ${why}`);
+      else base.changes.push({ field: "status", from: cur, to: want, why });
+    }
+    if (!mine) {
+      if (was.assignee && !was.take) diff("assignee", "empty", "you", "A person took your name off");
+      else base.changes.push({ field: "assignee", from: "", to: me, why: "the issue is assigned to you" });
+    }
+    for (const [field, have, all] of [["issues", r.issueKeys, links(s, items)], ["prs", r.prKeys, links(s, prsOf(items), true)]]) {
+      const add = [], lost = [];
+      for (const l of all) if (!have.includes(l.key)) (!was.take && was.links?.includes(l.key) ? lost : add).push(l);
+      if (lost.length) diff(field, "no link", lost.map((l) => l.name).join(", "), "A person removed it");
+      if (add.length) base.changes.push({ field, from: "", to: add, why: "" });
+    }
+    out.push({ ...base, why, kind: base.changes.length ? "update" : "same" });
+  }
+  return out;
+}
+
+// ---- cards, and what is remembered after a write ------------------------------------------------------------------
+// The words of one change, old value and new value, as the card, the log and the list show them.
+export function line(c, s) {
+  const F = s.fields, names = (l) => l.map((x) => x.name).join(", ");
+  if (c.field === "create") return `New request "${c.to.topic}" (${c.to.type}): ${F.status} ${c.to.status}, ${F.assignee} you, ${F.issues} ${names(c.to.issues)}${c.to.prs.length ? `, ${F.prs} ${names(c.to.prs)}` : ""}`;
+  if (c.field === "issues" || c.field === "prs") return `${F[c.field]}: add ${names(c.to)}`;
+  return `${F[c.field]}: ${c.from || "empty"} → ${c.field === "assignee" ? "you" : c.to}`;
+}
+// The same change is the same card, however often GitHub says it.
+export const cardHash = (id, changes) => hash({ id, changes: changes.map(({ field, from, to }) => ({ field, from, to })) });
+// Without a card only when the owner turned asking off, and only for a request whose status Pitwall has written before.
+export const mayAuto = (entry, was, s) => !s.ask && !!was?.status && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
+export function wrote(was, changes) {
+  const l = structuredClone(was ?? {}); delete l.take;
+  for (const c of changes) {
+    if (c.field === "status") l.status = c.to;
+    if (c.field === "assignee") l.assignee = true;
+    if (c.field === "issues" || c.field === "prs") l.links = [...new Set([...(l.links ?? []), ...c.to.map((p) => p.key)])];
+  }
+  return l;
+}
+export function undone(was, changes) {
+  const l = structuredClone(was ?? {});
+  l.ask = true; // after an undo this request always asks
+  for (const c of changes) {
+    if (c.field === "status") delete l.status;
+    if (c.field === "assignee") delete l.assignee;
+    if (c.field === "issues" || c.field === "prs") l.links = (l.links ?? []).filter((k) => !c.to.some((p) => p.key === k));
+  }
+  return l;
+}

@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Notion kept in step with GitHub (optional, off by default, writing off by default).** With `notion.sync` set up in `config.json`, Pitwall starts from the GitHub issues assigned to you: it updates the Notion request that names each one, or plans a new request when none does, and fills the status, your name and the issue and PR links. A merged PR counts as Done, live or not. Anything not certain, and any request naming someone else, is listed and never written. With writing on, each write waits for your yes, is checked again right before it, and can be undone. It never changes page text.
+- **The Release plan is read only by default.** Pitwall prepares no release tag on the Release plan unless `notion.plan.readOnly` is `false`.
 - **Docker's cost on the PC, in one line.** A brain that sends `dockerLoad` gets a line under Docker auto-start: how many cores Docker uses, the cause, and what it did. `core/health-pace.mjs` gives local stacks calmer health checks: every 2 s while a container starts, then every 60 s. On the author's PC, 16 services each started a Node process every 10 s for their check, about 0.45 of a core in all (`node core/health-pace.selftest.mjs`).
 
 - **A job never runs twice at once.** The builder and the reviewer read their state before taking their tick lock. If a tick waited behind the one before it, it could save that old copy over the new state. That dropped the job the earlier tick had just started, so the next tick started the same job again in the same checkout. Now each tick takes the lock before it reads the state. Two ticks that start at the same moment also leave only one running.

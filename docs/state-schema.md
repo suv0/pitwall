@@ -146,6 +146,24 @@ Not from the brain: the panel server adds it when `config.json` `notion.on` is t
 - `issues` is keyed by the repository's short name and the issue number, lowercase. `kind` is `plan` (a Release plan row) or `request`. A plan row wins over the request it carries.
 - Write cards arrive in `needsYou` with `key` `notion-<12 hex>`, `will` and two actions: `notion-confirm` with `[key, hash]` and `notion-skip` with `[key]`. The server handles these two verbs itself and never passes them to the brain. Confirm with a hash that is not the card's current one is refused. `set` of any `notion.*` key is refused: these settings live in the local config file only.
 
+### Notion in step (optional, added by the server)
+
+Not from the brain: the panel server adds it when `config.json` `notion.sync.on` is true (server/notion-sync.mjs, rules in core/notion-sync.mjs). It never holds the token or page text.
+
+```json
+"notionSync": {
+  "on": true, "write": false, "ask": true, "stopped": null, "at": "2026-12-23T10:00:00Z", "error": null, "unread": 0, "issues": 40, "same": 4,
+  "plans": { "n": 1, "list": [{ "id": "<id>", "kind": "update", "title": "…", "ref": "REQ-32", "url": "…", "why": "issue 409: PR 1188 is open", "lines": ["Status: Untriaged → In progress"] }] },
+  "diffs": { "n": 1, "list": [{ "id": "…", "title": "…", "ref": "…", "url": "…", "items": [{ "field": "Status", "has": "Done", "says": "In progress", "why": "A status is never moved back. …" }] }] },
+  "unsure": { "n": 1, "list": [{ "id": "…", "title": "…", "ref": "", "url": "…", "why": "more than one request names it: REQ-1, REQ-2" }] },
+  "conflicts": { "n": 1, "list": [{ "id": "…", "title": "…", "ref": "…", "url": "…", "why": "your issue, but Notion names Sam" }] },
+  "log": [{ "n": 3, "title": "…", "url": "…", "at": "…", "by": "you", "state": "written", "note": "", "lines": ["…"], "undo": true }]
+}
+```
+
+- `kind` is `update` or `create`. Each list holds at most 200; `n` is the full count. `unread` counts pages and issues still to read. `by` is `you` or `auto`. `state` is `written`, `unsure` (the answer was lost), `failed`, `undone` or `writing`.
+- With writing on, each plan is also a `needsYou` card: `key` `notion-sync-<page id>`, `will`, and `notion-sync-confirm` and `notion-sync-skip` with `[page id, hash]`. The page also sends `notion-sync-take` with `[page id]`, `notion-sync-undo` with `[n]`, and `notion-sync-stop` and `notion-sync-start`. The server handles them all and never passes them to the brain. A start only lifts a stop: it cannot turn on what the local config has off.
+
 ### Health chips
 
 ```json
