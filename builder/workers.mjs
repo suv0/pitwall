@@ -21,6 +21,10 @@ export function freeSlot(busy, reserved, cap, count) {
   return null;
 }
 
+// parallel.fillSlots: after a start, is another of the parallel slots still free for one more check? The lane is outside.
+export const fillAfterStart = (cfg, busy, reserved, started, lane, cap, count) =>
+  cfg.parallel?.fillSlots === true && freeSlot(new Set([...busy, started].filter((s) => s !== lane)), reserved, cap, count) != null;
+
 // The CPU in use over a short window, in percent, or null when it can't be read. os.loadavg() is always 0 on Windows,
 // so the busy share of every core's time is sampled instead.
 export function cpuPct(windowMs = 400, read = cpus) {

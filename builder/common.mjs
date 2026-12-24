@@ -41,8 +41,9 @@ const DEFAULTS = {
   // liftOnAnswer: hold labels (also in blockedLabels) that come off when your own answer is the newest comment. Empty: never.
   holds: { liftOnAnswer: [] },
   // parallel: jobs at once (maxJobs), one more clone per extra job (checkouts, this file only), CPU limit for an extra job,
+  // fillSlots (off by default): one more check follows a start while a slot is still free,
   // and mergeLane { enabled, checkout }: a clone of its own for approved PRs (this file only; the panel may pause it).
-  parallel: { maxJobs: 1, checkouts: [], cpuPct: 80 },
+  parallel: { maxJobs: 1, checkouts: [], cpuPct: 80, fillSlots: false },
   // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
   decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
@@ -103,6 +104,7 @@ export function loadConfig() {
   for (const k of ["everyMin", "maxWrites"]) if (Number.isInteger(saved.board?.[k])) c.board[k] = saved.board[k];
   c.checkout = home(c.checkout, base);
   for (const k of ["maxJobs", "cpuPct"]) if (Number.isInteger(saved.parallel?.[k])) c.parallel[k] = saved.parallel[k];
+  if (typeof saved.parallel?.fillSlots === "boolean") c.parallel.fillSlots = saved.parallel.fillSlots;
   // Merge lane: switched on, and its clone named, in this file only; the panel may only pause it (settings.json parallel.mergeLane false).
   c.mergeLaneConfigured = c.parallel?.mergeLane?.enabled === true && !!String(c.parallel.mergeLane.checkout ?? "").trim();
   if (c.mergeLaneConfigured) c.parallel = { ...c.parallel, mergeLane: { ...c.parallel.mergeLane, checkout: home(c.parallel.mergeLane.checkout, base), enabled: saved.parallel?.mergeLane !== false } };

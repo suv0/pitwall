@@ -94,6 +94,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | paths in general | `~` is your home folder. A relative path (`dataDir`, `checkout`, `rulesFile`, `lessonsDir`, `runsDir`) is relative to the folder of the config file, not to where the scheduler starts the tick. |
 | `blockedLabels` | Issues with one of these labels are skipped (default `blocked`). |
 | `parallel.maxJobs`, `parallel.checkouts`, `parallel.cpuPct`, `parallel.mergeLane` | Jobs at once (default 1), one extra clone per extra job, the CPU limit for a job beside running ones, and a clone of its own for approved PRs. See [Parallel jobs](#parallel-jobs) and [Merge lane](#merge-lane). |
+| `parallel.fillSlots` | Off by default. After a start, when a slot is still free, one more check runs two minutes later instead of waiting for the scheduler |
 | `decisions` | Briefs that turn held issues into decisions on the panel. Off by default; see [Decision briefs](#decision-briefs-for-held-issues). |
 | `holds.liftOnAnswer` | Hold labels (also listed in `blockedLabels`) that come off by themselves when your own comment is the newest one by a person, written after the label was put on. Comments with the builder's mark, bots and CI phrases don't count, and another hold label on the issue keeps it held. Default `[]`: nothing is lifted. Use it for an "okay needed" label, not for one that waits on someone else. |
 | `botPattern` | Logins matching this regex don't count as people (default `[bot]` accounts). |

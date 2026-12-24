@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeGh, rmDir, run, tempDir } from "../core/testkit.mjs";
-import { approvedByOthers, capOf, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
+import { approvedByOthers, capOf, fillAfterStart, cpuPct, cpuRoom, freeSlot, laneCheckoutOf, laneOnOf, laneSlotOf, mergeLaneTakes, ownedByBuild, slotsOf } from "./workers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const checks = [];
@@ -74,12 +74,17 @@ check("T10 at the cap with the lane free, a check queued in another clone still 
 x = tick({ parallel: { maxJobs: 1, mergeLane: { enabled: false, checkout: laneDir } } });
 check("T8 merge lane off: a running job ends the tick before any GitHub call, as before", x.r.code === 0 && x.calls.length === 0, { calls: x.calls });
 
+const fill = (on, busy, started, cap = 2) => fillAfterStart({ parallel: { fillSlots: on } }, new Set(busy), new Set(), started, 2, cap, 2);
+check("F1 the first of two starts: one more check; the second: none; the lane never counts", fill(true, [], 0) && !fill(true, [0], 1) && fill(true, [2], 0) && fill(true, [0], 2));
+check("F2 off, or one job at a time: no extra check", !fill(false, [], 0) && !fill(true, [], 0, 1));
+
 // ---- the brain ----
 writeFileSync(cfgFile, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: data, checkout: main, parallel: { checkouts: [second] } }));
 writeFileSync(join(data, "state.json"), JSON.stringify({ repo: "o/r", job: live(), more: [live({ kind: "build", target: "5", slot: 1, checkout: second })] }));
 const out = JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], env).out);
 check("B1 the brain sends every running job, the first stays the job", out.builderDetail.jobs?.length === 2 && out.builderDetail.job?.target === "9" && out.builderDetail.jobs[1].target === "5", out.builderDetail);
 const vals = () => JSON.parse(run(join(HERE, "brain.mjs"), ["--json"], env).out).rules.values;
+check("B3 filling a free slot is off by default and the panel can switch it on", vals()["builder.parallel.fillSlots"] === false && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.fillSlots", "true"], env).code === 0 && vals()["builder.parallel.fillSlots"] === true);
 check("B2 Jobs at once is 1 by default; the panel can change it and the CPU limit, never the checkouts", vals()["builder.parallel.maxJobs"] === 1 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.maxJobs", "3"], env).code === 0 && vals()["builder.parallel.maxJobs"] === 3 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.checkouts", "/tmp/x"], env).code === 1 && run(join(HERE, "brain.mjs"), ["set", "rule.builder.parallel.cpuPct", "0"], env).code === 1);
 
 try { rmDir(root); } catch {}

@@ -16,7 +16,11 @@ import { readJson } from "./common.mjs";
 const SELF = fileURLToPath(import.meta.url), FRESH = 30 * 60_000;
 const squash = (s) => String(s ?? "").replace(/[`*_>|]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 const inside = (root, p) => { if (!root) return null; const r = resolve(root), f = resolve(r, String(p ?? "").replace(/:\d+.*$/, "").trim()); return f.startsWith(r + sep) ? f : null; };
-const standsIn = (root, q) => { const s = squash(q?.quote); if (s.length < 12) return false; const f = inside(root, q?.file); try { return !!f && squash(readFileSync(f, "utf8")).includes(s); } catch { return false; } };
+// Each file is squashed once, not once per quote: the status call runs often, and re-squashing a large doc for every
+// brief cost several CPU seconds a call. A changed file (time or size) is read again.
+const squashed = new Map();
+const textOf = (f) => { const st = statSync(f), at = `${st.mtimeMs}:${st.size}`; let c = squashed.get(f); if (c?.at !== at) squashed.set(f, c = { at, text: squash(readFileSync(f, "utf8")) }); return c.text; };
+const standsIn = (root, q) => { const s = squash(q?.quote); if (s.length < 12) return false; const f = inside(root, q?.file); try { return !!f && textOf(f).includes(s); } catch { return false; } };
 const gateDir = (cfg) => join(cfg.dataDir, "decisions", "gate");
 export const meOf = (cfg) => cfg.decisions?.me ?? cfg.assignee ?? "";
 export const rootsOf = (cfg) => { const r = (cfg.decisions?.readDirs?.length ? cfg.decisions.readDirs : [cfg.checkout]).filter(Boolean).map((d) => resolve(d));
