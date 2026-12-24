@@ -1,7 +1,10 @@
 // Moves your own open PRs forward in every connected repository: take the base in when it conflicts, start one fix job
 // per new review point, ask the reviewer again, merge when the gate passes. Pure decisions plus one loop; the local
 // controller supplies every read and write (io), so a repository differs only by its policy, never by its own code.
+import {alike,pushNeeded} from "../core/pr-check.mjs";
 const HOUR=3600000;
+// A note about these is never held back to keep an approval.
+const RISKY=/secur|password|secret|token|leak|money|refund|charge|payment|data loss|production|log ?in/i;
 export const MODES=["follow","build"];
 const NOTES=/\b(nit|nits|non-?blocking|follow-?up|small points?|minor|suggest(?:ion)?s?|findings?|optional)\b/i;
 const HOLD=/\b(do not merge|don'?t merge|hold (?:this|off|until)|holding (?:this|it|off|until)|please hold|wait(?:ing)? (?:for|until|on)|blocked (?:on|by|until))\b/i;
@@ -9,7 +12,7 @@ const STOP=/blocked|on hold|do not (?:build|merge)|needs decision|wontfix/i;
 const at=x=>Date.parse(x?.at)||0;
 // Words that lift a hold note, when the person who wrote the hold says them later (or approves later).
 const LIFT=/\b(go ahead|un-?hold|hold (?:is )?(?:lifted|over)|no longer hold|(?:ok|okay|good|fine|free) to merge|can merge( it| this)?( now)?)\b/i;
-export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[]};
+export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
 // after: the newest word a finished job already dealt with; a thank-you must not start the same job again.
@@ -59,7 +62,13 @@ export function decide(pr,s={},options={}){
   const cardsOn=o.cards===true&&(s.cards?.length??0)>0,mine=cardsOn?okayed(s,o.picks):[];
   const applyKey=mine.length?"apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash+"@"+(p.okAt??"")).join(","):null,stuck=!!applyKey&&(s.applyTried?.[applyKey]??0)>=1;
   if(mine.length&&!stuck)return {do:"fix",apply:mine.map(p=>p.id),key:applyKey,why:"Writing your pick"+(mine.length>1?"s ("+mine.length+")":"")+" into the PR and answering on GitHub"};
-  if(points.length||hard){
+  // policy.holdPushes: enough approvals stand and only notes are left, so nothing is pushed just for them (a push would
+  // make the approvals stale). A conflict, a red check, a change request or an open thread still gets its job.
+  // Only approvals that count for this head, and only when everything new is an approval with notes.
+  const standingNow=approvals.filter(r=>r.commit===pr.head||!pr.rules?.lastPush&&s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
+  const notesOnly=o.holdPushes===true&&standingNow.length>=Math.max(1,pr.rules?.approvals??1)&&words.every(w=>w.state==="APPROVED"&&!RISKY.test(w.body??""))&&
+    !pushNeeded({approved:true,conflict,mustBeCurrent:!!(pr.rules?.upToDate&&pr.state==="BEHIND"),redCheck:bad.length>0,changesAsked:asked.length>0||left.length>0});
+  if((points.length||hard)&&!notesOnly){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
     const why=[...(hard?["conflict that needs reading"]:conflict?["conflicts with "+o.base]:[]),...points].join(", ");
     if(points.length&&business&&!hard)return {do:"ask",why:"Your call first (business or money): "+points.join(", "),on:"you",key:newest+":"+left.length};
@@ -182,6 +191,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       if(state.job?.key===key){say(wait("A fix job is running","job"));continue}
       const holder=io.holder(key);
       if(holder){say(wait("Someone is working on it ("+holder+")","job"));continue}
+      if(policy.keepCards===true)s.keep=true;else delete s.keep;
       if(policy.cards===true){
         cardsFromStrings(s,now(),pr,io.me);
         const picked=io.picks?.(key)??{};
@@ -205,6 +215,18 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
           pre={key:at2,ok:!!r?.ok,why:r?.why??null,at:stamp()};if(!r?.retry)s.pre=pre}
         if(!pre.ok)d=wait("Pitwall's own check before the merge: "+(pre.why??"did not pass"),"you");
       }
+      // policy.reviewCheck: nobody is asked to look until the whole PR was checked on this head (scripts/pr-check.mjs,
+      // run by io.reviewCheck). Findings the check may fix start one fix job; the rounds are limited.
+      if(!preview&&policy.reviewCheck&&d.request?.length&&s.requested!==pr.head){
+        if(!io.reviewCheck)d=wait("Not asked for review: the check is on, but this controller cannot run it","you");
+        else if(!io.allowed())d=wait("The builder is paused","you");
+        else{
+          d=await checkFirst(row,pr,s,d,{io,policy,stamp,me:io.me});
+          // The check takes minutes: ask or fix only if the PR is still what it was.
+          if(d.request?.length||d.check){let live=null;try{live=await io.read(row,pr.n,policy)}catch{}
+            if(!live||live.head!==pr.head||live.draft||JSON.stringify(live.labels)!==JSON.stringify(pr.labels))d=wait("Changed while it was checked: looked at again next time","time")}
+        }
+      }
       if(preview||!["update","fix","merge"].includes(d.do)){
         if(!preview&&d.request?.length&&s.requested!==pr.head&&io.allowed()){
           s.requested=pr.head;
@@ -220,7 +242,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       let keep=false;
       try{
         const live=await io.read(row,pr.n,policy),again=live&&decide(live,s,{...policy,now:now(),picks:io.picks?.(key)});
-        if(!live||live.head!==pr.head||again.do!==d.do){say(wait("Changed a moment ago: looked at again next time"));continue}
+        if(!live||live.head!==pr.head||!d.check&&again.do!==d.do){say(wait("Changed a moment ago: looked at again next time"));continue}
         if(d.do==="update"){
           const r=await io.update(row,live,policy);
           if(r.pushed){
@@ -243,6 +265,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
             keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:0,baseOnly:true,startedAt:stamp()};
             s.baseTried=pr.head;say(wait("Merge-only job started: "+d.why,"job"));continue;
           }
+          if(d.check){s.checkRounds=(s.checkRounds??0)+1;if(s.check)s.check.fixTried=true}
           keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:d.mergeOnly?0:d.spoken,startedAt:stamp()};s.redRuns=d.onlyRed?(s.redRuns??0)+1:0;
           s.tried={[d.key]:(s.tried?.[d.key]??0)+1};s.fixes=[...(s.fixes??[]),stamp()].slice(-10);
           say(wait("Fix job started: "+d.why,"job"));
@@ -253,8 +276,29 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
   }
   return report;
 }
+// The decision to ask for review, held back until the check of this head is clean. status: clean | findings | limit |
+// error. A check that could not run (retry) is not kept. It never says the PR will be approved.
+export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
+  let c=s.check?.head===pr.head?s.check:null;
+  // A check that failed to run is tried again after an hour, never kept for good.
+  if(c?.status==="error"&&Date.parse(stamp())-Date.parse(c.at)>=HOUR)c=null;
+  if(!c){
+    let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",retry:true,why:String(e.message).split("\n")[0].slice(0,200)}}
+    c={head:pr.head,status:r?.status??"error",why:String(r?.why??"").slice(0,300),findings:(r?.findings??[]).slice(0,40),at:stamp()};
+    if(!r?.retry)s.check=c;
+  }
+  if(c.status==="clean"){delete s.checkRounds;return d}
+  const counts=f=>f.severity==="must"||f.risk,fixable=c.findings.filter(f=>!f.owner&&counts(f)),used=s.checkRounds??0,max=policy.checkRounds??3;
+  const business=(policy.askFirst??[]).some(a=>[pr.title,...(pr.labels??[])].some(t=>String(t??"").toLowerCase().includes(a.toLowerCase())));
+  // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
+  const answered=me&&[...(pr.comments??[]),...(pr.reviews??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&!JOB_MARK.test(x.body??""));
+  if(c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
+  if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
+    return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false};
+  return wait("Not asked for review yet: "+(used>=max&&c.status==="findings"?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check did not finish"),c.status==="error"?"time":"you");
+}
 // Ends a fix job that is over. result: what it wrote, or null when it died.
-export function finish(state,result,now=Date.now(),{cards=false}={}){
+export function finish(state,result,now=Date.now(),{cards=false,keep=false}={}){
   const job=state.job;if(!job)return null;
   const s=state.prs[job.key]??={};
   if(job.apply){
@@ -275,9 +319,9 @@ export function finish(state,result,now=Date.now(),{cards=false}={}){
   s.waitsOn=result?.alert?"you":ok?"person":"you";
   if(ok&&job.spoken)s.handled=Math.max(s.handled??0,job.spoken);
   s.retry=ok||result?.alert?null:job.try;
-  const open=(Array.isArray(result?.decisions)?result.decisions:[]).map(d=>String(d?.point??d).replace(/\s+/g," ").trim().slice(0,300)).filter(Boolean).slice(0,20);
-  const fresh=cards?(Array.isArray(result?.decisions)?result.decisions:[]).slice(0,20).map(d=>cardOf(d,now)).filter(Boolean):[];
-  if(fresh.length)s.cards=mergeCards(s.cards,fresh);
+  const open=(Array.isArray(result?.decisions)?result.decisions:[]).map(d=>String(d?.point??d).replace(/\s+/g," ").trim().slice(0,300)).filter(Boolean).slice(0,keep||s.keep?200:20);
+  const fresh=cards?(Array.isArray(result?.decisions)?result.decisions:[]).slice(0,keep||s.keep?200:20).map(d=>cardOf(d,now)).filter(Boolean):[];
+  if(fresh.length)s.cards=mergeCards(s.cards,fresh,{keep:keep||s.keep===true});
   const still=cards?fresh.filter(c=>openCards(s).some(x=>x.id===c.id)).map(c=>c.point):open;
   if(open.length){s.decisions=cards&&s.cards?openCards(s).map(c=>c.point):open;if(!s.decisions.length)delete s.decisions;else s.decisionsAt=new Date(now).toISOString()}
   delete state.job;
@@ -306,14 +350,37 @@ export function cardOf(d,now=Date.now()){
     options:two?options:[],pick,why:clip(d?.why,300)||null,evidence,derived:d?.derived===true,status:"open",at:new Date(now).toISOString()};
 }
 // The same decision again keeps what is known about it (its status, an earlier judgement, richer options).
-export function mergeCards(old=[],fresh=[]){
+export function mergeCards(old=[],fresh=[],{keep=false}={}){
   const by=new Map((old??[]).map(c=>[c.id,c]));
   for(const c of fresh){
     const was=by.get(c.id);
     by.set(c.id,!was?c:{...was,...Object.fromEntries(Object.entries(c).filter(([k,v])=>v!=null&&v!==""&&!(Array.isArray(v)&&!v.length)&&!["status","at","derived","pick"].includes(k))),
       ...(c.options.length?{pick:c.pick,derived:c.derived}:{})});
   }
-  return collapseCards([...by.values()]).slice(-30);
+  const all=collapseCards([...by.values()]);
+  if(!keep)return all.slice(-30);
+  // policy.keepCards: near repeats become one card, and an open decision is never dropped for being old.
+  const one=mergeNear(all),closed=new Set(one.filter(c=>c.status!=="open").slice(-30));
+  return one.filter(c=>c.status==="open"||closed.has(c));
+}
+// The same question in other words. The first card stays (its id and any pick in progress) and takes over what it lacked
+// and who else raised it. A posted or answered card never swallows an open one.
+export function mergeNear(cards,same=0.6){
+  const out=[];
+  for(const c of cards){
+    // Different numbers, or two different threads, are two questions however alike the words are.
+    const nums=x=>(String(x.question??x.point).match(/\d+/g)??[]).join();
+    const i=out.findIndex(o=>o.status===c.status&&nums(o)===nums(c)&&!(o.link&&c.link&&o.link!==c.link)&&alike(o.question??o.point,c.question??c.point)>=same);
+    if(i<0){out.push(c);continue}
+    const o=out[i];
+    out[i]={...o,raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
+      ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived}:{}),
+      also:[...new Set([...(o.also??[]),c.point,...(c.also??[])])]};
+    // The other wording stays in what you read, so a question that only looked the same is not lost.
+    const other=c.question??c.point;
+    if(!String(o.question??o.point).includes(other))out[i].question=(o.question??o.point)+" Also asked: "+other;
+  }
+  return out;
 }
 // One decision, one card (2026-12-22). A card's id hashes its thread link with its words, and s.decisions keeps only the
 // words, so the next pass used to turn them back into a second card with no link and no options. The words are the key:
@@ -349,7 +416,7 @@ export async function optionsFor(row,pr,s,{io,preview=false,now=()=>Date.now(),r
   delete s.recardFail;
   const got=out.map(v=>{const c=plain.find(x=>x.id===v?.id);if(!c)return null;const d=cardOf({...v,point:c.point,link:c.link,derived:true},Date.parse(c.at)||now());return d&&d.id===c.id&&d.options.length?d:null}).filter(Boolean);
   for(const c of plain)if(!got.some(d=>d.id===c.id))c.optionsTried=(c.optionsTried??0)+1;
-  if(got.length)s.cards=mergeCards(s.cards,got);
+  if(got.length)s.cards=mergeCards(s.cards,got,{keep:s.keep===true});
   return got.length;
 }
 export const openCards=s=>(s?.cards??[]).filter(c=>c.status==="open");

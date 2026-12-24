@@ -1,0 +1,296 @@
+import { join } from "node:path";
+// The check of a whole pull request before anyone is asked to review it. Pure rules only: what to look at, what counts
+// as a finding, what still needs the owner, when to stop. scripts/pr-check.mjs does the reading and runs the models.
+// Off unless a repository turns it on. It never says a PR will be approved: a reviewer decides that.
+
+export const DEFAULTS = {
+  enabled: false,
+  kind: "code",              // "code" or "docs"
+  authority: [],             // files that record decisions (a file or a folder ending in "/"), best first
+  landing: [],               // [{when, needs, what}]: a change in a file matching `when` needs a look at `needs`
+  rules: [],                 // your own instruction files for the reader, as paths inside the repository
+  openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
+  version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
+  finders: 2,                // how many readers, each a different model
+  maxRounds: 3,
+  maxUsd: 8,
+  writer: null,              // the model that wrote the PR: it never checks its own work
+};
+export const settings = (raw = {}) => ({ ...DEFAULTS, ...Object.fromEntries(Object.entries(raw ?? {}).filter(([, v]) => v !== undefined && v !== null)) });
+
+const squash = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+export const around = (line, at, len = 200) => {
+  const from = Math.max(0, at - Math.floor(len / 3));
+  return (from ? "..." : "") + String(line).slice(from, from + len) + (String(line).length > from + len ? "..." : "");
+};
+
+// Added and removed lines of a unified diff, per file, with the new file's line numbers.
+export function diffLines(patch) {
+  const files = new Map();
+  let file = null, n = 0, body = false;
+  for (const line of String(patch ?? "").split("\n")) {
+    if (line.startsWith("diff --git ")) { file = line.split(" b/").at(-1).trim(); files.set(file, { added: [], removed: [] }); body = false; continue; }
+    const h = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (h) { n = Number(h[1]); body = true; continue; }
+    if (!body || !file) continue;
+    if (line.startsWith("+")) files.get(file).added.push({ n: n++, text: line.slice(1) });
+    else if (line.startsWith("-")) files.get(file).removed.push({ n, text: line.slice(1) });
+    else if (!line.startsWith("\\")) n++;
+  }
+  return files;
+}
+
+// A word diff that stays readable when a line is thousands of characters long: long lines keep only the parts
+// around what changed ([-removed-] and {+added+}), cut into short pieces.
+export function compactDiff(wordDiff, { long = 600, pad = 160 } = {}) {
+  const out = [];
+  for (const line of String(wordDiff ?? "").split("\n")) {
+    if (line.length <= long) { out.push(line); continue; }
+    const spans = [];
+    for (const m of line.matchAll(/\[-[\s\S]*?-\]|\{\+[\s\S]*?\+\}/g)) {
+      const from = Math.max(0, m.index - pad), to = m.index + m[0].length + pad, last = spans.at(-1);
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to); else spans.push([from, to]);
+    }
+    if (!spans.length) { out.push(line.slice(0, long) + " ... (long unchanged line)"); continue; }
+    for (const [from, to] of spans)
+      for (let i = from; i < Math.min(to, line.length); i += long) out.push("... " + line.slice(i, Math.min(i + long, to)) + " ...");
+  }
+  return out.join("\n");
+}
+
+// Words that were there before and are gone now, as short phrases, and the names the change talks about. Each is
+// something the rest of the repository may still say the old way.
+export function changedFacts(patch, { max = 60 } = {}) {
+  const phrases = new Set(), names = new Set();
+  for (const [, f] of diffLines(patch)) {
+    const now = squash(f.added.map((l) => l.text).join(" ")).toLowerCase();
+    for (const { text } of f.removed) {
+      for (const part of squash(text).split(/(?<=[.;:!?])\s+|\s*\|\s*/)) {
+        const words = part.split(" ").filter(Boolean);
+        for (let i = 0; i + 5 <= words.length; i += 3) {
+          const gram = words.slice(i, i + 5).join(" ");
+          if (gram.length >= 24 && !now.includes(gram.toLowerCase())) { phrases.add(gram); break; }
+        }
+      }
+    }
+    for (const { text } of [...f.added, ...f.removed])
+      for (const m of text.matchAll(/`([A-Za-z_$][\w$./:-]{5,60})`/g)) names.add(m[1]);
+  }
+  return { phrases: [...phrases].slice(0, max), names: [...names].slice(0, max) };
+}
+
+// Where else those words stand. read(path) gives a file's text or null. A phrase said in many places is too common to
+// help and is reported as a count only.
+export function familyHits(facts, paths, read, { perTerm = 8, max = 120, changed = null } = {}) {
+  const terms = [...facts.phrases, ...facts.names], found = new Map(terms.map((t) => [t, []]));
+  for (const path of paths) {
+    const text = read(path);
+    if (text == null) continue;
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const low = squash(lines[i]).toLowerCase();
+      for (const t of terms) {
+        const at = low.indexOf(t.toLowerCase());
+        // A changed line already says the new thing; the diff shows it.
+        if (at >= 0 && !changed?.get(path)?.added.some((a) => a.n === i + 1)) found.get(t).push({ path, line: i + 1, text: around(squash(lines[i]), at) });
+      }
+    }
+  }
+  const out = [];
+  for (const [term, hits] of found) if (hits.length) out.push({ term, count: hits.length, hits: hits.length > 3 * perTerm ? [] : hits.slice(0, perTerm) });
+  let left = max;
+  return out.sort((a, b) => a.count - b.count).map((x) => { const hits = x.hits.slice(0, Math.max(0, left)); left -= hits.length; return { ...x, hits }; });
+}
+
+// Every line in the changed files that says something is open. The whole list is checked, not only the item a
+// reviewer once named. Lines in the parts the PR touched come first.
+export function openLines(files, read, words = DEFAULTS.openWords, { max = 80 } = {}) {
+  const re = new RegExp("\\b(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "i");
+  const out = [];
+  for (const [path, f] of files) {
+    const text = read(path);
+    if (text == null) continue;
+    text.split("\n").forEach((line, i) => {
+      const m = line.match(re);
+      if (!m) return;
+      const near = f.added.length ? Math.min(...f.added.map((a) => Math.abs(a.n - i - 1))) : 1e9;
+      out.push({ path, line: i + 1, text: around(line, m.index), near });
+    });
+  }
+  return out.sort((a, b) => a.near - b.near).slice(0, max).map(({ near, ...x }) => x);
+}
+
+export function landingList(changed, landing = []) {
+  const out = [];
+  for (const l of landing) {
+    const when = new RegExp(l.when), hit = changed.filter((p) => when.test(p));
+    if (hit.length) out.push({ needs: l.needs, what: l.what, because: hit.slice(0, 5), changedToo: changed.includes(l.needs) });
+  }
+  return out;
+}
+
+// A version note that opens with an old number. cfg.line captures the file's version, cfg.noteLine picks the line that
+// holds the newest note, cfg.noteNumber captures the number that note opens with (its first match on that line).
+export function versionProblems(changed, read, cfg) {
+  if (!cfg?.line || !cfg.noteLine || !cfg.noteNumber) return [];
+  const out = [];
+  for (const path of changed) {
+    const lines = read(path)?.split("\n");
+    if (!lines) continue;
+    const version = lines.map((l) => l.match(new RegExp(cfg.line))?.[1]).find(Boolean);
+    const at = lines.findIndex((l) => new RegExp(cfg.noteLine).test(l));
+    const m = at >= 0 ? lines[at].match(new RegExp(cfg.noteNumber)) : null, note = (m?.[1] ?? m?.[0])?.replace(/\.$/, "");
+    if (version && note && note !== version)
+      out.push({ kind: "version", severity: "must", file: path, line: at + 1, quote: lines[at].match(new RegExp(cfg.noteNumber))[0],
+        problem: `The note opens with ${note} but the version line reads ${version}.`, fix: `Make the note open with ${version}.`, sure: true });
+  }
+  return out;
+}
+
+// The JSON a model ends with: the last fenced block, or the last object or list in the text. null = it gave none.
+export function parseJson(text) {
+  const t = String(text ?? "");
+  const fences = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse();
+  for (const c of [...fences, t.slice(t.indexOf("{")), t.slice(t.indexOf("["))]) {
+    try { return JSON.parse(c.trim()); } catch {}
+  }
+  return null;
+}
+const str = (v, n) => squash(v).slice(0, n);
+export function findingsOf(parsed) {
+  const list = Array.isArray(parsed) ? parsed : parsed?.findings;
+  if (!Array.isArray(list)) return null;
+  return list.filter((f) => f && typeof f === "object" && str(f.problem, 10)).map((f) => ({
+    kind: str(f.kind, 30) || "other", severity: f.severity === "optional" ? "optional" : "must",
+    file: str(f.file, 300).replace(/^\.\//, "") || null, line: Number.isInteger(f.line) ? f.line : null, quote: str(f.quote, 300),
+    problem: str(f.problem, 600), fix: str(f.fix, 600),
+  }));
+}
+
+// The model's family, so "opus" and a full model id of the same family count as one.
+export const family = (m) => String(m ?? "").toLowerCase().match(/opus|sonnet|fable|haiku|astra|codex|gpt|qwen/)?.[0] ?? String(m ?? "").toLowerCase();
+
+// Is the quoted text really in that file? A finding or an answer that quotes words that are not there is dropped.
+export function quoted(read, path, quote) {
+  const q = squash(quote).replace(/^\.\.\.|\.\.\.$/g, "").toLowerCase();
+  if (!path || q.length < 4) return false;
+  const text = read(path);
+  return text != null && squash(text).toLowerCase().includes(q);
+}
+
+const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 2));
+export function alike(a, b) {
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return 0;
+  const both = [...x].filter((w) => y.has(w)).length;
+  return both / (x.size + y.size - both);
+}
+// Two readers often say the same thing. Same file and near the same line or near the same words: one finding.
+export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
+  const out = [];
+  for (const f of list) {
+    const twin = out.find((o) => o.file === f.file && (f.line != null && o.line != null && Math.abs(o.line - f.line) <= near && alike(o.problem, f.problem) >= same / 2
+      || alike(o.problem, f.problem) >= same));
+    if (!twin) out.push({ ...f });
+    else if (f.severity === "must") twin.severity = "must";
+  }
+  return out;
+}
+
+// The second read's answers, by index. Real findings only; a finding it did not answer is kept as unsure.
+export function applyVerify(findings, parsed, read, readBase = read) {
+  const list = Array.isArray(parsed) ? parsed : parsed?.verdicts;
+  const by = new Map((Array.isArray(list) ? list : []).map((v) => [Number(v?.id), v]));
+  const real = [], unsure = [], dropped = [], extra = [];
+  findings.forEach((f, i) => {
+    const v = by.get(i);
+    // The check's own files prove nothing.
+    const at = String(v?.proof?.path ?? "").replaceAll("\\", "/").replace(/^(\.\/)+/, "");
+    const proof = v?.proof && !/(^|\/)_check(\/|$)/i.test(at) && quoted(read, at, v.proof.quote) ? { path: at, quote: str(v.proof.quote, 300) } : null;
+    const out = { ...f, ...(proof ? { proof } : {}), why: str(v?.why, 400) };
+    if (v?.verdict === "not" && proof) return void dropped.push(out);
+    const found = v?.verdict === "real" && proof, risk = v?.risk === true;
+    // Scope is judged only after the finding was checked. Extra scope is left out, with its reason, unless it is a
+    // risk (money, login, data loss, security, a break in production): that is never waved off.
+    // Left out only when the second read also said plainly that it is no risk.
+    if (v?.scope === "extra" && v.risk === false) return void extra.push({ ...out, leftOut: str(v.scopeWhy, 300) || "beyond what the pull request set out to do" });
+    // Settled only with a line that already stood on the base: what the PR itself added cannot settle its own point.
+    const onBase = proof && quoted(readBase, proof.path, proof.quote);
+    (found ? real : unsure).push({ ...out, ...(risk ? { risk } : {}), owner: found ? ownerCall(v, proof) || !onBase || (risk && v?.scope === "extra") : true });
+  });
+  return { real, unsure, dropped, extra };
+}
+
+// Settled or a decision: the general rule. It is also in builder/prompts/sorting.md for the jobs that fix points.
+// Who decides how it is fixed. The owner's rule stays: anything with two possible answers, or touching business,
+// money, law or a named decider, goes to the owner. It is not a decision only when the second reader found exactly
+// one answer, quoted it from a recorded rule or the owning document, and says none of those topics is touched.
+// Any doubt, or anything missing, means the owner.
+export function ownerCall(v, proof) {
+  return !(v?.answers === 1 && v.ownerTopic === false && proof && typeof v.proof?.source === "string" && ["decision", "owning-document", "standing-rule"].includes(v.proof.source));
+}
+
+export function canRun(state, cfg) {
+  if (state.rounds >= cfg.maxRounds) return { ok: false, why: `the limit of ${cfg.maxRounds} rounds is reached` };
+  if (state.usd >= cfg.maxUsd) return { ok: false, why: `the limit of $${cfg.maxUsd} is reached` };
+  return { ok: true };
+}
+
+// Rounds of read, check, fix until a round finds nothing real. io.find(round) -> {findings, usd};
+// io.verify(findings) -> {real, unsure, dropped, usd}; io.fix(real) -> {changed, usd} (optional: without it one round).
+export async function runCheck({ cfg, io }) {
+  const state = { rounds: 0, usd: 0 }, log = [];
+  const done = (status, why, extra = {}) => ({ status, why: state.partial && !why.includes(state.partial) ? `${why} Not a full check: ${state.partial}.` : why, rounds: state.rounds, usd: Math.round(state.usd * 100) / 100, log, ...extra });
+  let last = { real: [], unsure: [], dropped: [], extra: [] };
+  for (;;) {
+    const may = canRun(state, cfg);
+    if (!may.ok) return done("limit", `Stopped before the PR was clean: ${may.why}.`, last);
+    state.rounds++;
+    const found = await io.find(state.rounds);
+    state.usd += found.usd ?? 0;
+    if (found.failed) return done(found.broke ? "limit" : "error", `The check could not run: ${found.failed}`, last);
+    const checked = found.findings.length ? await io.verify(found.findings) : { real: [], unsure: [], dropped: [], extra: [] };
+    state.usd += checked.usd ?? 0;
+    if (checked.failed) return done(checked.broke ? "limit" : "error", `The second read could not run: ${checked.failed}`, { ...last, unsure: found.findings });
+    // Left-out items collect over the rounds and never decide whether another round runs.
+    if (found.partial) state.partial = found.partial;
+    last = { real: checked.real, unsure: checked.unsure, dropped: checked.dropped, extra: mergeFindings([...last.extra, ...(checked.extra ?? [])]) };
+    log.push({ round: state.rounds, found: found.findings.length, real: last.real.length, unsure: last.unsure.length });
+    // A risk counts however small a reader called it.
+    const must = [...last.real, ...last.unsure].filter((f) => f.severity === "must" || f.risk);
+    if (!must.length && found.partial) return done("error", `Not a full check: ${found.partial}.`, last);
+    if (!must.length) return done("clean", "No real finding left that must be fixed. A reviewer still decides.", last);
+    const mine = last.real.filter((f) => !f.owner);
+    if (!io.fix || !mine.length) return done("findings", `${must.length} to fix or decide.`, last);
+    const spent = canRun(state, cfg);
+    if (!spent.ok) return done("limit", `Stopped before the PR was clean: ${spent.why}.`, last);
+    const fixed = await io.fix(mine);
+    state.usd += fixed.usd ?? 0;
+    if (!fixed.changed) return fixed.broke ? done("limit", "Stopped before the PR was clean: the cost limit is reached.", last) : done("findings", "The fix step changed nothing.", last);
+  }
+}
+
+// Once enough valid approvals stand, a push only makes them stale. Push when GitHub asks for it (a conflict, a base
+// that must be up to date, a red check, a change request or a real finding), never just to refresh numbers.
+export function pushNeeded({ approved, conflict = false, mustBeCurrent = false, redCheck = false, changesAsked = false, realFinding = false }) {
+  if (!approved) return true;
+  return !!(conflict || mustBeCurrent || redCheck || changesAsked || realFinding);
+}
+
+// What a build or fix job is told when the builder has the check turned on.
+export function preCheckSection(pre, { script, base, runDir, writer }) {
+  const cmd = `node "${script}" --repo . --base origin/${base ?? "HEAD"} --head HEAD${pre.config ? ` --config "${pre.config}"` : ""}${writer ? ` --writer ${writer}` : ""} --out "${join(runDir, "pr-check")}"`;
+  return `\n## Check the whole PR before asking for review\n\nAfter your last commit, and again after you handle review points, run:\n\n    ${cmd}\n\n`
+    + "Read `report.md` in that folder. Check each real point at its source, fix it everywhere it stands, commit, and run it again. Points marked \"your call\" go to the owner, extra scope stays out. "
+    + `Stop after ${pre.maxRounds ?? DEFAULTS.maxRounds} runs: if points are left, say so plainly in your result and do not ask for review. A clean result is not an approval.\n`;
+}
+
+export function report(result, { title = "Pre-review check" } = {}) {
+  const line = (f) => `- [${f.severity}${f.owner ? ", your call" : ""}] ${f.file ?? "?"}${f.line ? ":" + f.line : ""} ${f.problem}${f.fix ? "\n  Fix: " + f.fix : ""}`
+    + (f.proof ? `\n  Source: ${f.proof.path}: "${f.proof.quote}"` : "") + (f.risk ? "\n  Risk: money, login, data, security or production." : "");
+  const part = (head, list) => list?.length ? `\n## ${head}\n\n${list.map(line).join("\n")}\n` : "";
+  const out = [...(result.real ?? []), ...(result.unsure ?? [])].sort((a, b) => !!b.risk - !!a.risk);
+  const left = result.extra?.length ? `\n## Left out as extra scope (${result.extra.length})\n\n${result.extra.map((f) => `- ${f.file ?? "?"} ${f.problem} (${f.leftOut})`).join("\n")}\n` : "";
+  return `# ${title}\n\n${result.why}\nRounds ${result.rounds}, cost $${result.usd}. Left out as extra scope: ${result.extra?.length ?? 0}.\n` + (result.notes?.length ? result.notes.join("\n") + "\n" : "")
+    + part("Real", out.filter((f) => result.real?.includes(f))) + part("Not proven either way", out.filter((f) => result.unsure?.includes(f))) + left;
+}
