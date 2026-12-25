@@ -370,7 +370,7 @@ test("a new commit takes old options off the card", () => {
 });
 test("with no job to look into it the alarm is a card, with the switch named; none for an approval", () => {
   tick({ views: [prView(4)], prs: { 4: tried() } });
-  const card = cards().find((c) => /PR 4 has not moved for 50 hours/.test(c.text)); assert.equal(card.owner, "you"); assert.match(card.status, /stuck\.unstick is off/);
+  const card = cards().find((c) => /PR 4 has not moved for 50 hours/.test(c.text)); assert.equal(card.owner, "you"); assert.match(card.status, /Unstick jobs \(stuck\.unstick\) is off in Settings/);
   tick({ views: [prView(4)], checks: `${run1("lint", "success")}\n`, prs: { 4: tried() } });
   assert.ok(!cards().some((c) => /PR 4/.test(c.text)));
 });
