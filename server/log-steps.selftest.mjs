@@ -28,14 +28,14 @@ eq("stages", [
   builderStageOf("Bash", { command: "for i in $(seq 1 20); do sleep 20; grep -q done $R/eslint.log && break; done" }),
   builderStageOf("Bash", { command: "cat ../autobuild-runs/fix-3306-old/result.json | head" }),
   builderStageOf("Agent", { description: "Draft check PR 3379" }),
-  builderStageOf("Read", { file_path: "C:/w/allchrono-docs-latest/design/design.md" }),
+  builderStageOf("Read", { file_path: "C:/w/acme-docs-latest/design/design.md" }),
   builderStageOf("Read", { file_path: `${R}/shots/saved-1440.png` }),
   builderStageOf("Edit", { file_path: "C:/w/slot/apps/a.tsx" }),
   builderStageOf("Write", { file_path: `${R}/result.json` }),
   builderStageOf("mcp__pencil__execute", {}),
 ], ["issue", "setup", "tests", "push", "push", "notes", "answer", "merge", "app", "wait", "reading", "check", "docs", null, "writing", "notes", "screens"]);
 eq("heredoc bodies are not read", stripHeredocs("cat > b.md <<'EOF'\ngit push here\nEOF\necho ok"), "cat > b.md <<'EOF'\necho ok");
-eq("run kinds", ["build-3373-2026-12-22T12-23-50-546Z", "fix-3357-x", "merge-3352-x", "finish-3243-x", "repofix-allchrono-docs-1443-x", "pr-followup-3359-abc", "run-418"].map(runKind), ["build", "fix", "merge", "finish", "repofix", null, null]);
+eq("run kinds", ["build-3373-2026-12-22T12-23-50-546Z", "fix-3357-x", "merge-3352-x", "finish-3243-x", "repofix-acme-docs-1443-x", "pr-followup-3359-abc", "run-418"].map(runKind), ["build", "fix", "merge", "finish", "repofix", null, null]);
 
 // A build: the draft check's own lines (parent_tool_use_id) count towards its Agent call, never as steps or "now".
 const child = { parent_tool_use_id: "ag" };

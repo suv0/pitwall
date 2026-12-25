@@ -28,7 +28,7 @@ export const JOB_KINDS = { build: "Build", fix: "Fix", merge: "Merge", finish: "
 export function runKind(id) { return /^(build|fix|merge|finish|repofix)-/.exec(String(id ?? ""))?.[1] ?? null; }
 
 const RUN_DIR = /autobuild-runs|build-runs|[\\/]runs?[\\/]/;
-const DOCS = /allchrono-docs|design\.md|[\\/]docs[\\/]|\bdocs\//;
+const DOCS = /[\w.]+-docs\b|design\.md|[\\/]docs[\\/]|\bdocs\//;
 // A command that starts real work, so a sleep or wait in the same command does not make it a wait.
 const WORK = /\b(vitest|jest|tsc|eslint|prettier|pytest|playwright|stack\.mjs|shoot\.mjs|verify\.mjs|git push|gh pr (create|merge))\b/;
 // Most consequential first: a command that pushes and also greps is a push.
@@ -44,7 +44,7 @@ const BASH = [
   ["notes", /(>|\btee)\s*\S*(result\.json|decisions\.json|need\.md)\b|\blessons?[\\/]/],
   ["writing", /\bsed -i\b|\bperl -pi\b|\bgit apply\b|\bpython3? -\s*<</],
   ["issue", /\bgh (issue|pr|api|search|run)\b/],
-  ["docs", /allchrono-docs|design\.md|\bgraphify\b/],
+  ["docs", /[\w.]+-docs\b|design\.md|\bgraphify\b/],
   ["reading", /\bgit (diff|show|log|status|blame|ls-files|grep)\b|(^|[;&|(]\s*|\n\s*)(grep|rg|sed -n|cat|head|tail|ls|wc|find)\b/m],
 ];
 

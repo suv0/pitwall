@@ -8,7 +8,7 @@ import { publishDraft } from "./draft-delivery.mjs";
 
 const TEAM = {
   assignee: "owner1",
-  reviewers: "SifatIbna/Shusmoy108/tanmoyAtb/iliasahmed/AquiburRKhan/bbbraihan",
+  reviewers: "alice/bob/carol/dave/erin/frank",
   reviewersOnDrafts: false,
   skipHeads: "development/staging/main",
   areaLabels: "apps/=Frontend; packages/ui/=Frontend; packages/api/=Frontend; services/backend/=Backend; infrastructure/=Platform; .github/workflows/=Platform; Dockerfile=Platform; docs=documentation",
@@ -39,7 +39,7 @@ test("the stripped PR plans exactly what was added by hand, and a second run pla
   const plan = planSetup(bare(), s, REPO_LABELS);
   assert.deepEqual(plan.assignees, ["owner1"]);
   assert.deepEqual([...plan.labels].sort(), ["Backend", "Billing Module", "bug"]);
-  assert.deepEqual(plan.reviewers, ["SifatIbna", "Shusmoy108", "tanmoyAtb", "iliasahmed", "AquiburRKhan", "bbbraihan"]);
+  assert.deepEqual(plan.reviewers, ["alice", "bob", "carol", "dave", "erin", "frank"]);
   const gh = fakeGitHub(bare());
   const r = applySetup(plan, gh.t);
   assert.equal(r.ok, true);
@@ -57,9 +57,9 @@ test("a draft gets the assignee and labels; reviewers wait until it is ready", (
 });
 
 test("never re-requests a reviewer who already reviewed, never the author, never removes anything", () => {
-  const pr = bare({ author: { login: "bbbraihan" }, labels: [{ name: "urgent" }], latestReviews: [{ author: { login: "SifatIbna" } }], reviewRequests: [{ login: "tanmoyAtb" }] });
+  const pr = bare({ author: { login: "frank" }, labels: [{ name: "urgent" }], latestReviews: [{ author: { login: "alice" } }], reviewRequests: [{ login: "carol" }] });
   const plan = planSetup(pr, s, REPO_LABELS);
-  assert.deepEqual(plan.reviewers, ["Shusmoy108", "iliasahmed", "AquiburRKhan"]);
+  assert.deepEqual(plan.reviewers, ["bob", "dave", "erin"]);
   const gh = fakeGitHub(pr);
   applySetup(plan, gh.t);
   assert.ok(gh.pr.labels.some((l) => l.name === "urgent"));
@@ -75,10 +75,10 @@ test("labels that don't exist are named, not created; release heads and the off 
 
 test("one refused reviewer doesn't stop the others, and the read-back reports it", () => {
   const pr = bare();
-  const gh = fakeGitHub(pr, { refuse: ["iliasahmed"] });
+  const gh = fakeGitHub(pr, { refuse: ["dave"] });
   const r = applySetup(planSetup(pr, s, REPO_LABELS), gh.t);
   assert.equal(r.ok, false);
-  assert.deepEqual(r.missing, ["reviewer iliasahmed"]);
+  assert.deepEqual(r.missing, ["reviewer dave"]);
   assert.equal(gh.pr.reviewRequests.length, 5);
 });
 
@@ -139,7 +139,7 @@ test("the tick step: dry run writes nothing, a real run marks the phase, three f
   setupOpenPrs({ prs: [{ number: 2935, isDraft: false, headRefName: pr.headRefName }], store, repo: "o/r", settings: s, gh, dry: true, log: (l) => logs.push(l) });
   assert.equal(writes.length, 0);
   assert.ok(!store[2935]?.ready && !store[999], "dry marks nothing; closed PRs are dropped");
-  assert.match(logs[0], /would add assignee owner1; labels .*; reviewers SifatIbna/);
+  assert.match(logs[0], /would add assignee owner1; labels .*; reviewers alice/);
   setupOpenPrs({ prs: [{ number: 2935, isDraft: false, headRefName: pr.headRefName }], store, repo: "o/r", settings: s, gh, log: (l) => logs.push(l) });
   assert.equal(writes.length, 3);
   assert.ok(store[2935].ready);

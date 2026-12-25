@@ -36,14 +36,14 @@ const STAGES = [
   ["tests", /\bvitest\b|\bjest\b|\btsc\b|typecheck/],
   ["post", /\bpost\.mjs\b|\brecord\.mjs\b|\bheld\.mjs\b/],
   ["pr", /\bgh (pr|issue|api|search)\b/],
-  ["docs", /allchrono-docs|design\.md|\bdocs\//],
+  ["docs", /[\w.]+-docs\b|design\.md|\bdocs\//],
   ["reading", /\bgit (diff|show|log)\b/],
 ];
 
 export function stageOf(name, input) {
   if (name === "Agent" || name === "Task") return "agents";
   if (String(name).startsWith("mcp__pencil")) return "screens";
-  if (["Read", "Grep", "Glob"].includes(name)) return /allchrono-docs|design\.md|[\\/]docs[\\/]/.test(String(input?.file_path ?? input?.path ?? "")) ? "docs" : "reading";
+  if (["Read", "Grep", "Glob"].includes(name)) return /[\w.]+-docs\b|design\.md|[\\/]docs[\\/]/.test(String(input?.file_path ?? input?.path ?? "")) ? "docs" : "reading";
   if (name !== "Bash") return null;
   const cmd = String(input?.command ?? "");
   const stage = STAGES.find(([key, re]) => key !== "wait" && re.test(cmd))?.[0] ?? null;
