@@ -3,6 +3,7 @@
 //   settings():  config.json "notion.sync"; off, and writing off, unless the file says so
 //   stageOf():   how far one issue is, from its PRs
 //   planSync():  the whole list: create, update, same, unsure, conflict
+//   matchMerges(), planMerges(): "merge updates only": a merged PR of the owner's adds its links and moves the status forward
 // The reads and writes are plain HTTP and `gh` (core/notion-api.mjs, core/notion-sync-github.mjs), never an agent run.
 import { hash, pageId, ids, similar } from "./notion.mjs";
 
@@ -24,6 +25,9 @@ export const DEFAULTS = {
   // The table's own names. status and assignee must be the properties that can be written.
   fields: { status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
   values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
+  // Merge updates only: its own switch. since: nothing merged before this time is written. unattended: these updates go
+  // without a card. live: repository -> { branch }, the branch that holds what is live; none = never Done.
+  mergeUpdates: { on: false, unattended: false, since: "", live: {} },
   leaveAlone: [],
   holdTitles: [], // words: an issue with one in its title never gets a new request, since its title would become the topic
 };
@@ -36,9 +40,12 @@ const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function settings(cfg) {
   const n = obj(cfg?.notion), o = obj(n.sync), d = DEFAULTS;
   const num = (k, lo, hi) => { const v = Number(o[k]); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d[k]; };
-  const own = { ...obj(n.owner), ...obj(o.owner) }, f = obj(o.fields), v = obj(o.values);
+  const own = { ...obj(n.owner), ...obj(o.owner) }, f = obj(o.fields), v = obj(o.values), mu = obj(o.mergeUpdates);
+  const since = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(mu.since) ? Date.parse(mu.since) || 0 : 0, merge = mu.on === true, on = o.on === true || merge;
   const s = {
-    on: o.on === true, write: o.on === true && o.write === true, ask: o.ask !== false,
+    on, write: on && o.write === true, ask: o.ask !== false,
+    merge, unattended: merge && mu.unattended === true, since,
+    live: Object.fromEntries(Object.entries(obj(mu.live)).map(([k, x]) => [lc(k), str(obj(x).branch, "")]).filter(([, b]) => /^(?!.*\.\.)[\w./-]{1,200}$/.test(b))),
     everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000), close: num("close", 0.2, 1),
     tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
     me: { notion: ids(String(own.notionUser ?? ""))[0] ?? "", github: lc(own.github) },
@@ -48,7 +55,7 @@ export function settings(cfg) {
     fields: Object.fromEntries(Object.entries(d.fields).map(([k, x]) => [k, str(f[k], x)])),
     values: Object.fromEntries(Object.entries(d.values).map(([k, x]) => [k, Array.isArray(x) ? (list(v[k]).length ? list(v[k]) : x) : str(v[k], x)])),
   };
-  s.missing = [!s.dataSource && "dataSource", !s.me.notion && "owner.notionUser", !s.me.github && "owner.github", !s.repos.length && "repos"].filter(Boolean);
+  s.missing = [!s.dataSource && "dataSource", !s.me.notion && "owner.notionUser", !s.me.github && "owner.github", !s.repos.length && "repos", merge && !since && "mergeUpdates.since"].filter(Boolean);
   return s;
 }
 
@@ -59,6 +66,24 @@ export function ghRef(u) {
   return m ? { key: `${m[1]}/${m[2]}`.toLowerCase() + "#" + +m[4], kind: m[3].toLowerCase() === "pull" ? "pr" : "issue" } : null;
 }
 export const keysOf = (urls) => [...new Set((urls ?? []).map((u) => ghRef(u)?.key).filter(Boolean))];
+// Everything a link property says, however it is written: a link into the issue or PR (its files, a comment), a bare address,
+// "owner/repo#12", or the link words with no link. bare: numbers that do not say which repository they mean.
+export function fieldRefs(rich, s) {
+  const refs = new Map(), bare = new Set(), add = (repo, n, kind) => refs.set(`${lc(repo)}#${+n}`, { key: `${lc(repo)}#${+n}`, kind });
+  const words = new Map([...s.repos, ...s.docRepos].map((r) => [lc(s.linkNames[r] ?? r.split("/")[1]), r])), name = [...words.keys()].sort((a, b) => b.length - a.length).map(esc).join("|");
+  const from = (t) => String(t ?? "").replace(/(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d{1,7})(?!\d)[^\s]*/gi, (_, repo, kind, n) => { add(repo, n, lc(kind) === "pull" ? "pr" : "issue"); return " "; });
+  let text = "";
+  for (const x of rich ?? []) { const url = x.href ?? x.text?.link?.url; if (url) { from(url); text += "\n"; } else text += x.type === "text" ? x.text?.content ?? x.plain_text ?? "" : "\n"; }
+  text = from(text).replace(/([\w-][\w.-]*\/[\w.-]+)#(\d{1,7})(?!\d)/g, (_, repo, n) => { add(repo, n, "issue"); return " "; });
+  if (name) text = text.replace(new RegExp(`(?<![\\w-])(${name})(\\s+PR)?\\s*#(\\d{1,7})(?!\\d)`, "gi"), (_, w, pr, n) => { add(words.get(lc(w)), n, pr ? "pr" : "issue"); return " "; });
+  for (const m of text.matchAll(/#(\d{1,7})(?!\d)/g)) bare.add(+m[1]);
+  return { refs: [...refs.values()], bare: [...bare] };
+}
+// Does this PR take back that one: "Reverts #12" in its text, or "Revert" and its number in its title.
+export function prReverts(pr, repo, n) {
+  const ref = `(?:${lc(pr.repo) === lc(repo) ? "#|" : ""}${esc(repo)}#|https?://github\\.com/${esc(repo)}/(?:pull|issues)/)${n}(?!\\d)`;
+  return new RegExp(`\\breverts?:?\\s+(?:PR\\s+)?${ref}`, "i").test(pr.body ?? "") || (/^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") && new RegExp(`(?:^|[^\\w/.-])${ref}`, "i").test(pr.title));
+}
 // blocks: [{ type, text, links: [url] }] in page order. sources: what stands under the Sources heading, up to the next
 // heading. all: every issue or PR the page links anywhere.
 export function pageRefs(blocks, heading = DEFAULTS.sources) {
@@ -83,6 +108,14 @@ export function prNames(pr, repo, n) {
   const num = `(?:${own}${full}#${n}|https?://github\\.com/${full}/issues/${n})(?!\\d)`;
   const title = /^\s*(\[[^\]]*\]\s*)*revert\b/i.test(pr.title ?? "") ? "" : String(pr.title ?? "").replace(/\b(?:follow[- ]?up (?:to|of|on)|after|see|like|from)\s+\S*#\d+/gi, "");
   return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+${num}`, "i").test(pr.body ?? "") || new RegExp(`(?:^|[^\\w/.-])${num}`, "i").test(title);
+}
+// Every issue in these repositories that the PR says it is for, by prNames().
+export function namedIssues(pr, repos) {
+  const text = `${pr.title ?? ""}\n${pr.body ?? ""}`, out = new Set();
+  for (const m of text.matchAll(/(?:https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d{1,7})(?!\d)/gi)) {
+    const repo = lc(m[1] ?? m[2] ?? pr.repo); if (repos.includes(repo) && prNames(pr, repo, +m[3])) out.add(`${repo}#${+m[3]}`);
+  }
+  return [...out];
 }
 
 // A numbered part of the work, with no closing word for the issue: it shows the work going on and never finishes it.
@@ -127,6 +160,28 @@ const prsOf = (items) => items.flatMap((i) => i.prs ?? []).filter((p) => p.state
 export const topicOf = (title) => String(title ?? "").replace(/^\s*(\[[^\]]*\]\s*)+/, "").replace(/(\s*\((?:[^()]*#\d+|PR\s*\d+)[^()]*\))+\s*$/i, "").trim();
 const typeOf = (i, s) => { const has = (l) => (i.labels ?? []).some((x) => l.map(lc).includes(lc(x))); return has(s.values.featureLabels) ? s.values.newType : has(s.values.bugLabels) || i.doc ? s.values.bugType : s.values.newType; };
 
+// ---- the parts of a plan both kinds share ---------------------------------------------------------------------------
+const order = (s) => [...s.values.start, s.values.planned, s.values.progress, s.values.review, s.values.done].map(lc);
+// strict: never moved back, not even when the owner gave the request back to Pitwall.
+function statusStep(base, cur, want, why, was, s, strict = false) {
+  const rank = (x) => order(s).indexOf(lc(x)), back = cur && (rank(cur) < 0 || rank(want) < rank(cur)), diff = (w, extra) => base.diffs.push({ field: "status", has: cur || "empty", says: want, why: w, ...extra });
+  if (!want) return;
+  if (lc(cur) === lc(want)) { base.agreed = cur; return; }
+  if (strict && back) diff(`A status is never moved back. GitHub: ${why}`, { byHand: true });
+  else if (!was.take && was.status && lc(cur) !== lc(was.status)) diff(`A person changed it. GitHub: ${why}`);
+  else if (!was.take && back) diff(`A status is never moved back. GitHub: ${why}`);
+  else base.changes.push({ field: "status", from: cur, to: want, why });
+}
+function linkStep(base, field, have, all, was, bare = []) {
+  const add = [], lost = [];
+  for (const l of all) if (!have.includes(l.key)) (!was.take && was.links?.includes(l.key) ? lost : add).push(l);
+  if (lost.length) base.diffs.push({ field, has: "no link", says: lost.map((l) => l.name).join(", "), why: "A person removed it" });
+  const doubt = add.filter((l) => bare.includes(+l.key.split("#")[1])), sure = add.filter((l) => !doubt.includes(l));
+  if (doubt.length) base.diffs.push({ field, has: doubt.map((l) => `#${l.key.split("#")[1]}`).join(", ") + ", with no repository", says: doubt.map((l) => l.name).join(", "), why: "It may be the same one, so add it by hand", byHand: true });
+  if (sure.length) base.changes.push({ field, from: "", to: sure, why: "" });
+}
+const listId = (key, about) => hash(key) + hash([key, about]) + hash([key, "request"]).slice(0, 8);
+
 // ---- the whole list ----------------------------------------------------------------------------------------------
 // issues: the owner's issues with their PRs, and `body`. An issue with `unread: true` holds its request back.
 // rows: { id, url, ref, n, title, status, assignees, issueKeys, prKeys, page: pageRefs() or null when not read }
@@ -135,7 +190,7 @@ const typeOf = (i, s) => { const has = (l) => (i.labels ?? []).some((x) => l.map
 export function planSync({ issues, rows, open = new Set(), led = {}, prefix = "" }, s) {
   const out = [], byRow = new Map(), me = s.me.notion, unread = rows.some((r) => !r.page);
   const named = (r) => r.ref || `"${r.title}"`, several = (l) => l.map(named).join(", ");
-  const side = (kind, i, why, extra = {}) => out.push({ id: hash(i.key) + hash([i.key, "new"]) + hash([i.key, "request"]).slice(0, 8), kind, title: i.title, url: i.url, ref: "", issues: [i.key], changes: [], diffs: [], why, ...extra });
+  const side = (kind, i, why, extra = {}) => out.push({ id: listId(i.key, "new"), kind, title: i.title, url: i.url, ref: "", issues: [i.key], changes: [], diffs: [], why, ...extra });
   const put = (r, i) => byRow.set(r.id, [...(byRow.get(r.id) ?? []), i]);
   for (const i of [...issues].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
     if (i.unread) { for (const r of rows) if (r.issueKeys.includes(i.key) || r.page?.sources.includes(i.key)) put(r, i); continue; }
@@ -158,7 +213,6 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
     else if (!st.want) side("unsure", i, st.why);
     else side("create", i, st.why, { changes: [{ field: "create", from: "", to: create, why: st.why }] });
   }
-  const order = [...s.values.start, s.values.planned, s.values.progress, s.values.review, s.values.done].map(lc), rank = (x) => order.indexOf(lc(x));
   for (const r of rows) {
     const items = byRow.get(r.id); if (!items || s.leaveAlone.includes(r.id) || items.some((i) => i.unread)) continue;
     const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: items.map((i) => i.key), changes: [], diffs: [] };
@@ -168,23 +222,64 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
     const others = [...new Set([...r.issueKeys, ...(r.page?.sources ?? [])])].filter((k) => open.has(k) && !base.issues.includes(k));
     const { want, why } = statusOf(items, others, s.values), was = led.rows?.[r.id] ?? {}, cur = r.status ?? "";
     const diff = (field, has, says, w) => base.diffs.push({ field, has, says, why: w });
-    if (want && lc(cur) === lc(want)) base.agreed = cur;
-    if (want && lc(cur) !== lc(want)) {
-      if (!was.take && was.status && lc(cur) !== lc(was.status)) diff("status", cur || "empty", want, `A person changed it. GitHub: ${why}`);
-      else if (!was.take && cur && (rank(cur) < 0 || rank(want) < rank(cur))) diff("status", cur, want, `A status is never moved back. GitHub: ${why}`);
-      else base.changes.push({ field: "status", from: cur, to: want, why });
-    }
+    statusStep(base, cur, want, why, was, s);
     if (!mine) {
       if (was.assignee && !was.take) diff("assignee", "empty", "you", "A person took your name off");
       else base.changes.push({ field: "assignee", from: "", to: me, why: "the issue is assigned to you" });
     }
-    for (const [field, have, all] of [["issues", r.issueKeys, links(s, items)], ["prs", r.prKeys, links(s, prsOf(items), true)]]) {
-      const add = [], lost = [];
-      for (const l of all) if (!have.includes(l.key)) (!was.take && was.links?.includes(l.key) ? lost : add).push(l);
-      if (lost.length) diff(field, "no link", lost.map((l) => l.name).join(", "), "A person removed it");
-      if (add.length) base.changes.push({ field, from: "", to: add, why: "" });
-    }
+    linkStep(base, "issues", r.issueKeys, links(s, items), was);
+    linkStep(base, "prs", r.prKeys, links(s, prsOf(items), true), was);
     out.push({ ...base, why, kind: base.changes.length ? "update" : "same" });
+  }
+  return out;
+}
+
+// ---- merge updates only -------------------------------------------------------------------------------------------
+// It starts from the owner's merged PRs, and ties by the two link properties alone: no page text, request number or topic.
+// prs: [{ key, url, title, mine, mergedAt, issues: [{ key, url, title, mine }] }], the issues each PR closes or names in its
+// title. The requests named by the PR and by each of these issues are counted together: exactly one is updated. With none, or
+// more than one, nothing is written and the PR is listed. Somebody else's issue counts for the doubt, never for the tie.
+export function matchMerges(prs, rows, s) {
+  const hits = new Map(), listed = new Map(), names = (r, k) => (r.said ?? [...r.issueKeys, ...r.prKeys]).includes(k), named = (l) => l.map((r) => r.ref || `"${r.title}"`).join(", ");
+  const list = (p, why) => listed.set(p.key, { id: listId(p.key, "merge"), kind: "unsure", title: p.title, url: p.url, ref: "", issues: [], changes: [], diffs: [], why });
+  for (const p of [...prs].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
+    if (!p.mine || !s.since || !(Date.parse(p.mergedAt) >= s.since)) continue;
+    const own = p.issues.filter((i) => i.mine), all = rows.filter((r) => [p, ...p.issues].some((x) => names(r, x.key))), r = all[0];
+    if (all.length > 1) list(p, `more than one request names this PR or an issue it closes: ${named(all)}`);
+    else if (!r || ![p, ...own].some((x) => names(r, x.key))) list(p, "merged, and no request names it or an issue of yours it closes");
+    else { const h = hits.get(r.id) ?? { prs: [], issues: [] }; h.prs.push(p); h.issues.push(...own); hits.set(r.id, h); }
+  }
+  return { hits, listed: [...listed.values()] };
+}
+// How far a request's work is. work: { issues: [{ key, state, reason, prs }], prs: [{ key, state, parked, live }] }, everything
+// the request names and the PRs of its issues, whoever's they are. live: true, false, or null when its repository has no rule.
+export function mergeStage(work, s) {
+  const num = (l) => l.map((x) => x.key.split("#")[1]).join(", "), V = s.values;
+  const issues = work.issues.filter((i) => !(i.state === "closed" && i.reason && i.reason !== "completed")), openI = issues.filter((i) => i.state === "open");
+  const openP = work.prs.filter((p) => p.state === "open" || (p.state === "merged" && p.parked)), merged = work.prs.filter((p) => p.state === "merged");
+  const back = [...work.issues, ...work.prs].filter((x) => x.revertedBy).map((x) => `PR ${x.revertedBy.split("#")[1]} takes back work of ${x.key.split("#")[1]}`);
+  if (back.length) return { want: null, doubt: `${[...new Set(back)].join("; ")}, so look at it yourself` };
+  if (openI.length || openP.length) return { want: V.progress, why: [openI.length && `issue ${num(openI)} is open`, openP.length && `PR ${num(openP)} is not on the main branch yet`].filter(Boolean).join("; ") };
+  if (!merged.length) return { want: null, why: "nothing is merged" };
+  const noRule = [...new Set(merged.filter((p) => p.live === null).map((p) => p.key.split("#")[0]))], wait = merged.filter((p) => p.live === false), untied = issues.filter((i) => !(i.prs ?? []).some((p) => p.state === "merged"));
+  if (!noRule.length && !wait.length && !untied.length) return { want: V.done, why: `PR ${num(merged)} is live` };
+  return { want: V.review, noRule, why: [`PR ${num(merged)} is merged`, wait.length && `PR ${num(wait)} is not live yet`, untied.length && `issue ${num(untied)} is closed with no PR Pitwall can tie to it`, noRule.length && `no live rule for ${noRule.join(", ")}`].filter(Boolean).join("; ") };
+}
+// match: matchMerges(). work: request id -> its work; a request whose work could not be read is left out.
+export function planMerges({ match, rows, work, led = {} }, s) {
+  const out = [...match.listed], me = s.me.notion;
+  for (const r of rows) {
+    const h = match.hits.get(r.id); if (!h || s.leaveAlone.includes(r.id)) continue;
+    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: h.issues.map((i) => i.key), via: h.prs.map((p) => p.key), changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
+    if (r.assignees.some((a) => a !== me)) { out.push({ ...base, kind: r.assignees.includes(me) ? "unsure" : "conflict", why: r.assignees.includes(me) ? "someone else is on it in Notion too" : `your PR, but Notion names ${r.names || "someone else"}` }); continue; }
+    const w = work.get(r.id); if (!w) continue;
+    const st = lc(cur) === lc(s.values.done) ? { want: cur, why: "Done in Notion" } : mergeStage(w, s);
+    if (st.doubt) { out.push({ ...base, kind: "unsure", why: st.doubt }); continue; }
+    linkStep(base, "issues", have, links(s, h.issues), was, r.bare);
+    linkStep(base, "prs", have, links(s, h.prs, true), was, r.bare);
+    statusStep(base, cur, st.want, st.why, was, s, true);
+    out.push({ ...base, why: st.why, kind: base.changes.length ? "update" : "same" });
+    if (st.noRule?.length) out.push({ ...base, id: listId(r.id, "live"), kind: "unsure", changes: [], diffs: [], why: `all merged, and it stays ${s.values.review}: no live rule for ${st.noRule.join(", ")}` });
   }
   return out;
 }
@@ -199,10 +294,15 @@ export function line(c, s) {
 }
 // The same change is the same card, however often GitHub says it.
 export const cardHash = (id, changes) => hash({ id, changes: changes.map(({ field, from, to }) => ({ field, from, to })) });
-// Without a card only when the owner turned asking off, and only for a request whose status Pitwall has written before.
-export const mayAuto = (entry, was, s) => !s.ask && !!was?.status && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
-export function wrote(was, changes) {
+// Without a card only when the owner turned asking off, and only for a request whose status Pitwall has written before. In
+// "merge updates only": when `unattended` is on, and only links and the status; `ask` has no say there, nor it here.
+// What that mode wrote (byMerge) is no yes to the full comparison: the next write of that one asks first.
+const MERGE_FIELDS = ["status", "issues", "prs"];
+export const onlyMerge = (changes) => changes.every((c) => MERGE_FIELDS.includes(c.field));
+export const mayAuto = (entry, was, s) => s.merge ? s.unattended && !was?.ask && onlyMerge(entry.changes) : !s.ask && !!was?.status && !was.byMerge && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
+export function wrote(was, changes, merge = false) {
   const l = structuredClone(was ?? {}); delete l.take;
+  if (merge) l.byMerge = true; else if (changes.some((c) => c.field === "status")) delete l.byMerge;
   for (const c of changes) {
     if (c.field === "status") l.status = c.to;
     if (c.field === "assignee") l.assignee = true;

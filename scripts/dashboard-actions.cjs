@@ -61,6 +61,9 @@ async function check(browser, width) {
   assert.deepEqual(await syncPosts("Use GitHub's value"), ["notion-sync-take " + "0".repeat(32)]);
   assert.deepEqual(await syncPosts("Undo"), ["notion-sync-undo 3"]);
   assert.deepEqual(await syncPosts("Stop"), ["notion-sync-stop"]);
+  await page.evaluate(() => { Object.assign(S.notionSync, { ask: false, merge: { since: "2026-12-19T00:00:00Z", halted: new Date().toISOString() }, error: "Merge updates stopped: check it." }); render(); });
+  assert.match(await sync.innerText(), /Merge updates stopped: check it\. · merge updates only · they go without asking/);
+  assert.deepEqual(await syncPosts("Start again"), ["notion-sync-start"]);
   await page.evaluate(() => { delete S.notionSync; render(); });
   assert.ok(await sync.isHidden());
   posts.length = 0;

@@ -43,38 +43,41 @@ export function fakeNotion(requests, names = {}) {
   return { fetch, pages, calls, writes: () => calls.filter((c) => c.method !== "GET" && !c.path.endsWith("/query")) };
 }
 
-// issues: [{ n, repo, title, body, state, reason, labels, assignees }]; prs: [{ n, repo, issue, title, body, merged, state, draft, base }]
-export function fakeGitHub({ issues = [], prs = [] }) {
+// issues: [{ n, repo, title, body, state, reason, labels, assignees }]; prs: [{ n, repo, issue, title, body, merged, state, draft, base, user, assignees, updated }]; live: [PR numbers in the live branch]
+export function fakeGitHub({ issues = [], prs = [], live = [] }) {
   const calls = [];
   const issueJson = (i) => ({ number: i.n, title: i.title, body: i.body ?? "", state: i.state ?? "open", state_reason: i.reason ?? null, updated_at: "2026-12-20T00:00:00Z", closed_at: i.state === "closed" ? "2026-12-20T00:00:00Z" : null,
     html_url: issueUrl(i.n, i.repo ?? REPO), labels: (i.labels ?? []).map((name) => ({ name })), assignees: (i.assignees ?? ["you"]).map((login) => ({ login })) });
-  const prJson = (p) => ({ number: p.n, title: p.title ?? `Work (#${p.issue})`, body: p.body ?? "", state: p.merged ? "closed" : p.state ?? "open", draft: !!p.draft, merged_at: p.merged ?? null, merge_commit_sha: "c".repeat(40),
-    html_url: prUrl(p.n, p.repo ?? REPO), user: { login: "you" }, assignees: [], base: { ref: p.base ?? "main" }, head: { ref: `b${p.n}` }, updated_at: "2026-12-20T00:00:00Z" });
+  const prJson = (p) => ({ number: p.n, title: p.title ?? `Work (#${p.issue})`, body: p.body ?? "", state: p.merged ? "closed" : p.state ?? "open", draft: !!p.draft, merged_at: p.merged ?? null, merge_commit_sha: String(p.n).padStart(40, "c"),
+    html_url: prUrl(p.n, p.repo ?? REPO), user: { login: p.user ?? "you" }, assignees: (p.assignees ?? []).map((login) => ({ login })), base: { ref: p.base ?? "main" }, head: { ref: `b${p.n}` }, updated_at: p.updated ?? "2026-12-20T00:00:00Z" });
   const gh = async (args) => {
     const path = args[args.length - 1]; calls.push(path);
     if (path === "rate_limit") return JSON.stringify({ resources: { core: { remaining: 5000 } } });
     const [, owner, name, what, n, sub] = path.split("?")[0].split("/"), repo = `${owner}/${name}`, q = new URLSearchParams(path.split("?")[1] ?? "");
     const inRepo = (x) => (x.repo ?? REPO) === repo, out = (j) => JSON.stringify(j);
     if (!what) return out({ default_branch: "main" });
+    if (what === "compare") return out({ status: live.some((k) => path.split("?")[0].endsWith(String(k).padStart(40, "c"))) ? "behind" : "diverged" });
+    if (what === "issues" && !n && q.get("state") === "all") return out(issues.filter(inRepo).map(issueJson));
     if (what === "issues" && !n) return out(issues.filter((i) => inRepo(i) && (i.assignees ?? ["you"]).includes(q.get("assignee")) && (i.state ?? "open") === q.get("state")).map(issueJson));
-    if (what === "issues" && sub === "timeline") return out(prs.filter((p) => p.issue === +n && inRepo(p)).map((p) => ({ event: "cross-referenced", source: { issue: { ...prJson(p), pull_request: {} } } })));
-    if (what === "issues") return out(issueJson(issues.find((i) => i.n === +n && inRepo(i))));
+    if (what === "issues" && sub === "timeline") return out(prs.filter((p) => (p.issue === +n || new RegExp(`#${n}(?!\\d)`).test(p.body ?? "")) && p.n !== +n && inRepo(p)).map((p) => ({ event: "cross-referenced", source: { issue: { ...prJson(p), pull_request: { merged_at: p.merged ?? null } } } })));
+    if (what === "issues") { const i = issues.find((x) => x.n === +n && inRepo(x)); return out(i ? issueJson(i) : { ...prJson(prs.find((p) => p.n === +n && inRepo(p))), pull_request: {} }); }
     if (sub === "commits") return out([]);
     if (n) return out(prJson(prs.find((p) => p.n === +n && inRepo(p))));
     return out(prs.filter(inRepo).map(prJson));
   };
-  return { gh, calls, issues };
+  return { gh, calls, issues, prs, live };
 }
 
 export function demoSync(names = {}) {
   const N = fakeNotion([
     { n: 1, title: "Save a search", sources: [issueUrl(11)] },
     { n: 2, title: "Faster image upload", status: "Done", assignees: [ME], issues: [issueUrl(12)] },
+    { n: 4, title: "Search by colour", status: "In progress", assignees: [ME], issues: [issueUrl(15)] },
     { n: 3, title: "Checkout on a phone", assignees: [MATE], issues: [issueUrl(13)] },
   ], names);
   const G = fakeGitHub({
-    issues: [{ n: 11, title: "Save a search" }, { n: 12, title: "Faster image upload" }, { n: 13, title: "Checkout on a phone" }, { n: 14, title: "A new thing to build", labels: ["enhancement"] }],
-    prs: [{ n: 21, issue: 11, merged: "2026-12-19T00:00:00Z" }, { n: 22, issue: 12 }],
+    issues: [{ n: 11, title: "Save a search" }, { n: 12, title: "Faster image upload" }, { n: 13, title: "Checkout on a phone" }, { n: 14, title: "A new thing to build", labels: ["enhancement"] }, { n: 15, title: "Search by colour", state: "closed", reason: "completed" }],
+    prs: [{ n: 21, issue: 11, merged: "2026-12-19T00:00:00Z" }, { n: 22, issue: 12 }, { n: 23, issue: 15, merged: "2026-12-19T00:00:00Z" }],
   });
   return { fetch: N.fetch, gh: G.gh };
 }

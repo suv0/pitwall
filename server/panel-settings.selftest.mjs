@@ -22,7 +22,7 @@ let n = 0;
 const TOKEN = join(root, "token.txt"); writeFileSync(TOKEN, "made-up");
 const ID = "a".repeat(32), view = (v) => ({ view: `view://${v}` });
 const FULL = () => ({ brain: ["node", "x.mjs"], somethingNew: { kept: [1, 2] }, keepAlive: { heartbeat: "beat.json", start: ["node", "watch.mjs"] }, dockerEngine: { doctor: { command: ["agent"] } }, cleanup: { protect: ["my-words"] },
-  notion: { owner: { notionUser: `user://${ID}`, github: "alice" }, repos: ["example/project"], requests: view("a"), plan: view("b"), releases: view("c"), sync: { dataSource: `collection://${ID}`, tokenFile: TOKEN } } });
+  notion: { owner: { notionUser: `user://${ID}`, github: "alice" }, repos: ["example/project"], requests: view("a"), plan: view("b"), releases: view("c"), sync: { dataSource: `collection://${ID}`, tokenFile: TOKEN, mergeUpdates: { since: "2026-12-19T00:00:00Z" } } } });
 function setup(config, opts = {}) {
   const file = join(root, `config-${++n}.json`);
   if (config !== null) writeFileSync(file, typeof config === "string" ? config : JSON.stringify(config));
@@ -218,6 +218,8 @@ test("demo server: the rows show, a change is kept in memory, and the data folde
     assert.equal((await send("rule.panel.cleanup.on", "true")).code, 400); assert.equal((await send("rule.panel.cleanup.on", "true", "confirmed")).code, 200);
     for (const k of ["notion.write", "rule.notion.on", "rule.panel.notion.write", "rule.panel.dockerEngine.doctor.command", "rule.panel.dockerEngine.doctor.on"]) assert.equal((await send(k, "true", "confirmed")).code, 400, k);
     let ns; for (let i = 0; i < 30; i++) { ns = (await state()).notion; if (ns?.at) break; await new Promise((r) => setTimeout(r, 200)); } assert.ok(ns?.at, "the background passes were started");
+    assert.equal((await send("rule.panel.notion.sync.mergeUpdates.on", "true", "confirmed")).code, 200);
+    let m; for (let i = 0; i < 30; i++) { m = (await state()).notionSync; if (m?.merge && m.at) break; await new Promise((r) => setTimeout(r, 200)); } assert.match(JSON.stringify(m.plans.list[0]?.lines), /In review/, "the demo's own switch shows the mode's list");
     assert.equal((await send("rule.panel.notion.on", "false")).code, 200);
     let s2; for (let i = 0; i < 20; i++) { s2 = await state(); if (s2.rules.values["panel.cleanup.on"] && !s2.notion) break; await new Promise((r) => setTimeout(r, 200)); }
     assert.equal(s2.rules.values["panel.cleanup.on"], true); assert.equal(s2.notion, null);
