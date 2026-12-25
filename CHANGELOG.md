@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+## 2.33.0 (2026-12-25)
+
 - **A number setting saves once.** Pressing Enter in a number or text box in Settings sent the change twice. It now sends it once.
 - **The Builder tabs fit a phone.** At phone width all six tabs show without sideways scrolling, with each count under its tab name.
 - **The demo answers match its buttons.** Okay and build on a held issue now works in the demo, and Reset all to defaults shows the same number before and after.
