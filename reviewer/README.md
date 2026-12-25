@@ -60,7 +60,7 @@ To show it on the panel, set `"brain": ["node", "/path/to/pitwall/reviewer/brain
 | `docsFirst` | `repo` (`owner/name` of a separate docs repository; empty, the default, is off) and `base` (its main branch, default `main`). A PR whose body waits on an open PR there ("Waits for Docs PR 12", or "depends on" its link) gets the verdict `HOLD` instead of a good one, with a line saying which docs PR it waits for, and is reviewed again by itself, at the same commit, once that docs PR is merged; the panel shows it as waiting for the author meanwhile. A docs PR closed without merging leaves the review held and shows it as waiting for you; Do next or Run anyway reviews it again. `BLOCKERS` stays `BLOCKERS`. A docs PR GitHub cannot show fails the run for a retry; a hold is never posted on a guess. |
 | `prmap` | `enabled`, `endpoint` (any OpenAI-compatible chat completions URL, https only), `model`, `keyEnv` (the environment variable that holds the key), `weekCapUsd`, `maxDiffChars`. |
 
-Settings changed on the panel are saved in `<dataDir>/settings.json` and win over the file.
+Settings changed on the panel are saved in `<dataDir>/settings.json` and win over the file. The page offers `post`, `statusComment`, `startReaction`, `docsFirst.repo`, `router`, `maxParallel`, `codex.enabled` and its cap, `prmap.enabled` and its cap, and four of the size and time limits. Commands, clones, addresses, keys and people are read only from the config file.
 
 ## Provider routing
 

@@ -4,6 +4,11 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Switches that needed a config file are now in Settings.** PC and upkeep has keep-alive, the Docker engine and port watch, cleanup and the panel's priority; Notion has its two on/off switches. The starter builder adds merging and its method, docs first, unstick jobs, looking after your own PRs, decision briefs, the whole-PR check, PR setup, self-heal, the project board, the merge lane and the router. The starter reviewer adds the status comment, the start reaction, docs first and the router. Defaults are the same as before, and the config files still work.
+- **A switch that needs something first says so.** When a feature needs a command, a folder, a connection or a project from a file on your PC, its switch is disabled and names the exact key. Those values are still never set from the page.
+- **These switches work without a restart.** The panel also picks up a hand edit of the same parts of `config.json` while it runs.
+- **"Fixes a reviewer asked for go before new builds" now does what it says when turned off.** The builder saved the switch but never read it.
+
 ## 2.33.0 (2026-12-25)
 
 - **A number setting saves once.** Pressing Enter in a number or text box in Settings sent the change twice. It now sends it once.

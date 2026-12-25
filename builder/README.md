@@ -17,7 +17,7 @@ The builder runs a coding provider with shell and file-editing access, unattende
 What the builder does about it:
 
 - **Trusted authors only.** It builds only issues opened by you (the `assignee`) or by a login in `trustedAuthors`, and it reacts only to review comments and reviews from you or those logins. Everyone else's text is ignored by the tick and the job is told not to follow it. `trustedAuthors` is empty by default: only you. If teammates review your PRs, add their logins, or fix jobs will never wake up for their comments.
-- **Unstick jobs are off by default.** With `stuck.unstick` on, the builder also starts jobs nobody asked for: on your PRs (or a trusted author's) that stopped moving, with the same shell access as a fix job, at most 6 a day. Such a job reads the whole PR, other people's text included. It can be switched on only in the config file, never from the panel. See [PRs that stop moving](#prs-that-stop-moving).
+- **Unstick jobs are off by default.** With `stuck.unstick` on, the builder also starts jobs nobody asked for: on your PRs (or a trusted author's) that stopped moving, with the same shell access as a fix job, at most 6 a day. Such a job reads the whole PR, other people's text included. Settings asks you to confirm before it turns this on. See [PRs that stop moving](#prs-that-stop-moving).
 - It never merges unless `merge.enabled` is on, never uses `--admin`, and never pushes to the default branch (the prompt says so; your branch protection should enforce it).
 
 What you should do:
@@ -106,7 +106,6 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `caps.jobMinutes` | Time cap per job kind. A job past it is stopped. |
 | `caps.quietDeadMinutes` | A running job with no heartbeat for this many minutes is ended and counted as failed. Default 10. |
 
-The six `caps` can also be changed on the panel's Settings page (`set rule.builder.caps.<name> <number>`). The panel saves them in `<dataDir>/settings.json`, which wins over the config file from the next tick. Nothing else is read from that file.
 | `fix.adoptOwnPrs` | Also fix your PRs the builder didn't open. Default false: it only touches PRs it opened. |
 | `stuck` | PRs that wait on each other, red checks from the base branch, the alarm and the unstick job; see [PRs that stop moving](#prs-that-stop-moving). |
 | `ci.appSlug`, `ci.detailsUrlPattern` | Pick the real CI among your checks: a GitHub App slug, and/or a regex for the check's details URL. Without them, every check counts. |
@@ -121,6 +120,25 @@ The six `caps` can also be changed on the panel's Settings page (`set rule.build
 | `sizeLabels` | Label-to-size mapping. Defaults: `size:words`, `size:light`, `size:screens`, `size:critical` map to those sizes. Missing or ambiguous sizes use the router's unknown-size requirements, never an assumed light job. Customize this map for your team's labels. |
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
+
+**In Settings.** These can also be changed on the panel's Settings page. The panel saves them in `<dataDir>/settings.json`, which wins over this file from the next tick; this file is never changed.
+
+| Setting | Needs in this file first |
+| --- | --- |
+| `merge.enabled` | Nothing. For a repository whose name says it holds documentation (`docs`, `project-docs`), only this file can turn it on. |
+| `merge.method`, `merge.whenHeld`, `merge.foldStacked`, `merge.whilePaused`, `merge.laterCommits`, `docsFirst.repo` | Nothing |
+| `stuck.unstick`, `stuck.hours`, `stuck.perDay`, `fix.adoptOwnPrs` | Nothing |
+| `preCheck.enabled`, `prSetup.on`, `prSetup.reviewersOnDrafts` | Nothing |
+| `router` | Nothing. Not offered when Setup manages the providers (`setupRoute`). |
+| `parallel.maxJobs` | `parallel.checkouts`, one clone per extra job; without them one job runs |
+| `parallel.fillSlots`, `parallel.cpuPct`, most `caps`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.askedFixesFirst` | Nothing |
+| `parallel.mergeLane` (On or Off) | `parallel.mergeLane.checkout` |
+| `decisions.on` | `decisions.command`, or providers in `core/route.config.json` |
+| `selfHeal.on` | `selfHeal.command` |
+| `board.on`, `board.dryRun`, `board.everyMin`, `board.maxWrites` | `board.owner` and `board.number` for `board.on` |
+| `ci.trigger` | `ci.trigger.command` for the method that runs a command |
+
+Commands, clones and folders, people and label lists, and the project board's name are read only from this file.
 
 `state.json` belongs to one repo. If you change `repo`, the next tick starts with empty state (and ends a job still running for the old repo), so old issue and PR numbers never leak into the new one. State is kept small: finished PRs are dropped after 14 days, only the last 50 alerts are kept, and issues and fix rounds not seen for 30 days are forgotten. `builder.log` rotates at 2 MB into `builder.log.1` to `builder.log.3`.
 
@@ -161,7 +179,7 @@ Sometimes a PR commit gets no CI check at all: a webhook was lost, the CI server
 - **The alarm.** A PR that shows the same state for `hours` although no rule can move it, or for `peopleHours` while it waits on a reviewer, a label, another PR or running CI, is jammed. You get a card that says what it waits on. CI or GitHub that does not work gets a card after `hours`, and never a job. Approvals and your own decisions never ring it.
 - **The unstick job** (`unstick`, **off by default**). With it on, a jammed PR gets a job instead of only a card (`prompts/unstick.md` after the fix steps). It finds the cause and either fixes it, names the PR it waits for, asks one person one question, or leaves 2 to 4 options. Options become a Needs you card with one button each (`brain.mjs jam-pick <PR> <option>`), and your pick starts a job that carries it out. While options are open, the PR is not merged or folded. It is told never to merge, dismiss a review or weaken a test; a prompt is not a lock, so keep branch protection on.
 
-Why it is off: it starts work nobody asked for, spends your provider's usage and reads other people's text with shell access. It starts before new builds and before every fix but a Do next one. It runs once per jam, `perPr` times a day on one PR and `perDay` times a day in all; a pick of yours always runs. `hours` and `perDay` can be changed in Settings, the rest only in the config file.
+Why it is off: it starts work nobody asked for, spends your provider's usage and reads other people's text with shell access. It starts before new builds and before every fix but a Do next one. It runs once per jam, `perPr` times a day on one PR and `perDay` times a day in all; a pick of yours always runs. `unstick`, `hours` and `perDay` can be changed in Settings, the rest only in the config file.
 
 ## GitHub limits
 
@@ -317,7 +335,7 @@ Teams that plan on a GitHub Projects board want each person's rows to say where 
 - **What it reads.** The board's Priority, Due date and Target release (an option such as `1 Jan 2027`) count in the build order behind the issue's own priority and date fields, and ahead of labels and a `Deadline:` line.
 - **Names.** Your board's field and status names go in `board.fields`, `board.status`, `board.order` (the columns, first to last) and `board.blocked`. The defaults are GitHub's Backlog, Ready, In progress, In review and Done columns plus a single-select Blocked (Yes, No) and a text Next action field; a board without Blocked or Next action still gets its Status, and the log says once what was left out.
 - **Pace and limits.** A pass runs every `board.everyMin` minutes (default 10) from the tick, reads your rows with the board's own filter (one request per 100 rows) and sends at most `board.maxWrites` writes (default 40), 10 per request. A GitHub limit pauses it with the rest of the builder.
-- **Trying it.** It starts as a dry run: each pass logs how many changes it would make. Run `node builder/board.mjs --dry-run` to see every one, then turn **Board: plan only** off in Settings, Project board. Settings can also pause it; only the config file switches it on and names the project.
+- **Trying it.** It starts as a dry run: each pass logs how many changes it would make. Run `node builder/board.mjs --dry-run` to see every one, then turn **Board: plan only** off in Settings, Project board. Settings also switches it on and off, once the config file names the project.
 
 ## Self-heal
 
@@ -339,7 +357,7 @@ When the builder stops on a failure in Pitwall's own scripts (a script that does
 - **The agent.** `command` is an argument list, run with no shell, in the Pitwall folder (`dir`, default the folder this repository is in), with a timeout (`timeoutSec`, 60 to 7200). `{brief}`, `{report}` and `{dir}` are filled in per argument, and the brief also goes to its standard input. Any coding agent with a headless mode works: Claude Code (`claude -p`), Codex (`codex exec`), Aider or your own script. On Windows, name a real program (an `.exe`, or `node` with the script), not a `.cmd` shim, since nothing runs through a shell. Give it the narrowest tools it accepts. The brief tells it to change only Pitwall's code, stop or kill nothing, post nothing, and end its report with one `RESULT:` line (`fixed`, `already fixed`, `not-fixed`, `not-code` or `owner`).
 - **The wrapper checks, not the agent.** Before the job, every code file in the Pitwall folder is copied into the job's run folder (`<runsDir>/selfheal-<id>/snap`). After it: a change to a file a job may never touch (any `*config*.json`, `settings.json`, `.env`, keys, `.github/`, git's config and hooks, `package.json`, every `*.selftest.mjs`, and the guards: the self-heal files, `builder/common.mjs`, `builder/brain.mjs`, `server/server.mjs`, `core/testkit.mjs`) is put back; every changed script gets `node --check`; the changed module's own `<name>.selftest.mjs` and your `checks` run. When one fails, and it passed on the old files, every change is put back and the job's version is kept beside it as `<file>.selfheal-rejected`. A secret file (`.env`, `*.pem`, `*.key`) is only fingerprinted, never copied; if it changes, the try fails and the file is left as it is. A job that dies (a crash, a reboot) has its changes put back by the next tick. If the Pitwall folder moved to another commit during the job (an update, a `git pull`, or a commit the job must not make), a file that equals the new commit's copy is left alone, any other change goes back to the new commit's copy, and the try does not count as fixed. The report and the wrapper's summary are in the job's `run.log`, which the card links to.
 - **The card.** While the job runs and after a fix, the card is Pitwall's ("Fixing itself", then "Pitwall fixed this itself" with the changed files). A try that did not fix it stays yours with the reason and when it tries again.
-- **Switching it on and off.** Only this config file switches it on and sets the command. Settings, Self-heal, can pause and resume it; it can never switch it on, and the panel server refuses any `command` value.
+- **Switching it on and off.** Settings, Self-heal, switches it once this config file has the command, and asks you to confirm before it turns it on. The command is set only in this file; the panel server refuses any `command` value.
 
 What it cannot promise, so you can decide:
 

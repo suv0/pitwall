@@ -63,6 +63,7 @@ export function loadConfig(file) {
   const c = merge(base, readJson(join(home(base.dataDir, dirname(f)) || slash(join(HERE, "data")), "settings.json"), {}));
   const dir = dirname(f);
   c.configFile = f;
+  if (c.setupRoute) c.router = base.router; // Setup owns the router then; Settings does not offer it
   if (c.router && c.setupRoute) {
     process.env.PITWALL_ROUTE_CONFIG = resolve(dir, c.setupRoute);
     process.env.PITWALL_DATA = dir;

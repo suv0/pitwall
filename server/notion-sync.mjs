@@ -20,7 +20,9 @@ const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), 
 export function makeQueue() { let last = Promise.resolve(); return (job) => { const p = last.then(job); last = p.catch(() => {}); return p; }; }
 
 export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), paused = () => !demo && !!activeLimit(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
-  const s = settings(CFG), file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
+  let s = settings(CFG);
+  const reload = () => { s = settings(CFG); }; // Settings or a hand edit changed config.json
+  const file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
   let store = { v: VERSION, items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {} } }, busy = false, writes = 0;
   if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v !== VERSION) store.broken = true; else store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
   // A write that was running when the server stopped: nobody knows whether it landed. Undo looks before it touches it.
@@ -28,7 +30,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   const save = () => { if (demo) return true; if (store.broken) return false; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); return true; } catch (e) { log(`notion sync: save failed: ${e.message}`); return false; } };
   const token = () => (demo ? "demo" : readToken(s, env));
   const api = () => notionApi(s, { token: token(), fetch, ...(sleep ? { sleep } : {}) });
-  const stopped = () => (!s.on ? "Notion sync is off in the local config." : store.broken ? `${FILE} could not be read, so Pitwall does not know what it wrote before. Repair or move that file, then restart the panel.` : s.missing.length ? `Notion sync is missing ${s.missing.map((k) => `notion.sync.${k}`).join(", ")} in the local config.` : !token() ? NO_TOKEN : null);
+  const stopped = () => (!s.on ? "Notion sync is off. Turn it on in Settings, Notion." : store.broken ? `${FILE} could not be read, so Pitwall does not know what it wrote before. Repair or move that file, then restart the panel.` : s.missing.length ? `Notion sync is missing ${s.missing.map((k) => `notion.sync.${k}`).join(", ")} in the local config.` : !token() ? NO_TOKEN : null);
   // The builder's own work: an issue it is building or finishing right now.
   const working = (repo, n) => { const st = getState() ?? {}, b = st.builderDetail ?? {}, jobs = Array.isArray(b.jobs) && b.jobs.length ? b.jobs : [b.job]; return jobs.some((j) => j && ["build", "finish"].includes(j.kind) && +j.target === +n && String(j.repo ?? st.issuePriority?.repo ?? s.repos[0]).toLowerCase() === repo); };
   const facts = (cache = null) => githubFacts(s, gh, { working, cache, paused });
@@ -213,7 +215,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
 
   async function act(verb, args) {
     const [a, h] = (args ?? []).flatMap((x) => String(x).split(",")).slice(0, 2), r = (o) => ({ code: o.ok ? 200 : 409, body: o }), bad = { code: 400, body: no("not allowed") };
-    if (!s.on) return { code: 400, body: no("Notion sync is off in the local config.") };
+    if (!s.on) return { code: 400, body: no("Notion sync is off. Turn it on in Settings, Notion.") };
     // Stopping always works at once. Starting again only lifts that stop: the local config still decides what is on.
     if (verb === "notion-sync-stop") { store.paused = iso(); save(); return r({ ok: true, output: "Notion sync is stopped. It reads and writes nothing until you start it." }); }
     if (verb === "notion-sync-start") { delete store.paused; save(); return r({ ok: true, output: "Notion sync is started. The next check is within a minute.", start: true }); }
@@ -241,5 +243,5 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       unsure: part(of("unsure"), why), conflicts: part(of("conflict"), why),
       log: store.log.slice(-20).reverse().map((e) => ({ n: e.n, title: e.title, url: e.url, at: e.at, by: e.by, state: e.state, note: e.note ?? "", lines: e.ops.map((o) => line(o, s)), undo: canUndo(e) && !gate() })) };
   }
-  return { settings: s, refresh, view, needs, act, store: () => store };
+  return { get settings() { return s; }, reload, refresh, view, needs, act, store: () => store };
 }

@@ -57,3 +57,4 @@ export async function lowerPass(words, { list = listProcs, get = prioOf, set = s
   return done;
 }
 export function raiseSelf(pid = 0, set = setPriority) { try { set(pid, PRIO.aboveNormal); return true; } catch { return false; } }
+export function normalSelf(pid = 0, set = setPriority) { try { set(pid, constants.priority.PRIORITY_NORMAL); return true; } catch { return false; } }

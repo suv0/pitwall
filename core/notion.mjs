@@ -21,7 +21,8 @@ export const DEFAULTS = {
 };
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const list = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
-// The settings, from config.json "notion". Off unless the file says on; nothing here can be changed from the panel.
+// The settings, from config.json "notion". Off unless it says on. Settings can change only `on` and `everyMin`, through
+// server/panel-settings.mjs.
 export function settings(cfg) {
   const n = obj(cfg?.notion), d = DEFAULTS;
   const s = { ...d, ...n, owner: { ...d.owner, ...obj(n.owner) }, requests: { ...d.requests, ...obj(n.requests) }, plan: { ...d.plan, ...obj(n.plan) }, releases: { ...d.releases, ...obj(n.releases) },
@@ -35,8 +36,8 @@ export function settings(cfg) {
   s.ready = s.on && !!(s.requests.view && s.plan.view && s.releases.view);
   return s;
 }
-// The panel can never change a Notion setting: only the local config file can (the global switch, the writes, and
-// "write without asking" above all). The server refuses these keys even when config.json setKeys lists them.
+// Notion's own keys are never set by name from the panel (the writes and "write without asking" above all). The server
+// refuses these keys even when config.json setKeys lists them; its own rows have other names (rule.panel.*).
 export const refusedKey = (k) => /^notion[._]/i.test(String(k ?? "")) || /^rule\.notion[._]/i.test(String(k ?? ""));
 
 // ---- shapes -----------------------------------------------------------------------------------------------------

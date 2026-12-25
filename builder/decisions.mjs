@@ -27,7 +27,8 @@ const put = (f, d) => { writeFileSync(f + ".tmp", JSON.stringify(d, null, 1)); r
 
 export const dirsOf = (cfg) => ({ dir: join(cfg.dataDir, "decisions"), sent: join(cfg.dataDir, "decisions", "sent"), notes: join(cfg.dataDir, "notes") });
 const providersOn = () => { try { return loadRouteConfig().providers?.length > 0; } catch { return false; } };
-export const decisionsOn = (cfg) => cfg.decisions?.on === true && ((Array.isArray(cfg.decisions.command) && cfg.decisions.command.length > 0) || providersOn());
+export const briefsCanRun = (cfg) => (Array.isArray(cfg.decisions?.command) && cfg.decisions.command.length > 0) || providersOn();
+export const decisionsOn = (cfg) => cfg.decisions?.on === true && briefsCanRun(cfg);
 export const readDirsOf = (cfg) => (cfg.decisions?.readDirs?.length ? cfg.decisions.readDirs : [cfg.checkout]).filter(Boolean).map((d) => resolve(d));
 
 // The brief for the panel (state-schema "decision"), or null. stale: the issue changed after the brief was made.

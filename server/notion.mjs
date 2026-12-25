@@ -16,10 +16,11 @@ const dayIn = (tz, at) => new Date(at + (Number(tz) || 0) * 3600_000).toISOStrin
 export const realGh = (args) => new Promise((ok) => execFile("gh", args, { windowsHide: true, timeout: 60_000, maxBuffer: 8e6 }, (e, out) => ok(e ? null : out)));
 
 export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh = realGh, getState = () => ({}), log = () => {}, now = () => Date.now(), queue = (job) => job() }) {
-  const cfg = settings(CFG), file = join(dataDir, FILE), tz = CFG?.ui?.tzOffsetHours ?? 0;
+  let cfg = settings(CFG), me = ownerId(cfg);
+  const file = join(dataDir, FILE), tz = CFG?.ui?.tzOffsetHours ?? 0;
   let store = read(file, {}), busy = false;
   const save = () => { if (demo) return; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); } catch (e) { log(`notion: save failed: ${e.message}`); } };
-  const me = ownerId(cfg);
+  const reload = () => { cfg = settings(CFG); me = ownerId(cfg); }; // Settings or a hand edit changed config.json
   const today = () => dayIn(tz, now());
   const dues = () => Object.fromEntries((getState()?.issuePriority?.items ?? []).filter((i) => i?.due).map((i) => [`${String(i.repo ?? getState()?.issuePriority?.repo ?? "").toLowerCase()}#${+i.n}`, i.due]));
 
@@ -118,7 +119,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
       open: Object.values(store.cards ?? {}).filter((c) => c.status === "open").length };
   }
   async function act(verb, args) {
-    if (!cfg.on) return { code: 400, body: { ok: false, output: "Notion is off in the local config." } };
+    if (!cfg.on) return { code: 400, body: { ok: false, output: "Notion is off. Turn it on in Settings, Notion." } };
     const [key, h] = (args ?? []).flatMap((a) => String(a).split(",")).slice(0, 2); // the page sends a card button's arguments joined by commas
     if (!/^[0-9a-f]{12}$/.test(key ?? "")) return { code: 400, body: { ok: false, output: "Unknown card." } };
     if (verb === "notion-skip") { const r = skip(store, key); save(); return { code: r.ok ? 200 : 409, body: r }; }
@@ -126,7 +127,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
     const r = await queue(() => confirmWrite(store, key, { confirm: true, hash: h }, cfg, { verify, write, now: now() }));
     save(); return { code: r.ok ? 200 : 409, body: r };
   }
-  return { settings: cfg, refresh, view, needs: () => (cfg.on && cfg.write ? needCards(store) : []), act, store: () => store };
+  return { get settings() { return cfg; }, reload, refresh, view, needs: () => (cfg.on && cfg.write ? needCards(store) : []), act, store: () => store };
 }
 
 // The linked page text for a job (builder/tick.mjs, reviewer/tick.mjs): read from notion.json, never from Notion itself.

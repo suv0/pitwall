@@ -21,6 +21,7 @@ import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { limitCard } from "../core/ghlimit.mjs";
+import { checkNeeds, checkValue, publicRow } from "../core/settings-rows.mjs";
 import { names, nextFocus, parseFocusArgs, readFocus, teamView, writeFocus } from "../core/focus.mjs";
 import { appendLog, killTree, loadConfig, now, paths, pidUp, readJson, readText, tailText, writeJsonAtomic } from "./common.mjs";
 
@@ -36,6 +37,15 @@ const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJ
 // ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
 const CATALOG = [
   { key: "reviewer.post", confirm: { values: [true], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." }, section: "Reviewer", label: "Post reviews to GitHub", help: "Off: each review is saved to a file and nothing is posted. On: it is posted as a plain comment (never an approval).", type: "bool", default: false },
+  { key: "reviewer.statusComment", section: "Reviewer", label: "Status comment on each PR", type: "bool", default: false, showWhen: { key: "reviewer.post", is: ["true"] },
+    confirm: { values: [true], title: "Comment on pull requests?", text: "The bot will keep one comment on each PR it reviews, in your name, saying where the review is." },
+    on: "One comment on the PR says where its review is, edited in place.", off: "The PR shows only the finished review." },
+  { key: "reviewer.startReaction", section: "Reviewer", label: "Eyes reaction when a review starts", type: "bool", default: false, showWhen: { key: "reviewer.post", is: ["true"] },
+    confirm: { values: [true], title: "React on pull requests?", text: "The bot will add an eyes reaction, from your GitHub account, to each PR when its review starts." },
+    on: "The PR gets an eyes reaction when its review starts.", off: "Nothing shows on the PR until the review is posted." },
+  { key: "reviewer.docsFirst.repo", section: "Reviewer", label: "Docs repository that must merge first", help: "A review of a PR that waits for an open docs PR says so, and the PR is reviewed again once that docs PR is merged. Empty turns it off.", type: "text", textKind: "repo", placeholder: "owner/name", default: "" },
+  { key: "reviewer.router", section: "Reviewer", label: "Let Pitwall pick the account and model", type: "bool", default: false,
+    on: "Each review runs on the account and model with room, by its size.", off: "Reviews run on the models in the reviewer's config file.", help: "Accounts and providers come from core/route.config.json; without that file it uses your one Claude login. Turning it on also shows the usage settings." },
   { key: "reviewer.maxParallel", section: "Reviewer", label: "Reviews at once", help: "How many reviews may run side by side.", type: "num", default: 2, min: 1, max: 6 },
   { key: "reviewer.caps.quietDeadMinutes", section: "Reviewer", label: "Quiet minutes before a review counts as dead", help: "A running review with no heartbeat for this long is ended and retried.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
   { key: "reviewer.caps.reReviewSettleMinutes", section: "Reviewer", label: "Re-review wait after a posted review", help: "A re-review starts only once the last review on that PR is this old, so a burst of pushes gets one review. A pick from the panel never waits. 0 = no wait.", type: "num", default: 20, min: 0, max: 240, unit: "min" },
@@ -47,14 +57,14 @@ const CATALOG = [
   { key: "reviewer.prmap.weekCapUsd", section: "Reviewer PR map", label: "PR map weekly cap", help: "No new map once this much was spent in the last 7 days.", type: "num", default: 1, min: 0, max: 100, unit: "USD" },
 ];
 
+const ROWS = CATALOG.filter((r) => r.key !== "reviewer.router" || !cfg.setupRoute);
 function setRule(key, raw) {
   if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule\./, "");
-  const r = CATALOG.find((x) => x.key === k);
+  const r = ROWS.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
   let v;
-  if (r.type === "bool") { if (!/^(true|false)$/.test(raw)) say(false, `${k} is On or Off`); v = raw === "true"; }
-  else { v = Number(raw); if (!Number.isFinite(v) || v < r.min || v > r.max) say(false, `${k} is a number from ${r.min} to ${r.max}`); }
+  try { v = checkValue(r, raw, { whole: false }); checkNeeds(r, v, cfg); } catch (e) { say(false, e.message); }
   const saved = readJson(P.settings, {});
   let o = saved;
   const parts = k.replace(/^reviewer\./, "").split(".");
@@ -72,7 +82,7 @@ function setRule(key, raw) {
 function resetRules() {
   const saved = readJson(P.settings, {});
   const gone = cfg.router ? resetUsageSettings() : [];
-  for (const r of CATALOG) {
+  for (const r of ROWS) {
     const parts = r.key.replace(/^reviewer./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
     if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
@@ -286,7 +296,7 @@ const out = {
   ],
   needsYou,
   ...(accounts ? { accounts } : {}),
-  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...values, ...(cfg.router ? usageValues() : {}) } },
+  rules: { reset: true, catalog: [...ROWS.map((r) => publicRow(r, cfg)), ...(cfg.router ? USAGE_CATALOG : [])], values: { ...values, ...(cfg.router ? usageValues() : {}) } },
   ...(cfg.router ? { pacing: pacingNow } : {}),
   settings: {},
   extra: {

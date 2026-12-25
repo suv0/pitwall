@@ -87,11 +87,11 @@ The ten that matter most:
 | Review only the commits since its last review | On |
 | Add a Codex second look under one weekly cap | Off |
 
-**Keeping itself and the PC healthy** (set only in `config.json`; see [Config](#config) and [`config.example.json`](config.example.json))
+**Keeping itself and the PC healthy** (switches in Settings, PC and upkeep; the same keys work in [`config.json`](#config))
 
 | It can | Default |
 | --- | --- |
-| Start a background part that stopped with nobody asking | Off (`keepAlive`), *main* |
+| Start a background part that stopped with nobody asking | Off until `config.json` names the heartbeat file and the start command (`keepAlive`), *main* |
 | Notice a stopped Docker engine or a broken Docker port proxy, make jobs wait and recover it | Off (`dockerEngine.on`, `dockerPorts.on`), *main* |
 | Stop leftover processes of finished jobs that slow the PC | Off (`cleanup.on`), *main* |
 | Run the panel above normal priority so a busy PC doesn't make it look dead | On (`priority.raise`), *main* |
@@ -225,6 +225,10 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 ## Config
 
 `config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. Setup adds `builder.config.json`, `setup.json` (the last dry run), `run-builder.cmd` on Windows, `builder-tick.out` and the builder's own `builder/` folder. [`config.example.json`](config.example.json) shows most keys with their defaults.
+
+**What you can switch in Settings.** You don't need to edit a file for these. Settings, PC and upkeep, has the switches and numbers of `keepAlive`, `dockerEngine`, `dockerPorts` and `cleanup`, and `priority.raise`. Settings, Notion, has `notion.on` and `notion.sync.on` with how often each runs. A change is written to `config.json` and used without a restart; everything else in the file stays. Editing these blocks by hand still works, and the running panel picks that up at its next refresh. The starters' own switches are saved by them (see the [builder](builder/README.md#config-keys) and the [reviewer](reviewer/README.md#config-keys)).
+
+A command, a file or folder, a login folder, a token or a web address is still set only in the file. A switch that depends on one is disabled and names the key it needs first.
 
 | Key | What it does |
 | --- | --- |

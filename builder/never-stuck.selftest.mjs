@@ -374,9 +374,9 @@ test("with no job to look into it the alarm is a card, with the switch named; no
   tick({ views: [prView(4)], checks: `${run1("lint", "success")}\n`, prs: { 4: tried() } });
   assert.ok(!cards().some((c) => /PR 4/.test(c.text)));
 });
-test("the panel sets the hours and the daily cap, never the switch", () => {
-  assert.equal(brain("set", "rule.builder.stuck.hours", "6").code, 0); assert.equal(brain("set", "rule.builder.stuck.hours", "0").code, 1); assert.equal(brain("set", "rule.builder.stuck.unstick", "true").code, 1);
-  writeFileSync(join(data, "settings.json"), JSON.stringify({ stuck: { hours: 6, unstick: true, baseUpdate: false } }));
+test("the panel sets the hours, the daily cap and the unstick switch, and nothing else of stuck", () => {
+  assert.equal(brain("set", "rule.builder.stuck.hours", "6").code, 0); assert.equal(brain("set", "rule.builder.stuck.hours", "0").code, 1); assert.equal(brain("set", "rule.builder.stuck.unstick", "yes").code, 1); assert.equal(brain("set", "rule.builder.stuck.baseUpdate", "false").code, 1);
+  writeFileSync(join(data, "settings.json"), JSON.stringify({ stuck: { hours: 6, unstick: "true", baseUpdate: false } }));
   assert.equal(JSON.parse(brain("--json").out).rules.values["builder.stuck.hours"], 6);
   assert.equal(tick({ dry: true, views: [prView(4)], prs: { 4: tried() } }).wouldStart, null);
   assert.equal(tick({ dry: true, cfg: STUCK, views: [prView(4)], prs: { 4: tried({ handledAt: ago(4) }) } }).wouldStart, null, "6 hours now");

@@ -23,13 +23,14 @@ import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageVa
 import { annotate as selfHealCards, readState as selfHealState, settingsFrom as selfHealSettings } from "../core/self-heal.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
+import { checkNeeds, checkValue, publicRow } from "../core/settings-rows.mjs";
 import { execFileSync } from "node:child_process";
 import { cutLine } from "../core/activity-line.mjs";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, worthSending } from "../core/issue-priority.mjs";
 import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { jamHoursOf, jammed, mayUnstick, pickedOption } from "./jam.mjs";
-import { briefFor, decidedFor, decisionsOn, dropSent, enqueue, kickSender, sentView } from "./decisions.mjs";
+import { briefFor, briefsCanRun, decidedFor, decisionsOn, dropSent, enqueue, kickSender, sentView } from "./decisions.mjs";
 import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
@@ -48,15 +49,19 @@ const say = (ok, text) => { console.log(text); process.exit(ok ? 0 : 1); };
 const saveControl = (c) => { mkdirSync(cfg.dataDir, { recursive: true }); writeJsonAtomic(P.control, c); };
 
 // ---- the settings the panel can change (Settings page, "rules") ------------------------------------------------------
-// The generic caps of the config. A change is saved in <dataDir>/settings.json, which loadConfig merges over the file,
+// The caps and switches of the config. A row with `needs` can be turned on only when that part of the config file is
+// there: commands, clones and projects are never set from the panel. A change is saved in <dataDir>/settings.json, which loadConfig merges over the file,
 // so it applies from the next tick.
 // When CI didn't run (core/citrigger.mjs ciRows): the method is a dropdown, and each method's own box shows under it
 // (showWhen). The command is readOnly: set in the config file only; setRule refuses it, and so does the panel server.
 const CI_KEY = "builder.ci.trigger.method";
 const CI_ROWS = ciRows({ section: "CI that didn't run", keys: { method: CI_KEY, comment: "builder.ci.trigger.comment", workflow: "builder.ci.trigger.workflow", url: "builder.ci.trigger.url", command: "builder.ci.trigger.command", wait: "builder.ci.trigger.waitMinutes" },
   setIn: "the builder's config file, ci.trigger.command, for example [\"node\", \"start-ci.mjs\", \"{pr}\"]" });
+const FILE = "in the builder's config file first";
 const CATALOG = [
-  { key: "builder.selfHeal.on", section: "Self-heal", label: "Pitwall fixes its own problems", help: "A failure in Pitwall's own scripts gets one background fix job with the agent command from the config file, instead of a card for you. Switch it on, and set the command, in the builder config file (selfHeal); here you can pause and resume it.", type: "bool", default: false },
+  { key: "builder.selfHeal.on", section: "Self-heal", label: "Pitwall fixes its own problems", help: "A failure in Pitwall's own scripts gets one background fix job with the agent command from the config file, instead of a card for you. The command is set only in the builder's config file (selfHeal.command).", type: "bool", default: false,
+    needs: (c) => (c.selfHealConfigured ? null : `an agent command (selfHeal.command) ${FILE}`),
+    confirm: { values: [true], title: "Let an agent fix Pitwall itself?", text: "When one of Pitwall's own scripts fails, the agent command from your config file runs on this PC and may change Pitwall's code." } },
   { key: "builder.priority.urgentBeforeFixes", section: "Priorities and deadlines", label: "Urgent and Do next builds go before routine PR fixes", help: "Approved merges always go first. Off puts every PR fix before any new build.", type: "bool", default: true },
   { key: "builder.priority.askedFixesFirst", section: "Priorities and deadlines", label: "Fixes a reviewer asked for go before new builds", help: "A fix for a person's new review or change request goes before Do next and urgent builds. Merges and the PRs of Do next issues still go first.", type: "bool", default: true },
   { key: "builder.priority.dueSoonDays", section: "Priorities and deadlines", label: "Days before a deadline to warn and move it up", help: "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", type: "num", default: 3, min: 1, max: 30, unit: "days" },
@@ -67,13 +72,24 @@ const CATALOG = [
   { key: "builder.caps.unfinishedFixRetries24h", section: "Builder caps", label: "Retries of a fix that did not finish", help: "A fix that was stopped, failed or ran out of time while a review still asks for changes is tried again after 30, 60, then 120 minutes, at most this many times a day and within Tries before it waits. 0 turns it off.", type: "num", default: 2, min: 0, max: 10, unit: "retries" },
   { key: "builder.caps.startsPer24h", section: "Builder caps", label: "Job starts in 24 hours", help: "No new job starts once this many started in the last 24 hours.", type: "num", default: 20, min: 1, max: 200, unit: "jobs" },
   { key: "builder.caps.triesPerHead", section: "Builder caps", label: "Tries before it waits", help: "Tries per PR commit (and per issue update) before the builder waits for something new.", type: "num", default: 2, min: 1, max: 10, unit: "tries" },
-  { key: "builder.stuck.hours", section: "PRs that stop moving", label: "Hours without progress before the alarm", help: "A PR that shows the same state this long is jammed: a queued fix moves up, and a PR no rule can move gets a card, or a job when stuck.unstick is on in the local config file. A PR that waits on people, on another PR or on running CI gets a day first. Approvals are never chased.", type: "num", default: 2, min: 1, max: 168, unit: "hours" },
-  { key: "builder.stuck.perDay", section: "PRs that stop moving", label: "Unstick jobs in 24 hours", help: "How many jobs may look into jammed PRs in a day, over all PRs. Used only with stuck.unstick on in the local config file.", type: "num", default: 6, min: 1, max: 50, unit: "jobs" },
+  { key: "builder.stuck.hours", section: "PRs that stop moving", label: "Hours without progress before the alarm", help: "A PR that shows the same state this long is jammed: a queued fix moves up, and a PR no rule can move gets a card, or a job when Unstick jobs is on. A PR that waits on people, on another PR or on running CI gets a day first. Approvals are never chased.", type: "num", default: 2, min: 1, max: 168, unit: "hours" },
+  { key: "builder.stuck.unstick", section: "PRs that stop moving", label: "Unstick jobs", type: "bool", default: false,
+    confirm: { values: [true], title: "Start jobs for stuck pull requests?", text: "The builder will start jobs nobody asked for on pull requests that stopped moving. They read other people's comments and can run commands in the builder's clone." },
+    on: "A job looks into a PR that stopped moving, and fixes it or gives you options.", off: "A PR no rule can move only gets a card.", help: "Only your own PRs and those of trusted authors. It uses your provider's usage." },
+  { key: "builder.fix.adoptOwnPrs", section: "PRs that stop moving", label: "Look after PRs I opened by hand", type: "bool", default: false,
+    confirm: { values: [true], title: "Let the builder work on your own PRs?", text: "The builder will watch every open, ready PR you opened yourself in this repository, and push fixes to their branches when a review or a check asks for one." },
+    on: "Your own open PRs get the same fixes as the builder's.", off: "The builder touches only the PRs it opened.", help: "Drafts are left alone." },
+  { key: "builder.stuck.perDay", section: "PRs that stop moving", label: "Unstick jobs in 24 hours", help: "How many jobs may look into jammed PRs in a day, over all PRs. Used only while Unstick jobs is on.", type: "num", default: 6, min: 1, max: 50, unit: "jobs" },
   ...CI_ROWS,
-  { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Requires merge.enabled in the local config file.", type: "bool", default: true },
-  { key: "builder.merge.whilePaused", section: "Merging", label: "Keep merging while paused", help: "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges (and folds) PRs that are approved, green and clean; no model job runs. With it off, a pause stops merges too. Requires merge.enabled in the local config file.", type: "bool", default: false },
+  { key: "builder.merge.enabled", section: "Merging", label: "Merge approved PRs", type: "bool", default: false, needs: (c) => c.mergeNeeds,
+    confirm: { values: [true], title: "Merge pull requests without you?", text: "The builder will merge pull requests that are approved, green and without an open thread, by itself." },
+    on: "An approved, green PR with no open thread is merged at the next check.", off: "Approved PRs wait for you to merge them.", help: "GitHub's own branch rules still apply. A documentation repository can only be switched on in the builder's config file." },
+  { key: "builder.merge.method", section: "Merging", label: "How PRs are merged", help: "GitHub must allow the method in this repository.", type: "choice", default: "squash", choices: ["squash", "merge", "rebase"], choiceLabels: { squash: "Squash", merge: "Merge commit", rebase: "Rebase" }, showWhen: { key: "builder.merge.enabled", is: ["true"] } },
+  { key: "builder.docsFirst.repo", section: "Merging", label: "Docs repository that must merge first", help: "A PR whose text says it waits for a docs PR is not merged until that docs PR is merged there. Only holds merges back; it never merges anything in the docs repository. Empty turns it off.", type: "text", textKind: "repo", placeholder: "owner/name", default: "" },
+  { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Used only while Merge approved PRs is on.", type: "bool", default: true },
+  { key: "builder.merge.whilePaused", section: "Merging", label: "Keep merging while paused", help: "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges (and folds) PRs that are approved, green and clean; no model job runs. With it off, a pause stops merges too. Used only while Merge approved PRs is on.", type: "bool", default: false },
   // When a merge is held (2.12): what happens to an approved, green PR that a change request still stops after a fix try.
-  { key: "builder.merge.whenHeld", confirm: { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." }, section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Only with merge.enabled on in the config file.", type: "choice", dropdown: true, default: "hold",
+  { key: "builder.merge.whenHeld", confirm: { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." }, section: "Merging", label: "When a merge is held", help: "For a PR that someone approved, with every check green and no open thread, that a change request still stops after a fix was tried. Used only while Merge approved PRs is on.", type: "choice", dropdown: true, default: "hold",
     choices: ["hold", "ask", "ai"], choiceLabels: { hold: "Always hold", ask: "Always ask", ai: "AI decides" },
     choiceHelp: {
       hold: "The PR waits until the reviewer approves. No card.",
@@ -81,7 +97,7 @@ const CATALOG = [
       ai: "Claude reads the held point once per commit. Small (layout at one size, wording, naming, a docs answer that changes little, a follow-up): it opens or reuses a tracking issue, tells the reviewer, dismisses the change request and merges. Major (money, login and permissions, data loss, migrations, security, broken behaviour, a reviewer saying the change is wrong): it changes nothing and you get the card.",
     } },
   // Approved on an older commit (merge.laterCommits): wait for a new approval, or let a job check the commits since.
-  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR that a login in trustedAuthors approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Only with merge.enabled on in the config file. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
+  { key: "builder.merge.laterCommits", confirm: { values: ["check"], title: "Merge without a new approval?", text: "When a PR was approved on an older commit, or before a stacked PR was folded in, a job reads the commits since the approval and may merge without asking anyone to approve again." }, section: "Merging", label: "Commits after an approval", help: "For a PR that a login in trustedAuthors approved, with every check green and no open thread, that got more commits after the approval (fixes, a base update, a folded stacked PR). Used only while Merge approved PRs is on. GitHub's own branch rules still apply.", type: "choice", dropdown: true, default: "approval",
     choices: ["approval", "check"], choiceLabels: { approval: "Wait for a new approval", check: "Check them and merge" },
     choiceHelp: {
       approval: "The PR waits until someone approves its newest commit. Folded stacked PRs ask the base PR's reviewers to look again.",
@@ -89,31 +105,41 @@ const CATALOG = [
     } },
   { key: "builder.parallel.maxJobs", section: "Builder caps", label: "Jobs at once", help: "How many builder jobs may run at the same time. Each job past the first needs its own clone, listed in parallel.checkouts of the builder's config file; without them this stays 1.", type: "num", default: 1, min: 1, max: 6, unit: "jobs" },
   { key: "builder.parallel.fillSlots", section: "Builder caps", label: "Fill a free job slot right away", help: "After a job starts while another slot is still free, check again two minutes later instead of waiting for the next scheduled check. The CPU and usage limits for one more job still decide.", type: "bool", default: false },
-  { key: "builder.parallel.mergeLane", section: "Builder caps", label: "Merge lane for approved PRs", help: "An approved PR gets a clone of its own (parallel.mergeLane in the builder's config file), outside Jobs at once, so its review notes, threads, red checks and conflicts never wait behind builds. The merge itself keeps the merge gate. Off pauses the lane; it is switched on in the config file only.", type: "bool", default: true },
+  { key: "builder.parallel.mergeLane", section: "Builder caps", label: "Merge lane for approved PRs", help: "An approved PR gets a clone of its own (parallel.mergeLane in the builder's config file), outside Jobs at once, so its review notes, threads, red checks and conflicts never wait behind builds. The merge itself keeps the merge gate. The clone is named only in that file.", type: "bool", default: false,
+    needs: (c) => (c.mergeLaneConfigured ? null : `a clone of its own (parallel.mergeLane.checkout) ${FILE}`) },
   { key: "builder.parallel.cpuPct", section: "Builder caps", label: "CPU limit for another job", help: "A job beside a running one starts only while the PC's CPU is at or under this.", type: "num", default: 80, min: 10, max: 100, unit: "%" },
-  { key: "builder.board.on", section: "Project board", label: "Keep my project board rows current", help: "Writes Status, Blocked and Next action on the rows of your GitHub Projects board that are assigned to you, from what the builder knows: only when a value changes, never over a value a person set, never on Done or on statuses listed in board.status.personal. It reads Priority, Due date and Target release for the build order and writes no other field. Switch it on, and name the project, in the builder config file (board); here you can pause and resume it.", type: "bool", default: false },
+  { key: "builder.board.on", section: "Project board", label: "Keep my project board rows current", help: "Writes Status, Blocked and Next action on the rows of your GitHub Projects board that are assigned to you, from what the builder knows: only when a value changes, never over a value a person set, never on Done or on statuses listed in board.status.personal. It reads Priority, Due date and Target release for the build order and writes no other field. The project is named only in the builder's config file.", type: "bool", default: false,
+    needs: (c) => { const k = [!c.board.owner && "board.owner", !c.board.number && "board.number"].filter(Boolean); return k.length ? `your project (${k.join(", ")}) ${FILE}` : null; },
+    confirm: { values: [true], title: "Keep your project board current?", text: "The builder will change Status, Blocked and Next action on your rows of the GitHub project, unless plan only (dry run) is on." } },
   { key: "builder.board.dryRun", section: "Project board", label: "Board: plan only (dry run)", help: "On: each pass works out the changes and logs how many, but writes nothing. Run node builder/board.mjs --dry-run to see every change.", type: "bool", default: true },
   { key: "builder.board.everyMin", section: "Project board", label: "Board: minutes between passes", help: "One pass reads your open rows (one request per 100 rows) and writes only what changed.", type: "num", default: 10, min: 5, max: 120, unit: "min" },
   { key: "builder.board.maxWrites", section: "Project board", label: "Board: writes per pass", help: "At most this many field writes in one pass, sent 10 at a time; the rest wait for the next pass.", type: "num", default: 40, min: 1, max: 200, unit: "writes" },
+  { key: "builder.decisions.on", section: "Builder extras", label: "Decision briefs for held issues", type: "bool", default: false,
+    needs: (c) => (briefsCanRun(c) ? null : `a command (decisions.command) ${FILE}, or providers in core/route.config.json`),
+    on: "A model reads each held issue and writes a short brief with options for you to pick.", off: "Held issues show only why they wait.", help: "Each brief is one model run. The model gets read-only tools; your pick is what acts." },
+  { key: "builder.preCheck.enabled", section: "Builder extras", label: "Check the whole PR before asking for review", type: "bool", default: false,
+    on: "Build, fix and finish jobs run Pitwall's own check on the whole PR first.", off: "Jobs ask for review after their own tests.", help: "Another model reads the whole PR and the job fixes what it finds. This uses more of your provider's usage." },
+  { key: "builder.prSetup.on", section: "Builder extras", label: "Set up my PRs on GitHub", type: "bool", default: false,
+    confirm: { values: [true], title: "Set up your PRs on GitHub?", text: "The builder will add the assignee, labels and reviewers from its config file to your open pull requests when they are missing. The reviewers get a request in your name." },
+    on: "Your open PRs get their assignee, labels and reviewers when missing.", off: "The builder adds none of these.", help: "Who and which labels are listed in the builder's config file (prSetup). With none listed, the assignee and the kind labels are added." },
+  { key: "builder.prSetup.reviewersOnDrafts", section: "Builder extras", label: "Ask reviewers on drafts too", type: "bool", default: false, showWhen: { key: "builder.prSetup.on", is: ["true"] },
+    on: "Reviewers are asked while the PR is still a draft.", off: "Reviewers are asked once the PR is ready." },
+  { key: "builder.router", section: "Builder extras", label: "Let Pitwall pick the account and model", type: "bool", default: false,
+    on: "Each job runs on the account and model with room, by its size.", off: "Every job runs on the one model from the builder's config file.", help: "Accounts and providers come from core/route.config.json; without that file it uses your one Claude login. Turning it on also shows the usage settings." },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
+const ROWS = CATALOG.filter((r) => r.key !== "builder.router" || !cfg.setupRoute); // with setupRoute, Setup owns the router
 function setRule(key, raw) {
   if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule./, "");
-  const r = CATALOG.find((x) => x.key === k);
+  const r = ROWS.find((x) => x.key === k);
   if (!r) say(false, `${key} is not a setting of this brain`);
   if (r.readOnly) say(false, `${r.label} is set in ${r.setIn ?? "the config file"}, never from the panel`);
-  if (k === "builder.board.on" && String(raw) === "true" && !(readJson(cfg.configFile, {}).board?.on === true && cfg.board.owner && cfg.board.number)) say(false, "The project board sync is switched on, and its project named, in the builder config file (board.on, board.owner, board.number), never from the panel");
-  if (k === "builder.parallel.mergeLane" && String(raw) === "true" && !cfg.mergeLaneConfigured) say(false, "The merge lane is switched on, and its clone named, in the builder config file (parallel.mergeLane.enabled and parallel.mergeLane.checkout), never from the panel");
-  if (k === "builder.selfHeal.on" && String(raw) === "true" && !cfg.selfHealConfigured) say(false, "Self-heal is switched on, and its agent command set, in the builder config file (selfHeal.on and selfHeal.command), never from the panel");
   const text = String(raw ?? "");
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
-  const TEXT_OK = { url: /^https?:\/\/[^\s"'<>`]{1,400}$/, phrase: /^[^\r\n"<>`]{1,80}$/ };
   let v;
-  if (r.type === "bool") { if (!/^(true|false)$/.test(text)) say(false, `${k} is On or Off`); v = text === "true"; }
-  else if (r.type === "choice") { v = text; if (!r.choices.includes(v)) say(false, `${k} is one of ${r.choices.join(", ")}`); }
-  else if (r.type === "text") { v = text === "none" ? "" : text; if (v && !(TEXT_OK[r.textKind] ?? TEXT_OK.phrase).test(v)) say(false, r.textKind === "url" ? `${k} is a web address starting with http:// or https://` : `${k} is one line of up to 80 characters`); }
-  else { v = Number(text); if (!Number.isInteger(v) || v < r.min || v > r.max) say(false, `${k} is a whole number from ${r.min} to ${r.max}`); }
+  try { v = checkValue(r, text); checkNeeds(r, v, cfg); } catch (e) { say(false, e.message); }
+  if (k === "builder.docsFirst.repo" && v && v.toLowerCase() === String(cfg.repo).toLowerCase()) say(false, "That is the repository the builder works in. Name the docs repository.");
   const saved = readJson(P.settings, {});
   let o = saved;
   const parts = k.replace(/^builder./, "").split(".");
@@ -131,7 +157,7 @@ function setRule(key, raw) {
 function resetRules() {
   const saved = readJson(P.settings, {});
   const gone = cfg.router ? resetUsageSettings() : [];
-  for (const r of CATALOG.filter((x) => !x.readOnly)) {
+  for (const r of ROWS.filter((x) => !x.readOnly)) {
     const parts = r.key.replace(/^builder./, "").split(".");
     const holder = parts.slice(0, -1).reduce((o, p) => (o && typeof o[p] === "object" ? o[p] : null), saved);
     if (holder && parts.at(-1) in holder) { delete holder[parts.at(-1)]; gone.push(r.label); }
@@ -230,7 +256,7 @@ ${text}
   if (verb === "decide-list") say(true, JSON.stringify(sentView(cfg)));
   if (verb === "decide-drop") { if (!/^\d{1,6}$/.test(arg ?? "")) say(false, "decide-drop needs an issue number"); dropSent(cfg, Number(arg)); appendLog(cfg, `panel: decision on issue ${arg} taken back`); say(true, `Issue ${arg} is back in your list.`); }
   if (verb === "decide" || verb === "decide-all") {
-    if (!decisionsOn(cfg)) say(false, "Decision briefs are off in the builder's config file (decisions.on).");
+    if (!decisionsOn(cfg)) say(false, "Decision briefs are off. Turn them on in Settings, Builder extras.");
     const raw = verb === "decide" ? [[arg, arg2, REST[3]]] : String(arg ?? "").split(",").map((x) => x.split(":"));
     if (!raw.length || raw.length > 40 || raw.some((x) => x.length !== 3 || !/^\d{1,6}$/.test(x[0] ?? "") || !/^[0-3]$/.test(x[1] ?? "") || !/^\d{1,15}$/.test(x[2] ?? ""))) say(false, "usage: decide <issue> <option> <brief id>, or decide-all <issue:option:id,...>");
     const titleOf = (n) => [...(state.heldRows ?? []), ...(state.lastReport ?? [])].find((x) => Number(x.issue) === n)?.title ?? "";
@@ -326,7 +352,7 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
   // No card while a job is on it or about to be, for a queued fix, or beside an alert about the same PR.
   const kind = p.jam?.kind, alerted = Object.entries(state.alerts ?? {}).some(([k, a]) => new RegExp(`^(?!issue-|run-build-)[a-z-]+-${n}-`).test(k) && Date.now() - Date.parse(a.at) < 2 * 864e5);
   if (kind === "queue" || !jammed(p, cfg.stuck) || busy || alerted || (cfg.stuck.unstick === true && p.trusted && mayUnstick(p, state.prs, cfg.stuck))) continue;
-  const looked = p.unstuckNote?.head === p.head ? `A job looked into it: ${p.unstuckNote.text}` : cfg.stuck.unstick === true || !["stuck", "people"].includes(kind) ? "" : "No job looks into it: stuck.unstick is off in the builder's config file.";
+  const looked = p.unstuckNote?.head === p.head ? `A job looked into it: ${p.unstuckNote.text}` : cfg.stuck.unstick === true || !["stuck", "people"].includes(kind) ? "" : "No job looks into it: Unstick jobs (stuck.unstick) is off in Settings.";
   needsYou.push({ key: `jam:${cfg.repo}#${n}`, severity: "medium", owner: ["people", "running"].includes(kind) ? "info" : "you", text: `PR ${n} has not moved for ${Math.floor(jamHoursOf(p))} hours: ${p.title ?? ""}`, status: [`It says: ${p.wait}.`, looked].filter(Boolean).join(" "), since: p.jam.since, actions: [open] });
 }
 // Priorities and deadlines, from the last tick plus what you set since (no GitHub call here).
@@ -412,7 +438,7 @@ const out = {
   ],
   needsYou,
   ...(issuePriority ? { issuePriority } : {}),
-  rules: { reset: true, catalog: cfg.router ? [...CATALOG, ...USAGE_CATALOG] : CATALOG, values: { ...Object.fromEntries(CATALOG.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key === "builder.parallel.mergeLane" ? cfg.parallel?.mergeLane?.enabled === true : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
+  rules: { reset: true, catalog: [...ROWS.map((r) => publicRow(r, cfg)), ...(cfg.router ? USAGE_CATALOG : [])], values: { ...Object.fromEntries(ROWS.map((r) => [r.key, r.key === "builder.ci.trigger.command" ? commandText(cfg.ci.trigger.command) : r.key === CI_KEY && cfg.ci.trigger.method === "rerun" ? "actions" : r.key === "builder.parallel.mergeLane" ? cfg.parallel?.mergeLane?.enabled === true : r.key.replace(/^builder./, "").split(".").reduce((o, p) => o?.[p], cfg)])), ...(cfg.router ? usageValues() : {}) } },
   ...(cfg.router ? { pacing: pacingNow } : {}),
   ...(accounts ? { accounts } : {}),
   extra: { builds: builds.slice(0, 300), activity },
