@@ -28,7 +28,7 @@ Background coding agents are quiet until something goes wrong. Pitwall is the on
 
 The ten that matter most:
 
-1. **Needs you first.** Only things a person can act on, each saying who is on it (fixing itself, waiting on someone, needs you) with a button for the next step. A decision is answered by picking one of its options.
+1. **Needs you first.** Only things a person can act on, each saying who is on it (fixing itself, waiting on someone, needs you) with a button for the next step. A question can be answered by picking one of its options (*main*).
 2. **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip one review from its row, put a review or a build first, or send a note to a running job. A stop always asks first.
 3. **GitHub issues to pull requests.** The starter builder takes issues assigned to you that carry your label, builds each on a branch, reviews its own diff before it pushes, opens the PR, then answers review comments and failing checks. *Off until you press Enable after a preview.*
 4. **AI code review for pull requests.** The starter reviewer sorts each PR into a lane, picks a model for it, reviews only what changed since its last review and takes a lighter pass on huge PRs. *A dry run until you set `"post": true`.*
@@ -49,8 +49,8 @@ The ten that matter most:
 | --- | --- |
 | Overview, Reviews, Builder, Accounts, Activity, Settings, How it works and Setup pages | On |
 | Tabs inside pages (Reviews: Now, Team, History; Builder: Now, Your PRs, Issues, Analysis, History, Upkeep), with a count on a tab when something there needs you | On, *main* |
-| Auto and Selective modes for Reviews and Builder: in Selective only the PRs or issues you pick are worked on | On (Auto), *main* |
-| Up next lists you can reorder by dragging, by number or with arrows | On |
+| Auto and Selective modes for Reviews and Builder: in Selective only the PRs or issues you pick are worked on | When your brain supports it (the demo shows it; the starters don't yet), *main* |
+| Up next lists you can reorder by dragging, by number or with arrows | When your brain supports it (the demo shows it; the starters don't yet) |
 | Every PR and issue shows who opened it, and each waiting PR says what happens next | On |
 | Logs and Activity as plain steps: what the job is doing now, each step with its state and time, then what went wrong and what happens next | On, *main* |
 | Settings: the brain's own rules as numbers and On/Off switches, with search, "You changed" and Reset all | On |
@@ -67,7 +67,7 @@ The ten that matter most:
 | --- | --- |
 | Build labelled issues assigned to you into PRs, with its own review before pushing | Off until Enable |
 | Fix its PRs after review comments and failing checks, using text only from you and `trustedAuthors` | With the builder |
-| Order by GitHub Priority and target date fields | `priority.source` |
+| Order by GitHub Priority and target date fields | On (`priority.source` is `auto`) |
 | Merge its own approved, green PRs; hold a merge and ask when unsure | Off (`merge.enabled`) |
 | Run more than one job at once | Off (`parallel`), *main* |
 | Ask you a decision as a brief with options and a suggested pick | Off (`decisions.on`), *main* |
@@ -75,7 +75,7 @@ The ten that matter most:
 | Wait for a docs PR to merge before its code PR | Off (`docsFirst.repo`), *main* |
 | Start CI that didn't run, by a comment, a re-run or a web address | Off (`ci.trigger.method`) |
 | Add assignee, labels and reviewers to your PRs | Off (`prSetup`) |
-| Keep a GitHub Projects board in step | Off (`board.on`), *main* |
+| Keep a GitHub Projects board in step | Off (`board.on`, and it only writes with `board.dryRun` set to `false`), *main* |
 | Continue a failed try from its saved work | With the builder, *main* |
 | Repair its own scripts in a background job | Off (`selfHeal`), *main* |
 
@@ -87,7 +87,7 @@ The ten that matter most:
 | Review only the commits since its last review | On |
 | Add a Codex second look under one weekly cap | Off |
 
-**Keeping itself and the PC healthy** (set only in `config.json`, see [Config](#config))
+**Keeping itself and the PC healthy** (set only in `config.json`; see [Config](#config) and [`config.example.json`](config.example.json))
 
 | It can | Default |
 | --- | --- |
@@ -100,7 +100,7 @@ The ten that matter most:
 
 | It can | Default |
 | --- | --- |
-| Notion beside GitHub: a chip per issue, and requests kept in step with issues; every write waits for your yes | Off (`notion`, `notion.sync`), *main* |
+| Notion beside GitHub: a chip per issue, and requests kept in step with issues; every write waits for your yes by default | Off (`notion`, `notion.sync`), *main* |
 | TokenEconomizer: set it up and compare jobs with and without it | Optional |
 | Background desktop checks on Windows x64 | Off, *main* |
 | Any CI: the health chip shows your CI's own name and words | From your brain |
@@ -115,7 +115,7 @@ The ten that matter most:
 | An improvement engine that measures where job time goes and tries faster ways it can prove equal | Library, *main* |
 | "Another path when one is blocked" and a fresh-source check for checkouts | Library, *main* |
 
-<p align="center"><img src="docs/overview.png" alt="Overview in demo mode: needs-you cards with their buttons, the running reviews and builds, and each account's limits" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
+<p align="center"><img src="docs/overview.png" alt="Overview in demo mode: needs-you cards, each with who is on it and its buttons" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
 <p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch and its Auto or Selective mode on top, then the Now, Your PRs, Issues, Analysis, History and Upkeep tabs" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
 
 ## How it works
@@ -252,7 +252,7 @@ With phone access on (see Security model), open the panel in Safari on iPhone or
 
 Every page on a phone (demo mode, made-up data):
 
-<p align="center"><img src="docs/phone/overview.png" alt="Overview on a phone: a needs-you card with its buttons and the running reviews" width="180">&nbsp;<img src="docs/phone/reviews.png" alt="Reviews on a phone: the review switch, then the Now, Team and History tabs" width="180">&nbsp;<img src="docs/phone/builder.png" alt="Builder on a phone: the builder switch, then tabs that scroll sideways, starting with Now" width="180"></p>
+<p align="center"><img src="docs/phone/overview.png" alt="Overview on a phone: needs-you cards with their buttons" width="180">&nbsp;<img src="docs/phone/reviews.png" alt="Reviews on a phone: the review switch, then the Now, Team and History tabs" width="180">&nbsp;<img src="docs/phone/builder.png" alt="Builder on a phone: the builder switch, then its six tabs in one row, starting with Now" width="180"></p>
 <p align="center"><img src="docs/phone/accounts.png" alt="Accounts on a phone: each account's 5-hour and weekly use" width="180">&nbsp;<img src="docs/phone/activity.png" alt="Activity on a phone: what the agents did, newest first" width="180">&nbsp;<img src="docs/phone/settings.png" alt="Settings on a phone: the search box, then the You changed tab with its count" width="180"></p>
 
 ### Phone over HTTPS (optional)

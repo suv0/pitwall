@@ -18,7 +18,7 @@ const w=wordsFor(card,{choice:0});
 assert.match(w,/^@grace @erin on S1, the Suspended exception: I'll go with this: Add the exception\./);
 assert.match(w,/Why: line 4076 already drops the row\./);assert.match(w,/`design\/design\.md` line 4076: "Suspended keeps the row off"/);
 assert.doesNotMatch(wordsFor(card,{choice:1}),/Evidence/);
-assert.match(wordsFor(card,{answer:"Add it, but only on the phone — not tablet",why:"Arfan's frame"}),/on S1, the Suspended exception: Add it, but only on the phone, not tablet\.\n\nWhy: Arfan's frame\./);
+assert.match(wordsFor(card,{answer:"Add it, but only on the phone — not tablet",why:"the designer's frame"}),/on S1, the Suspended exception: Add it, but only on the phone, not tablet\.\n\nWhy: the designer's frame\./);
 
 // Off switch: no lane flag, no picks.
 lane(false);assert.equal(call({verb:"draft",choice:0}).code,409);
