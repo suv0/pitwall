@@ -12,10 +12,10 @@ const TEAM = {
   reviewersOnDrafts: false,
   skipHeads: "development/staging/main",
   areaLabels: "apps/=Frontend; packages/ui/=Frontend; packages/api/=Frontend; services/backend/=Backend; infrastructure/=Platform; .github/workflows/=Platform; Dockerfile=Platform; docs=documentation",
-  moduleLabels: "payments=Payment Module; billing=Billing Module; listing=Listing Module; order=Order Module; checkout=Payment Module,Order Module; catalog-items=Catalog Module",
+  moduleLabels: "payments=Payment Module; billing=Billing Module; listing=Listing Module; order=Order Module; checkout=Payment Module,Order Module; search-index=Search Module",
   kindLabels: "fix=bug; feat=enhancement",
 };
-const REPO_LABELS = ["bug", "enhancement", "Backend", "Frontend", "Platform", "documentation", "Billing Module", "Payment Module", "Order Module", "Catalog Module", "Blocked"];
+const REPO_LABELS = ["bug", "enhancement", "Backend", "Frontend", "Platform", "documentation", "Billing Module", "Payment Module", "Order Module", "Search Module", "Blocked"];
 const bare = (over = {}) => ({
   number: 2935, author: { login: "owner1" }, isDraft: false,
   title: "[BE] Billing: compare the full protected fee (#2843)", headRefName: "fix/pitwall-draft-billing-quote-total-2843",
@@ -93,7 +93,7 @@ test("area, module and kind matching", () => {
   const L = (files, title, branch) => wantedLabels({ files, title, headRefName: branch }, s).sort();
   assert.deepEqual(L(["apps/marketplace/src/a.tsx"], "[FE] Checkout: pay button", "feat/x"), ["Frontend", "Order Module", "Payment Module", "enhancement"]);
   assert.deepEqual(L(["docs"], "chore(docs): pin", "chore/pin"), ["documentation"]);
-  assert.deepEqual(L(["scripts/docs-sync.mjs", "infrastructure/x/Dockerfile.dev"], "[Platform] Catalog items: x", "fix/y"), ["Platform", "Catalog Module", "bug"]);
+  assert.deepEqual(L(["scripts/docs-sync.mjs", "infrastructure/x/Dockerfile.dev"], "[Platform] Search index: x", "fix/y"), ["Platform", "Search Module", "bug"]);
 });
 
 test("the tick looks at a PR once as a draft and once when ready", () => {
