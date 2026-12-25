@@ -22,7 +22,7 @@ Background coding agents are quiet until something goes wrong. Pitwall is the on
 - **A brain** is the automation behind it: any command that prints its state as JSON and accepts those commands. Use the starters in this repository or [write your own](#write-your-own-brain).
 - **The starters** are a builder that turns your labelled GitHub issues into pull requests and a reviewer that reviews open pull requests. Both do nothing until you turn them on, and both begin with a preview or a dry run.
 
-> **Installer or clone?** This page describes `main`. The newest installer on the Releases page is older: what is marked *main* in the list below is in a clone of this repository today and reaches the installers with the next release.
+> **Which version?** What is marked *main* in the list below is new since 2.31.0. It is in the installers from 2.33.0 on, and in a clone of this repository.
 
 ## Features
 
@@ -41,7 +41,7 @@ The ten that matter most:
 
 ### Everything it can do
 
-"On" means it works as soon as the panel runs. "Off" names the key that turns it on. *main* means it is on `main` but not in the newest installer yet.
+"On" means it works as soon as the panel runs. "Off" names the key that turns it on. *main* means it is new since 2.31.0: update an older installed app to get it.
 
 **The panel**
 
