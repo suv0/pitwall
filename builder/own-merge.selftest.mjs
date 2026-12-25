@@ -48,8 +48,8 @@ stop({rules:{approvals:2,lastPush:true}},/approval|wrote/);
 stop({reviewDecision:"REVIEW_REQUIRED"},/review rule/);
 stop({author:"other"},/Not your PR/);
 stop({},/own check is off/,{...auto,precheck:false});
-stop({files:["docs/implementation-payments-module.md"]},/you merge: it changes/);
-stop({files:["docs/implementation-order-module.md"]},/you merge: it changes/);
+stop({files:["docs/the-payments-part.md"]},/you merge: it changes/);
+stop({files:["docs/the-order-part.md"]},/you merge: it changes/);
 stop({files:["docs/billing.md"]},/you merge: it changes/);
 stop({files:null},/could not be read/);
 assert.equal(decide({...pr,files:["docs/border.md"]},{},auto).do,"merge");
@@ -96,7 +96,7 @@ for(const body of ["Approved. The payment wording reads well.","LGTM, nothing wr
   assert.equal(decide({...pr,comments:[],reviews:[{...approval,body}]},{},person).ready,true,body);
 assert.match(decide(pr,{cards:[card({})]},{...auto,now:T}).why,/kept for you/);
 assert.match(decide(pr,{cards:[{...card(),at:ago(1)}]},auto).why,/Your decision/,"an approval older than the card releases nothing");
-for(const f of ["docs/payment-working-memory.md","architecture/payment-providers.md"])assert.match(decide({...pr,files:[f]},{},auto).why,/you merge/);
+for(const f of ["notes/payment-notes.md","design/payment-providers.md"])assert.match(decide({...pr,files:[f]},{},auto).why,/you merge/);
 s={cards:[card({blocks:true,raisedBy:["ann"]})]};settleOnApproval(pr,s,auto);assert.equal(openCards(s).length,1,"a blocking card is yours");
 s={cards:[card({raisedBy:["ann"]})]};settleOnApproval(pr,s,auto);assert.equal(openCards(s).length,0);
 assert.equal(mergeCards(s.cards,[card({raisedBy:["ann"]})])[0].status,"open","raised again, open again");
@@ -104,6 +104,19 @@ assert.equal(mergeCards(s.cards,[card({raisedBy:["ann"]})])[0].status,"open","ra
 let live=pr;r=await run([pr],{},{read:async()=>live,precheck:async()=>{live={...pr,labels:["Needs review"]};return {ok:true}}});
 assert.ok(!r.log.some(x=>/^merge/.test(x)));
 let on=true;r=await run([pr],{},{allowed:()=>on,precheck:async()=>{on=false;return {ok:true}}});assert.ok(!r.log.some(x=>/^merge/.test(x)));
+
+// A graded review is judged by its grades, wherever its first tag stands.
+const graded="**Review of abc1234**\n\n**Earlier points**\n\n1. The wrong login line: fixed.\n\n**Findings**\n\n1. [minor] the pointer is wrong";
+for(const more of ["\n2. [major] the cap is lost","\n2. [high] the total is wrong","\n2. The total in 4.2 is wrong, please fix it.","\nWait for Docs PR 1300 to merge first."])
+  assert.equal(smallNote(graded+more),false,more);
+assert.equal(smallNote("The customer password is written to the page.\n1. [nit] spacing"),false);
+const re={...card(),at:ago(1)},held2=mergeCards([{...card(),at:ago(60)}],[re]);
+assert.match(decide(pr,{cards:mergeCards(held2,[{...card(),at:ago(60),derived:true}])},auto).why,/Your decision/,"working out options keeps the later time");
+for(const x of [{comments:[note,{by:"cy",at:ago(40),body:"[major] the total is wrong"},{by:"me",at:ago(1),body:"noted"}]},
+  {reviews:[approval,{by:"cy",state:"COMMENTED",commit:OLD,at:ago(3),body:"the total is wrong"}],comments:[{by:"me",at:ago(1),body:"noted"}]}])
+  assert.notEqual(decide({...pr,...x},{},auto).do,"merge");
+assert.equal(decide({...pr,comments:[{by:"cy",at:ago(5),body:"the total is wrong"},{by:"me",at:ago(1),body:"noted"}]},{},auto).do,"wait","anyone's later note is read");
+const again=mergeCards([{...card(),at:ago(60)}],[{...card(),at:ago(1)}]);assert.match(decide(pr,{cards:again},auto).why,/Your decision/,"raised again after the approval");
 
 const a=probeKeys([{key:"o/r#1",head:H,reviewDecision:"REVIEW_REQUIRED"}]),b=probeKeys([{key:"o/r#1",head:H,reviewDecision:"APPROVED"}]);
 assert.deepEqual(probeChanged(a,b),["o/r#1"]);assert.deepEqual(probeChanged(a,a),[]);

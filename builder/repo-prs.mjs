@@ -16,7 +16,7 @@ const LIFT=/\b(go ahead|un-?hold|hold (?:is )?(?:lifted|over)|no longer hold|(?:
 // SERIOUS always counts. A finding the reviewer tagged [minor] or [nit] is excused, its own lines only; all other text
 // counts when it asks for a change or a wait, or names something wrong. A review with no tag at all is also read for
 // risk words.
-const SERIOUS=/\[(?:major|blocker|critical|must)[^\]\n]*\]|\b[1-9]\d* things? to fix\b|\bmust[- ]fix\b|\b(?:do not|don'?t) merge\b|\bunsafe\b|\brisky\b|\bdata loss\b/i;
+const SERIOUS=/\[(?:major|blocker|critical|must|high|medium|severe)[^\]\n]*\]|\b[1-9]\d* things? to fix\b|\bmust[- ]fix\b|\b(?:do not|don'?t) merge\b|\bunsafe\b|\brisky\b|\bdata loss\b/i;
 const TAG=/^\s{0,3}(?:\d+[.)]|[-*])\s+\**\[(?:minor|nit)\]/i;
 const ASK=/\b(?:please (?:fix|change|update|remove|add|correct|rename|revert)|should (?:say|be|read|not)|(?:is|are) (?:wrong|incorrect|broken)|contradicts|wait for|merge after|before (?:this|it|we|you) merges?|still open)\b/i;
 const WRONG=/\b(?:wrong|incorrect|broken|breaks|(?<!report a )bug|risk|contradicts|fix before)\b/i;
@@ -122,7 +122,7 @@ export function decide(pr,s={},options={}){
   // open in Pitwall for him, but they no longer hide a ready PR.
   const approved=o.holdPushes===true&&!asked.length&&!open.length&&standingNow.length>=Math.max(1,pr.rules?.approvals??1);
   if(cardsOn){
-    const left=openCards(s).filter(c=>!approved||c.blocking===true||!standingNow.some(a=>at(a)>(Date.parse(c.at)||0)));
+    const left=openCards(s).filter(c=>!approved||c.blocking===true||!standingNow.some(a=>at(a)>raisedAt(c)));
     if(left.length){
       const not=left.filter(c=>c.judged&&!c.judged.answered).map(c=>c.judged.why).filter(Boolean);
       return wait((stuck?"Writing your pick did not go through"+(s.note?" ("+s.note+")":"")+": change the answer in Pitwall or answer on GitHub. ":"")+"Your decision"+(left.length>1?"s ("+left.length+")":"")+": "+left.map(c=>c.point).join(" | ")+(not.length?" (your reply on GitHub does not settle it yet: "+not[0]+")":""),"you");
@@ -158,7 +158,7 @@ export function decide(pr,s={},options={}){
   const count=new Set([...kept,...covered.map(itemKey)]).size,extra=count?" ("+count+" small note"+(count>1?"s":"")+" kept for you)":"";
   if(!auto){
     if(["BLOCKED","DIRTY"].includes(pr.state))return wait("Approved, but GitHub still blocks it ("+String(pr.state).toLowerCase()+")","you");
-    return wait((o.readyText??"Ready: "+(o.mergeBy??"a person")+" merges this repository")+(gate?". Note: "+gate.why:"")+extra,"person",{ready:true});
+    return wait((gate?"Ready: "+(o.mergeBy??"a person")+" merges this repository. Note: "+gate.why:o.readyText??"Ready: "+(o.mergeBy??"a person")+" merges this repository")+extra,"person",{ready:true});
   }
   if(o.ownAutoMerge&&!o.precheck)return wait("Ready, but Pitwall's own check is off for this repository: you merge it"+extra,"you",{ready:true});
   // A repository with no check at all is merged only when Pitwall's own check runs before it (ownAutoMerge).
@@ -167,9 +167,10 @@ export function decide(pr,s={},options={}){
   if(o.ownAutoMerge){
     // Every review of this commit, and what its approvers wrote in the same round, is read again: a later reply of
     // yours or of a job does not make a finding go away.
-    const round=x=>standingNow.filter(a=>a.by===x.by).every(a=>at(x)>=at(a)-ROUND);
-    const open2=[...pr.reviews.filter(r=>r.commit===pr.head&&r.state!=="DISMISSED"),...pr.comments.filter(c=>standingNow.some(a=>a.by===c.by))]
-      .find(x=>x.by!==o.me&&!x.bot&&round(x)&&!smallNote(x.body));
+    // An approver: that round and later. Anyone else: everything they wrote, until they approve or a later review of
+    // theirs is dismissed.
+    const read=x=>{const own=approvals.filter(a=>a.by===x.by);return own.length?own.every(a=>at(x)>=at(a)-ROUND):!pr.reviews.some(r=>r.by===x.by&&r.state==="DISMISSED"&&at(r)>at(x))};
+    const open2=[...pr.reviews.filter(r=>r.state!=="DISMISSED"),...pr.comments].find(x=>x.by!==o.me&&!x.bot&&read(x)&&!smallNote(x.body));
     if(open2)return wait("Ready, you merge: "+open2.by+"'s note on this commit may ask for a change"+extra,"you",{ready:true});
     if(pr.author!==o.me)return wait("Not your PR: never merged here","person");
     const label=(pr.labels??[]).find(l=>/needs review|blocked/i.test(l));
@@ -207,7 +208,7 @@ export function settleOnApproval(pr,s,options={}){
   let closed=false;
   for(const c of openCards(s)){
     if(picked.has(c.id))continue;
-    const t=Date.parse(c.at)||0,by=(c.raisedBy??[]).filter(x=>x!==o.me);
+    const t=raisedAt(c),by=(c.raisedBy??[]).filter(x=>x!==o.me);
     const all=c.blocking!==true&&by.length>0&&by.every(x=>now.some(a=>a.by===x&&at(a)>t));
     if(all){c.auto=true;c.status="answered";c.answer="Approved on this commit by "+by.join(", ");c.judged={at:new Date(o.now).toISOString(),answered:true,why:"Everyone who raised it approved the PR afterwards"};closed=true}
     else if(c.blocking===true||!now.some(a=>at(a)>t))continue;
@@ -482,7 +483,7 @@ export function mergeCards(old=[],fresh=[],{keep=false}={}){
   for(const c of fresh){
     let was=by.get(c.id);
     if(was?.auto){const {auto,answer,judged,...rest}=was;was={...rest,status:"open",at:c.at}}
-    by.set(c.id,!was?c:{...was,...Object.fromEntries(Object.entries(c).filter(([k,v])=>v!=null&&v!==""&&!(Array.isArray(v)&&!v.length)&&!["status","at","derived","pick"].includes(k))),
+    by.set(c.id,!was?c:{...was,...(c.derived?{}:{again:later(was,c)}),...Object.fromEntries(Object.entries(c).filter(([k,v])=>v!=null&&v!==""&&!(Array.isArray(v)&&!v.length)&&!["status","at","derived","pick"].includes(k))),
       ...(c.options.length?{pick:c.pick,derived:c.derived}:{})});
   }
   const all=collapseCards([...by.values()]);
@@ -501,7 +502,7 @@ export function mergeNear(cards,same=0.6){
     const i=out.findIndex(o=>o.status===c.status&&nums(o)===nums(c)&&!(o.link&&c.link&&o.link!==c.link)&&alike(o.question??o.point,c.question??c.point)>=same);
     if(i<0){out.push(c);continue}
     const o=out[i];
-    out[i]={...o,...(c.blocking?{blocking:true}:{}),raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
+    out[i]={...o,again:later(o,c),...(c.blocking?{blocking:true}:{}),raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
       ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived}:{}),
       also:[...new Set([...(o.also??[]),c.point,...(c.also??[])])]};
     // The other wording stays in what you read, so a question that only looked the same is not lost.
@@ -516,6 +517,8 @@ export function mergeNear(cards,same=0.6){
 // The card kept has the pick in progress, else the options, else the link; it takes over a posted state, or an answer a
 // model judged real, never the old rule's guess ("Answered before pick buttons").
 const pointKey=t=>clip(t,300).slice(0,120).toLowerCase();
+const raisedAt=c=>Date.parse(c.again??c.at)||0;
+const later=(a,b)=>raisedAt(b)>raisedAt(a)?b.again??b.at:a.again??a.at;
 const OLD_GUESS="Answered before pick buttons";
 const doneRank=c=>c.status==="posted"?2:c.status==="answered"&&c.judged?.answered===true&&c.answer!==OLD_GUESS?1:0;
 export function collapseCards(cards=[],busy=()=>false){
@@ -524,7 +527,9 @@ export function collapseCards(cards=[],busy=()=>false){
     const k=pointKey(c.point),was=by.get(k);
     if(!was||(c.link&&was.link&&c.link!==was.link)){by.set(was?k+"\n"+c.id:k,c);continue}
     const [win,lose]=score(c)>=score(was)?[c,was]:[was,c],out={...win};
-    if(doneRank(lose)>doneRank(out))for(const f of ["status","posted","judged","answer"])if(lose[f]!==undefined)out[f]=lose[f];
+    out.again=later(win,lose);if(win.blocking||lose.blocking)out.blocking=true;
+    // An answer the lane gave by itself is never copied onto a card raised later.
+    if(doneRank(lose)>doneRank(out)&&!(lose.auto&&raisedAt(win)>raisedAt(lose)))for(const f of ["status","posted","judged","answer"])if(lose[f]!==undefined)out[f]=lose[f];
     by.set(k,out);
   }
   return [...by.values()];
