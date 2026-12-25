@@ -74,6 +74,20 @@ try {
   mock("claude",`echo '{"loggedIn":true}'`);
   assert.equal((await step("save",form)).ok,true);
   assert.deepEqual(load("setup-providers.json").providers.map(p=>p.id),["codex","claude"]);
+  mkdirSync(join(DATA,"builder"),{recursive:true});
+  const kept=join(DATA,"builder","settings.json");
+  writeFileSync(kept,JSON.stringify({confirmedFor:"owner/repo",merge:{enabled:true},caps:{startsPer24h:9}}));
+  assert.doesNotMatch((await step("save",form)).output,/Merge approved PRs/);
+  assert.equal(JSON.parse(readFileSync(kept,"utf8")).merge.enabled,true);
+  mock("git",'echo https://github.com/owner/second.git');
+  mock("gh",`case "$1" in
+    repo) echo '{"nameWithOwner":"owner/second","viewerPermission":"WRITE"}';;
+    api) echo owner;;
+    *) echo ok;;
+  esac`);
+  const moved=await step("save",{...form,repo:"owner/second"});
+  assert.equal(moved.ok,true); assert.match(moved.output,/repository changed.*Merge approved PRs/);
+  assert.deepEqual(JSON.parse(readFileSync(kept,"utf8")),{merge:{},caps:{startsPer24h:9}});
   rmSync(join(root,"codex"));
   assert.equal((await step("save",form)).ok,true);
   assert.equal(route({kind:"build",size:"critical"},{config:loadRouteConfig(b.setupRoute),history:[]}).provider,"claude");

@@ -30,11 +30,12 @@ import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { liveness } from "./liveness.mjs";
 import { makeKeepAlive } from "./keepalive.mjs";
 import { lowerPass, normalSelf, raiseSelf, listOf } from "../core/background-priority.mjs";
-import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
-import { settings as dockerEngineSettings, tick as dockerEngineTick } from "../core/docker-engine.mjs";
-import { settings as cleanupSettings, stopProc, tick as cleanupTick } from "../core/proc-cleanup.mjs";
+import { tick as dockerPortsTick } from "../core/docker-ports.mjs";
+import { tick as dockerEngineTick } from "../core/docker-engine.mjs";
+import { stopProc, tick as cleanupTick } from "../core/proc-cleanup.mjs";
 import { settle as settleNeeds } from "../core/needs-you.mjs";
-import { makePanelSettings, ownsKey } from "./panel-settings.mjs";
+import { ownsKey } from "./panel-settings.mjs";
+import { makeSwitches } from "./switches.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -118,16 +119,15 @@ if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 // Keep-alive (23 Dec 2026): this server restarts the brain's watch when its heartbeat goes stale; the watch restarts this server.
 const keepAlive = makeKeepAlive(DEMO ? {} : CFG, { log: (m) => console.log(m), isOn: () => cache.data?.background?.on !== false });
 // Switches of this server on the Settings page (server/panel-settings.mjs), kept in config.json and used without a restart.
-const kick = {};
-const panelCfg = DEMO ? demo.panelConfig() : CFG;
-const panelSettings = makePanelSettings({ cfg: panelCfg, file: DEMO ? null : join(DATA, "config.json"), log: (m) => console.log(m), onChange: (section) => {
-  if (section === "priority" && !DEMO) (raised() ? raiseSelf : normalSelf)();
-  if (section === "notion") {
+const panelCfg = DEMO ? demo.panelConfig() : CFG, say = (m) => console.log(m);
+const panelSettings = makeSwitches({ cfg: panelCfg, file: DEMO ? null : join(DATA, "config.json"), demo: DEMO, log: say, keepAlive, notion, notionSync, stopProc,
+  readNotion: () => notion.refresh().then(() => refresh(true)), readSync: () => syncNotion(),
+  dataDir: DATA, runCleanup: cleanupTick, runPorts: dockerPortsTick, runEngine: dockerEngineTick,
+  prioritise: () => { if (!DEMO) (raised() ? raiseSelf : normalSelf)(); },
+  notionChanged: () => {
     if (DEMO) { notionCfg.notion.on = panelCfg.notion.on; syncCfg.notion.sync.on = panelCfg.notion.sync.on; }
     notion.reload(); notionSync.reload();
-  }
-  setTimeout(() => kick[section]?.()).unref();
-} });
+  } });
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
 const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
 
@@ -851,7 +851,7 @@ const server = http.createServer(async (req, res) => {
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
       let r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
-      if (body.verb === "defaults" && r.ok) { const own = panelSettings.defaults(); r = { ...r, ok: own.ok, output: [r.output, own.output].filter(Boolean).join(" ") }; }
+      if (body.verb === "defaults") r = panelSettings.afterDefaults(r);
       // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
       const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);
       if (r.ok && ["resume", "pause", "stop"].includes(body.verb)) {
@@ -922,28 +922,7 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
-// Background passes. Each timer always runs and looks at its own switch first, so a switch in Settings works at once.
-function every(ms, first, name, on, pass) {
-  let busy = false;
-  const go = () => { if (busy || !on()) return; busy = true; Promise.resolve().then(pass).catch((e) => console.log(`${name}: ${e.message}`)).finally(() => { busy = false; }); };
-  setTimeout(go, first).unref(); if (ms) setInterval(go, ms).unref();
-  return go;
-}
-const say = (m) => console.log(m);
-let notionAt = 0, syncAt = 0;
-const dueIn = (at, min) => Date.now() - at >= min * 60_000 - 5000;
-const notionPass = every(DEMO ? 0 : 60_000, DEMO ? 500 : 30_000, "notion", () => notion.settings.on && dueIn(notionAt, notion.settings.everyMin), () => { notionAt = Date.now(); return notion.refresh().then(() => refresh(true)); });
-const syncPass = every(DEMO ? 0 : 60_000, DEMO ? 500 : 45_000, "notion sync", () => notionSync.settings.on && dueIn(syncAt, notionSync.settings.everyMin), () => { syncAt = Date.now(); return syncNotion(); });
-kick.notion = () => { notionPass(); syncPass(); };
-if (!DEMO) {
-  every(60_000, 120_000, "keep-alive", () => keepAlive.settings.on, () => keepAlive.tick());
-  // A stop is asked again right before it happens, so turning cleanup or its stops off also ends a pass under way.
-  const stop = (pid, startMs) => { const s = cleanupSettings(CFG); return s.on && s.live ? stopProc(pid, startMs) : { ok: false, why: "switched off" }; };
-  kick.cleanup = every(5 * 60_000, 60_000, "cleanup", () => cleanupSettings(CFG).on, () => cleanupTick(CFG, { log: say, dataDir: DATA, stop }));
-  kick.dockerPorts = every(60_000, 0, "docker ports", () => dockerPortsSettings(CFG).on, () => dockerPortsTick(CFG, { log: say }));
-  // Docker's engine (core/docker-engine.mjs): its state for the queues, the recovery order, the doctor, and what closed it.
-  kick.dockerEngine = every(60_000, 0, "docker engine", () => dockerEngineSettings(CFG).on, () => dockerEngineTick(CFG, { log: say }));
-}
+panelSettings.start();
 if (!DEMO && listOf(LOWER).length) { const lower = () => lowerPass(LOWER).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.

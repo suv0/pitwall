@@ -11,7 +11,7 @@ import { ROWS, makePanelSettings, ownsKey } from "./panel-settings.mjs";
 import { makeKeepAlive } from "./keepalive.mjs";
 import { makeNotion } from "./notion.mjs";
 import { REPO_RE, checkValue } from "../core/settings-rows.mjs";
-import { loadConfig } from "../builder/common.mjs";
+import { RISKY_KEYS, forgetRisky, loadConfig } from "../builder/common.mjs";
 import { decisionsOn } from "../builder/decisions.mjs";
 import { loadConfig as loadReviewer } from "../reviewer/common.mjs";
 
@@ -101,6 +101,14 @@ test("Reset all takes the panel's keys out, keeps the rest and a copy", () => {
   const copy = readdirSync(root).find((f) => f.startsWith(`config-${n}.json.bak-`)); assert.equal(json(join(root, copy)).dockerPorts.on, true);
   assert.equal(s.defaults().output, "");
 });
+test("a saved switch that cannot work yet is still named for Reset all, which removes it", () => {
+  const { s, file } = setup({ dockerEngine: { doctor: { on: true } } });
+  assert.equal(val(s, "panel.dockerEngine.doctor.on"), false); assert.equal(rowOf(s, "panel.dockerEngine.doctor.on").saved, true); assert.equal(rowOf(s, "panel.keepAlive.on").saved, undefined);
+  assert.match(s.defaults().output, /1 panel setting back to default: Ask an agent/); assert.deepEqual(json(file), { dockerEngine: { doctor: {} } });
+});
+test("the cleanup confirm says a model may judge a program and have it stopped", () => {
+  assert.match(ROWS.find((r) => r.key === "panel.cleanup.on").confirm, /model also reads the name and command line .* stops it if the model judges it safe/);
+});
 test("the brain's rows stay and come first; it cannot use the panel's keys", () => {
   const r = setup({}).s.rules({ reset: true, catalog: [{ key: "a.b", type: "bool" }, { key: "panel.cleanup.on", type: "text" }], values: { "a.b": true } });
   assert.equal(r.reset, true); assert.equal(r.catalog[0].key, "a.b"); assert.equal(r.catalog.filter((x) => x.key === "panel.cleanup.on").length, 1); assert.equal(r.values["a.b"], true); assert.equal(r.values["panel.cleanup.on"], false);
@@ -163,6 +171,21 @@ test("builder: a repository whose name says docs never gets merging from the pag
   }
   writeFileSync(join(bData, "settings.json"), "{}");
 });
+test("builder: a switch that needed a confirm does not follow to another repository, by hand or through Setup", () => {
+  const file = join(bData, "settings.json"), on = (repo) => { writeFileSync(B, JSON.stringify({ ...bFull, repo })); const c = bCfg(); return [c.merge.enabled, c.stuck.unstick, c.selfHeal.on, c.board.on, c.merge.whenHeld]; };
+  writeFileSync(file, "{}"); on("example/first");
+  for (const [k, v] of [["merge.enabled", "true"], ["stuck.unstick", "true"], ["selfHeal.on", "true"], ["board.on", "true"], ["merge.whenHeld", "ai"], ["preCheck.enabled", "true"]]) assert.equal(bSet(k, v).code, 0, k);
+  assert.deepEqual(on("Example/First"), [true, true, true, true, "ai"]);
+  assert.deepEqual(on("example/second"), [false, false, false, false, "hold"]); assert.equal(bCfg().preCheck.enabled, true);
+  assert.equal(bSet("stuck.unstick", "true").code, 0); assert.deepEqual(on("example/second"), [false, true, false, false, "hold"]); assert.equal(json(file).merge.enabled, undefined);
+  assert.deepEqual(forgetRisky(bData), ["Unstick jobs"]); assert.deepEqual(on("example/second"), [false, false, false, false, "hold"]); assert.equal(json(file).preCheck.enabled, true);
+  const cat = bRules().catalog; for (const r of cat.filter((x) => x.confirm)) assert.ok(RISKY_KEYS.includes(r.key.slice(8)), r.key);
+});
+test("builder: an old saved resume does not turn on what the file has off; older confirmed choices stay", () => {
+  writeFileSync(B, JSON.stringify(bFull)); writeFileSync(join(bData, "settings.json"), JSON.stringify({ selfHeal: { on: true }, board: { on: true }, parallel: { mergeLane: true }, merge: { whenHeld: "ai", laterCommits: "check" } }));
+  for (const change of [false, true]) { if (change) assert.equal(bSet("stuck.hours", "5").code, 0); const c = bCfg(); assert.deepEqual([c.selfHeal.on, c.board.on, c.parallel.mergeLane.enabled, c.merge.whenHeld, c.merge.laterCommits], [false, false, false, "ai", "check"]); }
+  writeFileSync(join(bData, "settings.json"), "{}");
+});
 test("builder and reviewer refuse every command, path, person and token key", () => {
   writeFileSync(B, JSON.stringify(bFull)); writeFileSync(R, JSON.stringify({ repos: ["example/project"], trustedAuthors: ["bob"], dataDir: rData }));
   for (const k of ["selfHeal.command", "decisions.command", "decisions.readDirs", "decisions.askable", "ci.trigger.command", "parallel.checkouts", "parallel.mergeLane.checkout", "checkout", "claudeCommand", "claudeArgs", "allowedTools", "trustedAuthors", "preCheck.config", "prSetup.reviewers", "board.owner", "repo", "setupRoute", "dataDir"]) assert.equal(bSet(k, "x").code, 1, k);
@@ -194,9 +217,11 @@ test("demo server: the rows show, a change is kept in memory, and the data folde
     const s = await state(); assert.equal(s.rules.values["panel.cleanup.on"], false); assert.match(s.rules.catalog.find((r) => r.key === "panel.dockerEngine.doctor.on").needs, /dockerEngine\.doctor\.command/); assert.ok(s.rules.catalog.some((r) => r.key === "builder.mergeReady"));
     assert.equal((await send("rule.panel.cleanup.on", "true")).code, 400); assert.equal((await send("rule.panel.cleanup.on", "true", "confirmed")).code, 200);
     for (const k of ["notion.write", "rule.notion.on", "rule.panel.notion.write", "rule.panel.dockerEngine.doctor.command", "rule.panel.dockerEngine.doctor.on"]) assert.equal((await send(k, "true", "confirmed")).code, 400, k);
+    let ns; for (let i = 0; i < 30; i++) { ns = (await state()).notion; if (ns?.at) break; await new Promise((r) => setTimeout(r, 200)); } assert.ok(ns?.at, "the background passes were started");
     assert.equal((await send("rule.panel.notion.on", "false")).code, 200);
     let s2; for (let i = 0; i < 20; i++) { s2 = await state(); if (s2.rules.values["panel.cleanup.on"] && !s2.notion) break; await new Promise((r) => setTimeout(r, 200)); }
     assert.equal(s2.rules.values["panel.cleanup.on"], true); assert.equal(s2.notion, null);
+    const all = await (await fetch(`${url}/api/do`, { method: "POST", headers: { origin: url, "content-type": "application/json" }, body: JSON.stringify({ verb: "defaults", args: [] }) })).json(); assert.match(all.output, /panel settings? back to default: .*Clean up leftover programs/);
     assert.deepEqual(readdirSync(data), []);
   } finally { child.kill(); }
 });

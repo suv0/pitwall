@@ -15,7 +15,7 @@ export const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, "utf
 export const now = () => new Date().toISOString();
 export const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
 // "~" means your home folder. A relative path is relative to the config file's folder, not to where the process started.
-const home = (p, base) => {
+export const home = (p, base) => {
   if (typeof p !== "string" || !p) return "";
   const s = slash(p);
   return slash(/^~(\/|$)/.test(s) ? join(homedir(), s.slice(1)) : isAbsolute(p) ? p : resolve(base, p));
@@ -55,6 +55,29 @@ const DEFAULTS = {
   board: { on: false, dryRun: true, everyMin: 10, maxWrites: 40, owner: "", number: 0, me: "", ownerName: "" },
 };
 
+// Saved switches that act by themselves count only for the repository they were confirmed for (settings.json confirmedFor).
+const RISKY = { "merge.enabled": ["Merge approved PRs", true], "merge.whenHeld": ["When a merge is held: AI decides", "ai"], "merge.laterCommits": ["Commits after an approval: check them and merge", "check"],
+  "stuck.unstick": ["Unstick jobs", true], "fix.adoptOwnPrs": ["Look after PRs I opened by hand", true], "prSetup.on": ["Set up my PRs on GitHub", true], "ci.trigger.method": ["When CI didn't run: run a command", "command"],
+  "selfHeal.on": ["Pitwall fixes its own problems", true], "board.on": ["Keep my project board rows current", true], "parallel.mergeLane": ["Merge lane for approved PRs", true] };
+const SINCE_CONFIRMED = ["merge.whenHeld", "merge.laterCommits", "ci.trigger.method"]; // these were confirmed before confirmedFor existed
+export const RISKY_KEYS = Object.keys(RISKY);
+export function clearRisky(saved, repo) {
+  const mine = String(saved.confirmedFor ?? "").toLowerCase(), gone = [];
+  if (repo && mine === String(repo).toLowerCase()) return gone;
+  for (const [key, [label, value]] of Object.entries(RISKY)) {
+    if (repo && !mine && SINCE_CONFIRMED.includes(key)) continue;
+    const parts = key.split("."), last = parts.pop(), o = parts.reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), saved);
+    if (o && typeof o === "object" && o[last] === value) { delete o[last]; gone.push(label); }
+  }
+  delete saved.confirmedFor;
+  return gone;
+}
+export function forgetRisky(dataDir) {
+  const file = join(dataDir, "settings.json"), saved = readJson(file, {}), gone = clearRisky(saved);
+  if (gone.length) writeJsonAtomic(file, saved);
+  return gone;
+}
+
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
 // --repo and --assignee override the file (handy for a dry run). What Settings changes is saved in
 // <dataDir>/settings.json and wins over the file; only the keys read by name below count.
@@ -79,6 +102,7 @@ export function loadConfig() {
   c.lessonsDir = home(c.lessonsDir, base) || `${c.dataDir}/lessons`;
   c.rulesFile = home(c.rulesFile, base);
   const saved = readJson(join(c.dataDir, "settings.json"), {});
+  clearRisky(saved, c.repo);
   c.caps = { ...c.caps, ...saved.caps, jobMinutes: { ...c.caps.jobMinutes, ...saved.caps?.jobMinutes } };
   // settings.json is written by the panel, so it never sets what runs on this PC: command and its timeout come from
   // the config file only (2026-12-10, "Run a command").

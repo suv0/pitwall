@@ -2,7 +2,7 @@
 // part of the key after "panel." is where the value sits in the file. The page can never set a command, a path, a
 // login folder, a token or a web address: a row that depends on one only names it, in `needs`.
 import { copyFileSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { checkNeeds, checkValue, publicRow } from "../core/settings-rows.mjs";
+import { checkNeeds, checkValue, needsOf, publicRow } from "../core/settings-rows.mjs";
 import { settings as engineSettings } from "../core/docker-engine.mjs";
 import { settings as notionSettings } from "../core/notion.mjs";
 import { settings as syncSettings } from "../core/notion-sync.mjs";
@@ -52,7 +52,7 @@ export const ROWS = [
     on: "Pitwall restarts Docker Desktop when every tried port fails.", off: "Pitwall only notes it; builds and reviews still retry without losing a try.", help: "At most the number of restarts an hour set below." },
   { key: "panel.dockerPorts.maxPerHour", ...PC, section: "Docker", label: "Port restarts in an hour", help: "No more restarts of Docker Desktop than this in one hour.", type: "num", default: 2, min: 1, max: 6, unit: "restarts", showWhen: when("panel.dockerPorts.heal") },
   { key: "panel.cleanup.on", ...PC, section: "Cleanup", label: "Clean up leftover programs", type: "bool", default: false,
-    confirm: "Every 5 minutes Pitwall looks for programs that finished jobs and closed agent sessions left behind, and stops them. At most 5 are stopped each time.",
+    confirm: "Every 5 minutes Pitwall looks for programs that finished jobs and closed agent sessions left behind, and stops them. At most 5 are stopped each time. While the PC is busy, a model also reads the name and command line of a heavy program nobody recognises, and Pitwall stops it if the model judges it safe. You can turn that part off after this.",
     on: "Every 5 minutes Pitwall looks for leftovers of finished jobs and closed sessions.", off: "Nothing looks for leftover programs.", help: "A program must be seen as left over twice in a row and be at least 20 minutes old. Windows, Docker, browsers, editors, running jobs and the words in cleanup.protect are never stopped." },
   { key: "panel.cleanup.live", ...PC, section: "Cleanup", label: "Stop what it finds", type: "bool", default: true, showWhen: when("panel.cleanup.on"),
     confirm: "Pitwall will stop leftover programs on this PC by itself, at most 5 every 5 minutes.",
@@ -120,21 +120,23 @@ export function makePanelSettings({ cfg, file = null, onChange = () => {}, log =
     seen = now;
     for (const s of SECTIONS) {
       if (JSON.stringify(cfg[s]) === JSON.stringify(o[s])) continue;
+      const before = cfg[s];
       if (o[s] === undefined) delete cfg[s]; else cfg[s] = o[s];
-      onChange(s);
+      onChange(s, before);
     }
   }
   const apply = (edit, opts) => {
     if (file) { editFile(file, edit, opts); seen = ""; sync(); }
-    else { const before = structuredClone(cfg); edit(cfg); for (const s of SECTIONS) if (JSON.stringify(before[s]) !== JSON.stringify(cfg[s])) onChange(s); }
+    else { const before = structuredClone(cfg); edit(cfg); for (const s of SECTIONS) if (JSON.stringify(before[s]) !== JSON.stringify(cfg[s])) onChange(s, before[s]); }
   };
+  const hidden = (r) => { const v = at(cfg, partsOf(r)); return r.type === "bool" && needsOf(r, cfg) && typeof v === "boolean" && v !== r.default && v !== valueOf(r, cfg); };
   const run = (fn) => { try { return { ok: true, output: fn() }; } catch (e) { return { ok: false, output: e.message }; } };
   return {
     sync,
     rules(brain) {
       sync();
       const own = (brain?.catalog ?? []).filter((r) => !/^panel(\.|$)/.test(String(r?.key ?? "")));
-      return { ...(brain ?? {}), catalog: [...own, ...ROWS.map((r) => publicRow(r, cfg))], values: { ...(brain?.values ?? {}), ...Object.fromEntries(ROWS.map((r) => [r.key, valueOf(r, cfg)])) } };
+      return { ...(brain ?? {}), catalog: [...own, ...ROWS.map((r) => ({ ...publicRow(r, cfg), ...(hidden(r) ? { saved: at(cfg, partsOf(r)) } : {}) }))], values: { ...(brain?.values ?? {}), ...Object.fromEntries(ROWS.map((r) => [r.key, valueOf(r, cfg)])) } };
     },
     set: (args) => run(() => {
       const [key, raw, flag, ...more] = (Array.isArray(args) ? args : []).map(String), row = ROWS.find((r) => `rule.${r.key}` === key);
@@ -150,7 +152,7 @@ export function makePanelSettings({ cfg, file = null, onChange = () => {}, log =
     }),
     defaults: () => run(() => {
       sync();
-      const saved = ROWS.filter((r) => at(cfg, partsOf(r)) !== undefined), changed = saved.filter((r) => String(valueOf(r, cfg)) !== String(r.default));
+      const saved = ROWS.filter((r) => at(cfg, partsOf(r)) !== undefined), changed = saved.filter((r) => hidden(r) || (!needsOf(r, cfg) || valueOf(r, cfg) === true) && String(valueOf(r, cfg)) !== String(r.default));
       if (!saved.length) return "";
       apply((o) => { for (const r of saved) drop(o, partsOf(r)); }, { copy: true });
       log(`settings: ${saved.length} panel setting(s) back to default`);

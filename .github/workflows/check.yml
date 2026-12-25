@@ -133,7 +133,7 @@ jobs:
       - name: Guided setup and schedule checks
         run: node server/setup.selftest.mjs
       - name: Switches in Settings that live in config files (saved, refused, needs a local value, demo)
-        run: node server/panel-settings.selftest.mjs
+        run: node server/panel-settings.selftest.mjs && node server/switches.selftest.mjs
       - name: Combined brain selftest
         run: node brains/selftest.mjs
       - name: Builder log parser selftest

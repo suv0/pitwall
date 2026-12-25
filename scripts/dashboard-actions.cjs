@@ -391,6 +391,8 @@ async function check(browser, width) {
   assert.equal(await off.isDisabled(), true); assert.match(await off.locator("xpath=ancestor::div[contains(@class,'tg')][1]").innerText(), /Needs a command \(dockerEngine\.doctor\.command\) in config\.json first/);
   await off.click({ force: true }); await off.evaluate((b) => b.click()); await idle();
   assert.equal(posts.length, at, "a disabled switch sends nothing");
+  await page.evaluate(() => { S.rules.catalog.find((r) => r.key === "panel.dockerEngine.doctor.on").saved = true; void resetAll(); });
+  await dialog.waitFor(); assert.match(await dialog.innerText(), /Ask an agent when restarts fail: On in the file → Off/); await page.click("#cfmNo"); await idle();
   await page.waitForTimeout(100);
   assert.equal(await dialog.isVisible(), false);
   // Team focus (2.27.0): Focus sends the person and the chosen timer; Add to focus keeps the timer; End focus sends none.

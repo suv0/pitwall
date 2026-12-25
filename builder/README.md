@@ -121,7 +121,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `rulesFile` | Your own rules. Its text is appended to every prompt. |
 | `lessonsDir` | Where lessons are kept. Default `dataDir/lessons`. |
 
-**In Settings.** These can also be changed on the panel's Settings page. The panel saves them in `<dataDir>/settings.json`, which wins over this file from the next tick; this file is never changed.
+**In Settings.** These can also be changed on the panel's Settings page. The panel saves them in `<dataDir>/settings.json`, which wins over this file from the next tick; this file is never changed. A switch that acts by itself (merging, an AI or a job deciding a merge, unstick jobs, your own PRs, PR setup, self-heal, the board, the merge lane, CI by a command) counts only for the repository it was turned on for: when `repo` changes, it goes back to what this file says until you turn it on again.
 
 | Setting | Needs in this file first |
 | --- | --- |

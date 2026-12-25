@@ -31,7 +31,7 @@ import { writePriority } from "../core/issue-priority-gh.mjs";
 import { limitCard } from "../core/ghlimit.mjs";
 import { jamHoursOf, jammed, mayUnstick, pickedOption } from "./jam.mjs";
 import { briefFor, briefsCanRun, decidedFor, decisionsOn, dropSent, enqueue, kickSender, sentView } from "./decisions.mjs";
-import { appendLog, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
+import { appendLog, clearRisky, killTree, loadConfig, loadState, now, paths, pidUp, readJson, tailText, writeJsonAtomic } from "./common.mjs";
 
 const cfg = loadConfig();
 function builderRouting(usage) {
@@ -141,6 +141,8 @@ function setRule(key, raw) {
   try { v = checkValue(r, text); checkNeeds(r, v, cfg); } catch (e) { say(false, e.message); }
   if (k === "builder.docsFirst.repo" && v && v.toLowerCase() === String(cfg.repo).toLowerCase()) say(false, "That is the repository the builder works in. Name the docs repository.");
   const saved = readJson(P.settings, {});
+  clearRisky(saved, cfg.repo);
+  saved.confirmedFor = cfg.repo;
   let o = saved;
   const parts = k.replace(/^builder./, "").split(".");
   parts.slice(0, -1).forEach((p) => { o = o[p] = typeof o[p] === "object" && o[p] ? o[p] : {}; });

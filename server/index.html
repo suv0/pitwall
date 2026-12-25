@@ -2782,7 +2782,7 @@ function rulesPage() {
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules,#setChanged")) return; // never redraw under a typing cursor
   const groups = [...new Set(cat.map((r) => r.group ?? r.section))];
   const changed = cat.filter((r) => ruleVis(r) && ruleChanged(r)), q = setFind.trim().toLowerCase();
-  V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length ? "" : "disabled"}>Reset all to defaults</button>` : "";
+  V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length || cat.some((r) => r.saved !== undefined) ? "" : "disabled"}>Reset all to defaults</button>` : "";
   // What you changed comes first, with its controls; while you search, only what matches shows, groups opened.
   $("setChanged").hidden = !!q;
   tabNone("settings", "changed", !changed.length);
@@ -2802,10 +2802,10 @@ function rulesPage() {
   }).join("");
 }
 async function resetAll() {
-  const cat = (S.rules?.catalog ?? []).filter((r) => r.key), changed = cat.filter(ruleChanged);
+  const cat = (S.rules?.catalog ?? []).filter((r) => r.key), changed = cat.filter((r) => ruleChanged(r) || r.saved !== undefined);
   if (!changed.length) return toast("Every setting is already at its default.");
   const ok = await ask({ title: `Put ${changed.length} setting${changed.length === 1 ? "" : "s"} back to default?`, body: "These change. A copy of your current settings is kept first, so nothing is lost.", yes: "Reset all", danger: true,
-    list: changed.map((r) => `<li><b style="font-size:inherit">${esc(r.label)}</b>: ${esc(ruleShow(r, ruleVal(r)))} → ${esc(ruleShow(r, r.default))}</li>`).join("") });
+    list: changed.map((r) => `<li><b style="font-size:inherit">${esc(r.label)}</b>: ${r.saved !== undefined ? `${esc(ruleShow(r, r.saved))} in the file` : esc(ruleShow(r, ruleVal(r)))} → ${esc(ruleShow(r, r.default))}</li>`).join("") });
   if (ok) act("defaults", []);
 }
 // Look: dark (the default), light, or the system's choice. Kept in this browser only.

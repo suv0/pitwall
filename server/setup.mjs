@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { desktopStatus } from "../core/desktop-tools.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
+import { forgetRisky, home } from "../builder/common.mjs";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
@@ -270,8 +271,9 @@ export function makeSetup({ DATA, CODE, readConfig, onBrain }) {
     } else if (!t.detected.includes("claude")) return {ok:false,output:"Sign in to Claude Code or select Auto."};
     const next = { ...old, ...v, router:auto, setupRoute, model:auto ? "sonnet" : v.model, dataDir: old.dataDir || join(DATA, "builder") };
     mkdirSync(DATA, { recursive: true });
+    const off = old.repo && String(old.repo).toLowerCase() !== v.repo.toLowerCase() ? forgetRisky(home(next.dataDir, DATA)) : [];
     writeFileSync(BCFG, JSON.stringify(next, null, 2) + "\n");
-    return { ok: true, output: `Saved to ${BCFG}.` };
+    return { ok: true, output: `Saved to ${BCFG}.${off.length ? ` The repository changed, so these are back to the config file's value until you turn them on again in Settings: ${off.join("; ")}.` : ""}` };
   }
   async function clone(b) {
     const { errors, v } = checkForm({ ...b, model: "sonnet", branchPrefix: "x", trustedAuthors: "" });
