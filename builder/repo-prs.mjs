@@ -12,7 +12,34 @@ const STOP=/blocked|on hold|do not (?:build|merge)|needs decision|wontfix/i;
 const at=x=>Date.parse(x?.at)||0;
 // Words that lift a hold note, when the person who wrote the hold says them later (or approves later).
 const LIFT=/\b(go ahead|un-?hold|hold (?:is )?(?:lifted|over)|no longer hold|(?:ok|okay|good|fine|free) to merge|can merge( it| this)?( now)?)\b/i;
-export const POLICY={merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3,checkTries:2,checkIgnore:[]};
+// An approval's notes (policy.holdPushes): small ones never push the branch, because the push would lose the approval.
+// SERIOUS always counts. A finding the reviewer tagged [minor] or [nit] is excused, its own lines only; all other text
+// counts when it asks for a change or a wait, or names something wrong. A review with no tag at all is also read for
+// risk words.
+const SERIOUS=/\[(?:major|blocker|critical|must)[^\]\n]*\]|\b[1-9]\d* things? to fix\b|\bmust[- ]fix\b|\b(?:do not|don'?t) merge\b|\bunsafe\b|\brisky\b|\bdata loss\b/i;
+const TAG=/^\s{0,3}(?:\d+[.)]|[-*])\s+\**\[(?:minor|nit)\]/i;
+const ASK=/\b(?:please (?:fix|change|update|remove|add|correct|rename|revert)|should (?:say|be|read|not)|(?:is|are) (?:wrong|incorrect|broken)|contradicts|wait for|merge after|before (?:this|it|we|you) merges?|still open)\b/i;
+const WRONG=/\b(?:wrong|incorrect|broken|breaks|(?<!report a )bug|risk|contradicts|fix before)\b/i;
+const DENIED=/\b(?:no|not|nothing|never|without|low)\b[^.;\n]{0,20}\b(?:wrong|incorrect|broken|breaks|bug|risk)\b|\bno (?:major|blocking|serious) issues?\b/gi;
+// The text outside the tagged findings: a finding runs from its tagged line over the indented and blank lines after it.
+function untagged(text){
+  let inside=false;
+  return text.split("\n").filter(l=>{if(TAG.test(l)){inside=true;return false}if(inside&&(!l.trim()||/^\s/.test(l)))return false;inside=false;return true}).join("\n");
+}
+export const asksSomething=body=>{const t=String(body??"");return SERIOUS.test(t)||ASK.test(untagged(ownWords(t)))};
+export function smallNote(body){
+  const t=String(body??"");if(asksSomething(t))return false;
+  const rest=untagged(ownWords(t)).replace(DENIED," ");
+  return !WRONG.test(rest)&&(TAG.test(t)||/\bno (?:major|blocking|serious) issues?\b/i.test(t)||!RISKY.test(rest));
+}
+const ROUND=10*60000;
+export const itemKey=x=>x.url??(x.by+"@"+x.at);
+// Which of these words does an approval on this commit already answer, or carry as a small note? Only the approver's own:
+// the approval itself and what they wrote in the same round (small only), and everything older than that round.
+export function coveredBy(words,approvalsNow){
+  return words.filter(x=>approvalsNow.some(a=>a.by===x.by&&(at(x)<at(a)-ROUND||at(x)<=at(a)+60000&&x.state!=="CHANGES_REQUESTED"&&smallNote(x.body))));
+}
+export const POLICY={youMerge:[],ownAutoMerge:false,precheck:false,merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3,checkTries:2,checkIgnore:[]};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
 // after: the newest word a finished job already dealt with; a thank-you must not start the same job again.
@@ -21,7 +48,7 @@ export function newWords(pr,o,after=0){
   const said=[...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)];
   const last=Math.max(after,...said.filter(mine).map(at));
   return said.filter(x=>!mine(x)&&!bot(x)&&at(x)>last&&x.state!=="DISMISSED"&&
-    (x.state==="CHANGES_REQUESTED"||String(x.body??"").trim()&&(x.state!=="APPROVED"||NOTES.test(x.body))));
+    (x.state==="CHANGES_REQUESTED"||String(x.body??"").trim()&&(x.state!=="APPROVED"||NOTES.test(x.body)||asksSomething(x.body))));
 }
 export function standing(pr,me){
   const by=new Map();
@@ -43,7 +70,7 @@ export function decide(pr,s={},options={}){
   if(label)return wait("Label "+label+": waits until it is taken off","you");
   if(pr.partial)return wait("Too long to read in full: look at it yourself","you");
   if(!["MERGEABLE","CONFLICTING"].includes(pr.mergeable))return wait("GitHub is still working out whether it merges");
-  const conflict=pr.mergeable==="CONFLICTING",done=s.handled??0,words=newWords(pr,o,done),newest=Math.max(0,...words.map(at));
+  const conflict=pr.mergeable==="CONFLICTING",done=s.handled??0,kept=new Set(s.kept??[]),words=newWords(pr,o,done).filter(x=>!kept.has(itemKey(x))),newest=Math.max(0,...words.map(at));
   const open=pr.threads.filter(t=>!t.resolved),left=open.filter(t=>t.comments.length&&t.comments.at(-1).by!==o.me&&at(t.comments.at(-1))>done);
   const bad=pr.checks.filter(c=>["FAILURE","ERROR","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE"].includes(c.state));
   const {approvals,asked}=standing(pr,o.me);
@@ -62,11 +89,12 @@ export function decide(pr,s={},options={}){
   const cardsOn=o.cards===true&&(s.cards?.length??0)>0,mine=cardsOn?okayed(s,o.picks):[];
   const applyKey=mine.length?"apply:"+pr.head+":"+mine.map(p=>p.id+"="+p.hash+"@"+(p.okAt??"")).join(","):null,stuck=!!applyKey&&(s.applyTried?.[applyKey]??0)>=1;
   if(mine.length&&!stuck)return {do:"fix",apply:mine.map(p=>p.id),key:applyKey,why:"Writing your pick"+(mine.length>1?"s ("+mine.length+")":"")+" into the PR and answering on GitHub"};
-  // policy.holdPushes: enough approvals stand and only notes are left, so nothing is pushed just for them (a push would
-  // make the approvals stale). A conflict, a red check, a change request or an open thread still gets its job.
-  // Only approvals that count for this head, and only when everything new is an approval with notes.
-  const standingNow=approvals.filter(r=>r.commit===pr.head||!pr.rules?.lastPush&&s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
-  const notesOnly=o.holdPushes===true&&standingNow.length>=Math.max(1,pr.rules?.approvals??1)&&words.every(w=>w.state==="APPROVED"&&!RISKY.test(w.body??""))&&
+  // policy.holdPushes: an approval stands on this head and everything new is that approver's small notes or older words,
+  // so nothing is pushed just for them (a push would make the approval stale). The notes are kept for the owner. A
+  // conflict, a red check, a change request or an open thread still gets its job.
+  const standingNow=approvedNow(pr,s,approvals);
+  const covered=o.holdPushes===true&&standingNow.length?coveredBy(words,standingNow):[];
+  const notesOnly=o.holdPushes===true&&standingNow.length>0&&covered.length===words.length&&
     !pushNeeded({approved:true,conflict,mustBeCurrent:!!(pr.rules?.upToDate&&pr.state==="BEHIND"),redCheck:bad.length>0,changesAsked:asked.length>0||left.length>0});
   if((points.length||hard)&&!notesOnly){
     const onlyRed=!words.length&&!left.length&&!hard,key=[pr.head,newest,left.length,bad.length,hard?1:0].join(":");
@@ -90,13 +118,16 @@ export function decide(pr,s={},options={}){
   }
   // Decisions a job left for the owner: nobody is asked to look again and nothing merges until the owner has spoken.
   // With cards on, each decision clears on its own: a posted pick, or a reply of his that a model judged to answer it.
+  // With holdPushes, an approval that meets the rule answers what was not marked as holding the merge: those cards stay
+  // open in Pitwall for him, but they no longer hide a ready PR.
+  const approved=o.holdPushes===true&&!asked.length&&!open.length&&standingNow.length>=Math.max(1,pr.rules?.approvals??1);
   if(cardsOn){
-    const left=openCards(s);
+    const left=openCards(s).filter(c=>!approved||c.blocking===true||!standingNow.some(a=>at(a)>(Date.parse(c.at)||0)));
     if(left.length){
       const not=left.filter(c=>c.judged&&!c.judged.answered).map(c=>c.judged.why).filter(Boolean);
       return wait((stuck?"Writing your pick did not go through"+(s.note?" ("+s.note+")":"")+": change the answer in Pitwall or answer on GitHub. ":"")+"Your decision"+(left.length>1?"s ("+left.length+")":"")+": "+left.map(c=>c.point).join(" | ")+(not.length?" (your reply on GitHub does not settle it yet: "+not[0]+")":""),"you");
     }
-  }else if(s.decisions?.length&&![...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)].some(x=>x.by===o.me&&at(x)>Date.parse(s.decisionsAt)))
+  }else if(s.decisions?.length&&!(approved&&standingNow.some(a=>at(a)>Date.parse(s.decisionsAt)))&&![...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)].some(x=>x.by===o.me&&at(x)>Date.parse(s.decisionsAt)))
     return wait("Your decision"+(s.decisions.length>1?"s ("+s.decisions.length+")":"")+": "+s.decisions.join(" | "),"you");
   if(asked.length)return wait("Answered; waits for "+names(asked)+" to look again","person",
     {request:asked.map(x=>x.by).filter(x=>!(pr.requested??[]).includes(x))});
@@ -110,20 +141,80 @@ export function decide(pr,s={},options={}){
   }
   const held=pr.comments.find(c=>at(c)>Math.max(...approvals.map(at))&&HOLD.test(c.body??""));
   if(held)return wait(held.by+" asked to hold it","person");
-  if(o.strictHolds){const h=holdNote(pr);if(h)return h}
+  const auto=o.ownAutoMerge===true||o.merge==="auto";
+  if(o.strictHolds||o.ownAutoMerge){const h=holdNote(pr);if(h)return h}
   const green=c=>["SUCCESS","NEUTRAL","SKIPPED"].includes(c.state);
   // The base branch's own rule on GitHub, read live each pass: required checks, up to date, code owners.
   const missing=(pr.rules?.checks??[]).filter(n=>!pr.checks.some(c=>c.name===n&&green(c)));
   if(missing.length)return wait("Required check"+(missing.length>1?"s":"")+" not green yet: "+missing.join(", "),"ci");
   if(pr.rules?.upToDate&&pr.state==="BEHIND")return wait("The base branch's rule asks for it to be up to date with "+o.base+" first","you");
   if(["REVIEW_REQUIRED","CHANGES_REQUESTED"].includes(pr.reviewDecision))return wait("GitHub's review rule is not met yet"+(pr.rules?.codeOwners?" (a code owner must approve)":""),"person");
-  if(o.ownersGate){const g=ownersGate(pr,approvals,o);if(g)return g}
-  const ok=pr.checks.every(green);
-  if(!ok)return wait("Checks still running","ci");
-  if(o.merge!=="auto")return wait(o.readyText??"Ready: "+(o.mergeBy??"a person")+" merges this repository","person",{ready:true});
-  if(!pr.checks.length)return wait("Ready, but this repository ran no check: you merge it","you",{ready:true});
-  if(pr.state!=="CLEAN")return wait("Approved and green, but GitHub still blocks it ("+String(pr.state).toLowerCase()+")","you");
-  return {do:"merge",why:"Approved by "+names(approvals)+", every check green, no open thread"};
+  // The owner gate holds a merge by this lane. Where a person merges, it is a note beside "ready". The owner's own
+  // auto merge (ownAutoMerge) goes by GitHub's rule alone.
+  const gate=o.ownersGate&&!o.ownAutoMerge?ownersGate(pr,approvals,o):null;
+  if(gate&&auto)return gate;
+  if(!pr.checks.every(green))return wait("Checks still running","ci");
+  if(conflict)return wait("Conflicts with "+o.base,"time");
+  const count=new Set([...kept,...covered.map(itemKey)]).size,extra=count?" ("+count+" small note"+(count>1?"s":"")+" kept for you)":"";
+  if(!auto){
+    if(["BLOCKED","DIRTY"].includes(pr.state))return wait("Approved, but GitHub still blocks it ("+String(pr.state).toLowerCase()+")","you");
+    return wait((o.readyText??"Ready: "+(o.mergeBy??"a person")+" merges this repository")+(gate?". Note: "+gate.why:"")+extra,"person",{ready:true});
+  }
+  if(o.ownAutoMerge&&!o.precheck)return wait("Ready, but Pitwall's own check is off for this repository: you merge it"+extra,"you",{ready:true});
+  // A repository with no check at all is merged only when Pitwall's own check runs before it (ownAutoMerge).
+  if(!pr.checks.length&&!(o.ownAutoMerge&&o.precheck))return wait("Ready, but this repository ran no check: you merge it","you",{ready:true});
+  if(!["CLEAN","HAS_HOOKS"].includes(pr.state))return wait("Approved and green, but GitHub still blocks it ("+String(pr.state).toLowerCase()+")","you");
+  if(o.ownAutoMerge){
+    // Every review of this commit, and what its approvers wrote in the same round, is read again: a later reply of
+    // yours or of a job does not make a finding go away.
+    const round=x=>standingNow.filter(a=>a.by===x.by).every(a=>at(x)>=at(a)-ROUND);
+    const open2=[...pr.reviews.filter(r=>r.commit===pr.head&&r.state!=="DISMISSED"),...pr.comments.filter(c=>standingNow.some(a=>a.by===c.by))]
+      .find(x=>x.by!==o.me&&!x.bot&&round(x)&&!smallNote(x.body));
+    if(open2)return wait("Ready, you merge: "+open2.by+"'s note on this commit may ask for a change"+extra,"you",{ready:true});
+    if(pr.author!==o.me)return wait("Not your PR: never merged here","person");
+    const label=(pr.labels??[]).find(l=>/needs review|blocked/i.test(l));
+    if(label)return wait("Label "+label+": waits until it is taken off","you");
+    if((o.youMerge??[]).length){
+      if(!Array.isArray(pr.files)||!pr.files.length)return wait("Ready, you merge: the changed files could not be read in full"+extra,"you",{ready:true});
+      const res=o.youMerge.map(w=>new RegExp("(?<![a-z])"+String(w).replace(/[^\w-]/g,"").replace(/s$/i,"")+"s?(?![a-z])","i"));
+      const hit=pr.files.find(f=>res.some(r=>r.test(f)));
+      if(hit)return wait("Ready, you merge: it changes "+hit+extra,"you",{ready:true});
+    }
+  }
+  return {do:"merge",why:"Approved by "+names(approvals)+", "+(pr.checks.length?"every check green":"Pitwall's own check passed")+", no open thread"+extra};
+}
+// Approvals that count for this head.
+export function approvedNow(pr,s,approvals){
+  return approvals.filter(r=>r.commit===pr.head||!pr.rules?.lastPush&&s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
+}
+// What an approval on this head answered: the small notes, the open cards every person who raised them has approved
+// since, and the cards left open that no longer hold the PR. Returns the lines for the owner's follow-up list.
+export function settleOnApproval(pr,s,options={}){
+  const o={...POLICY,now:Date.now(),...options};
+  if(o.holdPushes!==true)return [];
+  const {approvals,asked}=standing(pr,o.me),now=approvedNow(pr,s,approvals);
+  if(asked.length||pr.threads.some(t=>!t.resolved)||now.length<Math.max(1,pr.rules?.approvals??1))return [];
+  // An approval that itself asks for something answers nothing, and a pick you okayed is still written.
+  if(now.some(a=>asksSomething(a.body)))return [];
+  const picked=new Set(okayed(s,o.picks).map(p=>p.id));
+  const out=[],kept=new Set(s.kept??[]),words=newWords(pr,o,s.handled??0).filter(x=>!kept.has(itemKey(x)));
+  const covered=coveredBy(words,now);
+  if(words.length===covered.length&&pr.mergeable==="MERGEABLE")for(const x of covered){
+    kept.add(itemKey(x));
+    if(String(x.body??"").trim())out.push({key:itemKey(x),by:x.by,text:clip(x.body,300),url:x.url??null});
+  }
+  if(kept.size)s.kept=[...kept].slice(-200);
+  let closed=false;
+  for(const c of openCards(s)){
+    if(picked.has(c.id))continue;
+    const t=Date.parse(c.at)||0,by=(c.raisedBy??[]).filter(x=>x!==o.me);
+    const all=c.blocking!==true&&by.length>0&&by.every(x=>now.some(a=>a.by===x&&at(a)>t));
+    if(all){c.auto=true;c.status="answered";c.answer="Approved on this commit by "+by.join(", ");c.judged={at:new Date(o.now).toISOString(),answered:true,why:"Everyone who raised it approved the PR afterwards"};closed=true}
+    else if(c.blocking===true||!now.some(a=>at(a)>t))continue;
+    out.push({key:"card:"+c.id,by:by.join(", ")||"a fix job",text:clip(c.point,300)+(all?" (closed by their approval)":" (still open, does not hold the PR)"),url:c.link??null});
+  }
+  if(closed)sync(s);
+  return out;
 }
 
 // A hold note anywhere: a comment, a review, a thread, or pr.holdNotes (the PR body and linked issues, read by the
@@ -176,7 +267,7 @@ export function samePatch(before,after,skip=[]){
 // One pass over every followed repository. Writes happen only through io, only while io.allowed() stays true, and only
 // with the PR's claim in hand; the PR is read again right before each write.
 export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
-  const report=[],stamp=()=>new Date(now()).toISOString();
+  const report=[],stamp=()=>new Date(now()).toISOString(),mergedIn=new Set();
   state.prs??={};
   for(const row of rows.filter(r=>MODES.includes(r.mode))){
     let prs,policy;
@@ -184,7 +275,8 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
     catch(e){report.push({repo:row.repo,n:null,do:"wait",why:"Could not read GitHub",error:String(e?.message??e).split("\n")[0].slice(0,160)});continue}
     const keys=new Set(prs.map(p=>row.repo+"#"+p.n));
     for(const k of Object.keys(state.prs))if(k.startsWith(row.repo+"#")&&!keys.has(k)&&state.job?.key!==k)delete state.prs[k];
-    for(const pr of prs){
+    // Approved PRs first, so a ready one is not behind a slow update.
+    for(const pr of [...prs].sort((a,b)=>(b.reviewDecision==="APPROVED")-(a.reviewDecision==="APPROVED"))){
       const key=row.repo+"#"+pr.n,s=state.prs[key]??={};
       const say=d=>{Object.assign(s,{n:pr.n,title:pr.title,head:pr.head,do:d.do,why:d.why,on:d.on??"none",ready:!!d.ready,at:stamp()});report.push({repo:row.repo,n:pr.n,...d})};
       if((policy.ignore??[]).map(Number).includes(Number(pr.n))){say(wait("On the hands-off list: Pitwall never touches it","you"));continue}
@@ -205,8 +297,10 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
             if(v){applyVerdicts(s,v,newest,now());delete s.judgeFail}else s.judgeFail={n:(s.judgeFail?.n??0)+1,at:stamp()}}
         }
       }
+      if(!preview){const later=settleOnApproval(pr,s,{...policy,now:now()});if(later.length){try{io.followUp?.(key,pr,later)}catch{}}}
       let d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
       // The repository's own check before a merge (policy.precheck): run once per PR head and base tip, by the controller.
+      if(policy.precheck&&!io.precheck&&d.do==="merge")d=wait("Pitwall's own check before the merge cannot run here","you");
       if(policy.precheck&&io.precheck&&(d.do==="merge"||d.ready)){
         const at2=pr.head+":"+(pr.baseOid??"");
         // A check that could not run (r.retry: a busy clone, a timeout) is not kept, so it runs again next pass.
@@ -239,6 +333,8 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
         if(!preview&&d.do==="ask"&&s.told!==d.key){s.told=d.key;io.tell(key,pr,d.why)}
         say(d);continue;
       }
+      // One merge per repository per pass: the next one is read again on the new base.
+      if(d.do==="merge"&&mergedIn.has(row.repo)){say(wait("Next in line: read again after the merge before it","time",{again:true}));continue}
       if(d.do==="update"&&state.job?.repo===row.repo){say(wait("Next: "+d.why+", after the fix job that runs in this repository","job"));continue}
       if(d.do==="fix"&&state.job){say(wait("Next: "+d.why,"job"));continue}
       if(!io.allowed()){say(wait("The builder is paused","you"));continue}
@@ -256,7 +352,13 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
           }else if(r.hard){s.hard=pr.head;s.hardWhy=r.hard;say(wait("Conflict needs reading: "+r.hard,"job"))}
           else say(wait("Update did not go through: "+(r.error??"unknown"),"time"));
         }else if(d.do==="merge"){
-          const r=await io.merge(row,live);
+          // Run again, never from the cache: the base may have moved since the cached answer.
+          if(policy.precheck){const pre=await io.precheck(row,live,policy);if(!pre?.ok){delete s.pre;say(wait("Pitwall's own check before the merge: "+(pre?.why??"did not pass"),"you"));continue}}
+          // The check takes minutes: the PR, the base, the setting and the pause are read again before the merge.
+          const policy2={...await io.policy(row),me:io.me},last=await io.read(row,pr.n,policy2);
+          if(!io.allowed()||!last||last.head!==live.head||last.baseOid!==live.baseOid||decide(last,s,{...policy2,now:now(),picks:io.picks?.(key)}).do!=="merge"){say(wait("Changed while it was checked: looked at again next time","time",{again:true}));continue}
+          const r=await io.merge(row,last);
+          if(r.merged)mergedIn.add(row.repo);
           say(wait(r.merged?"Merged "+r.merged:"GitHub refused the merge: "+r.error,r.merged?"none":"you"));
         }else{
           const job=await io.fix(row,live,{...d,hardWhy:d.conflict&&s.hard===pr.head?s.hardWhy:null},policy);
@@ -270,7 +372,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
             s.baseTried=pr.head;say(wait("Merge-only job started: "+d.why,"job"));continue;
           }
           if(d.check){s.checkRounds=(s.checkRounds??0)+1;if(s.check)s.check.fixTried=true}
-          keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:d.mergeOnly?0:d.spoken,startedAt:stamp()};s.redRuns=d.onlyRed?(s.redRuns??0)+1:0;
+          keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:d.mergeOnly?0:d.spoken,...(d.mergeOnly?{mergeOnly:true}:{}),...(d.check?{check:true}:{}),startedAt:stamp()};s.redRuns=d.onlyRed?(s.redRuns??0)+1:0;
           s.tried={[d.key]:(s.tried?.[d.key]??0)+1};s.fixes=[...(s.fixes??[]),stamp()].slice(-10);
           say(wait("Fix job started: "+d.why,"job"));
         }
@@ -344,6 +446,11 @@ export function finish(state,result,now=Date.now(),{cards=false,keep=false}={}){
   if(fresh.length)s.cards=mergeCards(s.cards,fresh,{keep:keep||s.keep===true});
   const still=cards?fresh.filter(c=>openCards(s).some(x=>x.id===c.id)).map(c=>c.point):open;
   if(open.length){s.decisions=cards&&s.cards?openCards(s).map(c=>c.point):open;if(!s.decisions.length)delete s.decisions;else s.decisionsAt=new Date(now).toISOString()}
+  // The newest job went through every open point and left none (allSettled): older cards are answered.
+  if(ok&&result.allSettled===true&&!result.alert&&!job.mergeOnly&&!job.check&&Array.isArray(result.decisions)&&!result.decisions.length){
+    for(const c of openCards(s).filter(c=>c.blocking!==true)){c.auto=true;c.status="answered";c.answer="The newest fix job found no point left for you";c.judged={at:new Date(now).toISOString(),answered:true,why:c.answer}}
+    sync(s);
+  }
   delete state.job;
   return {key:job.key,ok,decisions:still,note:s.note,alert:result?.alert?String(result.alert).slice(0,400):null};
 }
@@ -367,13 +474,14 @@ export function cardOf(d,now=Date.now()){
   const by=Array.isArray(d?.raisedBy)?d.raisedBy:typeof d?.raisedBy==="string"?d.raisedBy.split(/[,\s]+/):[];
   return {id:hashText((link??"")+"\n"+point.slice(0,120).toLowerCase()),point,question:clip(d?.question,300)||point,label:clip(d?.label,80)||null,link,
     raisedBy:[...new Set(by.map(x=>String(x).replace(/^@/,"")).filter(x=>/^[A-Za-z\d][\w-]{0,38}$/.test(x)))].slice(0,6),
-    options:two?options:[],pick,why:clip(d?.why,300)||null,evidence,derived:d?.derived===true,status:"open",at:new Date(now).toISOString()};
+    options:two?options:[],pick,why:clip(d?.why,300)||null,evidence,derived:d?.derived===true,...(d?.blocks===true||d?.blocking===true?{blocking:true}:{}),status:"open",at:new Date(now).toISOString()};
 }
 // The same decision again keeps what is known about it (its status, an earlier judgement, richer options).
 export function mergeCards(old=[],fresh=[],{keep=false}={}){
   const by=new Map((old??[]).map(c=>[c.id,c]));
   for(const c of fresh){
-    const was=by.get(c.id);
+    let was=by.get(c.id);
+    if(was?.auto){const {auto,answer,judged,...rest}=was;was={...rest,status:"open",at:c.at}}
     by.set(c.id,!was?c:{...was,...Object.fromEntries(Object.entries(c).filter(([k,v])=>v!=null&&v!==""&&!(Array.isArray(v)&&!v.length)&&!["status","at","derived","pick"].includes(k))),
       ...(c.options.length?{pick:c.pick,derived:c.derived}:{})});
   }
@@ -393,7 +501,7 @@ export function mergeNear(cards,same=0.6){
     const i=out.findIndex(o=>o.status===c.status&&nums(o)===nums(c)&&!(o.link&&c.link&&o.link!==c.link)&&alike(o.question??o.point,c.question??c.point)>=same);
     if(i<0){out.push(c);continue}
     const o=out[i];
-    out[i]={...o,raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
+    out[i]={...o,...(c.blocking?{blocking:true}:{}),raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
       ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived}:{}),
       also:[...new Set([...(o.also??[]),c.point,...(c.also??[])])]};
     // The other wording stays in what you read, so a question that only looked the same is not lost.
@@ -477,3 +585,9 @@ export function markPosted(s,id,{url=null,commit=null,at=new Date().toISOString(
   const c=(s.cards??[]).find(x=>x.id===id);if(!c)return false;
   c.status="posted";c.posted={at,url,commit};sync(s);return true;
 }
+
+// A cheap look between passes: has anything that can make a PR ready changed? nodes: one row per open PR of yours.
+export function probeKeys(nodes){
+  return Object.fromEntries(nodes.map(n=>[n.key,[n.head,n.reviewDecision??"",n.state??"",n.draft?1:0,[...(n.labels??[])].sort().join(","),n.lastReview??""].join("|")]));
+}
+export const probeChanged=(before,after)=>Object.keys(after).filter(k=>before?.[k]!==after[k]).concat(Object.keys(before??{}).filter(k=>!(k in after)));
