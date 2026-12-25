@@ -15,7 +15,7 @@ export function every({ ms, first, name, on, pass, log = () => {} }) {
 export function makeSwitches({ cfg, file = null, demo = false, dataDir, log = () => {}, keepAlive, notion, notionSync, readNotion, readSync, runCleanup, runPorts, runEngine, stopProc, prioritise = () => {}, notionChanged = () => {}, minute = 60_000, syncMs = 10_000 }) {
   const started = {}, onNow = {
     cleanup: (c) => cleanupSettings(c).on, dockerPorts: (c) => portsSettings(c).on, dockerEngine: (c) => engineSettings(c).on,
-    notion: (c) => c.notion?.on === true, notionSync: (c) => c.notion?.sync?.on === true,
+    notion: (c) => c.notion?.on === true, notionSync: (c) => c.notion?.sync?.on === true || c.notion?.sync?.mergeUpdates?.on === true,
   };
   const panel = makePanelSettings({ cfg, file, log, onChange: (section, before) => {
     if (section === "priority") prioritise();

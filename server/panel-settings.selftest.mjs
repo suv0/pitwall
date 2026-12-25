@@ -22,7 +22,7 @@ let n = 0;
 const TOKEN = join(root, "token.txt"); writeFileSync(TOKEN, "made-up");
 const ID = "a".repeat(32), view = (v) => ({ view: `view://${v}` });
 const FULL = () => ({ brain: ["node", "x.mjs"], somethingNew: { kept: [1, 2] }, keepAlive: { heartbeat: "beat.json", start: ["node", "watch.mjs"] }, dockerEngine: { doctor: { command: ["agent"] } }, cleanup: { protect: ["my-words"] },
-  notion: { owner: { notionUser: `user://${ID}`, github: "alice" }, repos: ["example/project"], requests: view("a"), plan: view("b"), releases: view("c"), sync: { dataSource: `collection://${ID}`, tokenFile: TOKEN } } });
+  notion: { owner: { notionUser: `user://${ID}`, github: "alice" }, repos: ["example/project"], requests: view("a"), plan: view("b"), releases: view("c"), sync: { dataSource: `collection://${ID}`, tokenFile: TOKEN, mergeUpdates: { since: "2026-12-19T00:00:00Z" } } } });
 function setup(config, opts = {}) {
   const file = join(root, `config-${++n}.json`);
   if (config !== null) writeFileSync(file, typeof config === "string" ? config : JSON.stringify(config));

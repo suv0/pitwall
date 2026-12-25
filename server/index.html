@@ -1083,18 +1083,18 @@ function nstepView() {
   const head = (o) => `<div class="nt">${lk(o.url, esc(o.title))}${o.ref ? ` <span class="isarea">${esc(o.ref)}</span>` : ""}</div>`, li = (a) => `<ul class="will">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const row = (o, body, btn = "") => `<div class="nrow">${head(o)}${body}${btn ? `<div class="row">${btn}</div>` : ""}</div>`;
   const part = (title, rows, open) => (rows.length ? `<details class="more" data-review-key="sync:${esc(title)}"${open ? " open" : ""}><summary>${esc(title)} (${rows.length})</summary>${rows.join("")}</details>` : "");
-  $("nstepNote").textContent = [N.stopped ? "stopped " + when(Date.parse(N.stopped)) : N.error || (N.at ? "checked " + when(Date.parse(N.at)) : "first check pending"), N.write ? (N.ask ? "every write waits for your yes" : "repeat updates go without asking") : "writing is off", N.unread ? `${N.unread} not read yet` : ""].filter(Boolean).join(" · ");
-  V("nstepBtn").html = N.stopped ? doBtn("notion-sync-start", [], "Start", "Reads Notion and GitHub again") : doBtn("notion-sync-stop", [], "Stop", "Nothing is read or written until you start it");
+  $("nstepNote").textContent = [N.stopped ? "stopped " + when(Date.parse(N.stopped)) : N.error || (N.at ? "checked " + when(Date.parse(N.at)) : "first check pending"), N.merge ? "merge updates only" : "", N.write ? (N.ask ? "every write waits for your yes" : N.merge ? "they go without asking" : "repeat updates go without asking") : "writing is off", N.unread ? `${N.unread} not read yet` : ""].filter(Boolean).join(" · ");
+  V("nstepBtn").html = N.stopped || N.merge?.halted ? doBtn("notion-sync-start", [], N.stopped ? "Start" : "Start again", "Reads Notion and GitHub again") : doBtn("notion-sync-stop", [], "Stop", "Nothing is read or written until you start it");
   const STATE = { written: "Written", part: "Partly written", unsure: "Not clear whether it was written", failed: "Not written", undone: "Undone", writing: "Being written" };
   const some = (title, p, draw, open) => part(p.n > p.list.length ? `${title}, first ${p.list.length} of ${p.n}` : title, p.list.map(draw), open);
   const note = (o) => row(o, `<div class="small dim">${esc(o.why)}</div>`);
   V("nstepRows").html = [
-    some(N.write ? "Waiting for your yes, in Needs you" : "Would write, once writing is on", N.plans, (p) => row(p, li(p.lines) + `<div class="small dim">${esc(p.why)}</div>`), !N.write),
+    some(N.write ? (N.merge && !N.ask ? "To write" : "Waiting for your yes, in Needs you") : "Would write, once writing is on", N.plans, (p) => row(p, li(p.lines) + `<div class="small dim">${esc(p.why)}</div>`), !N.write),
     some("Different, left as a person set it", N.diffs, (d) => row(d, li(d.items.map((i) => `${i.field}: Notion has ${i.has}, GitHub says ${i.says}. ${i.why}`)), d.byHand ? "" : doBtn("notion-sync-take", [d.id], "Use GitHub's value", N.write ? "Makes a card with the old and new value; nothing is written before your yes" : "Moves it to the planned list; writing is off")), true),
     some("Conflicts: Notion names somebody else", N.conflicts, note, true),
     some("Not certain, so not written", N.unsure, note, false),
     part("Last writes", N.log.map((e) => row(e, li(e.lines) + `<div class="small dim">${esc(STATE[e.state] ?? e.state)} ${esc(when(Date.parse(e.at)))}${e.note ? ". " + esc(e.note) : ""}</div>`, e.undo ? doBtn("notion-sync-undo", [String(e.n)], "Undo", "Puts the old values back where Notion still has these", "Put the old values back in Notion?") : "")), false),
-  ].join("") || `<div class="isempty">${N.at ? "Notion and GitHub agree on every request of yours." : "Nothing read yet."}</div>`;
+  ].join("") || `<div class="isempty">${N.at ? N.merge ? `Nothing to update for your pull requests merged since ${when(Date.parse(N.merge.since))}.` : "Notion and GitHub agree on every request of yours." : "Nothing read yet."}</div>`;
 }
 // "PR 3013 1281" from a target like "owner/repo#3013@<commit>" or "repo#3013": the same words, for toasts and titles.
 const targetText = (t, kind = "pr") => { const m = /^(?:([\w.-]+\/)?([\w.-]+))?#(\d+)/.exec(String(t ?? "")); return m ? refText(kind, m[3], m[2]) : refText(kind, String(t ?? "").replace(/\D/g, "")); };

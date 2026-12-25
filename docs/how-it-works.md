@@ -294,7 +294,7 @@ A request with several issues is Done only when every one is, and while it names
 
 **Writing.** With `write` off, the card only lists what it would write. With it on, each request is a Needs you card (ten at a time) with every old and new value. **Confirm** reads Notion and GitHub again and writes only when that gives exactly the same changes. Writes go one at a time, and a request is never created twice, also when Notion's answer was lost. **Last writes** has an **Undo** for each: old values go back where Notion still has Pitwall's, and a request Pitwall created goes to Notion's trash if nobody has changed it (comments are not looked at; the trash keeps them). **Stop** on the card stops all reading and writing at once, also after a restart. Nothing in the builder or the reviewer waits for any of this.
 
-**Setting it up.** Somebody allowed to make connections in your Notion workspace makes an internal connection with the read, update and insert content capabilities, shares the requests database with it, and saves its token in a file outside this repository. Then, in `config.json` under `notion.sync` (only `on` and `everyMin` can also be set from the panel, and `on` not while `write` is on with `ask` off):
+**Setting it up.** Somebody allowed to make connections in your Notion workspace makes an internal connection with the read, update and insert content capabilities, shares the requests database with it, and saves its token in a file outside this repository. Then, in `config.json` under `notion.sync` (only `on`, `everyMin` and `mergeUpdates.on` can also be set from the panel, and `on` not while `write` is on with `ask` off):
 
 - `on` (false), `write` (false), `ask` (true). With `ask` off, repeat updates of a request Pitwall already set the status on go without a card; new requests, your name, and anything after an undo still ask.
 - `tokenFile` (or the environment variable named in `tokenEnv`, `PITWALL_NOTION_TOKEN`), `dataSource` (the requests table, `collection://…`), `owner` (default: `notion.owner`), `repos` (your code repositories), `docRepos` (document repositories), `issuesSince` (a day like 2026-12-15).
@@ -302,6 +302,29 @@ A request with several issues is Done only when every one is, and while it names
 - `fields` (`status`, `assignee`, `topic`, `ref`, `type`, `issues`, `prs`): your table's names. `status` and `assignee` must be properties that can be written. A formula or rollup cannot: if your table shows a status worked out from another table, name the plain status property here, and know that the shown one does not move.
 - `values` (`start`, `planned`, `progress`, `review`, `done`, `bugType`, `newType`, `bugLabels`, `featureLabels`), `sources` (the heading), `leaveAlone` (pages never to touch), `holdTitles` (words: an issue with one in its title never gets a new request), `trunk` (the branches that count as merged; default: the default branch).
 - `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over several passes), `lookbackDays` (120), `maxCalls` (300 GitHub requests a pass) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.
+- `mergeUpdates`: the next part.
+
+### Merge updates only
+
+Optional, off by default, with its own switch (Settings, Notion, or `notion.sync.mergeUpdates.on`). It does not need `notion.sync.on`; while it is on, it replaces the comparison above. It starts from your merged pull requests and does two things: adds the missing issue and PR links, and moves the status forward.
+
+**Which request.** Only the **GitHub issues** and **PRs** properties count: no page text, request number or topic is looked at. Your merged PR and each issue of yours it closes (or names in its title) is judged by itself. In exactly one request: that request is updated, so one PR can update several. In none or in several: it is listed under **Not certain** and nothing is written. An issue that no request names is added to the request that already names its PR. Pull requests and issues that are not yours are skipped, and a request that names somebody else is listed.
+
+**The status:**
+
+- **In progress**: an issue the request names is open, or a PR of the work is open or merged only into another PR's branch. Somebody else's part counts too.
+- **In review**: everything is merged, and something is not live yet.
+- **Done**: every merged PR of the request is live, which means its commit is in the branch named in `live` for its repository. A repository with no rule there never gives Done, so a request with a PR in one stays In review and is listed. For a documents repository where merged is live, name its main branch. A branch that is filled by squash merges does not hold the original commits, so it cannot be used as the live branch.
+
+It never moves a status back, creates a request, sets a name, or changes page text or the Release plan. What you changed by hand after Pitwall wrote it stays.
+
+**Writing.** `notion.sync.write` must be on. With `unattended` on, these two kinds of change go without a card, except on a request where you pressed **Undo**; with it off, each is a card. `ask` has no say here, and `unattended` has none outside this mode. Right before a write the request is read again, and any change since the plan stops that write. After it the request is read once more. If it does not show exactly what was written, the mode stops and one Needs you line says so, until **Start again**. **Last writes** keeps the **Undo**.
+
+**Settings**, all set only in `config.json` except `on`:
+
+- `on` (false), `unattended` (false).
+- `since`: a full time with its zone, like `2026-12-25T18:00:00Z`. Nothing merged before it is ever written, and the mode does not run without it. PRs merged while the switch was off count once it is on again, unless you move this time. PRs merged more than `lookbackDays` ago are no longer followed.
+- `live`: `{ "owner/repo": { "branch": "production" } }`.
 
 ## Updates
 
