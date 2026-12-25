@@ -30,10 +30,10 @@ The ten that matter most:
 
 1. **Needs you first.** Only things a person can act on, each saying who is on it (fixing itself, waiting on someone, needs you) with a button for the next step. A question can be answered by picking one of its options (*main*).
 2. **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip one review from its row, put a review or a build first, or send a note to a running job. A stop always asks first.
-3. **GitHub issues to pull requests.** The starter builder takes issues assigned to you that carry your label, builds each on a branch, reviews its own diff before it pushes, opens the PR, then answers review comments and failing checks. *Off until you press Enable after a preview.*
+3. **GitHub issues to pull requests.** The starter builder takes issues assigned to you that carry your label and were opened by you or your `trustedAuthors`, builds each on a branch, reviews its own diff before it pushes, opens the PR, then answers review comments and failing checks. *Off until you press Enable after a preview.*
 4. **AI code review for pull requests.** The starter reviewer sorts each PR into a lane, picks a model for it, reviews only what changed since its last review and takes a lighter pass on huge PRs. *A dry run until you set `"post": true`.*
 5. **Claude Code and Codex together.** Builder, Reviewer, Quick and Live work can each use Auto or a provider and model you fixed. Auto weighs tools, model tier, room left and pace across your Claude accounts, Codex and other command-line agents you define. *The router is off by default in the starter builder (`router`).*
-6. **Usage limits in one place.** Each account's 5-hour and weekly use, reset times and your own caps, with Auto, Prefer, Avoid and Off per account, for the accounts your brain reports.
+6. **Usage limits in one place.** Each account's 5-hour and weekly use and reset times, for the accounts your brain reports. With the starters you choose who does each kind of work in Settings; a brain of your own can also offer caps and Auto, Prefer, Avoid and Off per account.
 7. **Set up with two questions.** Which repository, and watch only or build my issues. A preview shows what would be built before anything builds, posts or spends.
 8. **Local and locked down.** The server listens on `127.0.0.1` only, checks `Host` and `Origin`, accepts only listed commands with checked arguments and starts programs without a shell. See the [security model](#security-model).
 9. **From your phone.** The same panel over Tailscale, for your own devices only, and it can be added to the home screen. *Off by default (`phone`).*
@@ -150,7 +150,7 @@ node server/server.mjs
 Open **http://127.0.0.1:47800**. Pitwall checks this PC (Node, Git, GitHub sign-in, Claude Code and Codex) and asks two things:
 
 1. **Which repository?** It offers the repositories you pushed to recently, or the one of the folder you started it from. You can type another as owner/name.
-2. **What should it do?** **Watch only** shows the repository's PRs and issues and changes nothing. **Build my issues** copies the repository into `~/pitwall-work/<name>-builder`, builds issues assigned to you with the label `pitwall`, and opens PRs.
+2. **What should it do?** **Watch only** shows the repository's PRs and CI runs and changes nothing. **Build my issues** copies the repository into `~/pitwall-work/<name>-builder`, builds issues assigned to you with the label `pitwall`, and opens PRs.
 
 Watch only starts at once. Build my issues first shows a preview of what it would build; nothing builds, posts or spends until you press **Enable builder**. If something is missing, Setup says what and the one command to run. Every other setting (label, teammates, agent, folder) is under **Every setting**.
 
