@@ -20,7 +20,7 @@ export function makeNotion({ cfg: CFG, dataDir, demo = null, run = spawnRun, gh 
   const file = join(dataDir, FILE), tz = CFG?.ui?.tzOffsetHours ?? 0;
   let store = read(file, {}), busy = false;
   const save = () => { if (demo) return; try { writeFileSync(file + ".tmp", JSON.stringify(store)); renameSync(file + ".tmp", file); } catch (e) { log(`notion: save failed: ${e.message}`); } };
-  const reload = () => { cfg = settings(CFG); me = ownerId(cfg); }; // Settings or a hand edit changed config.json
+  const reload = () => { cfg = settings(CFG); me = ownerId(cfg); };
   const today = () => dayIn(tz, now());
   const dues = () => Object.fromEntries((getState()?.issuePriority?.items ?? []).filter((i) => i?.due).map((i) => [`${String(i.repo ?? getState()?.issuePriority?.repo ?? "").toLowerCase()}#${+i.n}`, i.due]));
 

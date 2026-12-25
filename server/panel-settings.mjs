@@ -81,8 +81,6 @@ function valueOf(row, cfg) {
   return v === undefined || v === null || !Number.isFinite(n) ? row.default : Math.min(row.max, Math.max(row.min, n));
 }
 
-// The file is read again before every change and refused when it is not plain JSON, so a change never drops what it
-// cannot read. Written beside it first, then renamed over it.
 export function editFile(file, edit, { copy = false } = {}) {
   let real = file, raw = null, mode = 0o600;
   try { real = realpathSync(file); raw = readFileSync(real, "utf8"); mode = statSync(real).mode; } catch (e) { if (e.code !== "ENOENT") throw Error("config.json could not be read, so nothing was changed"); }
@@ -110,8 +108,6 @@ function drop(o, parts) {
 }
 
 export const ownsKey = (key) => /^rule\.panel(\.|$)/.test(String(key ?? ""));
-// cfg is the server's live config: its blocks above are replaced in place, so whatever reads them each time follows.
-// file null keeps everything in memory (the demo). onChange(section) runs after a block changed, from the page or by hand.
 export function makePanelSettings({ cfg, file = null, onChange = () => {}, log = () => {} }) {
   const stamp = () => { try { const s = statSync(file); return `${s.mtimeMs}:${s.size}`; } catch { return ""; } };
   let seen = file ? stamp() : "";

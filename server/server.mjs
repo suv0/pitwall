@@ -118,7 +118,7 @@ if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 // Keep-alive (23 Dec 2026): this server restarts the brain's watch when its heartbeat goes stale; the watch restarts this server.
 const keepAlive = makeKeepAlive(DEMO ? {} : CFG, { log: (m) => console.log(m), isOn: () => cache.data?.background?.on !== false });
 // Switches of this server on the Settings page (server/panel-settings.mjs), kept in config.json and used without a restart.
-const kick = {}; // section -> run its background pass now (filled at the end of this file)
+const kick = {};
 const panelCfg = DEMO ? demo.panelConfig() : CFG;
 const panelSettings = makePanelSettings({ cfg: panelCfg, file: DEMO ? null : join(DATA, "config.json"), log: (m) => console.log(m), onChange: (section) => {
   if (section === "priority" && !DEMO) (raised() ? raiseSelf : normalSelf)();

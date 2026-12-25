@@ -83,7 +83,7 @@ const CATALOG = [
   ...CI_ROWS,
   { key: "builder.merge.enabled", section: "Merging", label: "Merge approved PRs", type: "bool", default: false, needs: (c) => c.mergeNeeds,
     confirm: { values: [true], title: "Merge pull requests without you?", text: "The builder will merge pull requests that are approved, green and without an open thread, by itself." },
-    on: "An approved, green PR with no open thread is merged at the next check.", off: "Approved PRs wait for you to merge them.", help: "GitHub's own branch rules still apply. A documentation repository can only be switched on in the builder's config file." },
+    on: "An approved, green PR with no open thread is merged at the next check.", off: "Approved PRs wait for you to merge them.", help: "GitHub's own branch rules still apply. A repository whose name says it holds docs can only be switched on in the builder's config file." },
   { key: "builder.merge.method", section: "Merging", label: "How PRs are merged", help: "GitHub must allow the method in this repository.", type: "choice", default: "squash", choices: ["squash", "merge", "rebase"], choiceLabels: { squash: "Squash", merge: "Merge commit", rebase: "Rebase" }, showWhen: { key: "builder.merge.enabled", is: ["true"] } },
   { key: "builder.docsFirst.repo", section: "Merging", label: "Docs repository that must merge first", help: "A PR whose text says it waits for a docs PR is not merged until that docs PR is merged there. Only holds merges back; it never merges anything in the docs repository. Empty turns it off.", type: "text", textKind: "repo", placeholder: "owner/name", default: "" },
   { key: "builder.merge.foldStacked", section: "Merging", label: "Fold stacked PRs into their base", help: "Squash a green, clean stacked PR into its open base PR, then ask the base PR's human reviewers to look again. Used only while Merge approved PRs is on.", type: "bool", default: true },
@@ -128,7 +128,7 @@ const CATALOG = [
     on: "Each job runs on the account and model with room, by its size.", off: "Every job runs on the one model from the builder's config file.", help: "Accounts and providers come from core/route.config.json; without that file it uses your one Claude login. Turning it on also shows the usage settings." },
   { key: "builder.caps.quietDeadMinutes", section: "Builder caps", label: "Quiet minutes before a job counts as dead", help: "A running job with no heartbeat for this long is ended and counted as failed.", type: "num", default: 10, min: 3, max: 120, unit: "min" },
 ];
-const ROWS = CATALOG.filter((r) => r.key !== "builder.router" || !cfg.setupRoute); // with setupRoute, Setup owns the router
+const ROWS = CATALOG.filter((r) => r.key !== "builder.router" || !cfg.setupRoute);
 function setRule(key, raw) {
   if (cfg.router && isUsageKey(key)) { try { const v = setUsageSetting(key, raw); appendLog(cfg, `panel: set ${String(key).replace(/^rule\./, "")} ${v}`); say(true, `${USAGE_CATALOG.find((r) => r.key === String(key).replace(/^rule\./, "")).label}: ${v}`); } catch (e) { say(false, e.message); } }
   const k = String(key).replace(/^rule./, "");

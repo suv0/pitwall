@@ -125,7 +125,6 @@ test("a repository is owner/name and nothing else", () => {
   assert.equal(checkValue({ key: "k", type: "text", textKind: "repo" }, "none"), "");
 });
 
-// ---- the starter brains ----
 const run = (script, args, env) => { const r = spawnSync(process.execPath, [join(HERE, "..", script), ...args], { encoding: "utf8", env: { ...process.env, ...env } }); return { code: r.status, out: `${r.stdout}${r.stderr}` }; };
 const B = join(root, "builder.config.json"), R = join(root, "reviewer.config.json"), bData = join(root, "b"), rData = join(root, "r"), env = { BUILDER_CONFIG: B, REVIEWER_CONFIG: R, PITWALL_DATA: join(root, "pw"), PITWALL_ROUTE_CONFIG: "" };
 const bBase = { repo: "example/project", assignee: "alice", dataDir: bData }, bFull = { ...bBase, selfHeal: { command: ["agent"] }, parallel: { mergeLane: { checkout: join(root, "lane") } }, board: { owner: "example", number: 4 }, decisions: { command: ["agent"] } };
@@ -157,10 +156,10 @@ test("builder: a switch that needs a local value is refused and says which key",
     assert.match(cat.find((r) => r.key === `builder.${k}`).needs, words); const r = bSet(k, "true"); assert.equal(r.code, 1, k); assert.match(r.out, words);
   }
 });
-test("builder: a docs repository never gets merging from the page, not even from a saved settings.json", () => {
+test("builder: a repository whose name says docs never gets merging from the page, not even from a saved settings.json", () => {
   for (const repo of ["example/docs", "example/project-docs", "example/Documentation"]) {
     writeFileSync(B, JSON.stringify({ ...bBase, repo })); writeFileSync(join(bData, "settings.json"), JSON.stringify({ merge: { enabled: true } }));
-    assert.equal(bCfg().merge.enabled, false, repo); assert.match(bRules().catalog.find((r) => r.key === "builder.merge.enabled").needs, /documentation repository/); assert.equal(bSet("merge.enabled", "true").code, 1);
+    assert.equal(bCfg().merge.enabled, false, repo); assert.match(bRules().catalog.find((r) => r.key === "builder.merge.enabled").needs, /name says this repository holds docs/); assert.equal(bSet("merge.enabled", "true").code, 1);
   }
   writeFileSync(join(bData, "settings.json"), "{}");
 });
@@ -176,7 +175,6 @@ test("reviewer: its switches save and the next check reads them", () => {
   assert.equal(set("prmap.weekCapUsd", "1.5"), 0); assert.equal(set("prmap.weekCapUsd", ""), 1);
 });
 
-// ---- the server's gate in front of the brain ----
 test("server: a risky switch needs the confirm step, and a row that still needs something is refused", () => {
   const src = readFileSync(join(HERE, "server.mjs"), "utf8"), gate = src.slice(src.indexOf("const SET_KEYS ="), src.indexOf("// ---- logs:"));
   writeFileSync(B, JSON.stringify(bBase)); const rules = bRules();

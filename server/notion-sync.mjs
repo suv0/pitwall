@@ -21,7 +21,7 @@ export function makeQueue() { let last = Promise.resolve(); return (job) => { co
 
 export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?? realGh, fetch = demo?.fetch, sleep, env = process.env, queue = makeQueue(), paused = () => !demo && !!activeLimit(), getState = () => ({}), log = () => {}, now = () => Date.now() }) {
   let s = settings(CFG);
-  const reload = () => { s = settings(CFG); }; // Settings or a hand edit changed config.json
+  const reload = () => { s = settings(CFG); };
   const file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
   let store = { v: VERSION, items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {} } }, busy = false, writes = 0;
   if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v !== VERSION) store.broken = true; else store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence

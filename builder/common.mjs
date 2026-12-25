@@ -87,9 +87,9 @@ export function loadConfig() {
   // The panel may change only these; where priorities are kept stays in the config file.
   for (const k of ["dueSoonDays", "urgentBeforeFixes", "askedFixesFirst"]) if (saved.priority?.[k] !== undefined) c.priority[k] = saved.priority[k];
   c.priority = { ...settingsFrom(c.priority), timeZone: c.priority.timeZone || undefined };
-  // Merging can be switched on in Settings, except in a documentation repository: there only this file can.
+  // Merging can be switched on in Settings, except where the repository's name says it holds docs: there only this file can.
   const bool = (v, d) => (typeof v === "boolean" ? v : d);
-  c.mergeNeeds = c.merge.enabled !== true && /(^|[-_.])(docs?|documentation)([-_.]|$)/i.test(String(c.repo).split("/").pop()) ? "merge.enabled set in the builder's config file: this looks like a documentation repository" : null;
+  c.mergeNeeds = c.merge.enabled !== true && /(^|[-_.])(docs?|documentation)([-_.]|$)/i.test(String(c.repo).split("/").pop()) ? "merge.enabled set in the builder's config file: the name says this repository holds docs" : null;
   c.merge = { ...c.merge, enabled: bool(saved.merge?.enabled, c.merge.enabled === true) && !c.mergeNeeds };
   if (["squash", "merge", "rebase"].includes(saved.merge?.method)) c.merge.method = saved.merge.method;
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
