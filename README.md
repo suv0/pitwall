@@ -1,50 +1,141 @@
-# Pitwall
+# Pitwall: a local control panel for AI coding agents (Claude Code, Codex)
 
 [![Check](https://github.com/suv0/pitwall/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/suv0/pitwall/actions/workflows/check.yml)
 [![Latest release](https://img.shields.io/github/v/release/suv0/pitwall?sort=semver)](https://github.com/suv0/pitwall/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows, macOS, Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-**See what your AI coding agents are doing, why work is waiting and where you need to step in.**
+**See what your background AI coding agents are doing, why work is waiting and where you need to step in.**
 
-Monitor pull requests, prioritize reviews and manage background builds from a local dashboard. The desktop app adds a tray icon and notifications. Available controls depend on the connected automation.
+Pitwall is a local dashboard and tray app for agents that review pull requests and build GitHub issues in the background. It shows what needs you first, what is running, where each pull request stands and how close each AI account is to its usage limit, from your desk or your phone. It comes with a starter issue-to-PR builder and a starter PR reviewer that run on Claude Code or Codex, or you connect your own automation. Plain Node.js, no packages to install, MIT.
 
-**[Download Pitwall](https://github.com/suv0/pitwall/releases/latest)** · [Try the demo with sample data](#quick-start-demo-one-command) · [Connect a repository](#use-it-with-your-own-repo)
+**[Try the demo with sample data](#quick-start-try-the-demo)** · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
 
-1. Install Node.js 20.11 or newer. Choose Windows `.exe`, macOS `.dmg` or Linux `.AppImage` or `.deb`. The installers are [unsigned](app/README.md).
-2. Open Pitwall. Start with **Monitor only** for a read-only view. GitHub access requires your own credentials.
-3. For automated builds, connect your tools and preview the next build in Setup before enabling the schedule. AI usage counts toward your account limits.
-
-The dashboard reads state and sends a limited set of commands to a local controller, called a [brain](#write-your-own-brain). You can bring your own automation. The demo below uses sample data.
-
-<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, stopping one running review, the Builder page, Settings with a switch, a number and Reset all, and the How it works page" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a decision answered by picking, Reviews in Selective mode with a pick, the Builder's Issues and Your PRs tabs, a job log as plain steps, Accounts and limits, Settings, and the How it works page" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
+
+## What is Pitwall
+
+Background coding agents are quiet until something goes wrong. Pitwall is the one place that says what they are doing and what they need from you.
+
+- **The panel** is a page served from your own computer on `127.0.0.1`. It reads state and sends a short list of checked commands. It can't run anything else.
+- **A brain** is the automation behind it: any command that prints its state as JSON and accepts those commands. Use the starters in this repository or [write your own](#write-your-own-brain).
+- **The starters** are a builder that turns your labelled GitHub issues into pull requests and a reviewer that reviews open pull requests. Both do nothing until you turn them on, and both begin with a preview or a dry run.
+
+> **Installer or clone?** This page describes `main`. The newest installer on the Releases page is older: what is marked *main* in the list below is in a clone of this repository today and reaches the installers with the next release.
+
+## Features
+
+The ten that matter most:
+
+1. **Needs you first.** Only things a person can act on, each saying who is on it (fixing itself, waiting on someone, needs you) with a button for the next step. A decision is answered by picking one of its options.
+2. **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip one review from its row, put a review or a build first, or send a note to a running job. A stop always asks first.
+3. **GitHub issues to pull requests.** The starter builder takes issues assigned to you that carry your label, builds each on a branch, reviews its own diff before it pushes, opens the PR, then answers review comments and failing checks. *Off until you press Enable after a preview.*
+4. **AI code review for pull requests.** The starter reviewer sorts each PR into a lane, picks a model for it, reviews only what changed since its last review and takes a lighter pass on huge PRs. *A dry run until you set `"post": true`.*
+5. **Claude Code and Codex together.** Builder, Reviewer, Quick and Live work can each use Auto or a provider and model you fixed. Auto weighs tools, model tier, room left and pace across your Claude accounts, Codex and other command-line agents you define. *The router is off by default in the starter builder (`router`).*
+6. **Usage limits in one place.** Each account's 5-hour and weekly use, reset times and your own caps, with Auto, Prefer, Avoid and Off per account, for the accounts your brain reports.
+7. **Set up with two questions.** Which repository, and watch only or build my issues. A preview shows what would be built before anything builds, posts or spends.
+8. **Local and locked down.** The server listens on `127.0.0.1` only, checks `Host` and `Origin`, accepts only listed commands with checked arguments and starts programs without a shell. See the [security model](#security-model).
+9. **From your phone.** The same panel over Tailscale, for your own devices only, and it can be added to the home screen. *Off by default (`phone`).*
+10. **Demo mode.** One command runs the whole panel on made-up data. It writes no files and calls nothing outside.
+
+### Everything it can do
+
+"On" means it works as soon as the panel runs. "Off" names the key that turns it on. *main* means it is on `main` but not in the newest installer yet.
+
+**The panel**
+
+| It can | Default |
+| --- | --- |
+| Overview, Reviews, Builder, Accounts, Activity, Settings, How it works and Setup pages | On |
+| Tabs inside pages (Reviews: Now, Team, History; Builder: Now, Your PRs, Issues, Analysis, History, Upkeep), with a count on a tab when something there needs you | On, *main* |
+| Auto and Selective modes for Reviews and Builder: in Selective only the PRs or issues you pick are worked on | On (Auto), *main* |
+| Up next lists you can reorder by dragging, by number or with arrows | On |
+| Every PR and issue shows who opened it, and each waiting PR says what happens next | On |
+| Logs and Activity as plain steps: what the job is doing now, each step with its state and time, then what went wrong and what happens next | On, *main* |
+| Settings: the brain's own rules as numbers and On/Off switches, with search, "You changed" and Reset all | On |
+| Who does the work: a provider and model per kind of work, or Auto | On |
+| Dark, Light or Match system, both checked for WCAG AA contrast | On |
+| Says when it is not live: the page dims and shows when it last updated | On |
+| Phone layout: bottom menu, stacked rows, 44-pixel buttons | On |
+| Update from Settings (a fast-forward of your git checkout) | On |
+| Desktop app: window, tray icon with a status dot, notifications, start at login | With the installer |
+
+**The starter builder** ([guide](builder/README.md))
+
+| It can | Default |
+| --- | --- |
+| Build labelled issues assigned to you into PRs, with its own review before pushing | Off until Enable |
+| Fix its PRs after review comments and failing checks, using text only from you and `trustedAuthors` | With the builder |
+| Order by GitHub Priority and target date fields | `priority.source` |
+| Merge its own approved, green PRs; hold a merge and ask when unsure | Off (`merge.enabled`) |
+| Run more than one job at once | Off (`parallel`), *main* |
+| Ask you a decision as a brief with options and a suggested pick | Off (`decisions.on`), *main* |
+| Check a whole PR with a second model before anyone is asked to review | Off (`preCheck.enabled`), *main* |
+| Wait for a docs PR to merge before its code PR | Off (`docsFirst.repo`), *main* |
+| Start CI that didn't run, by a comment, a re-run or a web address | Off (`ci.trigger.method`) |
+| Add assignee, labels and reviewers to your PRs | Off (`prSetup`) |
+| Keep a GitHub Projects board in step | Off (`board.on`), *main* |
+| Continue a failed try from its saved work | With the builder, *main* |
+| Repair its own scripts in a background job | Off (`selfHeal`), *main* |
+
+**The starter reviewer** ([guide](reviewer/README.md))
+
+| It can | Default |
+| --- | --- |
+| Review open PRs on a schedule, by lane, with a model per lane | Dry run (`post: false`) |
+| Review only the commits since its last review | On |
+| Add a Codex second look under one weekly cap | Off |
+
+**Keeping itself and the PC healthy** (set only in `config.json`, see [Config](#config))
+
+| It can | Default |
+| --- | --- |
+| Start a background part that stopped with nobody asking | Off (`keepAlive`), *main* |
+| Notice a stopped Docker engine or a broken Docker port proxy, make jobs wait and recover it | Off (`dockerEngine.on`, `dockerPorts.on`), *main* |
+| Stop leftover processes of finished jobs that slow the PC | Off (`cleanup.on`), *main* |
+| Run the panel above normal priority so a busy PC doesn't make it look dead | On (`priority.raise`), *main* |
+
+**Works with**
+
+| It can | Default |
+| --- | --- |
+| Notion beside GitHub: a chip per issue, and requests kept in step with issues; every write waits for your yes | Off (`notion`, `notion.sync`), *main* |
+| TokenEconomizer: set it up and compare jobs with and without it | Optional |
+| Background desktop checks on Windows x64 | Off, *main* |
+| Any CI: the health chip shows your CI's own name and words | From your brain |
+
+**Building blocks for your own brain** ([`core/`](core/README.md), each with selftests; the starters don't run these by themselves)
+
+| It can | Default |
+| --- | --- |
+| A repository lane that keeps your own PRs moving in other repositories; merging your own PR is off (`ownAutoMerge`) | Library, *main* |
+| Issue analysis for the Builder's Analysis tab | Library, *main* |
+| Pick the cheapest model that recorded results prove good enough for a kind of work | Library, *main* |
+| An improvement engine that measures where job time goes and tries faster ways it can prove equal | Library, *main* |
+| "Another path when one is blocked" and a fresh-source check for checkouts | Library, *main* |
+
+<p align="center"><img src="docs/overview.png" alt="Overview in demo mode: needs-you cards with their buttons, the running reviews and builds, and each account's limits" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
+<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch and its Auto or Selective mode on top, then the Now, Your PRs, Issues, Analysis, History and Upkeep tabs" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
 
 ## How it works
 
-<p align="center"><img src="docs/loop.svg" alt="One round: an issue is built into a draft PR, the builder reviews its own work and opens it, the review watcher posts a verdict, and the PR is merged. A change request sends it back to the builder." width="900"></p>
+<p align="center"><img src="docs/loop.svg" alt="One round with the starters: an issue assigned to you is built on a branch, the builder reviews its own diff, the pull request opens, the reviewer posts a verdict, and the pull request is merged by you, or by the builder when you turned that on. A change request sends it back to the builder." width="900"></p>
 
 The **How it works** page in the panel shows this round with the lit step moving through it, then one card per part with a sample of what it looks like and three short answers: what it does, when it acts, and which switch controls it. A small "?" next to each main heading in the panel jumps to its card. The full text is in [docs/how-it-works.md](docs/how-it-works.md).
 
 <p align="center"><img src="docs/help.png" alt="How it works page in demo mode: the round from issue to merge, who talks to whom, and a card per part with a sample and what, when and which switch" width="640">&nbsp;<img src="docs/phone/help.png" alt="How it works on a phone: the round as a list of steps, each with who does it" width="200"></p>
 
-## What it does
+<p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and the desktop shows a notification when something breaks, and a button press sends a checked command back" width="900"></p>
 
-- **Needs you first.** Only things a person can act on, each with who is on it (fixing itself, waiting on someone, needs you) and one safe button. When every health check is fine they fold into one line.
-- **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip a single review from its row; a stop always asks first.
-- **See who and why.** Every PR and issue shows who opened it, each waiting PR says what happens to it next, and a daily job limit shows when the next job can start.
-- **Choose who does what.** Builder, Reviewer, Quick and Live can use Auto or a configured provider/model. Claude accounts and capable local CLIs such as Codex compete per job; Auto considers tools, model tiers, capacity and pacing. A [seat](core/README.md#seats-providers-without-a-meter) (a provider paid by time, with no usage meter) gets an honest card: no fake percentage, its resting state and a reminder before it ends. Fixed picks wait unless you turn on fallback.
-- **Change how the agents work.** Settings lists the brain's own rules as plain settings (time limits, retries, how many reviews run at once, usage levels, pop-ups), each a number or an On/Off switch that the agents read on their next check.
-- **Dark or light.** A switch under the page list goes Dark, Light or Match system and remembers your choice; every colour pair passes WCAG AA in both.
-- **Up next and Issue sync.** Pick which reviews and builds go first and in what order; a daily sync checks your open issues against the newest docs and proposes changes for your Okay.
-- **Honest when it's not live.** If the server stops answering, the page dims and says when it last updated, instead of showing an old all-clear.
-- **Short pages.** Reviews, Builder and Settings split into a few tabs under each switch; anything that needs you shows as a count on its tab and on the Overview.
-- **Desk and phone.** On a phone the menu moves to the bottom, rows stack and every button is at least 44 pixels. Add it to the home screen and it opens full screen with its own icon.
+## Install on Windows, macOS and Linux
 
-<p align="center"><img src="docs/overview.png" alt="Overview in demo mode: one needs-you card, the running reviews and build, and each account's limits" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
-<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch on top, then the Now, Your PRs, Issues, History and Upkeep tabs, with the running build and saved patches on Now" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
+Two ways, and both need Node.js 20.11 or newer on the computer:
 
-<p align="center"><img src="docs/how-it-works.svg" alt="Animated diagram: the server reads the brain's state, the tray turns amber and Windows shows a notification when something breaks, and a button press sends a whitelisted command back" width="900"></p>
+- **Clone and run** (newest, no install step): the two quick starts below.
+- **Desktop app:** download the installer from the [latest release](https://github.com/suv0/pitwall/releases/latest). It adds a window, a tray icon and notifications. The installers are unsigned; [app/README.md](app/README.md) has the one-time step to open them.
+
+GitHub access uses your own GitHub CLI sign-in. Builds use your own Claude Code or Codex sign-in, and AI usage counts toward your account limits.
 
 ## Quick start (your repository, two questions)
 
@@ -63,9 +154,9 @@ Open **http://127.0.0.1:47800**. Pitwall checks this PC (Node, Git, GitHub sign-
 
 Watch only starts at once. Build my issues first shows a preview of what it would build; nothing builds, posts or spends until you press **Enable builder**. If something is missing, Setup says what and the one command to run. Every other setting (label, teammates, agent, folder) is under **Every setting**.
 
-## Quick start (demo, one command)
+## Quick start: try the demo
 
-No GitHub sign-in, AI account, or `npm install` needed. Use a supported Node.js LTS release (Node 24 recommended). The steps are the same on Windows, macOS and Linux.
+No GitHub sign-in, AI account, or `npm install` needed. Node.js 20.11 or newer is enough. The steps are the same on Windows, macOS and Linux.
 
 If you're starting from this README, first get a copy of the repo. With Git installed, run:
 
@@ -89,7 +180,7 @@ Demo mode serves a made-up but realistic state: needs-you cards, a running revie
 A brain is any command that:
 
 1. prints the state as one JSON object when called with `--json` (every 10 seconds, so cache slow calls), and
-2. carries out `pause`, `resume`, `stop`, `review`, `review-stop`, `review-unskip`, `build`, `hold-merge`, `hold-keep`, `fix`, `note`, `meter` or `set` with checked arguments, printing one line for the toast. For the Builder page's "won't build now" list it can also take `okay`, `tell`, `close`, `hide` and `unhide` (see `builderDetail.skipped`), and `order` for the Up next lists (see `upNext`). The optional Issue sync card (see `issueSync`) uses `sync` and `sync-apply`.
+2. carries out the verbs it wants to support, such as `pause`, `resume`, `stop`, `review`, `review-stop`, `build`, `order`, `note`, `meter` and `set`, with checked arguments, printing one line for the toast. A brain that leaves a verb out simply doesn't send the state that shows its button. The [Verbs table](docs/state-schema.md#verbs) describes them.
 
 Every field is optional. Start with a few cards and chips, then add more. The full contract is in [docs/state-schema.md](docs/state-schema.md).
 
@@ -106,7 +197,7 @@ node examples/minimal-brain.mjs --json
 
 Then point the panel at it in `config.json` (next section) and start `node server/server.mjs`.
 
-## Use it with your own repo
+## Turn GitHub issues into pull requests (starter builder)
 
 The panel only shows state; the work is done by a **brain**. [`builder/`](builder/README.md) is a starter brain you can run on your own repository: a config-driven issue builder that builds issues into PRs and answers review comments and failing checks. It uses `gh` and a coding provider, with a `brain.mjs` that feeds the panel. Setup defaults to Auto. It respects a local [provider catalog](core/README.md), or builds a catalog from signed-in Codex and Claude Code installations. The starter monitor works without an AI agent.
 
@@ -119,11 +210,15 @@ Start the panel with `node server/server.mjs` and open http://127.0.0.1:47800. W
 
 To keep the panel server itself running: on Windows run `scripts/install-task.ps1`, on macOS and Linux run `scripts/install-service.sh` (a launchd agent or a systemd user service; `--remove` takes it away).
 
-**A starter reviewer too.** [`reviewer/`](reviewer/README.md) reviews your open PRs on a schedule with token-saving defaults: it sorts each PR into a lane and picks a model for it, reviews only what changed since the last review, lightens huge PRs, and can add a Codex second look under one weekly cap. It is a dry run until you set `"post": true`. Try it with `node reviewer/tick.mjs --plan`.
+## Automated AI code review for pull requests (starter reviewer)
+
+[`reviewer/`](reviewer/README.md) reviews your open PRs on a schedule with token-saving defaults: it sorts each PR into a lane and picks a model for it, reviews only what changed since the last review, lightens huge PRs, and can add a Codex second look under one weekly cap. It is a dry run until you set `"post": true`. Try it with `node reviewer/tick.mjs --plan`.
 
 Read the builder's [Safety section](builder/README.md) before you turn it on: it runs a coding provider with shell access on issue and review text, so by default it only acts on text from you and the people you list in `trustedAuthors`.
 
-**Provider choices stay local.** Define providers, models, editable tiers, tools, meters and CLI argument lists in the route config. Settings > Who does the work can select only a pair already defined there. Auto chooses suitable providers; a fixed pair waits if unavailable unless fallback is on. Existing Claude account configurations still work, and enabled `otherBuilder` configurations become peer providers. See [core/README.md](core/README.md) for examples and compatibility. Quick and Live are available to brains that route those kinds of work; the starters do not launch interactive sessions.
+## Use Claude Code and Codex together: provider and model routing
+
+Provider choices stay local. Define providers, models, editable tiers, tools, meters and CLI argument lists in the route config. Settings > Who does the work can select only a pair already defined there. Auto chooses suitable providers; a fixed pair waits if unavailable unless fallback is on. Existing Claude account configurations still work, and enabled `otherBuilder` configurations become peer providers. See [core/README.md](core/README.md) for examples and compatibility. Quick and Live are available to brains that route those kinds of work; the starters do not launch interactive sessions.
 
 Setup works only on the PC itself, never over the phone door. To change the repo later or turn the builder off, open Settings, then Open setup. If you'd rather do it by hand, [builder/README.md](builder/README.md) has the same steps as commands.
 
@@ -158,7 +253,7 @@ With phone access on (see Security model), open the panel in Safari on iPhone or
 Every page on a phone (demo mode, made-up data):
 
 <p align="center"><img src="docs/phone/overview.png" alt="Overview on a phone: a needs-you card with its buttons and the running reviews" width="180">&nbsp;<img src="docs/phone/reviews.png" alt="Reviews on a phone: the review switch, then the Now, Team and History tabs" width="180">&nbsp;<img src="docs/phone/builder.png" alt="Builder on a phone: the builder switch, then tabs that scroll sideways, starting with Now" width="180"></p>
-<p align="center"><img src="docs/phone/accounts.png" alt="Limits on a phone: each account's 5-hour and weekly use with Auto, Prefer, Avoid and Off" width="180">&nbsp;<img src="docs/phone/activity.png" alt="Activity on a phone: what the agents did, newest first" width="180">&nbsp;<img src="docs/phone/settings.png" alt="Settings on a phone: the search box, then the You changed tab with its count" width="180"></p>
+<p align="center"><img src="docs/phone/accounts.png" alt="Accounts on a phone: each account's 5-hour and weekly use" width="180">&nbsp;<img src="docs/phone/activity.png" alt="Activity on a phone: what the agents did, newest first" width="180">&nbsp;<img src="docs/phone/settings.png" alt="Settings on a phone: the search box, then the You changed tab with its count" width="180"></p>
 
 ### Phone over HTTPS (optional)
 
@@ -170,7 +265,7 @@ On Windows x64, open **Setup** and find **Background desktop checks** (under **E
 
 ## Desktop app (Windows, macOS, Linux)
 
-Download the installer for your system from the [latest release](https://github.com/suv0/pitwall/releases/latest). They are built by GitHub Actions on every `v*` tag: Windows `.exe`/`.msi`, macOS `.dmg` (Apple silicon and Intel), Linux `.AppImage` and `.deb`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
+Download the installer for your system from the [latest release](https://github.com/suv0/pitwall/releases/latest). They are built by GitHub Actions on every `v*` tag: Windows `.exe`/`.msi`, one macOS `.dmg` for Apple silicon and Intel, Linux `.AppImage`, `.deb` and `.rpm`. They are unsigned; [app/README.md](app/README.md) has the one-time step to open them on Windows and macOS. The app needs Node 20.11+ on the machine and starts the bundled panel server if none is running.
 
 ### Build it yourself
 
@@ -188,11 +283,11 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 
 - **Local only.** The server listens on 127.0.0.1. It refuses any request whose `Host` isn't exactly `127.0.0.1:<port>`, which blocks DNS-rebinding pages. It refuses a POST whose `Origin` doesn't match.
 - **No framing.** Every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so another site can't put the panel in a hidden frame and trick a click.
-- **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs in the [Verbs table](docs/state-schema.md#verbs), and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
+- **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs on the server's own list (`argsCheck` in `server/server.mjs`; the [Verbs table](docs/state-schema.md#verbs) describes the ones a brain needs), and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
 - **Local provider configuration.** The panel can pick known provider/model pairs, but cannot supply commands, tools, login folders or meter paths. Runners resolve executable settings locally, pass argument arrays without a shell and enforce timeouts.
-- **No dangerous buttons.** There's no approve, merge or dismiss. Stop asks first, and a button that would do nothing is disabled.
+- **No dangerous buttons.** No button approves or dismisses a review, and there is no plain merge button. A brain that merges does so by its own rules, which you turn on in its settings (the starter builder's `merge.enabled` is off by default); when it holds a merge it may offer you "Merge and track" or "Hold" on that one PR. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
-- **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its six steps (check, save, clone, dry, enable, disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
+- **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its own listed steps (such as check, save, clone, dry, enable and disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.
 - **Logs are read only from known folders,** by names that are checked first.
 - **The builder acts on other people's text.** Issue bodies and review comments go into prompts for an agent that can run commands. Only the owner's and `trustedAuthors`' text is used; see the builder's Safety section.
 - **Demo mode writes nothing,** starts no phone access and calls no outside tools.
@@ -202,7 +297,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | Path | What it is |
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
-| `server/index.html` | The whole interface: Overview, Reviews, Builder (with Your PRs), Accounts, Activity, Settings, How it works, and Setup on first run. |
+| `server/index.html` | The whole interface: Overview, Reviews (Now, Team, History), Builder (Now, Your PRs, Issues, Analysis, History, Upkeep), Accounts, Activity, Settings, How it works, and Setup on first run. |
 | `server/buildlog.mjs` | Reads a `builder.log` line into a finished-job row (`node server/buildlog.selftest.mjs` checks it). |
 | `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
@@ -214,7 +309,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | `docs/state-schema.md` | The brain contract. |
 | `docs/how-it-works.md` | What each part does and what each button does. Also shown in the panel. |
 | `app/` | The Tauri 2 desktop shell. |
-| `scripts/` | Keep-alive installers (`install-task.ps1` for Windows, `install-service.sh` for macOS and Linux), the icon makers and the demo recorder (`record-demo.mjs`, uses playwright-core and ffmpeg). |
+| `scripts/` | Keep-alive installers (`install-task.ps1` for Windows, `install-service.sh` for macOS and Linux), the icon makers, the whole-PR check (`pr-check.mjs`), the test that clicks the panel's actions (`dashboard-actions.cjs`) and the demo recorder (`record-demo.mjs`, uses playwright-core and ffmpeg). |
 | `server/static/` | The home-screen manifest icons. |
 | `.github/workflows/` | `check.yml` on every push, `release.yml` builds the desktop installers on a tag. |
 
