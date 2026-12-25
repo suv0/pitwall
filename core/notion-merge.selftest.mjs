@@ -2,22 +2,24 @@
 // memory (server/notion-sync-demo.mjs): nothing here reaches the network. Run: node --test core/notion-merge.selftest.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { settings, namedIssues, mergeStage, mayAuto } from "./notion-sync.mjs";
 import { notionApi } from "./notion-api.mjs";
 import { makeNotionSync } from "../server/notion-sync.mjs";
 import { makePanelSettings, ROWS } from "../server/panel-settings.mjs";
-import { fakeNotion, fakeGitHub, syncConfig, issueUrl, prUrl, pid, ME, MATE, REPO, DOCS, TABLE } from "../server/notion-sync-demo.mjs";
+import { makeSwitches } from "../server/switches.mjs";
+import { panelConfig as demoPanel } from "../server/demo.mjs";
+import { demoSync, fakeNotion, fakeGitHub, syncConfig, issueUrl, prUrl, pid, ME, MATE, REPO, DOCS, TABLE } from "../server/notion-sync-demo.mjs";
 
 const SINCE = "2026-12-19T00:00:00Z", AFTER = "2026-12-19T12:00:00Z", BEFORE = "2026-12-18T12:00:00Z";
 const mode = (extra = {}, sync = {}) => ({ on: false, write: true, mergeUpdates: { on: true, unattended: true, since: SINCE, live: { [REPO]: { branch: "production" } }, ...extra }, ...sync });
 const closed = (n, extra = {}) => ({ n, title: `Thing ${n}`, state: "closed", reason: "completed", ...extra });
 const merged = (n, issue, extra = {}) => ({ n, issue, title: `Work (#${issue})`, merged: AFTER, ...extra });
-function world({ requests = [], issues = [], prs = [], live = [], sync = mode(), fetch } = {}) {
+function world({ requests = [], issues = [], prs = [], live = [], sync = mode(), fetch, clock = () => Date.parse("2026-12-23T10:00:00Z") } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pw-merge-")), N = fakeNotion(requests), G = fakeGitHub({ issues, prs, live }), cfg = syncConfig(sync), logs = [];
-  const again = () => makeNotionSync({ cfg, dataDir: dir, gh: (a) => G.gh(a), fetch: fetch ? fetch(N) : N.fetch, sleep: async () => {}, env: { PITWALL_NOTION_TOKEN: "made-up-token" }, log: (m) => logs.push(m), now: () => Date.parse("2026-12-23T10:00:00Z") });
+  const again = () => makeNotionSync({ cfg, dataDir: dir, gh: (a) => G.gh(a), fetch: fetch ? fetch(N) : N.fetch, sleep: async () => {}, env: { PITWALL_NOTION_TOKEN: "made-up-token" }, log: (m) => logs.push(m), now: () => clock() });
   return { N, G, dir, cfg, logs, again, P: again(), page: (n) => N.pages.get(pid(n)) };
 }
 const base = (extra = {}) => ({ requests: [{ n: 1, title: "Save a search", status: "Planned", assignees: [ME], issues: [issueUrl(11)] }], issues: [closed(11)], prs: [merged(21, 11)], ...extra });
@@ -100,18 +102,47 @@ test("no request or several: listed, nothing written and no request made", async
   const none = await run(base({ requests: [{ n: 1, title: "Thing 11", status: "Planned", sources: [issueUrl(11)] }, { n: 2, title: "Other", mentions: [issueUrl(11)] }], issues: [closed(11, { title: "REQ-2 Thing 11" })] }));
   assert.equal(none.N.writes().length, 0); assert.equal(none.P.view().plans.n, 0); assert.match(listed(none), /no request names it/);
   const several = await run(base({ requests: [1, 2].map((n) => ({ n, title: `r${n}`, issues: [issueUrl(11)] })) }));
-  assert.equal(several.N.writes().length, 0); assert.match(listed(several), /more than one request names this issue: REQ-1, REQ-2/);
+  assert.equal(several.N.writes().length, 0); assert.match(listed(several), /more than one request names this PR or an issue it closes: REQ-1, REQ-2/);
 });
 
-test("each issue is judged by itself: one PR updates every request its issues match once", async () => {
-  const w = await run({ requests: [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", issues: [issueUrl(12)] }, { n: 3, title: "c", issues: [issueUrl(13)] }, { n: 4, title: "d", issues: [issueUrl(13)] }],
-    issues: [closed(11), closed(12), closed(13), closed(14)], prs: [merged(21, 11, { body: "Closes #11, closes #12\nCloses #13\nCloses #14" })] });
-  assert.deepEqual([1, 2, 3, 4].map((n) => w.page(n).prs.length), [1, 1, 0, 0]);
-  assert.match(listed(w), /no request names this issue/); assert.match(listed(w), /REQ-3, REQ-4/);
-  await w.P.refresh(); assert.ok(!/names this PR/.test(listed(w)), "its own links in two requests are not a doubt");
-  const twice = await run(base({ requests: [1, 2].map((n) => ({ n, title: `r${n}`, prs: [prUrl(21)] })) })); assert.equal(twice.N.writes().length, 0); assert.match(listed(twice), /more than one request names this PR/);
+test("the PR and all its issues count together: exactly one request is updated, two are listed with their names", async () => {
+  const two = async (requests, o = {}) => { const w = await run({ requests, issues: [closed(11), closed(12)], prs: [merged(21, 11, { body: "Closes #12" })], ...o }); await w.P.refresh(); return w; };
+  for (const [name, requests, o] of [
+    ["its issue in one, the PR in the other", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", prs: [prUrl(21)] }]],
+    ["the other way round", [{ n: 1, title: "a", prs: [prUrl(21)] }, { n: 2, title: "b", issues: [issueUrl(11)] }]],
+    ["an issue in each", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", issues: [issueUrl(12)] }]],
+    ["the PR in both", [1, 2].map((n) => ({ n, title: `r${n}`, prs: [prUrl(21)] }))],
+    ["one through a teammate's issue", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", issues: [issueUrl(12)] }], { issues: [closed(11), closed(12, { assignees: ["sam"] })] }],
+  ]) { const w = await two(requests, o); assert.equal(w.N.writes().length, 0, name); assert.equal(w.P.view().plans.n, 0, name); assert.equal(w.P.view().unsure.n, 1, name); assert.match(listed(w), /more than one request names this PR or an issue it closes: REQ-1, REQ-2/, name); }
+  const one = await two([{ n: 1, title: "a", issues: [issueUrl(11)] }]);
+  assert.equal(one.page(1).issues.at(-1).text.content, "Shop #12", "its other issue joins the one request"); assert.equal(one.page(1).status, "In review");
   const byPr = await run(base({ requests: [{ n: 1, title: "a", prs: [prUrl(21)] }] }));
   assert.equal(byPr.page(1).issues[0].text.content, "Shop #11", "found by its PR, the issue is added"); assert.equal(byPr.page(1).status, "In review");
+});
+
+test("a link in any form is the same link: no second one is added", async () => {
+  const text = (content, url) => ({ type: "text", text: { content, ...(url ? { link: { url } } : {}) }, plain_text: content, href: url ?? null });
+  const forms = [text("x", prUrl(21) + "/"), text("x", prUrl(21) + "/files"), text("x", prUrl(21) + "#issuecomment-1"), text("x", "http://www.github.com/Octo-Org/Storefront/pull/21?x=1"), text("x", issueUrl(21)), text("Shop PR #21"), text(`${REPO}#21`), text(`see ${prUrl(21)}/files now`)];
+  for (const f of forms) { const w = world(base()); w.page(1).prs = [f]; await w.P.refresh(); assert.equal(w.page(1).prs.length, 1, JSON.stringify(f.text)); assert.equal(w.page(1).status, "In review"); }
+  const bare = world(base()); bare.page(1).prs = [text("PR #21")]; await bare.P.refresh();
+  assert.equal(bare.page(1).prs.length, 1, "it does not say which repository"); assert.match(bare.P.view().diffs.list[0].items[0].why, /add it by hand/);
+  const old = { title: "Old", merged: BEFORE }, other = world(base({ prs: [merged(21, 11), { n: 21, repo: DOCS, ...old }, { n: 211, ...old }] })); other.page(1).prs = [text("Docs PR #21, Shop PR #211")]; await other.P.refresh(); assert.equal(other.page(1).prs.at(-1).text.content, "Shop PR #21");
+});
+
+test("a merged PR that takes another back is listed, not judged by the live state of the first", async () => {
+  for (const revert of [{ n: 22, title: 'Revert "Work (#11)"', body: `Reverts ${REPO}#21`, merged: AFTER }, { n: 22, title: "Back out", body: "This reverts #21.", merged: AFTER }, { n: 22, issue: 11, title: 'Revert "Work (#11)"', merged: AFTER, user: "sam" }]) {
+    const w = await run(base({ live: [21, 22], prs: [merged(21, 11), revert] }));
+    assert.equal(w.N.writes().length, 0, JSON.stringify(revert)); assert.match(listed(w), /PR 22 takes back work of/);
+  }
+  for (const taken of [false, true]) {
+    const long = world(base()), inner = long.G.gh, x = { title: "Back out", body: "Reverts #21", html_url: prUrl(22), pull_request: { merged_at: AFTER } };
+    long.G.gh = async (a) => { const p = a.at(-1), page = +new URLSearchParams(p.split("?")[1]).get("page"); return !p.includes("/issues/21/timeline") ? inner(a) : JSON.stringify(page <= 7 ? Array(100).fill({ event: "commented" }) : taken ? [{ event: "cross-referenced", source: { issue: x } }] : []); };
+    await long.P.refresh(); assert.equal(long.P.view().error, null, "a PR with a long history can still be read"); assert.equal(long.page(1).status, taken ? "Planned" : "In review");
+  }
+  const later = world(base()); await later.P.refresh(); assert.equal(later.page(1).status, "In review");
+  later.G.live.push(21); later.G.prs.push({ n: 22, title: "Back out", body: "Reverts #21", merged: AFTER, updated: new Date().toISOString() });
+  await later.P.refresh(); assert.equal(later.page(1).status, "In review", "seen at the next pass, not a day later"); assert.match(listed(later), /takes back/);
+  assert.equal((await run(base({ live: [21], prs: [merged(21, 11), { n: 22, title: "Back out", body: "Reverts #21" }] }))).page(1).status, "Done", "an open revert has not taken anything back");
 });
 
 test("only the owner's own issues and PRs, and no request that names somebody else", async () => {
@@ -176,6 +207,102 @@ test("a GitHub read that fails plans nothing for that request", async () => {
 test("no token, or a file that cannot be read: a plain reason and no request leaves", async () => {
   const N = fakeNotion([]), G = fakeGitHub({}), P = makeNotionSync({ cfg: syncConfig(mode({}, { tokenFile: join(tmpdir(), "not-there", "t.txt") })), dataDir: mkdtempSync(join(tmpdir(), "pw-merge-")), gh: G.gh, fetch: N.fetch, env: {} });
   await P.refresh(); assert.equal(N.calls.length + G.calls.length, 0); assert.match(P.view().error, /needs a token/);
+});
+
+test("a mention or an equation in the property does not look like a wrong write", async () => {
+  const shown = (N) => async (url, o) => { const r = await N.fetch(url, o); for (const p of N.pages.values()) for (const k of ["issues", "prs"]) p[k] = p[k].map((x) => (x.type === "mention" ? { ...x, plain_text: "Spec", href: "https://www.notion.so/x" } : x.type === "equation" ? { ...x, plain_text: x.equation.expression, href: null } : x)); return r; };
+  for (const x of [{ type: "mention", mention: { type: "page", page: { id: pid(7) } }, plain_text: "Spec", href: "https://www.notion.so/x" }, { type: "mention", mention: { type: "user", user: { id: MATE, name: "Sam", object: "user" } }, plain_text: "@Sam", href: null }, { type: "equation", equation: { expression: "x" }, plain_text: "x", href: null }]) {
+    const w = world(base({ fetch: shown })); w.page(1).prs = [x]; await w.P.refresh();
+    assert.equal(w.P.view().merge.halted, null, x.type); assert.equal(w.P.view().log[0].state, "written"); assert.equal(w.page(1).prs.length, 3);
+  }
+});
+
+const refuse = (status, only) => (N) => async (url, o) => (o.method === "PATCH" && (!only || url.includes(pid(only))) ? (N.calls.push({ method: "PATCH", path: url }), { ok: false, status, headers: { get: () => null }, json: async () => ({ code: "validation_error" }) }) : N.fetch(url, o));
+const pair = (extra = {}) => ({ requests: [1, 2].map((n) => ({ n, title: `r${n}`, status: "Planned", issues: [issueUrl(10 + n)] })), issues: [closed(11), closed(12)], prs: [merged(21, 11), merged(22, 12)], ...extra });
+test("a failed write waits longer each time, says why, and never pushes out an undo record", async () => {
+  for (const status of [400, 500]) {
+    let at = Date.parse("2026-12-23T10:00:00Z"); const w = world({ ...pair({ fetch: refuse(status, 2) }), clock: () => at }), tries = () => w.N.calls.filter((c) => c.method === "PATCH" && c.path.includes(pid(2))).length;
+    await w.P.refresh(); assert.equal(w.page(1).status, "In review", "the other request is not held back");
+    for (let i = 0; i < 5; i++) await w.P.refresh();
+    assert.equal(tries(), 1, "not on every pass"); assert.match(w.P.view().error, /could not be written: REQ-2/);
+    const [card] = w.P.needs(); assert.match(card.text, /last write failed/); assert.match(card.status, new RegExp(`answered ${status}`));
+    at += 31 * 60_000; await w.P.refresh(); assert.equal(tries(), 2); at += 31 * 60_000; await w.P.refresh(); assert.equal(tries(), 2, "the second wait is longer");
+    for (let i = 0; i < 305; i++) { at += 25 * 3600_000 / 24; await w.P.refresh(); }
+    const log = w.P.store().log; assert.equal(log.filter((e) => e.state === "failed").length, 1); assert.equal(log.find((e) => e.id === pid(1)).state, "written");
+    assert.ok((await w.P.act("notion-sync-undo", [String(log.find((e) => e.id === pid(1)).n)])).body.ok);
+  }
+  const full = world(pair({ fetch: refuse(400, 2) })); full.P.store().log = Array.from({ length: 300 }, (_, i) => ({ n: i + 1, id: pid(900 + i), page: pid(900 + i), title: "old", at: AFTER, by: "you", ops: [], before: {}, state: "written" }));
+  full.P.store().led.rows[pid(1)] = { ask: true }; await full.P.refresh();
+  assert.equal(full.P.store().log.filter((e) => e.title === "old").length, 300, "a failure takes nobody's place"); assert.match(full.P.needs().map((c) => c.status).join(), /answered 400/);
+});
+
+test("a write that could not be read back is remembered, looked at again, and a person's change after it stays", async () => {
+  for (const lost of [false, true]) for (const back of [false, true]) {
+    let cut = false; const w = world(base({ fetch: (N) => async (url, o) => { const read = o.method === "GET" && url.includes("/pages/"); if (cut && read) throw new Error("cut"); const r = await N.fetch(url, o); if (o.method === "PATCH") { cut = true; if (lost) throw new Error("cut"); } return r; } }));
+    await w.P.refresh(); assert.equal(w.N.writes().length, 1); assert.deepEqual(w.P.view().merge.halted, null); assert.equal(!!w.P.store().led.rows[pid(1)], !lost);
+    cut = false; if (back) Object.assign(w.page(1), { status: "Planned", prs: [], edited: "2026-12-21T00:00:00.000Z", title: "Mine now" });
+    await w.P.refresh(); await w.P.refresh();
+    assert.equal(w.N.writes().length, 1, `lost ${lost}, put back ${back}`); assert.equal(w.page(1).status, back ? "Planned" : "In review"); assert.deepEqual(w.P.store().checks, {});
+    if (!back) assert.equal(w.P.view().log[0].state, "written"); else assert.equal(w.P.view().diffs.list[0].items.length, 2);
+  }
+});
+
+test("what this mode wrote is no yes for the full comparison", async () => {
+  const w = await run(base({ sync: mode({ live: {} }, { on: true, ask: false }) })); assert.equal(w.page(1).status, "In review");
+  w.cfg.notion.sync.mergeUpdates.on = false; w.P.reload(); await w.P.refresh();
+  assert.equal(w.page(1).status, "In review"); assert.equal(w.N.writes().length, 1);
+  const card = w.P.needs().find((c) => c.will.some((l) => /Done/.test(l))); assert.ok((await w.P.act("notion-sync-confirm", card.actions[0].args)).body.ok);
+  assert.equal(mayAuto({ changes: [{ field: "prs" }] }, w.P.store().led.rows[pid(1)], w.P.settings), true, "after a yes there, it goes on as before");
+});
+
+test("a stop of this mode does not hold back the full comparison", async () => {
+  let k = 0; const w = world(base({ sync: mode({}, { on: true }), fetch: (N) => async (url, o) => { const r = await N.fetch(url, o); if (o.method === "PATCH" && !k++) w.page(1).status = "Planned"; return r; } }));
+  await w.P.refresh(); assert.ok(w.P.view().merge.halted);
+  w.cfg.notion.sync.mergeUpdates.on = false; w.P.reload(); await w.P.refresh();
+  assert.equal(w.P.view().error, null); const [card] = w.P.needs(); assert.equal(card.actions[0].verb, "notion-sync-confirm"); assert.ok((await w.P.act("notion-sync-confirm", card.actions[0].args)).body.ok);
+  w.cfg.notion.sync.mergeUpdates.on = true; w.P.reload(); assert.equal(w.P.needs()[0].key, "notion-sync-halted", "it still waits for Start again here");
+});
+
+test("a live check that fails is not a yes, and says which request", async () => {
+  const w = world(base({ live: [21] })), inner = w.G.gh; w.G.gh = async (a) => (a.at(-1).includes("/compare/") ? null : inner(a));
+  await w.P.refresh(); assert.equal(w.N.writes().length, 0); assert.match(w.P.view().error, /REQ-1: GitHub could not be read/);
+});
+
+test("a status Pitwall does not know is left alone; other spellings of a known one are the same", async () => {
+  for (const status of ["Released", "Cancelled"]) { const w = await run(base({ requests: [{ n: 1, title: "x", status, issues: [issueUrl(11)] }], live: [21] })); assert.equal(w.page(1).status, status); assert.equal(w.P.view().diffs.list[0].items[0].has, status); }
+  for (const status of ["DONE", " done", "in review"]) assert.equal((await run(base({ requests: [{ n: 1, title: "x", status, issues: [issueUrl(11)] }] }))).page(1).status, status);
+});
+
+test("the undo record is saved before the write, or there is no write", async () => {
+  const w = world(base({ fetch: (N) => async (url, o) => { if (o.method === "POST") rmSync(w.dir, { recursive: true, force: true }); return N.fetch(url, o); } }));
+  await w.P.refresh(); assert.equal(w.N.writes().length, 0); assert.match(w.logs.join(), /undo log could not be saved/);
+  let saved; const ok = world(base({ fetch: (N) => async (url, o) => { if (o.method === "PATCH") saved = JSON.parse(readFileSync(join(ok.dir, "notion-sync.json"), "utf8")).log.at(-1); return N.fetch(url, o); } }));
+  await ok.P.refresh(); assert.equal(saved.state, "writing"); assert.equal(saved.ops.find((o) => o.field === "status").from, "Planned");
+});
+
+test("a request in leaveAlone is never written, and one whose write was undone asks from then on", async () => {
+  assert.equal((await run(base({ sync: mode({}, { leaveAlone: [pid(1)] }) }))).N.writes().length, 0);
+  const w = await run(base()); await w.P.act("notion-sync-undo", ["1"]); const n = w.N.writes().length;
+  w.G.live.push(21); await w.P.refresh();
+  assert.equal(w.N.writes().length, n); assert.match(w.P.needs()[0].will.join(), /Done/); assert.ok((await w.P.act("notion-sync-confirm", w.P.needs()[0].actions[0].args)).body.ok); assert.equal(w.page(1).status, "Done");
+});
+
+test("the interval shows under whichever switch is on, and a change of kind is read at once", async () => {
+  const shows = (sync) => { const cfg = { notion: { sync } }; return makePanelSettings({ cfg }).rules({}).catalog.find((r) => r.key === "panel.notion.sync.everyMin").showWhen; };
+  assert.deepEqual(shows({ on: true }), { key: "panel.notion.sync.on", is: ["true"] });
+  for (const s of [{}, { mergeUpdates: { on: true } }]) assert.deepEqual(shows(s), { key: "panel.notion.sync.mergeUpdates.on", is: ["true"] });
+  const tokenFile = join(mkdtempSync(join(tmpdir(), "pw-merge-sw-")), "t.txt"); writeFileSync(tokenFile, "x"); let reads = 0;
+  const cfg = syncConfig({ tokenFile, mergeUpdates: { since: SINCE } }), quiet = { settings: { on: false, everyMin: 5 } };
+  const sw = makeSwitches({ cfg, demo: true, notion: quiet, notionSync: { settings: { on: true, everyMin: 5 } }, readNotion() {}, readSync() { reads++; } }); sw.start();
+  const until = async (n) => { for (let i = 0; i < 100 && reads < n; i++) await new Promise((r) => setTimeout(r, 20)); return reads; };
+  assert.equal(await until(1), 1); assert.ok(sw.set(["rule.panel.notion.sync.mergeUpdates.on", "true", "confirmed"]).ok); assert.equal(await until(2), 2);
+  assert.ok(sw.set(["rule.panel.notion.sync.mergeUpdates.on", "false"]).ok); assert.equal(await until(3), 3);
+});
+
+test("the demo's switch shows the mode's own list", async () => {
+  const c = demoPanel(), P = makeNotionSync({ cfg: syncConfig({ ...c.notion.sync, tokenEnv: undefined, mergeUpdates: { ...c.notion.sync.mergeUpdates, on: true } }), dataDir: tmpdir(), demo: demoSync() });
+  await P.refresh(); const v = P.view(); assert.equal(v.error, null); assert.equal(v.write, false); assert.deepEqual(v.plans.list[0].lines, ["PRs: add Shop PR #23", "Status: In progress → In review"]); assert.equal(v.unsure.n, 1);
+  assert.equal(makePanelSettings({ cfg: c }).rules({}).catalog.find((r) => r.key === "panel.notion.sync.mergeUpdates.on").needs, undefined);
 });
 
 test("the page can switch the mode, and only once the file has what it needs; it can set nothing else of it", () => {

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { pageId, ids } from "./notion.mjs";
-import { keysOf, ghRef } from "./notion-sync.mjs";
+import { keysOf, fieldRefs } from "./notion-sync.mjs";
 
 export const VERSION = "2025-09-03", HOST = "https://api.notion.com/v1/";
 export function readToken(s, env = process.env, read = (f) => readFileSync(f, "utf8")) {
@@ -41,11 +41,12 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
   const row = (p) => {
     const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
     const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));
+    const said = fieldRefs([...rich(F.issues), { type: "text", text: { content: "\n" } }, ...rich(F.prs)], s);
     return { id: pageId(p.id), url: p.url ?? "", gone: !!(p.in_trash ?? p.archived), table: pageId(p.parent?.data_source_id), edited: p.last_edited_time ?? "",
       title: plain(v[F.topic]?.title).trim(), n: u?.number ?? null, prefix: u?.prefix ?? "", ref: u?.number ? `${u.prefix ? u.prefix + "-" : ""}${u.number}` : "",
       typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
       status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
-      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), refs: [...rich(F.issues), ...rich(F.prs)].map((x) => ghRef(x.href ?? x.text?.link?.url)).filter(Boolean) };
+      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
   };
   const block = (b) => {
     const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? []), ...(c.cells ?? []).flat()];

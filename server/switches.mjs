@@ -13,20 +13,20 @@ export function every({ ms, first, name, on, pass, log = () => {} }) {
 }
 
 export function makeSwitches({ cfg, file = null, demo = false, dataDir, log = () => {}, keepAlive, notion, notionSync, readNotion, readSync, runCleanup, runPorts, runEngine, stopProc, prioritise = () => {}, notionChanged = () => {}, minute = 60_000, syncMs = 10_000 }) {
-  const started = {}, onNow = {
+  const started = {}, again = {}, onNow = {
     cleanup: (c) => cleanupSettings(c).on, dockerPorts: (c) => portsSettings(c).on, dockerEngine: (c) => engineSettings(c).on,
-    notion: (c) => c.notion?.on === true, notionSync: (c) => c.notion?.sync?.on === true || c.notion?.sync?.mergeUpdates?.on === true,
+    notion: (c) => c.notion?.on === true, notionSync: (c) => (c.notion?.sync?.mergeUpdates?.on === true ? "merge" : c.notion?.sync?.on === true),
   };
   const panel = makePanelSettings({ cfg, file, log, onChange: (section, before) => {
     if (section === "priority") prioritise();
     if (section === "notion") notionChanged();
     const was = { ...cfg, [section]: before };
-    for (const k of section === "notion" ? ["notion", "notionSync"] : [section]) if (onNow[k]?.(cfg) && !onNow[k](was)) setTimeout(() => started[k]?.()).unref();
+    for (const k of section === "notion" ? ["notion", "notionSync"] : [section]) { const now = onNow[k]?.(cfg); if (now && now !== onNow[k](was)) setTimeout(() => { again[k]?.(); started[k]?.(); }).unref(); }
   } });
   function start() {
-    const spaced = (src, read) => { let at = 0; return { on: () => src.settings.on && Date.now() - at >= (src.settings.everyMin - 1 / 12) * minute, pass: () => { at = Date.now(); return read(); } }; };
-    started.notion = every({ ms: demo ? 0 : minute, first: demo ? 500 : minute / 2, name: "notion", log, ...spaced(notion, readNotion) });
-    started.notionSync = every({ ms: demo ? 0 : minute, first: demo ? 500 : minute * 0.75, name: "notion sync", log, ...spaced(notionSync, readSync) });
+    const spaced = (k, src, read) => { let at = 0; again[k] = () => { at = 0; }; return { on: () => src.settings.on && Date.now() - at >= (src.settings.everyMin - 1 / 12) * minute, pass: () => { at = Date.now(); return read(); } }; };
+    started.notion = every({ ms: demo ? 0 : minute, first: demo ? 500 : minute / 2, name: "notion", log, ...spaced("notion", notion, readNotion) });
+    started.notionSync = every({ ms: demo ? 0 : minute, first: demo ? 500 : minute * 0.75, name: "notion sync", log, ...spaced("notionSync", notionSync, readSync) });
     if (demo) return;
     setInterval(panel.sync, syncMs).unref();
     every({ ms: minute, first: 2 * minute, name: "keep-alive", log, on: () => keepAlive.settings.on, pass: () => keepAlive.tick() });

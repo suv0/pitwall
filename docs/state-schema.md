@@ -162,7 +162,7 @@ Not from the brain: the panel server adds it when `config.json` `notion.sync.on`
 ```
 
 - `kind` is `update` or `create`. Each list holds at most 200; `n` is the full count. `unread` counts pages and issues still to read. `by` is `you` or `auto`. `state` is `written`, `unsure` (the answer was lost), `failed`, `undone` or `writing`.
-- `merge` is null, or `{ "since": "…", "halted": null }` while merge updates only is on: `halted` is the time a read back did not match, and nothing is written until `notion-sync-start`. `ask` is then false only when these updates go without a card, `issues` counts merged pull requests, and the one `needsYou` card of a halt has the key `notion-sync-halted`.
+- `merge` is null, or `{ "since": "…", "halted": null }` while merge updates only is on: `halted` is the time a read back did not match, and nothing is written until `notion-sync-start`. `ask` is then false only when these updates go without a card, `issues` counts merged pull requests, and the one `needsYou` card of a halt has the key `notion-sync-halted`. `error` also names a request whose write was refused; its card says why.
 - With writing on, each plan that waits for a yes is also a `needsYou` card: `key` `notion-sync-<page id>`, `will`, and `notion-sync-confirm` and `notion-sync-skip` with `[page id, hash]`. The page also sends `notion-sync-take` with `[page id]`, `notion-sync-undo` with `[n]`, and `notion-sync-stop` and `notion-sync-start`. The server handles them all and never passes them to the brain. A start only lifts a stop: it cannot turn on what the local config has off.
 
 ### Health chips

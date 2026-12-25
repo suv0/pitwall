@@ -59,8 +59,8 @@ export function fakeGitHub({ issues = [], prs = [], live = [] }) {
     if (what === "compare") return out({ status: live.some((k) => path.split("?")[0].endsWith(String(k).padStart(40, "c"))) ? "behind" : "diverged" });
     if (what === "issues" && !n && q.get("state") === "all") return out(issues.filter(inRepo).map(issueJson));
     if (what === "issues" && !n) return out(issues.filter((i) => inRepo(i) && (i.assignees ?? ["you"]).includes(q.get("assignee")) && (i.state ?? "open") === q.get("state")).map(issueJson));
-    if (what === "issues" && sub === "timeline") return out(prs.filter((p) => p.issue === +n && inRepo(p)).map((p) => ({ event: "cross-referenced", source: { issue: { ...prJson(p), pull_request: {} } } })));
-    if (what === "issues") return out(issueJson(issues.find((i) => i.n === +n && inRepo(i))));
+    if (what === "issues" && sub === "timeline") return out(prs.filter((p) => (p.issue === +n || new RegExp(`#${n}(?!\\d)`).test(p.body ?? "")) && p.n !== +n && inRepo(p)).map((p) => ({ event: "cross-referenced", source: { issue: { ...prJson(p), pull_request: { merged_at: p.merged ?? null } } } })));
+    if (what === "issues") { const i = issues.find((x) => x.n === +n && inRepo(x)); return out(i ? issueJson(i) : { ...prJson(prs.find((p) => p.n === +n && inRepo(p))), pull_request: {} }); }
     if (sub === "commits") return out([]);
     if (n) return out(prJson(prs.find((p) => p.n === +n && inRepo(p))));
     return out(prs.filter(inRepo).map(prJson));
@@ -72,11 +72,12 @@ export function demoSync(names = {}) {
   const N = fakeNotion([
     { n: 1, title: "Save a search", sources: [issueUrl(11)] },
     { n: 2, title: "Faster image upload", status: "Done", assignees: [ME], issues: [issueUrl(12)] },
+    { n: 4, title: "Search by colour", status: "In progress", assignees: [ME], issues: [issueUrl(15)] },
     { n: 3, title: "Checkout on a phone", assignees: [MATE], issues: [issueUrl(13)] },
   ], names);
   const G = fakeGitHub({
-    issues: [{ n: 11, title: "Save a search" }, { n: 12, title: "Faster image upload" }, { n: 13, title: "Checkout on a phone" }, { n: 14, title: "A new thing to build", labels: ["enhancement"] }],
-    prs: [{ n: 21, issue: 11, merged: "2026-12-19T00:00:00Z" }, { n: 22, issue: 12 }],
+    issues: [{ n: 11, title: "Save a search" }, { n: 12, title: "Faster image upload" }, { n: 13, title: "Checkout on a phone" }, { n: 14, title: "A new thing to build", labels: ["enhancement"] }, { n: 15, title: "Search by colour", state: "closed", reason: "completed" }],
+    prs: [{ n: 21, issue: 11, merged: "2026-12-19T00:00:00Z" }, { n: 22, issue: 12 }, { n: 23, issue: 15, merged: "2026-12-19T00:00:00Z" }],
   });
   return { fetch: N.fetch, gh: G.gh };
 }

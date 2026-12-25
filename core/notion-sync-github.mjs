@@ -1,7 +1,7 @@
 // What GitHub says about the issues and PRs a request names (23 Dec 2026). GET requests through `gh` only: nothing here
 // can comment, edit, label or merge. A read that fails throws, so a request is left as it is instead of being judged on
 // half the facts.
-import { prNames, isPart, ghRef, namedIssues } from "./notion-sync.mjs";
+import { prNames, isPart, prReverts, ghRef, namedIssues } from "./notion-sync.mjs";
 
 export const getArgs = (path) => ["api", "--method", "GET", path];
 // cache: kept between passes by the caller ({ issues, compare, seen }). Without it every fact is read fresh, which is what
@@ -50,13 +50,14 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   async function readIssue(repo, n) {
     const i = await get(`repos/${repo}/issues/${n}`); if (i.pull_request) return null;
     const updated = i.updated_at;
-    const t = await pages(`repos/${repo}/issues/${n}/timeline`, 5), prs = new Set();
+    const t = await pages(`repos/${repo}/issues/${n}/timeline`, 5), prs = new Set(); let revertedBy = null;
     for (const e of t) {
       const x = e.event === "cross-referenced" ? e.source?.issue : null, r = x?.pull_request ? ghRef(x.html_url) : null; if (!r) continue;
-      const from = r.key.split("#")[0]; if (ALL.includes(from) && prNames({ repo: from, title: x.title, body: x.body }, repo, n)) prs.add(r.key);
+      const from = r.key.split("#")[0]; if (x.pull_request.merged_at && prReverts({ repo: from, title: x.title, body: x.body }, repo, n)) revertedBy = r.key;
+      if (ALL.includes(from) && prNames({ repo: from, title: x.title, body: x.body }, repo, n)) prs.add(r.key);
     }
     const back = t.filter((e) => e.event === "reopened").map((e) => e.created_at).sort().pop() ?? null, who = i.assignees ?? [];
-    return { key: `${repo}#${n}`, kind: "issue", updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
+    return { key: `${repo}#${n}`, kind: "issue", revertedBy, updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
       title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), doc: s.docRepos.includes(repo), prs: (await Promise.all([...prs].map((k) => pr(...split(k))))).map((p) => (!s.docRepos.includes(repo) && s.docRepos.includes(p.key.split("#")[0]) ? { ...p, side: true, part: false } : p)) };
   }
   // Is this issue, of anybody's, still open? Kept with the other facts for a day.
@@ -98,15 +99,15 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   const withIssues = async (p) => ({ ...p, issues: (await Promise.all(p.names.map((k) => issue(...split(k))))).filter(Boolean) });
   // The list grows by what changed since the last pass; a new start time begins it again. What changed is read again.
   async function merged() {
-    const M = cache.merge?.since === s.since ? cache.merge : (Object.assign(cache, { issues: {}, prs: {}, open: {} }), cache.merge = { since: s.since, seen: {}, prs: {} });
+    const M = cache.merge?.since === s.since ? cache.merge : (Object.assign(cache, { issues: {}, prs: {}, open: {}, reverts: {} }), cache.merge = { since: s.since, seen: {}, prs: {} });
     for (const repo of ALL) {
       const start = Date.now(), from = M.seen[repo] ?? s.since; let done = false;
       for (let p = 1; p <= 20 && !done; p++) {
         const l = await get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${p}`); done = l.length < 100;
         for (const x of l) {
           if (Date.parse(x.updated_at) < from) { done = true; break; }
-          const k = `${repo}#${x.number}`, m = mergedOne(repo, x); delete cache.prs[k]; if (m) M.prs[k] = m; else delete M.prs[k];
-          for (const [id, i] of Object.entries(cache.issues)) { const [r, n] = split(id); if (i.prs.some((y) => y.key === k || y.parked) || prNames({ repo, title: x.title, body: x.body }, r, n)) delete cache.issues[id]; }
+          const k = `${repo}#${x.number}`, m = mergedOne(repo, x); delete cache.prs[k]; if (/\brevert/i.test(`${x.title}\n${x.body ?? ""}`)) cache.reverts = {}; if (m) M.prs[k] = m; else delete M.prs[k];
+          for (const [id, i] of Object.entries(cache.issues)) { const [r, n] = split(id); if (i.prs.some((y) => y.key === k || y.parked) || prNames({ repo, title: x.title, body: x.body }, r, n) || prReverts({ repo, title: x.title, body: x.body }, r, n)) delete cache.issues[id]; }
         }
       }
       if (!done) throw new Error(`${repo} has too many pull requests since the start time to read safely`);
@@ -122,6 +123,17 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     const p = await pr(repo, n); if (cache && ALL.includes(repo) && !p.parked) (cache.prs ??= {})[k] = { ...p, read: Date.now() };
     return p;
   }
+  // A merged PR that takes this one back, or null. The PR's own page on GitHub lists every PR that names it.
+  async function revertedBy(p) {
+    const kept = cache?.reverts?.[p.key]; if (kept && Date.now() - kept.read < OLD) return kept.by;
+    const [repo, n] = split(p.key); let by = null;
+    for (const e of await pages(`repos/${repo}/issues/${n}/timeline`, 30)) {
+      const x = e.event === "cross-referenced" ? e.source?.issue : null, r = x?.pull_request?.merged_at ? ghRef(x.html_url) : null;
+      if (r && prReverts({ repo: r.key.split("#")[0], title: x.title, body: x.body }, repo, n)) by = r.key;
+    }
+    if (cache) (cache.reverts ??= {})[p.key] = { by, read: Date.now() };
+    return by;
+  }
   // Live: the commit that brought the PR to the main branch is in the branch the config names for its repository.
   async function isLive(p) {
     const repo = p.key.split("#")[0], branch = s.live[repo]; if (!branch) return null;
@@ -135,7 +147,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     const issues = [], prs = new Map(), rest = [];
     for (const { key, kind } of keys) { const i = kind === "pr" ? null : await issue(...split(key)); if (i) { issues.push(i); for (const p of i.prs) prs.set(p.key, p); } else rest.push(key); }
     for (const k of rest) if (!prs.has(k)) prs.set(k, await prFact(k));
-    return { issues, prs: await Promise.all([...prs.values()].map(async (p) => (p.state === "merged" ? { ...p, live: await isLive(p) } : p))) };
+    return { issues, prs: await Promise.all([...prs.values()].map(async (p) => (p.state === "merged" ? { ...p, live: await isLive(p), revertedBy: await revertedBy(p) } : p))) };
   }
   // What is left of GitHub's hourly limit; asking costs nothing. null when GitHub does not say.
   const left = async () => { try { return JSON.parse(await gh(getArgs("rate_limit"))).resources.core.remaining; } catch { return null; } };

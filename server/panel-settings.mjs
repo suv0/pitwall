@@ -75,7 +75,7 @@ export const ROWS = [
   { key: "panel.notion.sync.mergeUpdates.on", ...NOTION, label: "Merge updates only", type: "bool", default: false, needs: mergeNeeds,
     confirm: "When a pull request of yours is merged, Pitwall adds its links to the one Notion request that names it and moves the status forward. With writing and unattended on in config.json, this happens without asking you.",
     on: "Your merged pull requests update the one Notion request that names them. No other kind of change is planned.", off: "A merge changes nothing in Notion by this switch.", help: "While it is on it replaces the full comparison above. It counts merges since the start time in config.json, also those made while it was off. The start time, writing, unattended and the live branches are set only in config.json (notion.sync)." },
-  { key: "panel.notion.sync.everyMin", ...NOTION, label: "Compare every", help: "How often the comparison, or the check for merged pull requests, runs.", type: "num", default: 15, min: 5, max: 1440, unit: "min" },
+  { key: "panel.notion.sync.everyMin", ...NOTION, label: "Compare every", help: "How often the comparison, or the check for merged pull requests, runs.", type: "num", default: 15, min: 5, max: 1440, unit: "min", showWhen: (cfg) => when(cfg?.notion?.sync?.on === true ? "panel.notion.sync.on" : "panel.notion.sync.mergeUpdates.on") },
 ];
 const partsOf = (row) => row.key.split(".").slice(1);
 const SECTIONS = [...new Set(ROWS.map((r) => partsOf(r)[0]))];
@@ -143,7 +143,7 @@ export function makePanelSettings({ cfg, file = null, onChange = () => {}, log =
     rules(brain) {
       sync();
       const own = (brain?.catalog ?? []).filter((r) => !/^panel(\.|$)/.test(String(r?.key ?? "")));
-      return { ...(brain ?? {}), catalog: [...own, ...ROWS.map((r) => ({ ...publicRow(r, cfg), ...(hidden(r) ? { saved: at(cfg, partsOf(r)) } : {}) }))], values: { ...(brain?.values ?? {}), ...Object.fromEntries(ROWS.map((r) => [r.key, valueOf(r, cfg)])) } };
+      return { ...(brain ?? {}), catalog: [...own, ...ROWS.map((r) => ({ ...publicRow(r, cfg), ...(typeof r.showWhen === "function" ? { showWhen: r.showWhen(cfg) } : {}), ...(hidden(r) ? { saved: at(cfg, partsOf(r)) } : {}) }))], values: { ...(brain?.values ?? {}), ...Object.fromEntries(ROWS.map((r) => [r.key, valueOf(r, cfg)])) } };
     },
     set: (args) => run(() => {
       const [key, raw, flag, ...more] = (Array.isArray(args) ? args : []).map(String), row = ROWS.find((r) => `rule.${r.key}` === key);

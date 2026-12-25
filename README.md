@@ -101,7 +101,7 @@ The ten that matter most:
 | It can | Default |
 | --- | --- |
 | Notion beside GitHub: a chip per issue, and requests kept in step with issues; every write waits for your yes by default | Off (`notion`, `notion.sync`), *main* |
-| Notion merge updates only: when your PR is merged, its links and the status go to the one request that names it, without a card if the config file says so | Off (`notion.sync.mergeUpdates`), *main* |
+| Notion merge updates only: when your PR is merged, its links and the status go to the one request that names it or its issues, without a card if the config file says so | Off (`notion.sync.mergeUpdates`), *main* |
 | TokenEconomizer: set it up and compare jobs with and without it | Optional |
 | Background desktop checks on Windows x64 | Off, *main* |
 | Any CI: the health chip shows your CI's own name and words | From your brain |

@@ -125,7 +125,7 @@ const panelSettings = makeSwitches({ cfg: panelCfg, file: DEMO ? null : join(DAT
   dataDir: DATA, runCleanup: cleanupTick, runPorts: dockerPortsTick, runEngine: dockerEngineTick,
   prioritise: () => { if (!DEMO) (raised() ? raiseSelf : normalSelf)(); },
   notionChanged: () => {
-    if (DEMO) { notionCfg.notion.on = panelCfg.notion.on; syncCfg.notion.sync.on = panelCfg.notion.sync.on; }
+    if (DEMO) { notionCfg.notion.on = panelCfg.notion.on; syncCfg.notion.sync.on = panelCfg.notion.sync.on; syncCfg.notion.sync.mergeUpdates = panelCfg.notion.sync.mergeUpdates; }
     notion.reload(); notionSync.reload();
   } });
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip

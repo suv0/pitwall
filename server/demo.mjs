@@ -268,7 +268,7 @@ RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciR
 export const panelConfig = () => {
   const view = { view: "view://demo" }, id = "0".repeat(8) + "-0000-0000-0000-" + "0".repeat(12);
   return { keepAlive: { heartbeat: "demo", start: ["demo"] }, dockerEngine: { on: true }, notion: { on: true, owner: { notionUser: `user://${id}`, github: "you" }, repos: ["octo-org/storefront"], requests: view, plan: view, releases: view,
-    sync: { on: true, dataSource: `collection://${id}`, tokenEnv: "PATH" } } };
+    sync: { on: true, dataSource: `collection://${id}`, tokenEnv: "PATH", mergeUpdates: { on: false, unattended: false, since: "2026-12-18T00:00:00Z", live: { "octo-org/storefront": { branch: "production" } } } } } };
 };
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 

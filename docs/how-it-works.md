@@ -308,7 +308,9 @@ A request with several issues is Done only when every one is, and while it names
 
 Optional, off by default, with its own switch (Settings, Notion, or `notion.sync.mergeUpdates.on`). It does not need `notion.sync.on`; while it is on, it replaces the comparison above. It starts from your merged pull requests and does two things: adds the missing issue and PR links, and moves the status forward.
 
-**Which request.** Only the **GitHub issues** and **PRs** properties count: no page text, request number or topic is looked at. Your merged PR and each issue of yours it closes (or names in its title) is judged by itself. In exactly one request: that request is updated, so one PR can update several. In none or in several: it is listed under **Not certain** and nothing is written. An issue that no request names is added to the request that already names its PR. Pull requests and issues that are not yours are skipped, and a request that names somebody else is listed.
+**Which request.** Only the **GitHub issues** and **PRs** properties count: no page text, request number or topic is looked at. Pitwall looks for every request that names your merged PR or an issue it closes (or names in its title), and counts them together. Exactly one: that request is updated, and any of these links it lacks are added. None, or more than one: nothing is written, and the PR is listed under **Not certain** with the requests. A PR that closes issues in two requests is therefore yours to add by hand. A teammate's issue counts for that doubt, but never leads to a write by itself. Other people's pull requests are skipped, and a request that names somebody else is listed.
+
+A link counts in any form: to the PR's files or a comment, a bare address, or the words "Repo PR #20" with no link. "#20" alone does not say which repository, so then that link is left for you to add.
 
 **The status:**
 
@@ -316,9 +318,13 @@ Optional, off by default, with its own switch (Settings, Notion, or `notion.sync
 - **In review**: everything is merged, and something is not live yet.
 - **Done**: every merged PR of the request is live, which means its commit is in the branch named in `live` for its repository. A repository with no rule there never gives Done, so a request with a PR in one stays In review and is listed. For a documents repository where merged is live, name its main branch. A branch that is filled by squash merges does not hold the original commits, so it cannot be used as the live branch.
 
+When a merged PR takes back one of the request's PRs ("Reverts #20"), the request is listed and not written, also after the work was merged again. A revert made without a PR is not seen.
+
 It never moves a status back, creates a request, sets a name, or changes page text or the Release plan. What you changed by hand after Pitwall wrote it stays.
 
-**Writing.** `notion.sync.write` must be on. With `unattended` on, these two kinds of change go without a card, except on a request where you pressed **Undo**; with it off, each is a card. `ask` has no say here, and `unattended` has none outside this mode. Right before a write the request is read again, and any change since the plan stops that write. After it the request is read once more. If it does not show exactly what was written, the mode stops and one Needs you line says so, until **Start again**. **Last writes** keeps the **Undo**.
+**Writing.** `notion.sync.write` must be on. With `unattended` on, these two kinds of change go without a card, except on a request where you pressed **Undo**; with it off, each is a card. `ask` has no say here, and `unattended` has none outside this mode. Right before a write the request is read again, and any change since the plan stops that write. After it the request is read once more. If its status, links, topic or people differ from what was written, the mode stops and one Needs you line says so, until **Start again**. If it cannot be read at that moment, the next check only reads it again; whatever a person changed by then stays. A write that Notion refuses is tried again by itself after 30 minutes, then after twice as long each time, up to a day; its card in Needs you gives the reason and lets you try at once. **Last writes** keeps the **Undo**, and failed writes never push one out.
+
+What this mode wrote is not a yes to the full comparison: with `ask` off there, the first status it writes on such a request still asks.
 
 **Settings**, all set only in `config.json` except `on`:
 
