@@ -55,11 +55,10 @@ const DEFAULTS = {
   board: { on: false, dryRun: true, everyMin: 10, maxWrites: 40, owner: "", number: 0, me: "", ownerName: "" },
 };
 
-// Saved switches that act by themselves count only for the repository they were confirmed for (settings.json confirmedFor).
 const RISKY = { "merge.enabled": ["Merge approved PRs", true], "merge.whenHeld": ["When a merge is held: AI decides", "ai"], "merge.laterCommits": ["Commits after an approval: check them and merge", "check"],
   "stuck.unstick": ["Unstick jobs", true], "fix.adoptOwnPrs": ["Look after PRs I opened by hand", true], "prSetup.on": ["Set up my PRs on GitHub", true], "ci.trigger.method": ["When CI didn't run: run a command", "command"],
   "selfHeal.on": ["Pitwall fixes its own problems", true], "board.on": ["Keep my project board rows current", true], "parallel.mergeLane": ["Merge lane for approved PRs", true] };
-const SINCE_CONFIRMED = ["merge.whenHeld", "merge.laterCommits", "ci.trigger.method"]; // these were confirmed before confirmedFor existed
+const SINCE_CONFIRMED = ["merge.whenHeld", "merge.laterCommits", "ci.trigger.method"];
 export const RISKY_KEYS = Object.keys(RISKY);
 export function clearRisky(saved, repo) {
   const mine = String(saved.confirmedFor ?? "").toLowerCase(), gone = [];
