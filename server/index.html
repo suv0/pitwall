@@ -110,6 +110,7 @@ button.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)
 button.tab .tlab{display:inline-grid}button.tab .tlab::after{content:attr(data-t);font-weight:700;visibility:hidden;height:0;overflow:hidden}
 button.tab[aria-selected=true] .tlab{font-weight:700}
 button.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+@media (max-width:560px){#p-builder>.tabs{gap:0;padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}#p-builder>.tabs>.tab{flex:1 0 auto;flex-direction:column;justify-content:flex-start;gap:1px;padding:6px 4px 3px;font-size:13px}#p-builder>.tabs .tc{font-size:11px;line-height:15px;padding:0 5px}}
 .tc{font:600 12px var(--sans);min-width:20px;padding:1px 7px;border-radius:9px;text-align:center;background:var(--raise);color:var(--dim)}
 .tc.warn{background:var(--warn-bg);color:var(--warn)}.tc.bad{background:var(--bad-bg);color:var(--bad)}.tc.info{background:var(--info-bg);color:var(--info)}
 .scroll:has(.page.on>.tabs:not([hidden])){scroll-padding-top:58px}
@@ -3253,7 +3254,7 @@ async function callDo(verb, args) {
   finally { clearTimeout(tm); }
 }
 const failText = (e) => e.timeout ? `Timed out: ${e.message}. It may still have gone through, so check the page before trying again.` : "Failed: " + e.message + ". Check that the panel server is running.";
-// Copy text: the clipboard API needs a secure page (not http://shuvo on the phone), so fall back to selecting it in
+// Copy text: the clipboard API needs a secure page (not plain http on the phone), so fall back to selecting it in
 // the log window and copying the selection; if even that fails, the text stays open and selected for a long-press copy.
 async function copyText(text, title) {
   const lines = text.split("\n").length, done = `Copied the context (${lines} lines). Paste it into any model.`;
@@ -4386,19 +4387,21 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.targ
 document.addEventListener("change", (ev) => { const k = ev.target.dataset?.set; if (k) { if (k.startsWith("route.roles.")) ev.target.blur(); setRule(k, ev.target.value); } const rk = ev.target.dataset?.rule; if (rk) ruleChange(ev.target, rk);
   // A dropdown choice: show the picked method's rows at once (the page does not redraw while the select has focus).
   const rc = ev.target.dataset?.ruleChoice; if (rc && S?.rules) { const was = S.rules.values?.[rc], v = ev.target.value; S.rules.values = { ...(S.rules.values ?? {}), [rc]: v }; ev.target.blur(); rulesPage(); setRule("rule." + rc, v, () => { S.rules.values = { ...(S.rules.values ?? {}), [rc]: was }; rulesPage(); }); } });
+function leaveBox(inp) { inp.leaving = true; inp.blur(); inp.leaving = false; }
 // A number outside its range is explained next to the field, not silently put back.
 function ruleChange(inp, rk) {
+  if (inp.leaving) return;
   if (inp.dataset.text) { // textKind: url (a web address), phrase (one line with spaces), else names separated by /; empty means none
     const kind = inp.dataset.text, TOK = { url: [/^https?:\/\/[^\s"'<>`]{1,400}$/, "Enter a web address that starts with http:// or https:// (no spaces or quotes)."], phrase: [/^[^\r\n"<>`]{1,80}$/, "Use one line of up to 80 characters, without quotes or < >."], list: [/^[^\r\n"<>`]{1,1000}$/, "Use one line of up to 1000 characters, without quotes or < >."] };
     const [re, msg] = TOK[kind] ?? [/^[\w.\/-]{1,80}$/, "Use letters, digits, dots and dashes, with / between names (up to 80 characters)."];
     const tv = inp.value.trim(), tok = tv === "" || re.test(tv), tbox = inp.closest(".tg,.set")?.firstElementChild; tbox?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !tok);
     if (!tok) { const e = document.createElement("div"); e.className = "rerr"; e.setAttribute("role", "alert"); e.textContent = msg; tbox?.append(e); return; }
-    inp.blur(); return act("set", ["rule." + rk, tv === "" ? "none" : tv]);
+    leaveBox(inp); return act("set", ["rule." + rk, tv === "" ? "none" : tv]);
   }
   const v = inp.value.trim(), lo = +inp.min, hi = +inp.max, ok = /^\d{1,5}$/.test(v) && +v >= lo && +v <= hi, box = inp.closest(".tg,.set")?.firstElementChild, id = "rerr-" + inp.id;
   box?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !ok); inp.toggleAttribute("aria-invalid", !ok);
   if (!ok) { const e = document.createElement("div"); e.className = "rerr"; e.id = id; e.setAttribute("role", "alert"); e.textContent = `Enter a whole number from ${lo} to ${hi}.`; box?.append(e); inp.setAttribute("aria-describedby", id); return; }
-  inp.removeAttribute("aria-describedby"); inp.blur(); act("set", ["rule." + rk, v]);
+  inp.removeAttribute("aria-describedby"); leaveBox(inp); act("set", ["rule." + rk, v]);
 }
 
 // ---- Setup (first run): check tools, save the project, dry run, turn it on ----------------------------------------

@@ -549,6 +549,35 @@ async function check(browser, width) {
       assert.deepEqual(out, [], `an account row leaves its card on ${p} at ${w}`);
     }
   }
+  reply = () => ({ json: { ok: true, output: "ok" } });
+  await page.evaluate(() => { location.hash = "#settings"; render(); });
+  await page.fill("#setFind", "Usage that turns light mode on");
+  const num = page.locator('#rules input[data-rule="usage.lightAt"]');
+  const sets = () => posts.filter((x) => x.verb === "set");
+  let setStart = sets().length;
+  await num.fill("85"); await num.press("Enter"); await idle();
+  assert.deepEqual(sets().slice(setStart), [{ verb: "set", args: ["rule.usage.lightAt", "85"] }]);
+  setStart = sets().length;
+  await num.fill("90"); await num.press("Tab"); await idle();
+  assert.deepEqual(sets().slice(setStart), [{ verb: "set", args: ["rule.usage.lightAt", "90"] }]);
+  setStart = sets().length;
+  await num.fill("7"); await num.press("Enter"); await idle();
+  assert.equal(sets().length, setStart);
+  assert.equal(await num.getAttribute("aria-invalid"), "");
+  const search = await page.evaluate(() => S.rules.catalog.find((r) => r.key === "builder.ciTriggerText").label);
+  await page.fill("#setFind", search);
+  const text = page.locator('#rules input[data-rule="builder.ciTriggerText"]');
+  setStart = sets().length;
+  await text.fill("run ci"); await text.press("Enter"); await idle();
+  assert.deepEqual(sets().slice(setStart), [{ verb: "set", args: ["rule.builder.ciTriggerText", "run ci"] }]);
+  if (width === 390) {
+    await page.fill("#setFind", "");
+    await page.evaluate(() => { location.hash = "#builder"; });
+    await page.waitForSelector("#p-builder.on>.tabs .tab");
+    await page.evaluate(() => { tabMark("builder", "prs", 12, "warn", "x"); tabMark("builder", "issues", 17, "warn", "x"); tabMark("builder", "upkeep", "Stopped", "bad", "x"); tabsSync("builder"); });
+    const strip = await page.locator("#p-builder>.tabs").evaluate((s) => ({ over: s.scrollWidth - s.clientWidth, short: [...s.querySelectorAll(".tab")].filter((t) => t.getBoundingClientRect().height < 44).length, stopped: /Stopped/.test(s.textContent) }));
+    assert.deepEqual(strip, { over: 0, short: 0, stopped: true });
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Dashboard action checks passed at", width);
