@@ -11,7 +11,7 @@ Pitwall is a local dashboard and tray app for agents that review pull requests a
 
 **[Try the demo with sample data](#quick-start-try-the-demo)** · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
 
-<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a decision answered by picking, Reviews in Selective mode with a pick, the Builder's Issues and Your PRs tabs, a job log as plain steps, Accounts and limits, Settings, and the How it works page" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a question on an issue answered by picking an option, Reviews in Selective mode with a pick, the Team tab, a running job's log as plain steps, the Builder's Your PRs, Issues and Analysis tabs, Accounts and limits, Activity, Settings with Who does the work, a number and Reset all, and the How it works page" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
 
 ## What is Pitwall
@@ -122,7 +122,7 @@ The ten that matter most:
 
 <p align="center"><img src="docs/loop.svg" alt="One round with the starters: an issue assigned to you is built on a branch, the builder reviews its own diff, the pull request opens, the reviewer posts a verdict, and the pull request is merged by you, or by the builder when you turned that on. A change request sends it back to the builder." width="900"></p>
 
-The **How it works** page in the panel shows this round with the lit step moving through it, then one card per part with a sample of what it looks like and three short answers: what it does, when it acts, and which switch controls it. A small "?" next to each main heading in the panel jumps to its card. The full text is in [docs/how-it-works.md](docs/how-it-works.md).
+The **How it works** page in the panel shows the round with the lit step moving through it (there the pull request starts as a draft, for a brain that opens a draft first), then one card per part with a sample of what it looks like and three short answers: what it does, when it acts, and which switch controls it. A small "?" next to each main heading in the panel jumps to its card. The full text is in [docs/how-it-works.md](docs/how-it-works.md).
 
 <p align="center"><img src="docs/help.png" alt="How it works page in demo mode: the round from issue to merge, who talks to whom, and a card per part with a sample and what, when and which switch" width="640">&nbsp;<img src="docs/phone/help.png" alt="How it works on a phone: the round as a list of steps, each with who does it" width="200"></p>
 

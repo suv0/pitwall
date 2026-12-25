@@ -1,6 +1,6 @@
 # What Pitwall does and how
 
-![One round: an issue is built into a draft PR, the builder reviews its own work, opens it for review, the review watcher posts a verdict, and the PR is merged](loop.svg)
+![One round with the starters: an issue is built on a branch, the builder reviews its own diff, the pull request opens, the reviewer posts a verdict, and the pull request is merged](loop.svg)
 
 Pitwall is a control panel for AI coding agents that work in the background. The agents review pull requests and build GitHub issues. Pitwall shows what they are doing, tells you when a person is needed, and gives you a few safe buttons to steer them.
 
