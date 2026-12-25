@@ -486,7 +486,7 @@ function decisions() {
     if (d.fail) { Object.assign(d, { status: "failed", text: "GitHub refused: you are not signed in." }); continue; }
     Object.assign(d, { status: "done", doneAt: iso(Date.now()), text: d.act === "build" ? "The hold is off and the builder has your instruction." : d.act === "ask" ? `Asked ${d.whoName} on GitHub. It comes back here when they answer.` : d.act === "close" ? "Closed on GitHub with the comment." : "Kept for later." });
     const row = W.skipped.find((r) => r.issue === d.issue);
-    if (d.act === "build") act("build", [String(d.issue)]); else if (d.act === "close") W.skipped = W.skipped.filter((r) => r !== row);
+    if (d.act === "build") act("okay", [String(d.issue)]); else if (d.act === "close") W.skipped = W.skipped.filter((r) => r !== row);
     else if (row) Object.assign(row, { group: "waiting", who: d.act === "ask" ? d.whoName : "You, later", line: d.act === "ask" ? `You asked ${d.whoName}.` : "You kept this for later.", decision: null, actions: ["tell", "close", "hide"] });
   }
   return (W.decided ?? []).map(({ due, fail, ...d }) => d);
@@ -610,6 +610,7 @@ export function act(verb, args) {
   if (verb === "decide-drop") { W.decided = (W.decided ?? []).filter((d) => d.issue !== Number(a)); return { ok: true, output: `Issue ${a} is back in your list. (demo)` }; }
   if (verb === "tell" || verb === "okay") {
     const said = verb === "tell" ? `Saved for the next build of issue ${a}. ` : `Took Needs review off issue ${a}. `;
+    if (row && !row.actions.includes("build")) row.actions = ["build", ...row.actions];
     const r = act("build", [a]); return { ...r, output: said + r.output };
   }
   if (verb === "build") {
@@ -664,7 +665,7 @@ export function act(verb, args) {
     return { ok: true, output: `${r.label} set to ${b === "true" ? "on" : b === "false" ? "off" : r.choiceLabels?.[b] ?? b}. (demo)` };
   }
   if (verb === "defaults") {
-    const n = Object.keys(W.rules).filter((k) => W.rules[k] !== RULES.find((r) => r.key === k)?.default).length;
+    const n = RULES.filter((r) => !r.readOnly && String(W.rules[r.key] ?? r.default ?? "") !== String(r.default ?? "")).length;
     W.rules = { "builder.ciCommand": W.rules["builder.ciCommand"] }; note("set every setting back to its default");
     return { ok: true, output: n ? `${n} setting${n === 1 ? "" : "s"} back to default. (demo)` : "Every setting is already at its default. (demo)" };
   }

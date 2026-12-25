@@ -125,9 +125,9 @@ assert.equal(decide({...base,comments:[{by:"me",at:ago(-1),body:"Use the first n
 // Docs PR pick buttons (2026-12-21): cards with options, one decision clears at a time, a pick is written once.
 {
   const C2={cards:true},q1={point:"S1: add the exception?",question:"Should the notes add the exception?",label:"S1 exception",link:"https://github.com/o/r/pull/1#discussion_r11",
-    options:[{text:"Add it",why:"line 4076 drops the row"},{text:"Leave it"}],pick:0,evidence:[{path:"design.md",line:4076,quote:"drops the row"},{path:"",quote:"x"}],raisedBy:["@aerfan","bad name!"]};
+    options:[{text:"Add it",why:"line 4076 drops the row"},{text:"Leave it"}],pick:0,evidence:[{path:"design.md",line:4076,quote:"drops the row"},{path:"",quote:"x"}],raisedBy:["@grace","bad name!"]};
   const card=cardOf(q1,T);
-  assert.equal(card.options.length,2);assert.equal(card.pick,0);assert.equal(card.evidence.length,1);assert.deepEqual(card.raisedBy,["aerfan"]);assert.equal(card.status,"open");
+  assert.equal(card.options.length,2);assert.equal(card.pick,0);assert.equal(card.evidence.length,1);assert.deepEqual(card.raisedBy,["grace"]);assert.equal(card.status,"open");
   assert.equal(cardOf(q1,T+5).id,card.id);assert.notEqual(cardOf({...q1,point:"Other"},T).id,card.id);
   assert.equal(cardOf({point:"One option only",options:["a"],pick:0}).options.length,0);assert.equal(cardOf({point:"x",options:["a","b"],pick:5}).pick,null);
   for(const bad of [null,""," ",3,true])assert.equal(cardOf(bad),null);
