@@ -263,6 +263,13 @@ const RULES = [
 // When CI didn't run: the same rows a real brain sends (core/citrigger.mjs), after the Limits rows.
 RULES.splice(RULES.findIndex((r) => r.key === "builder.capMin.build"), 0, ...ciRows({ group: "Builder", section: "CI that didn't run", setIn: "the builder's config.json, ciCommand",
   keys: { method: "builder.ciTrigger", comment: "builder.ciTriggerText", workflow: "builder.ciTriggerWorkflow", url: "builder.ciTriggerUrl", command: "builder.ciCommand", wait: "builder.ciTriggerWaitMin" } }));
+// The panel server's own switches (server/panel-settings.mjs) in the demo: one Docker row has no command yet, so it shows
+// what it needs first. Kept in memory only. tokenEnv names a variable that is always set; its value is never used.
+export const panelConfig = () => {
+  const view = { view: "view://demo" }, id = "0".repeat(8) + "-0000-0000-0000-" + "0".repeat(12);
+  return { keepAlive: { heartbeat: "demo", start: ["demo"] }, dockerEngine: { on: true }, notion: { on: true, owner: { notionUser: `user://${id}`, github: "you" }, repos: ["octo-org/storefront"], requests: view, plan: view, releases: view,
+    sync: { on: true, dataSource: `collection://${id}`, tokenEnv: "PATH" } } };
+};
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
 export function state() {

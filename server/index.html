@@ -440,6 +440,7 @@ pre.cmd{background:var(--nav);border:1px solid var(--line);border-radius:6px;pad
 .src.reviews{color:var(--ok)}.src.builder{color:var(--info)}.src.autopilot{color:var(--warn)}.src.actions{color:var(--accent)}
 
 /* rules as settings rows */
+.rneeds{font-size:13px;color:var(--warn);margin-top:4px;overflow-wrap:anywhere}
 .set .rnum{width:84px;text-align:right}.set .rtext{width:230px}.rerr{color:var(--bad);font-size:13px;margin-top:3px}input.bad-in{border-color:var(--bad)}
 .set .sub button.small{margin-left:6px;padding:1px 8px;font-size:12.5px}
 /* settings */
@@ -2727,7 +2728,8 @@ const GROUP_ICON = {
 };
 const groupIcon = (g) => { const k = Object.keys(GROUP_ICON).find((x) => g.toLowerCase().includes(x)); return `<span class="gico" aria-hidden="true"><svg viewBox="0 0 24 24">${GROUP_ICON[k] ?? '<circle cx="12" cy="12" r="4"/>'}</svg></span>`; };
 const ruleVal = (r) => { const v = S.rules?.values?.[r.key]; return v === undefined ? r.default : v; };
-const ruleChanged = (r) => !r.readOnly && String(ruleVal(r) ?? "") !== String(r.default ?? "");
+const ruleBlocked = (r) => !!r.needs && ruleVal(r) !== true; // needs: something must be in a local config file before it can be turned on
+const ruleChanged = (r) => !r.readOnly && !ruleBlocked(r) && String(ruleVal(r) ?? "") !== String(r.default ?? "");
 const ruleParent = (r) => r.showWhen?.key ? (S.rules?.catalog ?? []).find((p) => p.key === r.showWhen.key) : null;
 // Shown now: no showWhen, or its parent row is shown and holds one of the listed values. An unknown parent shows the row.
 const ruleVis = (r, depth = 0) => { const p = ruleParent(r); if (!p) return true; if (depth > 5) return false; return ruleVis(p, depth + 1) && (r.showWhen.is ?? []).map(String).includes(String(ruleVal(p))); };
@@ -2740,7 +2742,8 @@ function ruleRow(r, pre = "") {
   const reset = changed ? `<button class="rs" data-set2="rule.${k}:${esc(dv)}" title="Back to the default: ${esc(ruleShow(r, r.default))}" aria-label="Reset ${esc(r.label)} to ${esc(ruleShow(r, r.default))}">↺ Reset</button>` : "";
   const badge = changed ? `<span class="badge" title="Default: ${esc(ruleShow(r, r.default))}">Changed</span>` : "";
   let ctrl;
-  if (r.type === "bool" && !r.readOnly) ctrl = `<button class="tsw" id="${id}" role="switch" aria-checked="${!!v}" aria-label="${esc(r.label)}" data-set2="rule.${k}:${!v}"><span class="knob"></span></button>`;
+  if (ruleBlocked(r)) ctrl = r.type === "bool" ? `<button class="tsw" id="${id}" role="switch" aria-checked="false" aria-label="${esc(r.label)}" aria-describedby="${id}-needs" disabled><span class="knob"></span></button>` : `<span class="ro-none">Not available yet</span>`;
+  else if (r.type === "bool" && !r.readOnly) ctrl = `<button class="tsw" id="${id}" role="switch" aria-checked="${!!v}" aria-label="${esc(r.label)}" data-set2="rule.${k}:${!v}"><span class="knob"></span></button>`;
   else if (r.readOnly) ctrl = v === "" || v == null ? `<span class="ro-none">Not set</span>` : `<code class="ro" id="${id}">${esc(v)}</code>`;
   else if (r.type === "choice" && r.dropdown) ctrl = `<select class="rsel" id="${id}" data-rule-choice="${k}" aria-label="${esc(r.label)}">${(r.choices ?? []).map((c) => `<option value="${esc(c)}"${c === v ? " selected" : ""}>${esc(r.choiceLabels?.[c] ?? c)}</option>`).join("")}</select>`;
   else if (r.type === "choice") ctrl = `<span class="seg sw" role="radiogroup" aria-label="${esc(r.label)}">${(r.choices ?? []).map((c) => `<button class="${c === v ? "sel" : ""}" role="radio" aria-checked="${c === v}" data-set2="rule.${k}:${esc(c)}">${esc(r.choiceLabels?.[c] ?? c)}</button>`).join("")}</span>`;
@@ -2753,7 +2756,7 @@ function ruleRow(r, pre = "") {
   const now = isSw ? (v ? r.on : r.off) || first : r.type === "choice" && r.choiceHelp?.[v] ? r.choiceHelp[v] : r.readOnly ? `Set ${r.setIn ? "in " + r.setIn : "in the brain's own config file"}. The panel shows it but can't change it.` : first;
   const other = isSw ? (v ? (r.off ? "When off: " + r.off : "") : (r.on ? "When on: " + r.on : "")) : "";
   const more = [other, isSw || r.choiceHelp?.[v] || r.readOnly ? help : rest, hint.trim()].filter((x) => x && x !== now);
-  return `<div class="tg${r.type === "bool" ? " isb" : ""}${changed ? " chg" : ""}${isDep(r) ? " dep" : ""}"><div><div class="lb2"><label for="${id}">${esc(r.label)}</label>${badge}</div><div class="rnow${isSw ? " sw" + (v ? " on" : "") : ""}">${esc(now)}${changed && r.type !== "bool" ? ` <span class="dim">Default: ${esc(ruleShow(r, r.default))}.</span>` : ""}</div>`
+  return `<div class="tg${r.type === "bool" ? " isb" : ""}${changed ? " chg" : ""}${isDep(r) ? " dep" : ""}"><div><div class="lb2"><label for="${id}">${esc(r.label)}</label>${badge}</div><div class="rnow${isSw ? " sw" + (v ? " on" : "") : ""}">${esc(now)}${changed && r.type !== "bool" ? ` <span class="dim">Default: ${esc(ruleShow(r, r.default))}.</span>` : ""}</div>${r.needs ? `<div class="rneeds" id="${id}-needs">Needs ${esc(r.needs)}.</div>` : ""}`
     + (more.length ? `<details class="more rmore" data-review-key="rule:${pre}${k}"><summary>Details</summary>${more.map((t) => `<div class="sub">${esc(t)}</div>`).join("")}</details>` : "") + `</div><div class="ctl">${reset}${ctrl}</div></div>`;
 }
 // A row, then the rows that depend on it (showWhen) and are shown now, each indented under it.
@@ -2767,7 +2770,7 @@ function rowsWithSections(list, group) {
   return h;
 }
 let setFind = ""; // the search box under Settings
-const ruleText = (r) => [r.label, r.help, r.on, r.off, r.key, r.section, r.group, ...Object.values(r.choiceLabels ?? {}), ...Object.values(r.choiceHelp ?? {})].join(" ").toLowerCase();
+const ruleText = (r) => [r.label, r.help, r.needs, r.on, r.off, r.key, r.section, r.group, ...Object.values(r.choiceLabels ?? {}), ...Object.values(r.choiceHelp ?? {})].join(" ").toLowerCase();
 function rulesPage() {
   const R = S.rules, cat = (R?.catalog ?? []).filter((r) => r.key && (r.group || r.section));
   $("rules").hidden = $("setChanged").hidden = !cat.length;
@@ -2779,7 +2782,7 @@ function rulesPage() {
   if (document.activeElement?.matches?.("input,textarea,select") && document.activeElement.closest("#rules,#setChanged")) return; // never redraw under a typing cursor
   const groups = [...new Set(cat.map((r) => r.group ?? r.section))];
   const changed = cat.filter((r) => ruleVis(r) && ruleChanged(r)), q = setFind.trim().toLowerCase();
-  V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length ? "" : "disabled"}>Reset all to defaults</button>` : "";
+  V("setReset").html = R.reset ? `<button class="stop small" data-sreset="1" ${changed.length || cat.some((r) => r.saved !== undefined) ? "" : "disabled"}>Reset all to defaults</button>` : "";
   // What you changed comes first, with its controls; while you search, only what matches shows, groups opened.
   $("setChanged").hidden = !!q;
   tabNone("settings", "changed", !changed.length);
@@ -2799,10 +2802,10 @@ function rulesPage() {
   }).join("");
 }
 async function resetAll() {
-  const cat = (S.rules?.catalog ?? []).filter((r) => r.key), changed = cat.filter(ruleChanged);
+  const cat = (S.rules?.catalog ?? []).filter((r) => r.key), changed = cat.filter((r) => ruleChanged(r) || r.saved !== undefined);
   if (!changed.length) return toast("Every setting is already at its default.");
   const ok = await ask({ title: `Put ${changed.length} setting${changed.length === 1 ? "" : "s"} back to default?`, body: "These change. A copy of your current settings is kept first, so nothing is lost.", yes: "Reset all", danger: true,
-    list: changed.map((r) => `<li><b style="font-size:inherit">${esc(r.label)}</b>: ${esc(ruleShow(r, ruleVal(r)))} → ${esc(ruleShow(r, r.default))}</li>`).join("") });
+    list: changed.map((r) => `<li><b style="font-size:inherit">${esc(r.label)}</b>: ${r.saved !== undefined ? `${esc(ruleShow(r, r.saved))} in the file` : esc(ruleShow(r, ruleVal(r)))} → ${esc(ruleShow(r, r.default))}</li>`).join("") });
   if (ok) act("defaults", []);
 }
 // Look: dark (the default), light, or the system's choice. Kept in this browser only.
@@ -3272,6 +3275,9 @@ async function submitInput(input, verb, args) {
 // Switches that act in your name or run something on this PC ask first when turned on (2.25.0). The server refuses
 // them without the "confirmed" flag. A brain can add its own with `confirm: { values, text }` on a catalog entry.
 const RISKY = { "reviewer.post": { values: ["true"], title: "Post reviews to GitHub?", text: "The bot will post review verdicts on GitHub in your name." },
+  "builder.merge.enabled": { values: ["true"], title: "Merge pull requests without you?", text: "The builder will merge pull requests that are approved, green and without an open thread, by itself." },
+  "builder.stuck.unstick": { values: ["true"], title: "Start jobs for stuck pull requests?", text: "The builder will start jobs nobody asked for on pull requests that stopped moving. They read other people's comments and can run commands in the builder's clone." },
+  "builder.selfHeal.on": { values: ["true"], title: "Let an agent fix Pitwall itself?", text: "When one of Pitwall's own scripts fails, the agent command from your config file runs on this PC and may change Pitwall's code." },
   "builder.merge.whenHeld": { values: ["ai"], title: "Let an AI decide held merges?", text: "An AI will decide whether a held, approved PR gets merged, and may merge it without asking you." },
   "builder.ci.trigger.method": { values: ["command"], title: "Start CI with a command on this PC?", text: "Pitwall will run the CI command from your config file on this PC whenever a PR's checks don't start." } };
 // s13: a catalog's `confirm` may be the full object or just the sentence; a sentence on a switch means "ask when it is turned on".
@@ -4392,7 +4398,7 @@ function leaveBox(inp) { inp.leaving = true; inp.blur(); inp.leaving = false; }
 function ruleChange(inp, rk) {
   if (inp.leaving) return;
   if (inp.dataset.text) { // textKind: url (a web address), phrase (one line with spaces), else names separated by /; empty means none
-    const kind = inp.dataset.text, TOK = { url: [/^https?:\/\/[^\s"'<>`]{1,400}$/, "Enter a web address that starts with http:// or https:// (no spaces or quotes)."], phrase: [/^[^\r\n"<>`]{1,80}$/, "Use one line of up to 80 characters, without quotes or < >."], list: [/^[^\r\n"<>`]{1,1000}$/, "Use one line of up to 1000 characters, without quotes or < >."] };
+    const kind = inp.dataset.text, TOK = { url: [/^https?:\/\/[^\s"'<>`]{1,400}$/, "Enter a web address that starts with http:// or https:// (no spaces or quotes)."], phrase: [/^[^\r\n"<>`]{1,80}$/, "Use one line of up to 80 characters, without quotes or < >."], repo: [/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_][\w.-]{0,99}$/, "Write the repository as owner/name."], list: [/^[^\r\n"<>`]{1,1000}$/, "Use one line of up to 1000 characters, without quotes or < >."] };
     const [re, msg] = TOK[kind] ?? [/^[\w.\/-]{1,80}$/, "Use letters, digits, dots and dashes, with / between names (up to 80 characters)."];
     const tv = inp.value.trim(), tok = tv === "" || re.test(tv), tbox = inp.closest(".tg,.set")?.firstElementChild; tbox?.querySelector(".rerr")?.remove(); inp.classList.toggle("bad-in", !tok);
     if (!tok) { const e = document.createElement("div"); e.className = "rerr"; e.setAttribute("role", "alert"); e.textContent = msg; tbox?.append(e); return; }

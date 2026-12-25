@@ -6,7 +6,8 @@ const { chromium } = require(process.env.PITWALL_PLAYWRIGHT || "playwright");
 
 async function check(browser, width) {
   const demo = await import("../server/demo.mjs");
-  const state = { ...demo.state(), ui: demo.UI, demo: true, stale: false };
+  const { makePanelSettings } = await import("../server/panel-settings.mjs");
+  const base = demo.state(), state = { ...base, rules: makePanelSettings({ cfg: demo.panelConfig() }).rules(base.rules), ui: demo.UI, demo: true, stale: false };
   const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: "block" });
   page.setDefaultTimeout(4000);
   const errors = [], posts = [];
@@ -373,6 +374,25 @@ async function check(browser, width) {
   await page.waitForTimeout(100);
   assert.deepEqual(posts.at(-1), { verb: "set", args: ["rule.demo.actsForYou", "true", "confirmed"] });
   await page.evaluate(() => setRule("rule.demo.actsForYou", "false"));
+  // The panel's own switches: a risky one asks and sends one set, a safe one sends one set, and one that still needs a
+  // value in config.json is disabled, says which key, and sends nothing.
+  await page.evaluate(() => { location.hash = "#settings/g-pc-and-upkeep"; });
+  const sw = (key) => page.locator(`#rules [id="r-${key.replace(/\./g, "-")}"]`);
+  await sw("panel.cleanup.on").waitFor();
+  let at = posts.length;
+  await sw("panel.cleanup.on").click(); assert.equal(posts.length, at, "asks first"); await page.click("#cfmNo"); assert.equal(posts.length, at);
+  await sw("panel.cleanup.on").click(); await page.click("#cfmYes"); await idle();
+  assert.deepEqual(posts.slice(at), [{ verb: "set", args: ["rule.panel.cleanup.on", "true", "confirmed"] }]);
+  at = posts.length;
+  await sw("panel.priority.raise").click(); await idle();
+  assert.deepEqual(posts.slice(at), [{ verb: "set", args: ["rule.panel.priority.raise", "false"] }]);
+  at = posts.length;
+  const off = sw("panel.dockerEngine.doctor.on");
+  assert.equal(await off.isDisabled(), true); assert.match(await off.locator("xpath=ancestor::div[contains(@class,'tg')][1]").innerText(), /Needs a command \(dockerEngine\.doctor\.command\) in config\.json first/);
+  await off.click({ force: true }); await off.evaluate((b) => b.click()); await idle();
+  assert.equal(posts.length, at, "a disabled switch sends nothing");
+  await page.evaluate(() => { S.rules.catalog.find((r) => r.key === "panel.dockerEngine.doctor.on").saved = true; void resetAll(); });
+  await dialog.waitFor(); assert.match(await dialog.innerText(), /Ask an agent when restarts fail: On in the file → Off/); await page.click("#cfmNo"); await idle();
   await page.waitForTimeout(100);
   assert.equal(await dialog.isVisible(), false);
   // Team focus (2.27.0): Focus sends the person and the chosen timer; Add to focus keeps the timer; End focus sends none.

@@ -14,7 +14,7 @@
 //   7. ASK   a heavy process that matched nothing, while the PC is busy: the router picks who judges it, the same way it
 //            picks for every quick job (room, pace, cost, tier; a provider that fails is set aside for the next). A second
 //            opinion from another provider when the first is unsure; it is stopped only on a clear "safe". Otherwise logged.
-// A SAFE process must be seen on two passes in a row and be at least 20 minutes old; at most 5 stops a pass. A stop checks
+// A SAFE process must be seen on two passes in a row, 5 minutes apart, and be at least 20 minutes old; at most 5 stops a pass. A stop checks
 // the process still has the same start time (never a reused id) and never stops the whole tree.
 import { execFile, spawnSync, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, statSync } from "node:fs";
@@ -325,12 +325,14 @@ export function jobsFrom(files) {
   }
   return { pids, dirs, names };
 }
+export const SIGHT_GAP_MS = 4.5 * 60_000;
 export async function tick(cfg, { log = () => {}, list = listProcs, ask = null, stop = stopProc, now = Date.now(), file = stateFile(), dataDir = join(homedir(), ".claude", "control-panel") } = {}) {
   const s = settings(cfg);
   if (!s.on) return null;
+  const st = readJson(file, {}), since = now - Date.parse(st.at ?? "");
+  if (since >= 0 && since < SIGHT_GAP_MS) return null;
   const procs = await list();
   if (!procs?.length) return null;
-  const st = readJson(file, {});
   const key = (p) => `${p.pid}-${p.startMs}`;
   const cores = new Map();
   for (const p of procs) { const prev = st.samples?.[key(p)]; cores.set(p.pid, prev && now - prev.t >= 2 * 60_000 && p.cpuSec != null ? Math.max(0, (p.cpuSec - prev.cpu) / ((now - prev.t) / 1000)) : null); }

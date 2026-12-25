@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { ghRead } from "../core/ghcall.mjs";
 import { settingsFrom } from "../core/issue-priority.mjs";
+import { REPO_RE } from "../core/settings-rows.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
 const argv = process.argv;
@@ -14,7 +15,7 @@ export const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, "utf
 export const now = () => new Date().toISOString();
 export const slash = (p) => String(p).split(String.fromCharCode(92)).join("/");
 // "~" means your home folder. A relative path is relative to the config file's folder, not to where the process started.
-const home = (p, base) => {
+export const home = (p, base) => {
   if (typeof p !== "string" || !p) return "";
   const s = slash(p);
   return slash(/^~(\/|$)/.test(s) ? join(homedir(), s.slice(1)) : isAbsolute(p) ? p : resolve(base, p));
@@ -26,7 +27,7 @@ const DEFAULTS = {
   blockedLabels: ["blocked"], botPattern: "\\[bot\\]$", dataDir: "", runsDir: "", lessonsDir: "", rulesFile: "",
   caps: { triesPerHead: 2, fixRoundsPer24h: 3, fixRoundsCeiling24h: 8, unfinishedFixRetries24h: 2, startsPer24h: 20, quietDeadMinutes: 10, jobMinutes: { build: 90, fix: 45, held: 30, later: 30 } },
   fix: { adoptOwnPrs: false },
-  // stuck (jam.mjs, wake.mjs; README "PRs that stop moving"). unstick starts an unattended job, so it is off until this file says so.
+  // stuck (jam.mjs, wake.mjs; README "PRs that stop moving"). unstick starts an unattended job, so it is off until this file or Settings says so.
   stuck: { blockersFirst: true, baseUpdate: true, hours: 2, peopleHours: 24, unstick: false, perPr: 2, perDay: 6 },
   // PR setup (pr-setup.mjs): assignee, labels and reviewers added to your PRs when missing. Off until you switch it on.
   prSetup: { on: false, assignee: "", reviewers: "", reviewersOnDrafts: false, skipHeads: "", areaLabels: "", moduleLabels: "", kindLabels: "fix=bug; feat=enhancement" },
@@ -42,21 +43,43 @@ const DEFAULTS = {
   holds: { liftOnAnswer: [] },
   // parallel: jobs at once (maxJobs), one more clone per extra job (checkouts, this file only), CPU limit for an extra job,
   // fillSlots (off by default): one more check follows a start while a slot is still free,
-  // and mergeLane { enabled, checkout }: a clone of its own for approved PRs (this file only; the panel may pause it).
+  // and mergeLane { enabled, checkout }: a clone of its own for approved PRs (checkout: this file only).
   parallel: { maxJobs: 1, checkouts: [], cpuPct: 80, fillSlots: false },
   // decisions: briefs for held issues (builder/decisions.mjs). command, readDirs and askable come from this file only.
   decisions: { on: false, command: [], timeoutSec: 600, readDirs: [], askable: {} },
   merge: { enabled: false, method: "squash", whenHeld: "hold", foldStacked: true, whilePaused: false, laterCommits: "approval" },
   // docsFirst.repo "owner/docs": a PR whose body waits on an open PR there ("Waits for Docs PR 12") is not merged until it merges into docsFirst.base. Empty: off.
   docsFirst: { repo: "", base: "main" },
-  // board: your rows on a GitHub Projects board follow the work (builder/board.mjs, core/project-board.mjs). Switched on,
-  // and the project named, in this file only; the panel can pause it, turn the dry run off and change the pace.
+  // board: your rows on a GitHub Projects board follow the work (builder/board.mjs, core/project-board.mjs). The project is
+  // named in this file only; the panel can switch the sync, turn the dry run off and change the pace.
   board: { on: false, dryRun: true, everyMin: 10, maxWrites: 40, owner: "", number: 0, me: "", ownerName: "" },
 };
 
+const RISKY = { "merge.enabled": ["Merge approved PRs", true], "merge.whenHeld": ["When a merge is held: AI decides", "ai"], "merge.laterCommits": ["Commits after an approval: check them and merge", "check"],
+  "stuck.unstick": ["Unstick jobs", true], "fix.adoptOwnPrs": ["Look after PRs I opened by hand", true], "prSetup.on": ["Set up my PRs on GitHub", true], "ci.trigger.method": ["When CI didn't run: run a command", "command"],
+  "selfHeal.on": ["Pitwall fixes its own problems", true], "board.on": ["Keep my project board rows current", true], "parallel.mergeLane": ["Merge lane for approved PRs", true] };
+const SINCE_CONFIRMED = ["merge.whenHeld", "merge.laterCommits", "ci.trigger.method"];
+export const RISKY_KEYS = Object.keys(RISKY);
+export function clearRisky(saved, repo) {
+  const mine = String(saved.confirmedFor ?? "").toLowerCase(), gone = [];
+  if (repo && mine === String(repo).toLowerCase()) return gone;
+  for (const [key, [label, value]] of Object.entries(RISKY)) {
+    if (repo && !mine && SINCE_CONFIRMED.includes(key)) continue;
+    const parts = key.split("."), last = parts.pop(), o = parts.reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), saved);
+    if (o && typeof o === "object" && o[last] === value) { delete o[last]; gone.push(label); }
+  }
+  delete saved.confirmedFor;
+  return gone;
+}
+export function forgetRisky(dataDir) {
+  const file = join(dataDir, "settings.json"), saved = readJson(file, {}), gone = clearRisky(saved);
+  if (gone.length) writeJsonAtomic(file, saved);
+  return gone;
+}
+
 // Config file: --config <file>, else $BUILDER_CONFIG, else builder.config.json next to this file.
-// --repo and --assignee override the file (handy for a dry run). The caps changed on the panel (Settings) are saved in
-// <dataDir>/settings.json and win over the file; nothing else is read from there.
+// --repo and --assignee override the file (handy for a dry run). What Settings changes is saved in
+// <dataDir>/settings.json and wins over the file; only the keys read by name below count.
 export function loadConfig() {
   const file = resolve(flag("config") || process.env.BUILDER_CONFIG || join(HERE, "builder.config.json"));
   const raw = readJson(file, {});
@@ -78,36 +101,48 @@ export function loadConfig() {
   c.lessonsDir = home(c.lessonsDir, base) || `${c.dataDir}/lessons`;
   c.rulesFile = home(c.rulesFile, base);
   const saved = readJson(join(c.dataDir, "settings.json"), {});
+  clearRisky(saved, c.repo);
   c.caps = { ...c.caps, ...saved.caps, jobMinutes: { ...c.caps.jobMinutes, ...saved.caps?.jobMinutes } };
   // settings.json is written by the panel, so it never sets what runs on this PC: command and its timeout come from
   // the config file only (2026-12-10, "Run a command").
   const { command: _c, commandTimeoutSec: _t, ...panelTrigger } = saved.ci?.trigger ?? {};
   c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
-  // The panel may change only these two; where priorities are kept stays in the config file.
-  for (const k of ["dueSoonDays", "urgentBeforeFixes"]) if (saved.priority?.[k] !== undefined) c.priority[k] = saved.priority[k];
+  // The panel may change only these; where priorities are kept stays in the config file.
+  for (const k of ["dueSoonDays", "urgentBeforeFixes", "askedFixesFirst"]) if (saved.priority?.[k] !== undefined) c.priority[k] = saved.priority[k];
   c.priority = { ...settingsFrom(c.priority), timeZone: c.priority.timeZone || undefined };
-  // The panel may change only merge.whenHeld (When a merge is held); merging itself is switched on in the config file.
+  // Merging can be switched on in Settings, except where the repository's name says it holds docs: there only this file can.
+  const bool = (v, d) => (typeof v === "boolean" ? v : d);
+  c.mergeNeeds = c.merge.enabled !== true && /(^|[-_.])(docs?|documentation)([-_.]|$)/i.test(String(c.repo).split("/").pop()) ? "merge.enabled set in the builder's config file: the name says this repository holds docs" : null;
+  c.merge = { ...c.merge, enabled: bool(saved.merge?.enabled, c.merge.enabled === true) && !c.mergeNeeds };
+  if (["squash", "merge", "rebase"].includes(saved.merge?.method)) c.merge.method = saved.merge.method;
   if (["hold", "ask", "ai"].includes(saved.merge?.whenHeld)) c.merge = { ...c.merge, whenHeld: saved.merge.whenHeld };
   if (typeof saved.merge?.foldStacked === "boolean") c.merge.foldStacked = saved.merge.foldStacked;
   if (["approval", "check"].includes(saved.merge?.laterCommits)) c.merge.laterCommits = saved.merge.laterCommits;
   if (typeof saved.merge?.whilePaused === "boolean") c.merge.whilePaused = saved.merge.whilePaused;
-  // The panel may change when the alarm rings and the daily cap; stuck.unstick itself is switched on in the config file.
+  // The panel may change when the alarm rings and the daily cap, and switch the unstick jobs and the care for your own PRs.
   for (const k of ["hours", "perDay"]) if (Number.isInteger(saved.stuck?.[k])) c.stuck[k] = saved.stuck[k];
-  // Self-heal (core/self-heal.mjs) is switched on, and its agent command set, in this config file only: the panel can
-  // only pause and resume it (settings.json selfHeal.on), never switch it on or change what it runs.
-  c.selfHealConfigured = c.selfHeal?.on === true && Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
-  if (c.selfHealConfigured && saved.selfHeal?.on === false) c.selfHeal = { ...c.selfHeal, on: false };
-  // Project board: on and the project only from this file. The panel may pause it (board.on false) and change the rest.
+  c.stuck.unstick = bool(saved.stuck?.unstick, c.stuck.unstick);
+  c.fix.adoptOwnPrs = bool(saved.fix?.adoptOwnPrs, c.fix.adoptOwnPrs);
+  // The other plain switches. What they run, read or name (commands, folders, people, labels) stays in this file.
+  c.decisions.on = bool(saved.decisions?.on, c.decisions.on);
+  if (typeof saved.preCheck?.enabled === "boolean") c.preCheck = { ...c.preCheck, enabled: saved.preCheck.enabled };
+  for (const k of ["on", "reviewersOnDrafts"]) c.prSetup[k] = bool(saved.prSetup?.[k], c.prSetup[k]);
+  if (saved.docsFirst?.repo === "" || REPO_RE.test(saved.docsFirst?.repo ?? "")) c.docsFirst = { ...DEFAULTS.docsFirst, ...c.docsFirst, repo: saved.docsFirst.repo };
+  if (!c.setupRoute) c.router = bool(saved.router, c.router);
+  // Self-heal (core/self-heal.mjs): its agent command only from this file; the panel switches it once there is one.
+  c.selfHealConfigured = Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
+  if (c.selfHealConfigured) c.selfHeal = { ...c.selfHeal, on: bool(saved.selfHeal?.on, c.selfHeal.on === true) };
+  // Project board: the project only from this file. The panel switches it once the project is named, and changes the rest.
   c.board.me ||= c.assignee;
-  c.board.on = c.board.on === true && saved.board?.on !== false;
+  c.board.on = bool(saved.board?.on, c.board.on === true);
   if (typeof saved.board?.dryRun === "boolean") c.board.dryRun = saved.board.dryRun;
   for (const k of ["everyMin", "maxWrites"]) if (Number.isInteger(saved.board?.[k])) c.board[k] = saved.board[k];
   c.checkout = home(c.checkout, base);
   for (const k of ["maxJobs", "cpuPct"]) if (Number.isInteger(saved.parallel?.[k])) c.parallel[k] = saved.parallel[k];
   if (typeof saved.parallel?.fillSlots === "boolean") c.parallel.fillSlots = saved.parallel.fillSlots;
-  // Merge lane: switched on, and its clone named, in this file only; the panel may only pause it (settings.json parallel.mergeLane false).
-  c.mergeLaneConfigured = c.parallel?.mergeLane?.enabled === true && !!String(c.parallel.mergeLane.checkout ?? "").trim();
-  if (c.mergeLaneConfigured) c.parallel = { ...c.parallel, mergeLane: { ...c.parallel.mergeLane, checkout: home(c.parallel.mergeLane.checkout, base), enabled: saved.parallel?.mergeLane !== false } };
+  // Merge lane: its clone is named in this file only; the panel switches it (settings.json parallel.mergeLane).
+  c.mergeLaneConfigured = !!String(c.parallel?.mergeLane?.checkout ?? "").trim();
+  if (c.mergeLaneConfigured) c.parallel = { ...c.parallel, mergeLane: { ...c.parallel.mergeLane, checkout: home(c.parallel.mergeLane.checkout, base), enabled: bool(saved.parallel?.mergeLane, c.parallel.mergeLane.enabled === true) } };
   c.parallel.checkouts = (Array.isArray(c.parallel.checkouts) ? c.parallel.checkouts : []).map((d) => home(d, base)).filter((d, i, all) => d && d.toLowerCase() !== String(c.checkout).toLowerCase() && all.indexOf(d) === i);
   c.decisions.readDirs = (Array.isArray(c.decisions.readDirs) ? c.decisions.readDirs : []).map((d) => home(d, base)).filter(Boolean);
   c.decisions.askable = c.decisions.askable && typeof c.decisions.askable === "object" && !Array.isArray(c.decisions.askable) ? c.decisions.askable : {};

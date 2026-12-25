@@ -202,20 +202,20 @@ await t("tick: a paused builder starts nothing; a job found dead has its changes
   assert.equal(readFileSync(join(pit, "core", "shoot.mjs"), "utf8"), "export const lanes = ['a'];\n");
 });
 
-// ---- The panel: it can pause and resume, never switch it on or set the command ----
+// ---- The panel: it switches self-heal only once the config file has a command, and never sets the command ----
 const BRAIN = join(HERE, "..", "builder", "brain.mjs");
 const bcfg = join(root, "builder.config.json");
 const env = { BUILDER_CONFIG: bcfg, PITWALL_DATA: join(root, "pw") };
-await t("panel: switching on is refused unless the config file set it up; pausing and resuming work", () => {
+await t("panel: switching on is refused until the config file has a command; then On and Off work", () => {
   writeFileSync(bcfg, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: join(root, "bdata") }));
   const on = run(BRAIN, ["set", "rule.builder.selfHeal.on", "true"], env);
   assert.equal(on.code, 1); assert.match(on.out, /config file/);
   const cmd = run(BRAIN, ["set", "rule.builder.selfHeal.command", "calc.exe"], env);
   assert.equal(cmd.code, 1);
-  writeFileSync(bcfg, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: join(root, "bdata"), selfHeal: { on: true, command: ["agent"] } }));
+  writeFileSync(bcfg, JSON.stringify({ repo: "o/r", assignee: "me", dataDir: join(root, "bdata"), selfHeal: { command: ["agent"] } }));
   assert.equal(run(BRAIN, ["set", "rule.builder.selfHeal.on", "false"], env).code, 0);
   assert.equal(JSON.parse(readFileSync(join(root, "bdata", "settings.json"), "utf8")).selfHeal.on, false);
-  assert.equal(run(BRAIN, ["set", "rule.builder.selfHeal.on", "true"], env).code, 0, "resume");
+  assert.equal(run(BRAIN, ["set", "rule.builder.selfHeal.on", "true"], env).code, 0, "on");
   assert.equal(JSON.stringify(JSON.parse(readFileSync(join(root, "bdata", "settings.json"), "utf8"))).includes("command"), false);
 });
 rmDir(root);

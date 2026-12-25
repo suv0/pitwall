@@ -1,6 +1,6 @@
 // Project board sync for the starter builder: keeps your rows on a GitHub Projects board current from what this
-// builder knows (core/project-board.mjs has the rules). Switched on, and the board named, in the builder config file
-// ("board"); the panel can pause it and turn the dry run on and off. Each write is a line in builder.log, so Activity
+// builder knows (core/project-board.mjs has the rules). The board is named only in the builder config file
+// ("board"); the panel switches the sync and the dry run on and off. Each write is a line in builder.log, so Activity
 // shows it.
 //
 //   node builder/board.mjs [--config <file>]              one pass (the tick starts it every board.everyMin minutes)

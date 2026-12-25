@@ -68,7 +68,7 @@ The ten that matter most:
 | Build labelled issues assigned to you into PRs, with its own review before pushing | Off until Enable |
 | Fix its PRs after review comments and failing checks, using text only from you and `trustedAuthors` | With the builder |
 | Order by GitHub Priority and target date fields | On (`priority.source` is `auto`) |
-| Merge its own approved, green PRs; hold a merge and ask when unsure | Off (`merge.enabled`) |
+| Merge its own approved, green PRs; hold a merge and ask when unsure | Off (`merge.enabled`, a switch in Settings) |
 | Run more than one job at once | Off (`parallel`), *main* |
 | Ask you a decision as a brief with options and a suggested pick | Off (`decisions.on`), *main* |
 | Check a whole PR with a second model before anyone is asked to review | Off (`preCheck.enabled`), *main* |
@@ -87,11 +87,11 @@ The ten that matter most:
 | Review only the commits since its last review | On |
 | Add a Codex second look under one weekly cap | Off |
 
-**Keeping itself and the PC healthy** (set only in `config.json`; see [Config](#config) and [`config.example.json`](config.example.json))
+**Keeping itself and the PC healthy** (switches in Settings, PC and upkeep; the same keys work in [`config.json`](#config))
 
 | It can | Default |
 | --- | --- |
-| Start a background part that stopped with nobody asking | Off (`keepAlive`), *main* |
+| Start a background part that stopped with nobody asking | Off until `config.json` names the heartbeat file and the start command (`keepAlive`), *main* |
 | Notice a stopped Docker engine or a broken Docker port proxy, make jobs wait and recover it | Off (`dockerEngine.on`, `dockerPorts.on`), *main* |
 | Stop leftover processes of finished jobs that slow the PC | Off (`cleanup.on`), *main* |
 | Run the panel above normal priority so a busy PC doesn't make it look dead | On (`priority.raise`), *main* |
@@ -226,6 +226,10 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 
 `config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. Setup adds `builder.config.json`, `setup.json` (the last dry run), `run-builder.cmd` on Windows, `builder-tick.out` and the builder's own `builder/` folder. [`config.example.json`](config.example.json) shows most keys with their defaults.
 
+**What you can switch in Settings.** You don't need to edit a file for these. Settings, PC and upkeep, has the switches and numbers of `keepAlive`, `dockerEngine`, `dockerPorts` and `cleanup`, and `priority.raise`. Settings, Notion, has `notion.on` and `notion.sync.on` with how often each runs. A change is written to `config.json` and used without a restart; everything else in the file stays. Editing these blocks by hand still works, and the running panel picks that up within about 10 seconds. The starters' own switches are saved by them (see the [builder](builder/README.md#config-keys) and the [reviewer](reviewer/README.md#config-keys)).
+
+A command, a file or folder, a login folder, a token or a web address is still set only in the file. A switch that depends on one is disabled and names the key it needs first.
+
 | Key | What it does |
 | --- | --- |
 | `brain` | The brain command as an array, e.g. `["node", "C:/tools/my-brain.mjs"]`. Setup's Turn it on writes it for you. Without it the panel uses the author's `~/.claude/autopilot/ap.mjs` if that file exists, and shows Setup otherwise. |
@@ -285,6 +289,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 - **No framing.** Every response says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so another site can't put the panel in a hidden frame and trick a click.
 - **Whitelisted commands.** The page can't run anything. `/api/do` accepts only the verbs on the server's own list (`argsCheck` in `server/server.mjs`; the [Verbs table](docs/state-schema.md#verbs) describes the ones a brain needs), and checks every argument (part names, numbers, known setting keys, short plain values) before it calls the brain. The brain is started without a shell, so arguments are never parsed as shell text.
 - **Local provider configuration.** The panel can pick known provider/model pairs, but cannot supply commands, tools, login folders or meter paths. Runners resolve executable settings locally, pass argument arrays without a shell and enforce timeouts.
+- **Settings can switch features, not say what they run.** The page can change listed On/Off switches, numbers, fixed choices and an `owner/name` repository. The server writes its own few to `config.json` itself. A command, a file or folder, a login folder, a token, phone access, or writing to Notion without asking is refused by the server and by the starter brains; a switch that depends on one stays off until the file on the PC has it. The one web address a brain may take is the starter builder's CI trigger. Risky switches need a confirm step.
 - **No dangerous buttons.** No button approves or dismisses a review, and there is no plain merge button. A brain that merges does so by its own rules, which you turn on in its settings (the starter builder's `merge.enabled` is off by default); when it holds a merge it may offer you "Merge and track" or "Hold" on that one PR. Stop asks first, and a button that would do nothing is disabled.
 - **Phone access is opt-in and owner-only.** With `phone` set, the same server also listens on this PC's Tailscale address. It asks `tailscale whois` who each caller is, and lets in only the owner's own untagged devices. Everyone else on the tailnet gets 403. Tailscale's WireGuard encrypts the traffic.
 - **Setup runs only on this PC.** `/api/setup` refuses the phone door and any caller that isn't 127.0.0.1, checks Host and Origin like `/api/do`, accepts only its own listed steps (such as check, save, clone, dry, enable and disable) and checks every field (repo, login, label, model, folder) before it runs `gh`, `git`, `node` or `schtasks`/`crontab` with an argument array. One step runs at a time.

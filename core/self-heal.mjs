@@ -1,6 +1,6 @@
 // Self-heal: a failure in Pitwall's own scripts gets one background fix job instead of a card that waits for you.
 // A card that is a person's decision (money, design, business, a review, a docs question, production, a sign-in) is
-// never touched. Off by default: it is switched on, and its agent command is set, only in the local config file.
+// never touched. Off by default; its agent command is set only in the local config file.
 //
 // The builder brain uses it like this (any brain can do the same with its own alerts):
 //   tickBuilder(cfg, state.alerts, { log })   one pass per builder tick: collect finished jobs, start at most one
@@ -60,7 +60,7 @@ export function classify(text, known = null) {
 // ---- Settings: from the local config file only ----------------------------------------------------------------
 // "selfHeal": { "on": false, "command": [], "timeoutSec": 1800, "dailyCap": 3, "coolDownHours": 6, "checks": [], "dir": "" }
 // command: an argument list, run with no shell. {brief}, {report} and {dir} are filled in per argument; the brief is
-// also sent on stdin. The panel can pause it (settings.json selfHeal.on false) and resume it, never switch it on.
+// also sent on stdin. The panel switches it (settings.json selfHeal.on) once there is a command.
 export function settingsFrom(cfg = {}) {
   const s = cfg.selfHeal ?? {};
   const num = (v, d, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);

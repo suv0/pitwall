@@ -1,6 +1,6 @@
 // core/docker-engine.mjs: Docker's engine is down. Recover it, keep working meanwhile, and say what closed it.
 //
-// Off by default (`dockerEngine.on` in config.json). Every minute the server asks `docker info`. It writes the engine's
+// Off by default (`dockerEngine.on` in config.json, or Settings). Every minute the server asks `docker info`. It writes the engine's
 // state to one small file that the builder and the reviewer read:
 // - Jobs that need Docker (a review or build whose end names Docker while the engine was down) wait "for Docker".
 //   They use no try and get no timer, and start again once the engine has answered for 3 minutes (at most 12 hours).

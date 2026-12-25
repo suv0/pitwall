@@ -6,6 +6,7 @@ The shared router picks a provider and model for a job, using its required tools
 - `meter.mjs` reads Claude subscription usage; other providers can use a local meter file or report unknown room.
 - `route.mjs` chooses a provider and model, or explains why the job must wait.
 - `provider-settings.mjs` validates the role choices saved from the panel.
+- `settings-rows.mjs` checks a value sent from the Settings page against its row and refuses a switch that still needs something in a local config file. The panel server and both starter brains use it.
 
 Any brain can use these modules. Set `"router": true` in the starter builder or reviewer to use them.
 

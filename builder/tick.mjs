@@ -130,7 +130,7 @@ if (!DRY) {
   }
 }
 
-// Self-heal (core/self-heal.mjs, off unless the config file sets it up): a failure in Pitwall's own scripts gets one
+// Self-heal (core/self-heal.mjs, off by default; needs a command in the config file): a failure in Pitwall's own scripts gets one
 // background fix job. It never blocks this tick.
 if (!DRY) try { const { tickBuilder } = await import("../core/self-heal.mjs"); tickBuilder(cfg, state.alerts, { log }); } catch (e) { log(`self-heal: ${oneLine(e.message)}`); }
 

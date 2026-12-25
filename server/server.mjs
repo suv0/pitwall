@@ -29,11 +29,13 @@ import { saveReading, savePrice } from "../core/seat-credits.mjs";
 import { validateRoleSetting } from "../core/provider-settings.mjs";
 import { liveness } from "./liveness.mjs";
 import { makeKeepAlive } from "./keepalive.mjs";
-import { lowerPass, raiseSelf, listOf } from "../core/background-priority.mjs";
-import { settings as dockerPortsSettings, tick as dockerPortsTick } from "../core/docker-ports.mjs";
-import { settings as dockerEngineSettings, tick as dockerEngineTick } from "../core/docker-engine.mjs";
-import { settings as cleanupSettings, tick as cleanupTick } from "../core/proc-cleanup.mjs";
+import { lowerPass, normalSelf, raiseSelf, listOf } from "../core/background-priority.mjs";
+import { tick as dockerPortsTick } from "../core/docker-ports.mjs";
+import { tick as dockerEngineTick } from "../core/docker-engine.mjs";
+import { stopProc, tick as cleanupTick } from "../core/proc-cleanup.mjs";
 import { settle as settleNeeds } from "../core/needs-you.mjs";
+import { ownsKey } from "./panel-settings.mjs";
+import { makeSwitches } from "./switches.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -46,8 +48,8 @@ const DATA = process.env.PITWALL_DATA || (DEMO ? join(tmpdir(), "pitwall-demo") 
 if (!DEMO) try { mkdirSync(DATA, { recursive: true }); } catch {} // first run: the folder does not exist yet
 const readConfig = () => { try { return JSON.parse(readFileSync(join(DATA, "config.json"), "utf8")); } catch { return {}; } };
 const CFG = readConfig();
-const PRIORITY = { raise: CFG.priority?.raise !== false, lower: CFG.priority?.lower ?? [] };
-if (!DEMO && PRIORITY.raise) raiseSelf();
+const LOWER = CFG.priority?.lower ?? [], raised = () => CFG.priority?.raise !== false;
+if (!DEMO && raised()) raiseSelf();
 import { summary as efficiency, setMode } from "../core/efficiency.mjs";
 import { updateStatus, applyUpdate, updateConfig } from "./update.mjs";
 import * as te from "./tokeneconomizer.mjs";
@@ -105,16 +107,27 @@ const UI = {
 };
 UI.links = { pr: null, issue: null, defaultRepo: "", ...(CFG.ui?.links ?? {}) };
 const demo = DEMO ? await import("./demo.mjs") : null;
-// Notion beside GitHub (server/notion.mjs): off unless config.json "notion" turns it on. The demo uses a made-up Notion.
+// Notion beside GitHub (server/notion.mjs): off unless Settings or config.json "notion" turns it on. The demo uses a made-up Notion.
 const notionQueue = makeQueue(); // every write to Notion, from either part, one at a time
-const notion = makeNotion({ queue: notionQueue, cfg: DEMO ? demoConfig() : CFG, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
-// Notion kept in step with GitHub (server/notion-sync.mjs): plain HTTP, off unless config.json "notion.sync" turns it on.
-const notionSync = makeNotionSync({ queue: notionQueue, cfg: DEMO ? syncConfig() : CFG, dataDir: DATA, demo: DEMO ? demoSync() : null, getState: () => cache.data, log: (m) => console.log(m) });
+const notionCfg = DEMO ? demoConfig() : CFG, syncCfg = DEMO ? syncConfig() : CFG;
+const notion = makeNotion({ queue: notionQueue, cfg: notionCfg, dataDir: DATA, demo: DEMO ? demoNotion() : null, getState: () => cache.data, log: (m) => console.log(m) });
+// Notion kept in step with GitHub (server/notion-sync.mjs): plain HTTP, off unless Settings or config.json "notion.sync" turns it on.
+const notionSync = makeNotionSync({ queue: notionQueue, cfg: syncCfg, dataDir: DATA, demo: DEMO ? demoSync() : null, getState: () => cache.data, log: (m) => console.log(m) });
 const syncNotion = () => notionSync.refresh().then(() => refresh(true)).catch((e) => console.log(`notion sync: ${e.message}`));
 const setup = DEMO ? null : (await import("./setup.mjs")).makeSetup({ DATA, CODE, readConfig, onBrain: (b) => { setBrain(b); refresh().catch(() => {}); } });
 if (DEMO) Object.assign(UI, demo.UI, CFG.ui ?? {});
 // Keep-alive (23 Dec 2026): this server restarts the brain's watch when its heartbeat goes stale; the watch restarts this server.
 const keepAlive = makeKeepAlive(DEMO ? {} : CFG, { log: (m) => console.log(m), isOn: () => cache.data?.background?.on !== false });
+// Switches of this server on the Settings page (server/panel-settings.mjs), kept in config.json and used without a restart.
+const panelCfg = DEMO ? demo.panelConfig() : CFG, say = (m) => console.log(m);
+const panelSettings = makeSwitches({ cfg: panelCfg, file: DEMO ? null : join(DATA, "config.json"), demo: DEMO, log: say, keepAlive, notion, notionSync, stopProc,
+  readNotion: () => notion.refresh().then(() => refresh(true)), readSync: () => syncNotion(),
+  dataDir: DATA, runCleanup: cleanupTick, runPorts: dockerPortsTick, runEngine: dockerEngineTick,
+  prioritise: () => { if (!DEMO) (raised() ? raiseSelf : normalSelf)(); },
+  notionChanged: () => {
+    if (DEMO) { notionCfg.notion.on = panelCfg.notion.on; syncCfg.notion.sync.on = panelCfg.notion.sync.on; }
+    notion.reload(); notionSync.reload();
+  } });
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
 const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
 
@@ -153,7 +166,7 @@ function runAp(args, timeout = 90_000) {
       if (timedOut) return finish(slow());
       finish({ ok: !err, cantStart: err?.code === "ENOENT" || (err && !err.killed && typeof err.code === "number"), output: String(stdout || "").trim() || String(stderr || "").trim() || (err ? String(err.message) : "") });
     });
-    if (PRIORITY.raise && child.pid) raiseSelf(child.pid);
+    if (raised() && child.pid) raiseSelf(child.pid);
     timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -320,7 +333,7 @@ async function build() {
     // 2.33: every card, the brain's and ours, goes through the same rules: only what needs the owner, one card per item,
     // heads-ups as status lines (core/needs-you.mjs). The brain may have settled its own already; settle() is idempotent.
     const settled = settleNeeds(DEMO ? needs : stampNeeds(needs), { me: ap.authors?.me ?? null });
-    cache = { at: Date.now(), data: { ...ap, notion: notion.view(ap), notionSync: notionSync.view(), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
+    cache = { at: Date.now(), data: { ...ap, rules: panelSettings.rules(ap.rules), notion: notion.view(ap), notionSync: notionSync.view(), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();
@@ -354,7 +367,7 @@ const SET_KEYS = new Set(["review.slots", "review.model", "review.criticalModel"
 // sent as a third argument "confirmed". A direct API call without it is refused; turning it off needs nothing.
 // A brain can mark more with `confirm: { values: [...], text }` on a catalog entry, or `confirm: "sentence"` on a switch
 // (then turning it on is the risky value).
-const RISKY = { "reviewer.post": ["true"], "builder.merge.whenHeld": ["ai"], "builder.ci.trigger.method": ["command"] };
+const RISKY = { "reviewer.post": ["true"], "builder.merge.enabled": ["true"], "builder.stuck.unstick": ["true"], "builder.selfHeal.on": ["true"], "builder.merge.whenHeld": ["ai"], "builder.ci.trigger.method": ["command"] };
 function riskyOn(key, value) {
   const k = String(key).replace(/^rule\./, ""), v = String(value);
   if (RISKY[k]?.includes(v)) return true;
@@ -468,6 +481,8 @@ function argsCheck(verb, a) {
   // Provider definitions and executable/path fields are local-only, even if a custom brain lists them in setKeys.
   if (verb === "set" && a.length === 2 && /(^|\.)(providers?|roles|otherBuilder|command|argv|args|executable|shell|cwd|configDir|paths?|meters?|tools|models|timeoutMs|timeoutSeconds|stdin|input|reviewMcpConfig|reviewAllowedTools|engine|capability|checkedBy|jobCost)(\.|$)/i.test(a[0])) return null;
   if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && (/command$/i.test(a[0].split(".").at(-1)) || cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.readOnly)) return null;
+  // A row that still needs something in a local config file can only be turned off; the brain refuses it too.
+  if (verb === "set" && a.length === 2 && /^rule\./.test(a[0]) && a[1] !== "false" && cache.data?.rules?.catalog?.find?.((r) => r?.key === a[0].slice(5))?.needs) return null;
   // A value set from the panel never reads this PC's environment: {env:NAME} (a CI token in a trigger URL) stays in the local config file.
   if (verb === "set" && a.length === 2 && /\{env:/i.test(String(a[1]))) return null;
   if (verb === "set") return a.length === 2 && (SET_KEYS.has(a[0]) ? /^[\w.][\w.\/:-]{0,79}$/.test(a[1]) : /^rule\.[\w.]{1,60}$/.test(a[0]) && /^(?!-)[^\x00-\x1f"<>`]{1,1000}$/.test(a[1])) ? a : null; // rule values up to 1000 (PR setup label lists); other keys up to 80 safe characters, so vendor/model:free passes; never a leading "-"
@@ -819,18 +834,24 @@ const server = http.createServer(async (req, res) => {
         if (r.body.start) void syncNotion(); else refresh(true).catch(() => {});
         return send(res, r.code, r.body);
       }
-      if (body.verb === "set" && notionKey(Array.isArray(body.args) ? body.args[0] : "")) return send(res, 400, { ok: false, output: "Notion settings are set only in the local config file." });
+      if (body.verb === "set" && notionKey(Array.isArray(body.args) ? body.args[0] : "")) return send(res, 400, { ok: false, output: "Notion's own keys are set only in the local config file. Its two switches are in Settings, Notion." });
+      if (body.verb === "set" && ownsKey(Array.isArray(body.args) ? body.args[0] : "")) {
+        const r = panelSettings.set(body.args);
+        if (r.ok) refresh(true).catch(() => {});
+        return send(res, r.ok ? 200 : 400, r);
+      }
       // Start on the Autopilot health row: the panel starts the watch itself, since the brain's watch is what stopped.
       if (body.verb === "start-part" && Array.isArray(body.args) && body.args[0] === "autopilot") {
         if (DEMO) return send(res, 200, { ok: true, output: "Starting the autopilot. (demo)" });
-        if (!keepAlive.settings.on) return send(res, 400, { ok: false, output: "Keep-alive is not set up in config.json (keepAlive)." });
+        if (!keepAlive.settings.ready) return send(res, 400, { ok: false, output: "Keep-alive is not set up in config.json (keepAlive)." });
         const d = keepAlive.tick({ force: true });
         return send(res, 200, { ok: true, output: d.go ? "Starting the autopilot." : "The autopilot is already running." });
       }
       const args = argsFor(String(body.verb), body.args);
       const bare = Array.isArray(body.args) ? body.args.map(String) : [];
       if (!args) return send(res, 400, { ok: false, output: body.verb === "set" && bare.length === 2 && riskyOn(bare[0], bare[1]) ? "Turning this on needs the confirm step in the panel." : `not allowed: ${String(body.verb).slice(0, 20)}` });
-      const r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
+      let r = DEMO ? demo.act(String(body.verb), args) : await runAp([String(body.verb), ...args], 330_000);
+      if (body.verb === "defaults") r = panelSettings.afterDefaults(r);
       // Start after any in-flight read so a pre-action snapshot cannot confirm the switch.
       const fresh = inflight ? inflight.then(() => refresh(true)) : refresh(true);
       if (r.ok && ["resume", "pause", "stop"].includes(body.verb)) {
@@ -901,14 +922,8 @@ function listen(port) {
 }
 listen(BASE_PORT);
 if(!DEMO){void extraProjects.refresh();setInterval(extraProjects.refresh,180000).unref()}
-if (notion.settings.on) { const nr = () => notion.refresh().then(() => refresh(true)).catch((e) => console.log(`notion: ${e.message}`)); setTimeout(nr, DEMO ? 500 : 30_000).unref(); if (!DEMO) setInterval(nr, notion.settings.everyMin * 60_000).unref(); }
-if (notionSync.settings.on) { setTimeout(syncNotion, DEMO ? 500 : 45_000).unref(); if (!DEMO) setInterval(syncNotion, notionSync.settings.everyMin * 60_000).unref(); }
-if (!DEMO && keepAlive.settings.on) { setTimeout(() => { keepAlive.tick(); setInterval(() => keepAlive.tick(), 60_000).unref(); }, 120_000).unref(); }
-if (!DEMO && cleanupSettings(CFG).on) { let cleanBusy = false; const clean = () => { if (cleanBusy) return; cleanBusy = true; cleanupTick(CFG, { log: (m) => console.log(m), dataDir: DATA }).catch((e) => console.log(`cleanup: ${e.message}`)).finally(() => { cleanBusy = false; }); }; setTimeout(clean, 60_000).unref(); setInterval(clean, 5 * 60_000).unref(); }
-if (!DEMO && dockerPortsSettings(CFG).on) { let portsBusy = false; const ports = () => { if (portsBusy) return; portsBusy = true; dockerPortsTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker ports: ${e.message}`)).finally(() => { portsBusy = false; }); }; ports(); setInterval(ports, 60_000).unref(); }
-// Docker's engine (core/docker-engine.mjs): its state for the queues, the recovery order, the doctor, and what closed it.
-if (!DEMO && dockerEngineSettings(CFG).on) { let engineBusy = false; const engine = () => { if (engineBusy) return; engineBusy = true; dockerEngineTick(CFG, { log: (m) => console.log(m) }).catch((e) => console.log(`docker engine: ${e.message}`)).finally(() => { engineBusy = false; }); }; engine(); setInterval(engine, 60_000).unref(); }
-if (!DEMO && listOf(PRIORITY.lower).length) { const lower = () => lowerPass(PRIORITY.lower).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
+panelSettings.start();
+if (!DEMO && listOf(LOWER).length) { const lower = () => lowerPass(LOWER).then((done) => { for (const d of done) console.log(`priority: ${d.name} ${d.pid} set to idle${d.ok ? "" : " failed: " + d.error}`); }).catch(() => {}); void lower(); setInterval(lower, 5 * 60_000).unref(); }
 
 // Phone door: same handler on the Tailscale address (door.mjs): port 80 (http://<name>), else 47800, back to 80 when it frees.
 // The state goes into the payload, and into door.json so ap.mjs --json can raise a needsYou entry.

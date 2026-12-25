@@ -143,6 +143,12 @@ ok("a working job, a watcher wrapper, a busy leftover", () => {
   assert.equal(JSON.parse(readFileSync(file, "utf8")).stopped[0].rule, "finished-runner");
   assert.equal(readFileSync(file.replace(/\.json$/, ".jsonl"), "utf8").trim().split("\n").length, 1);
   assert.equal(await tick({}, deps(true, NOW)), null, "off by default");
+  const quick = { ...deps(true, NOW), file: join(d, "quick.json") }, before = stops.length;
+  await tick({ cleanup: { on: true } }, quick);
+  assert.equal(await tick({ cleanup: { on: true } }, { ...quick, now: NOW + 3000 }), null, "3 s later is not a second sighting");
+  assert.equal(stops.length, before);
+  await tick({ cleanup: { on: true } }, { ...quick, now: NOW + 5 * 60_000 });
+  assert.equal(stops.length, before + 1, "5 minutes later is");
   n++;
 }
 console.log(`proc-cleanup selftest: ${n} groups passed`);

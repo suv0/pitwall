@@ -105,7 +105,7 @@ const bEnv = gh.env({ BUILDER_CONFIG: cfgFile, PITWALL_DATA: join(root, "pitwall
 const brain = (...a) => run(join(HERE, "brain.mjs"), a, bEnv);
 let st = JSON.parse(brain("--json").out);
 check("B1 off by default: no rows, and decide is refused", !st.builderDetail.skipped && brain("decide", "5", "0", saved.id).code === 1, st.builderDetail);
-check("B2 the panel can never set the command, folders or people", ["command", "readDirs", "askable", "on"].every((k) => brain("set", `rule.builder.decisions.${k}`, "x").code === 1));
+check("B2 the panel can never set the command, folders or people", ["command", "readDirs", "askable"].every((k) => brain("set", `rule.builder.decisions.${k}`, "x").code === 1));
 writeCfg(cfg.decisions);
 st = JSON.parse(brain("--json").out);
 check("B3a an issue you asked about waits under that person until it changes", st.builderDetail.skipped?.[0]?.group === "waiting" && st.builderDetail.skipped[0].who === "Ann (design)", st.builderDetail.skipped);

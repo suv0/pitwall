@@ -91,13 +91,15 @@ test("a board without Blocked, Next action or a Done option still gets its Statu
   pass(c2, { gh: g });
   assert.equal(readFileSync(join(thin, "builder.log"), "utf8").match(/left out/g).length, 1, "once, not every pass");
 });
-test("the panel can pause the sync but never switch it on", () => {
+test("the panel switches the sync only once the project is named in the config file", () => {
   const conf = join(dir, "builder.config.json");
   writeFileSync(conf, JSON.stringify({ repo: "acme/shop", assignee: "maya", dataDir: dir }));
   const brain = join(import.meta.dirname ?? new URL(".", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), "brain.mjs");
   let out = "";
   try { execFileSync(process.execPath, [brain, "--config", conf, "set", "rule.builder.board.on", "true"], { encoding: "utf8", stdio: "pipe" }); assert.fail("should refuse"); }
   catch (e) { out = `${e.stdout}${e.stderr}`; }
-  assert.match(out, /switched on, and its project named, in the builder config file/);
+  assert.match(out, /needs your project \(board\.owner, board\.number\) in the builder's config file first/);
+  writeFileSync(conf, JSON.stringify({ repo: "acme/shop", assignee: "maya", dataDir: dir, board: { owner: "acme", number: 3 } }));
+  assert.match(execFileSync(process.execPath, [brain, "--config", conf, "set", "rule.builder.board.on", "true"], { encoding: "utf8" }), /project board rows current: true/);
   assert.match(execFileSync(process.execPath, [brain, "--config", conf, "set", "rule.builder.board.dryRun", "false"], { encoding: "utf8" }), /Board: plan only \(dry run\): false/);
 });

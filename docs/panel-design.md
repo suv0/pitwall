@@ -195,6 +195,8 @@ The Review log window answers "what is it doing, and is it slow?" before it show
 
 A search box finds any setting by its words. You changed lists every setting that differs from its default, with its controls. Each group is one closed line with how many settings it has, how many you changed and its parts. A setting says in one sentence what it does in its current position; the other position and the long text are in Details. Who does the work holds, per role, the pick, its Claude model limit and how many run at once; how Pitwall chooses and the configured providers fold inside it.
 
+**Switches that live in config files.** The panel server's own switches are ordinary rows in PC and upkeep and in Notion, after the brain's rows of that group. Numbers and follow-up choices sit indented under their switch and show only while it is on. A switch that needs a value from a local file is disabled, with one amber line under its sentence: "Needs a command (dockerEngine.doctor.command) in config.json first." The line names the exact key; the page never offers a box for it. Such a row is never under You changed while it is off. Turning on anything that stops programs, restarts Docker, merges or writes in your name asks first, in plain words about what will happen.
+
 ## No sideways scrolling
 
 No page may be wider than the screen at 390, even with every fold open and long links and paths in the data. `scripts/dashboard-actions.cjs` checks it on every page. The page lets long words break anywhere, buttons wrap, dropdowns shrink to their row; column headings, times and pills stay whole.
@@ -243,7 +245,7 @@ Never in the page: gate, lane, rung, shadow (say "second review"), slot (say "pl
 - No layout jump on the 10 second refresh; a section is only redrawn when its HTML changed; open Details stay open.
 - A missing field hides its part. Old state files and other brains keep working.
 - The panel decides nothing and runs nothing on the PC: it sends whitelisted verbs only.
-  One exception, off unless `config.json` sets `keepAlive`: the server starts the brain's watch when its heartbeat is stale (Keep-alive, below).
+  One exception, off unless `config.json` names the heartbeat and the start command in `keepAlive`: the server starts the brain's watch when its heartbeat is stale (Keep-alive, below).
 
 ## Issues tab (22 Dec 2026)
 
@@ -259,7 +261,7 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 
 ## Notion beside GitHub (22 Dec 2026)
 
-- **Off by default.** Nothing shows, nothing is read and nothing is written until the local config file turns `notion.on` on. The page cannot change any Notion setting.
+- **Off by default.** Nothing shows, nothing is read and nothing is written until `notion.on` is on, in Settings or in the local config file. The page can change only the two on/off switches and how often they run; writing is allowed only in the file.
 - **One chip, everywhere an issue is listed.** "Notion · <topic> · <status> · <release>" right after the issue link, in the same row, so the same work never shows twice. The chip links the Notion page; its tooltip has the request id and why the release rule says what it says. When the rule gives another release than the row has, the chip adds, in amber, "would set <release>" on a row Pitwall itself would tag, or "rule says <release>" on any other row.
 - **Only in Notion** is a card on the Issues tab after the issues: open Release plan rows in your modules or assigned to you, and requests assigned to you, that link no GitHub issue. Each is one row: topic and kind, then status, release, module and why it is shown. First 8, then "N more" folded. A request whose page is not read yet is left out until it is (the note counts them), because it may link an issue.
 - **Writes are Needs you cards** (owner "you", amber): the title says what (add a request, link a request, tag a release), the status says why, then "Will write:" and the exact lines, then **Confirm** (primary) and **Skip**. Confirm checks Notion again first; a card whose check fails says why and writes nothing. Skip keeps the card away while its words stay the same.
@@ -270,7 +272,7 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 - **One card on the Issues tab**, after Only in Notion. Its note says when it last checked and whether writing is off. Folds, each only when it has rows: what it would write, what differs because a person set it, requests that name somebody else (no button, because only a person settles it), what is not certain, and last writes. The differences and the conflicts start open. A long fold shows the first 200 and says how many there are.
 - **Needs you** holds ten requests at a time.
 - **Old value → new value** on every line, in the table's own column names, on the plan, the Needs you card and the log.
-- **Buttons.** Stop or Start on the card; Use GitHub's value on a difference; Undo on a write, with a confirm. Turning the sync or its writes on is only in the local config file.
+- **Buttons.** Stop or Start on the card; Use GitHub's value on a difference; Undo on a write, with a confirm. The sync itself is a switch in Settings, Notion; its writes are turned on only in the local config file.
 - **Phone**: the same rows; the buttons go under their lines.
 
 ## Issue analysis (2.32)
@@ -293,4 +295,4 @@ The owner found the tab unusable: one fold titled "90 assigned issues it won't b
 
 ## Keep-alive in Health (23 Dec 2026)
 
-Background parts are health checks, not a new card or page. Each part the brain keeps running is one chip in Health's folded "N fine" line: "Review watcher running", "Issue sync on schedule". A stopped part is a broken row like any other, with one button, **Start**; the Autopilot row gets the same button, which the panel answers itself because the brain's watch is what stopped. A part switched off with its own switch stays a quiet chip ("switched off"): a choice is not news. The on/off for keep-alive is one setting in Settings ("Keep Pitwall's background parts running"), not a new switch in the top bar, so the cards keep their few buttons.
+Background parts are health checks, not a new card or page. Each part the brain keeps running is one chip in Health's folded "N fine" line: "Review watcher running", "Issue sync on schedule". A stopped part is a broken row like any other, with one button, **Start**; the Autopilot row gets the same button, which the panel answers itself because the brain's watch is what stopped. A part switched off with its own switch stays a quiet chip ("switched off"): a choice is not news. The on/off for keep-alive is one setting in Settings ("Keep Pitwall's background parts running"; the panel's own half has its row in the same group), not a new switch in the top bar, so the cards keep their few buttons.
