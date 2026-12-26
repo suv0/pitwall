@@ -633,7 +633,7 @@ async function check(browser, width) {
     const n = posts.length; await page.click('[data-dopen="416"]'); await page.click('[data-dp="416"][value="1"]');
     assert.match(await page.innerText('[data-row="416"]'), /The list says 18:40\. The mail says 6:40 PM\./); await page.click('[data-dgo="416:1"]'); await sent(1, (x) => x.verb === "decide" && x.args[0] === "416");
     assert.deepEqual(posts.slice(n).filter((x) => x.verb !== "decide-list"), [{ verb: "decide", args: ["416", "1", "1002"] }]);
-    await page.evaluate(() => { $("pickArea").open = true; document.querySelector(".pkpr > summary").click(); });
+    await page.evaluate(() => { $("pickArea").open = true; const d = document.querySelector(".pkpr"); if (!d.open) d.querySelector("summary").click(); });
     const k = posts.length, pk = page.locator(".pkcard").first(); assert.match(await pk.innerText(), /When should the shop stop trying\?[^]*A buyer gets money back/);
     reply = () => ({ json: { ok: true, output: "ok", pick: null } }); await pk.locator('input[value="1"]').check(); await page.locator('.pkcard [data-pk-act="review"]').first().click(); await sent(1, (x) => x.verb === "draft");
     assert.deepEqual(posts.slice(k).filter((x) => x.verb !== "decide-list").map((x) => [x.verb, x.choice]), [["draft", 1]]);
