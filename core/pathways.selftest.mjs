@@ -74,6 +74,6 @@ const base = { cfg, exists: () => true, tempDir: () => mkdtempSync(join(tmp, "c-
   ok("local lock errors keep trying; past the deadline nothing starts and no late diagnosis runs"); }
 
 // 7. Standing rules: added once, with the core purpose and the never-go-round line.
-{ const p = withRules("Do X."); assert.match(p, /core purpose/); assert.match(p, /going round a permission refusal/); assert.equal(withRules(p), p); ok("standing rules go into a prompt once"); }
+{ const p = withRules("Do X."); assert.match(p, /core purpose/); assert.match(p, /lowest cost and the best output/); assert.match(p, /Do only what is sure and safe/); assert.match(p, /going round a permission refusal/); assert.equal(withRules(p), p); ok("standing rules go into a prompt once"); }
 
 console.log(`all ${n} passed`);

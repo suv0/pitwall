@@ -4,6 +4,9 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **A GitHub timeout on an overloaded computer says so.** When `gh` gets no answer in time, Pitwall times how long starting a program takes. Over 3 seconds, the line names the busy computer instead of only GitHub.
+- **One more standing rule for every job:** do only what is sure and safe; when unsure, find out first, then ask, and go on with the rest.
+- **Activity folds "waits for" lines** of a pull request that a label holds in with the other routine checks.
 - **Every question in plain words.** Needs you, held issues, held merges and decisions on other repositories' PRs now look the same: short lines, a small example, today beside after, big answers with what each leads to, the best one and why, and what was not checked. The first text and the technical details are folded under Original words. One rule (`core/plain-question.md`) goes into every prompt that writes a question, and a check with no model marks a card that breaks it. An older card is said again by the cheapest model with room when you open it, once per card; it can't add an answer, a number or a name.
 - **Fixed: a card button with two values did nothing.** Picking an option of a stuck PR on the Overview sent "12,0" as one value, and the server refused it with "not allowed: jam-pick". Card buttons now send their values apart.
 - **Two standing rules lead every job:** never assume (what could not be matched at its source is said as "not checked"), and never be led by the owner's words when the data says something else. The rules file was a library before; now every builder, reviewer and quick job prompt starts with it, and a test fails for a new one without it.

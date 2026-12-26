@@ -40,8 +40,17 @@ export function isWrite(args) {
   return a[0] === "label" || WRITE_CMDS.has(a[1]);
 }
 
-function wrap(e, args, timeoutMs, tryNo, tries) {
+// When gh runs out of time, starting a program is timed (at most once a minute): over 3 s, this computer is too busy, not GitHub.
+let slowAt = 0, slowSec = 0;
+export function startSec(run = () => execFileSync(process.execPath, ["-e", "0"], { stdio: "ignore", windowsHide: true, timeout: 20_000 }), now = Date.now) {
+  if (slowAt && now() - slowAt < 60_000) return slowSec;
+  const t = now(); try { run(); } catch {}
+  slowAt = now(); return (slowSec = (slowAt - t) / 1000);
+}
+export const busyLine = (line, sec) => (sec > 3 ? `this computer is too busy (starting a program takes ${Math.round(sec)} s): ${line}` : line);
+function wrap(e, args, timeoutMs, tryNo, tries, probe = false) {
   const d = describeGhError(e, timeoutMs);
+  if (probe && d.kind === "timeout" && !e?.noTime && tryNo >= tries) d.line = busyLine(d.line, startSec());
   const err = new Error(`${d.line} (gh ${args.slice(0, 2).join(" ")}, try ${tryNo} of ${tries})`);
   Object.assign(err, { ghKind: d.kind, ghLine: d.line, cause: e, stderr: e?.stderr, code: e?.code, killed: e?.killed, signal: e?.signal });
   return err;
@@ -66,7 +75,7 @@ export function ghRead(args, opts = {}) {
       const out = exec("gh", args, { encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true, ...p.rest, timeout: t });
       return p.json ? JSON.parse(out) : out;
     } catch (e) {
-      const err = wrap(e, args, t, i, p.tries), wait = pause(p, i);
+      const err = wrap(e, args, t, i, p.tries, !p.exec), wait = pause(p, i);
       if (i >= p.tries || !RETRY.has(err.ghKind) || p.deadline - p.now() - wait < MIN_TRY_MS) throw err;
       sleep(wait);
     }
@@ -86,7 +95,7 @@ export async function ghReadAsync(args, opts = {}) {
       const out = await exec("gh", args, { encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true, ...p.rest, timeout: t });
       return p.json ? JSON.parse(out) : out;
     } catch (e) {
-      const err = wrap(e, args, t, i, p.tries), wait = pause(p, i);
+      const err = wrap(e, args, t, i, p.tries, !p.exec), wait = pause(p, i);
       if (i >= p.tries || !RETRY.has(err.ghKind) || p.deadline - p.now() - wait < MIN_TRY_MS) throw err;
       await sleep(wait);
     }
