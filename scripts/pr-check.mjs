@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyVerify, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -204,6 +205,7 @@ function claude(seat, prompt, cwd, { tools, usd, edit = false, log, keep = false
 // answer is kept, and the check still counts as not full.
 const ASK_NOW = "Your cost limit is reached. Read nothing more. Answer now in the asked form with the findings you have so far.";
 async function reader(seat, prompt, cwd, opts) {
+  prompt = withRules(prompt);
   const first = await claude(seat, prompt, cwd, { ...opts, keep: true });
   let out2 = first;
   if (first.broke && first.session) {
@@ -272,7 +274,7 @@ async function main() {
     async verify(findings) {
       if (cfg.maxUsd - spent <= 0.05) return { failed: "the cost limit is reached", broke: true };
       writeFileSync(join(run.tree, "_check", "findings.json"), JSON.stringify(findings.map((f, id) => ({ id, ...f })), null, 1));
-      const r = await claude(verifier, `${check}\n---\n\n${run.header.replace("`_check/diff.patch`, `_check/context.md` and `_check/leads.md`", "`_check/findings.json` and `_check/diff.patch`")}\n`,
+      const r = await claude(verifier, withRules(`${check}\n---\n\n${run.header.replace("`_check/diff.patch`, `_check/context.md` and `_check/leads.md`", "`_check/findings.json` and `_check/diff.patch`")}\n`),
         run.tree, { tools: "Read,Grep,Glob", usd: cfg.maxUsd - spent, log: `verify-${round}.json` });
       spent += r.usd ?? 0; if (r.usage) usage.push({ step: "verify", ...r.usage });
       const parsed = r.failed ? null : parseJson(r.text);
@@ -290,7 +292,7 @@ async function main() {
           + " "
           + " Fix the same mistake everywhere it stands, not only the line named. Change nothing else. Follow each quoted source. Do not commit.\n\n"
           + JSON.stringify(real.map(({ file, line, problem, fix, proof }) => ({ file, line, problem, fix, proof })), null, 1);
-        const r = await claude(fixer, ask, repo, { tools: "Read,Grep,Glob,Edit,Write", usd: cfg.maxUsd - spent, edit: true, log: `fix-${round}.json` });
+        const r = await claude(fixer, withRules(ask), repo, { tools: "Read,Grep,Glob,Edit,Write", usd: cfg.maxUsd - spent, edit: true, log: `fix-${round}.json` });
         spent += r.usd ?? 0; if (r.usage) usage.push({ step: "fix", ...r.usage });
         for (const f of untracked()) if (!had.has(f)) made.add(f);
         return { changed: state() !== before, broke: r.broke, usd: r.usd };

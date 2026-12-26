@@ -32,6 +32,8 @@
     ],
     "resources": {
       "../core/*.mjs": "core/",
+      "../core/standing-rules.md": "core/standing-rules.md",
+      "../core/plain-question.md": "core/plain-question.md",
       "../builder/*.mjs": "builder/",
       "../builder/prompts/*.md": "builder/prompts/",
       "../reviewer/*.mjs": "reviewer/",

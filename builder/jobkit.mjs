@@ -2,6 +2,7 @@
 // classified, the retry back-off, how the prompt is put together (stable parts first, for prompt-cache hits)
 // and the context receipt. No side effects, so a scratch test can import it. Jobs never resume a Claude
 // session (runner.mjs has no --resume/--continue), so every retry already starts fresh.
+import { rulesText } from "../core/standing-rules.mjs";
 
 export const BACKOFF_MIN = [15, 30, 60];
 export const MAX_RETRYABLE_IN_ROW = 4; // then the end counts as final (burns a try), so nothing loops forever
@@ -62,7 +63,8 @@ export function classifyEnd({ result, tail = "", code, kind, hadPr, stopped = fa
 
 // Stable parts first (they are byte-identical across jobs, so Claude's prompt cache hits), the per-job section last.
 export function assemblePrompt({ common, prompt, rules, lessons, header }) {
-  const stable = [common, prompt, rules, lessons].map((s) => String(s ?? "").trimEnd()).filter(Boolean).join("\n\n");
+  // The standing rules (core/standing-rules.md) lead every builder job: the same bytes each time, so the prompt cache still hits.
+  const stable = [rulesText(), common, prompt, rules, lessons].map((s) => String(s ?? "").trimEnd()).filter(Boolean).join("\n\n");
   const jobSection = `## This job\n\n${String(header ?? "").trimEnd()}\n`;
   return { text: `${stable}\n\n${jobSection}`, order: ["common", "kind", "rules", "lessons", "header"] };
 }

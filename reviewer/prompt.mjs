@@ -3,12 +3,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withRules } from "../core/standing-rules.mjs";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "prompts");
 export const readFixed = (name) => readFileSync(join(DIR, name), "utf8");
 
 export function assemble(fixed, header) {
-  const stable = String(fixed).trimEnd();
+  const stable = withRules(String(fixed).trimEnd());
   return { text: `${stable}\n\n---\n\n## This run\n\n${String(header).trimEnd()}\n`, fixedChars: stable.length };
 }
 

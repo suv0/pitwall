@@ -9,6 +9,7 @@
 //   -> { ok, value, via, tried: [{ name, error }], denied, diagnosis, why }
 //
 // Pure apart from what the steps and the injected diagnose/sleep do, so selftests run it with fakes.
+import { withRules } from "./standing-rules.mjs";
 
 // Only a refusal from the remote or a gate counts (local file errors such as "cannot lock ref ... Permission denied"
 // stay on the ladder): a remote: line saying denied, HTTP 401/403, repository not found, bad credentials, an approval
@@ -30,7 +31,7 @@ export function parseDiagnosis(text, names) {
 }
 
 export function diagnosisPrompt(goal, tried, names) {
-  return [
+  return withRules([
     `A background job needs: ${goal}. Every path below failed. Work out the most likely cause from the errors and pick ONE next step.`,
     "Answer with one JSON object only: {\"action\": \"retry\" | \"wait\" | \"path\" | \"stop\", \"path\": \"<one of the path names, for action path>\", \"waitSeconds\": <5-120, for wait>, \"why\": \"<one short line>\"}.",
     "retry = a passing network or lock error. wait = something that clears by itself soon. path = one listed path is likely to work now. stop = a permission, login or approval problem, or nothing will work without a person.",
@@ -38,7 +39,7 @@ export function diagnosisPrompt(goal, tried, names) {
     `Paths: ${names.join(", ")}`,
     "Errors:",
     ...tried.map((t) => `- ${t.name}: ${String(t.error).replace(/\s+/g, " ").slice(0, 300)}`),
-  ].join("\n");
+  ].join("\n"));
 }
 
 // timeLeft() (ms, optional): the diagnosis runs only when at least 130 s are left, and gets the time it may use.

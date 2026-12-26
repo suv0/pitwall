@@ -10,6 +10,7 @@
 //
 //   node tick.mjs [--config file] [--repo owner/name] [--assignee login]
 //   node tick.mjs --dry     read GitHub, print what it would start and why each item is skipped, start nothing
+import { plainRule } from "../core/plain.mjs";
 import { takeLock, releaseLock } from "../core/tick-lock.mjs";
 import { notionFor } from "../server/notion.mjs";
 import { hint } from "../core/efficiency.mjs";
@@ -1123,7 +1124,7 @@ const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own 
 const promptFile = join(runDir, "prompt.md");
 // Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
 // the per-job header last under "## This job". The receipt records what this job was given.
-const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : ""), lessons = lessonsSection(cfg.lessonsDir);
+const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : "") + (["build", "fix", "finish"].includes(job.kind) ? `\n\n${plainRule()}` : ""), lessons = lessonsSection(cfg.lessonsDir);
 if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
 const desktop = await desktopToolPrompt(job.kind, dirname(cfg.configFile), { builder: BUILDER });
 if (desktop) header += `\n${desktop}\n`;

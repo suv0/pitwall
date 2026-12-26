@@ -1,5 +1,6 @@
 // The jam alarm: a PR that shows the same state for hours is jammed, and somebody has to look at it. Pure functions, no
 // files and no GitHub; tick.mjs, brain.mjs and never-stuck.selftest.mjs use them. Settings: "stuck" in the config.
+import { shapePlain } from "../core/plain.mjs";
 const H = 3600_000, DAY = 24 * H;
 
 // What each wait line of tick.mjs means for the alarm. First match wins. The selftest reads every wait line out of
@@ -54,7 +55,8 @@ export function choiceFrom(result, head, at = new Date().toISOString()) {
     .map((o, i) => ({ i, title: t(o?.title, 60), what: t(o?.what, 300), risk: t(o?.risk, 200) })).filter((o) => o.title && o.what).slice(0, 4);
   if (all.length < 2) return null;
   const at0 = all.findIndex((o) => o.i === result.pick), pick = at0 < 0 ? null : at0; // the pick follows its option; one that was dropped leaves none
-  return { head, at, question: t(result.question || result.note, 300), options: all.map(({ i, ...o }) => o), pick };
+  const said = shapePlain(result?.plain, (Array.isArray(result?.options) ? result.options : []).length);
+  return { head, at, question: t(result.question || result.note, 300), options: all.map(({ i, ...o }) => o), pick, ...(said ? { plain: { ...said, options: all.map((o) => said.options[o.i]), pick } } : {}) };
 }
 // Your pick for the options on the card now, or null: none made, made for older options, or already carried out.
 export function pickedOption(p, pick) {

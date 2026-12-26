@@ -24,6 +24,8 @@ jobs:
         run: node --test core/issue-priority.selftest.mjs
       - name: Needs you holds only the owner's items, one card per item
         run: node core/needs-you.selftest.mjs
+      - name: Plain questions (the check, old cards, the rewrite and its cache) and the rules in every prompt
+        run: node core/plain.selftest.mjs
       - name: Project board sync (three fields only, never over a person's value)
         run: node --test core/project-board.selftest.mjs builder/board.selftest.mjs
       - name: Issue analysis screen, records and checks

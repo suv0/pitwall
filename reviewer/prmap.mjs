@@ -13,6 +13,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { withRules } from "../core/standing-rules.mjs";
 
 
 export function spentThisWeek(spendFile, nowMs = Date.now()) {
@@ -26,13 +27,13 @@ export function spentThisWeek(spendFile, nowMs = Date.now()) {
   return total;
 }
 
-export const mapPrompt = (diff, cut) => [
+export const mapPrompt = (diff, cut) => withRules([
   "You are given a code change as a diff. Write a short map of it for a reviewer who will read it next. Use only what the diff shows.",
   "Markdown, at most 40 lines: 1) What it changes, 2 to 4 plain sentences. 2) Files, one line each: what changed, in under 15 words. 3) Read first: up to 5 files or functions where the main logic is, and why. 4) Touches: routes, database changes, settings, UI.",
   "If something is unclear, write 'unclear'. Do not give a verdict and do not list bugs.",
   cut ? "The diff was cut: say which files you could not see." : "",
   "```diff", diff, "```",
-].filter(Boolean).join("\n\n");
+].filter(Boolean).join("\n\n"));
 
 async function work([diffFile, outFile, spendFile, model, keyEnv, maxChars, endpoint]) {
   const key = process.env[keyEnv];

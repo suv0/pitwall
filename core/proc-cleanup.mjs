@@ -25,6 +25,7 @@ import { loadRouteConfig } from "./config.mjs";
 import { providerInvocation } from "./providers.mjs";
 import { route } from "./route.mjs";
 import { familyOf, isLimit, runWithFallback } from "./job-policy.mjs";
+import { withRules } from "./standing-rules.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const stateFile = () => process.env.PITWALL_PROC_CLEANUP_FILE || join(homedir(), ".claude", "control-panel", "proc-cleanup.json");
@@ -173,7 +174,7 @@ export function parseVerdict(text) {
   try { const j = JSON.parse(m[0]); return ["safe", "keep", "unsure"].includes(j.verdict) ? { verdict: j.verdict, why: String(j.why ?? "").slice(0, 300) } : null; } catch { return null; }
 }
 export function judgePrompt(r, load, jobs) {
-  return [
+  return withRules([
     "You decide whether one process can be stopped to speed up a developer's PC. Stopping the wrong one loses work, so answer safe only when you are sure nothing needs it.",
     "Never safe: anything the person may be using (an editor, a design file, a browser), a database, Docker, a service, a job that is still producing output, anything whose purpose you cannot tell.",
     "Safe examples: a test runner or compiler whose job is over, a leftover MCP server or shell of a closed chat session, a duplicate copy of a background tool.",
@@ -182,7 +183,7 @@ export function judgePrompt(r, load, jobs) {
     `The process: ${r.name} (pid ${r.pid}), running ${r.ageMin} min, ${r.cores != null ? Math.round(r.cores * 100) + "% of one core" : "CPU unknown"}, ${r.memMB} MB. Command: ${r.cmd || "(none)"}`,
     `Its parents, nearest first (alive=false means it has exited): ${JSON.stringify(r.chain ?? [])}`,
     'Answer with one line of JSON only: {"verdict":"safe"|"keep"|"unsure","why":"<one short sentence>"}',
-  ].join("\n");
+  ].join("\n"));
 }
 // One routed provider answers the prompt: a CLI provider through its configured command, a Claude account through the
 // claude command with no tools. Returns { ok, out } or { ok: false, error, refused }.

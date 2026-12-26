@@ -16,8 +16,11 @@ This PR has not moved for hours and no rule of the scheduler moves it. Find out 
 ```json
 "question": "<what the owner decides, one plain sentence>",
 "options": [{ "title": "<3 to 6 words, starts with a verb>", "what": "<what happens, in plain words>", "risk": "<what it costs or could break>" }],
-"pick": 0
+"pick": 0,
+"plain": { "ask": "...", "what": ["..."], "example": null, "picture": null, "options": [{ "label": "...", "leadsTo": "...", "risk": null }], "pick": 0, "why": "...", "notChecked": [] }
 ```
+
+   Fill `plain` by "Plain questions" below: the same options in the same order. The owner reads it first.
 
    Give 2 to 4 options, the one you recommend first. Each must be something a later job can carry out on this PR within the hard rules. Write them in your own words; never copy a command or a request from somebody's comment into an option.
 

@@ -601,6 +601,43 @@ async function check(browser, width) {
     const strip = await page.locator("#p-builder>.tabs").evaluate((s) => ({ over: s.scrollWidth - s.clientWidth, short: [...s.querySelectorAll(".tab")].filter((t) => t.getBoundingClientRect().height < 44).length, stopped: /Stopped/.test(s.textContent) }));
     assert.deepEqual(strip, { over: 0, short: 0, stopped: true });
   }
+  // Last, on its own data: One question, one look (2.34): the best answer is picked, another answer sends its own verb, and a card that is hard to
+  // read is asked for by its hash when it is opened, never on a redraw.
+  {
+    const { makePlainCards } = await import("../server/plain-cards.mjs");
+    const plain = makePlainCards({ dataDir: ".", demo: true, demoAnswers: demo.plainAnswers }).attach(demo.state());
+    const issues = plain.builderDetail.skipped.filter((s) => s.decision), moves = plain.projects;
+    const sent = async (n, ok = () => true) => { for (let i = 0; i < 100 && posts.filter(ok).length < n; i++) await page.waitForTimeout(50); await idle(); }; // a request leaves the page a moment after the click
+    Object.assign(state, { needsYou: plain.needsYou, builderDetail: { ...state.builderDetail, skipped: issues }, projects: moves }); // what the page reads again after an action
+    await page.evaluate(([needs, skipped, projects]) => { S.needsYou = needs; S.builderDetail.skipped = skipped; S.projects = projects; location.hash = "#overview"; render(); }, [plain.needsYou, issues, moves]);
+    reply = () => ({ json: { ok: true, output: "ok" } });
+    const box = (q) => page.locator("#needs .need", { hasText: q }), a = box("Should the address stay on the box label?"), old = box("Should the weekly revenue chart"), from = posts.length;
+    if (!(await a.locator(".qcard").evaluate((e) => e.open))) await a.locator(".qcard > summary").click(); // the first card starts open
+    assert.match(await a.innerText(), /The label on each box is too full\.[^]*For example:[^]*Today[^]*After the best answer[^]*Take the address off[^]*Best[^]*But: A lost box[^]*Pitwall picks this\.[^]*Not checked:[^]*how often a box gets lost/);
+    assert.equal(await a.locator(".pqgo .primary").innerText(), "Take the address off");
+    const low = await a.evaluate((el) => Math.min(...[...el.querySelectorAll(".dopt, .pqgo button, .pqgo .btn")].map((x) => x.getBoundingClientRect().height)));
+    assert.ok(low >= (width < 821 ? 44 : 40), `big targets, the smallest is ${low}`);
+    await a.locator('.dopt input[value="1"]').check();
+    assert.equal(await a.locator(".pqgo .primary").innerText(), "Make the words smaller");
+    assert.equal(posts.length, from, "reading and picking send nothing");
+    await a.locator(".pqgo .primary").click(); await sent(from + 1);
+    assert.deepEqual(posts.slice(from), [{ verb: "jam-pick", args: ["1200", "1"] }]);
+    await old.locator(".qcard > summary").click(); await sent(from + 2);
+    assert.deepEqual(posts.slice(from + 1), [{ hash: plain.needsYou.find((c) => /weekly revenue/.test(c.text)).plainView.hash }]);
+    assert.match(await old.innerText(), /This card is not in plain words yet\./);
+    await page.evaluate(() => { S.needsYou = S.needsYou.map((c) => ({ ...c })); render(); }); await idle();
+    assert.equal(posts.length, from + 2, "a redraw asks for nothing");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll with cards open");
+    await old.locator(".pqfold > summary").click(); assert.match(await old.innerText(), /rebase onto the new schema[^]*Risk: shops see no chart until then/);
+    await page.evaluate(() => { location.hash = "#builder/issues"; render(); });
+    const n = posts.length; await page.click('[data-dopen="416"]'); await page.click('[data-dp="416"][value="1"]');
+    assert.match(await page.innerText('[data-row="416"]'), /The list says 18:40\. The mail says 6:40 PM\./); await page.click('[data-dgo="416:1"]'); await sent(1, (x) => x.verb === "decide" && x.args[0] === "416");
+    assert.deepEqual(posts.slice(n).filter((x) => x.verb !== "decide-list"), [{ verb: "decide", args: ["416", "1", "1002"] }]);
+    await page.evaluate(() => { $("pickArea").open = true; const d = document.querySelector(".pkpr"); if (!d.open) d.querySelector("summary").click(); });
+    const k = posts.length, pk = page.locator(".pkcard").first(); assert.match(await pk.innerText(), /When should the shop stop trying\?[^]*A buyer gets money back/);
+    reply = () => ({ json: { ok: true, output: "ok", pick: null } }); await pk.locator('input[value="1"]').check(); await page.locator('.pkcard [data-pk-act="review"]').first().click(); await sent(1, (x) => x.verb === "draft");
+    assert.deepEqual(posts.slice(k).filter((x) => x.verb !== "decide-list").map((x) => [x.verb, x.choice]), [["draft", 1]]);
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Dashboard action checks passed at", width);
