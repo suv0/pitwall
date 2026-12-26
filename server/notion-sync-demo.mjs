@@ -10,7 +10,8 @@ export const syncConfig = (sync = {}) => ({ notion: { sync: {
   repos: [REPO], docRepos: [DOCS], linkNames: { [REPO]: "Shop", [DOCS]: "Docs" }, leaveCalls: 0, ...sync } } });
 
 const text = (content, url) => ({ type: "text", text: { content, ...(url ? { link: { url } } : {}) }, plain_text: content, href: url ?? null });
-// requests: [{ n, title, status, assignees, issues: [url], prs: [url], sources: [url], mentions: [url] }]
+// owners: the people in a read-only "Owner" rollup, one list per row of the other table.
+// requests: [{ n, title, status, assignees, owners: [[id]], issues: [url], prs: [url], sources: [url], mentions: [url] }]
 export function fakeNotion(requests, names = {}) {
   const F = { status: "Status", assignee: "Assignee", ...names }, calls = [], pages = new Map(); let next = 500, tick = 0;
   const stamp = () => `2026-12-20T10:${String(Math.floor(tick / 60)).padStart(2, "0")}:${String(tick++ % 60).padStart(2, "0")}.000Z`;
@@ -18,6 +19,7 @@ export function fakeNotion(requests, names = {}) {
   const json = (id, p) => structuredClone({ object: "page", id, url: `https://www.notion.so/example/${id}`, in_trash: p.trashed, last_edited_time: p.edited, parent: { data_source_id: TABLE }, properties: {
     Topic: { type: "title", title: [text(p.title)] }, ID: { type: "unique_id", unique_id: { prefix: "REQ", number: p.n } },
     [F.status]: { type: "status", status: p.status ? { name: p.status } : null }, [F.assignee]: { type: "people", people: p.assignees.map((a) => ({ id: a, name: a === ME ? "You" : "Sam" })) },
+    ...(p.owners ? { Owner: { type: "rollup", rollup: { type: "array", array: p.owners.map((l) => ({ type: "people", people: l.map((a) => ({ id: a, name: a === ME ? "You" : "Sam" })) })) } } } : {}),
     "GitHub issues": { type: "rich_text", rich_text: p.issues }, PRs: { type: "rich_text", rich_text: p.prs } } });
   const blocks = (p) => [...(p.mentions ?? []).map((u) => ({ id: pid(1), type: "paragraph", paragraph: { rich_text: [text("see", u)] } })),
     ...(p.sources?.length ? [{ id: pid(2), type: "heading_2", heading_2: { rich_text: [text("Sources")] } }, ...p.sources.map((u) => ({ id: pid(3), type: "paragraph", paragraph: { rich_text: [text("link", u)] } }))] : [])];

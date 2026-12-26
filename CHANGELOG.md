@@ -4,6 +4,9 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Notion while the work goes on (optional, off by default).** With `notion.sync.mergeUpdates.starts` on (Settings, Notion), a request no longer waits for the merge: it gets its issue link once an issue of yours has a line "Notion request: REQ-12", its PR link once the pull request is open, and In progress when a build is running or that pull request is open. The same limits hold: one request only, never back, never page text, and a card for each write unless `unattended` is on.
+- **Notion: say where the owner is kept.** `notion.sync.fields.owner` names a property that is only read, such as a rollup of the assignee in your release plan. A request is then written only when it holds you and nobody else. When it is empty or cannot be read, nothing is written.
+- **Fixed: a pull request that names an issue number its own repository does not have** (a documents PR with a code issue's number) was reported as unreadable on every Notion check and never written. The number is now left out.
 - **A GitHub timeout on an overloaded computer says so.** When `gh` gets no answer in time, Pitwall times how long starting a program takes. Over 3 seconds, the line names the busy computer instead of only GitHub.
 - **One more standing rule for every job:** do only what is sure and safe; when unsure, find out first, then ask, and go on with the rest.
 - **Activity folds "waits for" lines** of a pull request that a label holds in with the other routine checks.
