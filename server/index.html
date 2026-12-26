@@ -2632,7 +2632,7 @@ const ACT_ROUTINE = [
   [/^watcher started\b|^new code found, reloading|^guard: core reloading|^woken by\b|^focus ended\b/i, "restarts and wake-ups"],
   [/^base: /i, "review base updates"],
   [/^pc: \d+ /i, "process counts"],
-  [/^watching PR \d+ too\b|^(?:docs )?PR #?\d+: (?:no CI|CI triggered|setup added|waiting for|PR changed or held)/i, "PR checks"],
+  [/^watching PR \d+ too\b|^(?:docs )?PR #?\d+: (?:no CI|CI triggered|setup added|waiting for|PR changed or held|(?:Approved\. )?[\w -]+ label: waits for)/i, "PR checks"],
 ];
 // 2026-12-18 (owner: "30 went wrong ... I don't understand this"): only a real failure is red. A job's end line is read by its
 // outcome, not by words inside its note ("after a failed logout" is a fixed bug). Something the machine retries by itself
