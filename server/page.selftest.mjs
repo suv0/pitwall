@@ -139,7 +139,7 @@ for (const t of ["guard: core reloading", "docs 1231: docs b4a24ab", "timings fo
 for (const t of ["check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT", "GitHub check failed:spawnSync gh ETIMEDOUT", "fix 3010 Codex draft: failed (Codex ended with code 1 after 11 min)"]) assert.equal(act.plainEvent(t).tech, false, t);
 assert.equal(act.plainEvent("check failed: spawnSync C:\\nvm\\node.exe ETIMEDOUT").text, "check failed: spawnSync node.exe ETIMEDOUT");
 assert.equal(act.plainEvent("review finished for monorepo 3013 with code 1, stopped (no longer needs a review)").text, "Review of monorepo 3013 ended with an error: stopped (no longer needs a review).");
-for (const t of ["PR 2992: PR changed or held, recheck next scan", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
+for (const t of ["PR 2992: PR changed or held, recheck next scan", "PR 3384: Approved. Blocked label: waits for Docs 1454 to merge", "merge 3028 ended: merged 7e02276f6 (instant, no model) after 0 min"]) assert.equal(act.plainEvent(t).tech, false, t);
 // Activity: no internal words, no alert ids; the second review in words; routine lines fold, failures lead.
 assert.equal(act.plainEvent("full shadow of monorepo 3097 finished with code 0: APPROVE, 1 findings").text, "Second review of monorepo 3097: approved, 1 finding.");
 assert.equal(act.plainEvent("review started for docs 12 shadow in auto1 -> C:\\x").text, "Second review of docs 12 started.");

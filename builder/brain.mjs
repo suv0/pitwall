@@ -416,7 +416,7 @@ const accounts = meterAccounts();
 
 function jobRow(j) {
   const hb = readJson(`${j.runDir}/heartbeat.json`, null);
-  return { kind: j.kind, mergeLane: !!j.mergeLane, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
+  return { kind: j.kind, repo: cfg.repo, mergeLane: !!j.mergeLane, target: j.target, title: j.title, builder: j.builder ?? "claude", provider: j.provider ?? j.account ?? null, model: j.model ?? null, account: j.account ?? null, tool: j.tool ?? null, step: step(j), elapsed: min(j.startedAt), quietMin: Math.round(min(hb?.at ?? j.startedAt) ?? 0), runDir: j.runDir, ...extras(j.runDir) };
 }
 const observations = openPrs.map(({n}) => {
   const row = state.prs[n].observation;

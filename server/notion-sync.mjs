@@ -4,7 +4,7 @@
 // can never hold up a PR. What it knows is in notion-sync.json in the data folder, and only this module writes that file.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { settings, pageRefs, planSync, matchMerges, planMerges, onlyMerge, cardHash, mayAuto, wrote, undone, line } from "../core/notion-sync.mjs";
+import { settings, notMine, pageRefs, planSync, matchMerges, planMerges, onlyMerge, cardHash, mayAuto, wrote, undone, line } from "../core/notion-sync.mjs";
 import { notionApi, readToken, appendLinks } from "../core/notion-api.mjs";
 import { githubFacts } from "../core/notion-sync-github.mjs";
 import { pageId } from "../core/notion.mjs";
@@ -111,13 +111,15 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const tied = rows.filter((r) => match.hits.get(r.id)?.merged); for (let k = 0; k < tied.length; k += 4) await Promise.all(tied.slice(k, k + 4).map(one)); // a few at a time
     return { entries: fit(rows, planMerges({ match, rows, work, led: store.led }, s)), ...bad };
   }
+  // What the owner skipped, for 30 days: a build that stops and starts brings the same card back, and it stays skipped.
+  const skips = () => { const l = store.skipped ??= {}; for (const [id, x] of Object.entries(l)) { for (const [h, at] of Object.entries(x)) if (now() - Date.parse(at) > 30 * 86400_000) delete x[h]; if (!Object.keys(x).length) delete l[id]; } return l; };
   // One entry joins the store with its card. A skipped card stays skipped while its changes are the same.
   function keep(entry, id = entry?.id) {
     store.items = store.items.filter((x) => x.id !== id);
     if (entry) store.items.push(entry);
     const h = entry?.changes.length ? cardHash(entry.id, entry.changes) : null, was = store.cards[id];
     if (!h) delete store.cards[id];
-    else if (was?.hash !== h) store.cards[id] = { hash: h, changes: entry.changes, status: "open", at: iso() };
+    else if (was?.hash !== h) store.cards[id] = { hash: h, changes: entry.changes, status: skips()[id]?.[h] ? "skipped" : "open", at: iso() };
     else was.changes = entry.changes;
     return h;
   }
@@ -273,6 +275,8 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
         await A.trash(r); e.state = "undone"; e.note = "The request is in Notion's trash. Pitwall will not make it again.";
         return { ok: true, output: e.note };
       }
+      const theirs = s.fields.owner ? notMine(r, s, "write") : null;
+      if (theirs) return no(`Not undone: ${theirs.why}. Change it in Notion by hand if it should go back.`);
       for (const o of e.ops) {
         if (o.field === "status") { if (r.status === o.to) { values.status = o.from; back.push(o); } else left.push(o); }
         else if (o.field === "assignee") { if (r.assignees.join() === o.to) { values.assignees = []; back.push(o); } else left.push(o); }
@@ -291,7 +295,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   const take = (id) => queue(async () => {
     const g = stopped(); if (g) return no(g); if (!store.items.find((x) => x.id === id)?.diffs.some((d) => !d.byHand)) return no("There is nothing here Pitwall can take over.");
     try {
-      writes++;
+      writes++; delete skips()[id];
       store.led.rows[id] = { ...store.led.rows[id], take: true, ask: true };
       const { entry } = await look(id, api()), h = keep(entry, id);
       return { ok: true, output: h ? (s.write ? "It is a card in Needs you now. Nothing is written before your yes." : "It is in the planned list now. Writing is off.") : "Notion and GitHub agree now." };
@@ -309,7 +313,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     if (verb === "notion-sync-take") return r(await take(a));
     if (!/^[0-9a-f]{12}$/.test(h ?? "")) return bad;
     if (verb === "notion-sync-confirm") return r(await write(a, h));
-    if (verb === "notion-sync-skip") { const c = store.cards[a]; if (c?.hash !== h || c.status !== "open") return r(no("This card is no longer there.")); c.status = "skipped"; save(); return r({ ok: true, output: "Skipped. Nothing was written. It stays skipped while its words are the same." }); }
+    if (verb === "notion-sync-skip") { const c = store.cards[a]; if (c?.hash !== h || c.status !== "open") return r(no("This card is no longer there.")); c.status = "skipped"; (skips()[a] ??= {})[h] = iso(); save(); return r({ ok: true, output: "Skipped. Nothing was written. It stays skipped while its words are the same." }); }
     return bad;
   }
   const open = () => store.items.filter((x) => store.cards[x.id]?.status === "open");

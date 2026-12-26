@@ -1,6 +1,6 @@
 // node core/ghcall.selftest.mjs: the shared gh helper with fake gh answers (no network).
 import assert from "node:assert/strict";
-import { ghRead, ghReadJson, ghReadJsonAsync, describeGhError, isWrite } from "./ghcall.mjs";
+import { ghRead, ghReadJson, ghReadJsonAsync, describeGhError, isWrite, startSec, busyLine } from "./ghcall.mjs";
 
 const timeoutErr = () => Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" });
 const fake = (answers) => { const calls = []; return { calls, exec: (f, a, o) => { calls.push(o.timeout); const x = answers.shift(); if (x instanceof Error) throw x; return x; } }; };
@@ -50,6 +50,12 @@ t("a write gets one try only, a read is retried", () => {
   assert.equal(f.calls.length, 1);
   for (const w of [["api", "-X", "POST", "x"], ["api", "repos/x/labels", "-f", "name=y"], ["api", "graphql", "-f", "query=mutation { x }"], ["pr", "merge", "1"], ["issue", "edit", "1"], ["label", "create", "x"]]) assert.ok(isWrite(w), w.join(" "));
   for (const r of [["pr", "list"], ["api", "repos/x/pulls"], ["api", "-X", "GET", "x", "-f", "q=1"], ["api", "graphql", "-f", "query={ viewer { login } }"], ["pr", "view", "1"]]) assert.ok(!isWrite(r), r.join(" "));
+});
+t("a timeout on a busy computer names the computer, measured once a minute", () => {
+  let c = 1e6; assert.equal(startSec(() => { c += 9_000; }, () => c), 9);
+  assert.equal(startSec(() => { throw new Error("measured twice"); }, () => c + 1_000), 9);
+  assert.match(busyLine("GitHub did not answer within 60 s", 9), /^this computer is too busy \(starting a program takes 9 s\): GitHub did not/);
+  assert.equal(busyLine("x", 0.4), "x");
 });
 t("timeout line says the limit used", () => assert.equal(describeGhError(timeoutErr(), 45_000).line, "GitHub did not answer within 45 s"));
 

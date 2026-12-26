@@ -333,8 +333,8 @@ It never moves a status back, creates a request, sets a name, or changes page te
 
 **While the work goes on.** With `starts` on (Settings, Notion, **Also while the work goes on**), Pitwall does not wait for the merge:
 
-- The issue link goes in once an open issue of yours says which request it belongs to, on a line of its own: `Notion request: REQ-12`, or a link to the request. The words before the colon are `notion.sync.requestLine`. A number anywhere else in the text is only a mention and ties nothing.
-- The PR link goes in once your pull request is open and closes, or names in its title, an issue of that request, or has a line that starts with "Part of #12".
+- The issue link goes in once an open issue of yours says which request it belongs to, on a line of its own: `Notion request: REQ-12`, or a link to the request. The words before the colon are `notion.sync.requestLine`. A number anywhere else in the text, in a quote, a hidden comment or a code block is only a mention and ties nothing.
+- The PR link goes in once your pull request is open and closes, or names in its title, an issue of that request, or, when it closes and names none, has a line that starts with "Part of #12".
 - The status becomes In progress when a build of the issue is running here, or such a pull request is open. An open issue alone does not move it, and a status further on stays.
 
 The rules above hold here too: exactly one request, never one of somebody else's, and the same card, read back and Undo. An open pull request that no request names is not listed.

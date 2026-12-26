@@ -122,12 +122,17 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     return Object.values(M.prs);
   }
   // Work that goes on: the owner's open PRs, and open issues. Lists only, so it costs a few requests a pass.
-  const openOne = (repo, x) => (s.starts && x.state === "open" && isMine(x) ? { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, open: true, names: [...new Set([...namedIssues({ repo, title: x.title, body: x.body }, ALL), ...partOf({ repo, body: x.body }, ALL)])] } : null);
+  // "Part of" counts only when the PR closes or names no issue: beside one it is the larger issue above it.
+  const openOne = (repo, x) => {
+    if (!s.starts || x.state !== "open" || !isMine(x)) return null;
+    const names = namedIssues({ repo, title: x.title, body: x.body }, ALL), part = !names.length;
+    return { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, open: true, part, names: part ? partOf({ repo, body: x.body }, ALL) : names };
+  };
   const begunOne = (repo, i) => (i.state === "open" && !i.pull_request && (i.assignees ?? []).some(isMe) ? { key: `${repo}#${i.number}`, url: i.html_url, title: i.title, mine: true, asks: requestLine(i.body, s.requestLine), working: working(repo, i.number) } : null);
   async function going() {
     const prs = [], begun = [];
     for (const repo of ALL) {
-      for (const x of await pages(`repos/${repo}/pulls?state=open`, 10)) prs.push(openOne(repo, x));
+      for (const x of await pages(`repos/${repo}/pulls?state=open`, 30)) prs.push(openOne(repo, x));
       for (const i of await pages(`repos/${repo}/issues?assignee=${encodeURIComponent(s.me.github)}&state=open`, 10)) begun.push(begunOne(repo, i));
     }
     const mine = begun.filter(Boolean), by = new Map(mine.map((i) => [i.key, i]));

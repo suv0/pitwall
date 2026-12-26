@@ -355,8 +355,8 @@ test("starts: a running build is In progress before there is a PR; an open issue
 
 test("starts: a new issue is tied by its own request line, never by a mention", async () => {
   const none = { requests: [{ n: 1, title: "Save a search", status: "Planned" }], prs: [] }, plan = async (body, extra = {}) => cards(await run(going({ ...none, issues: [open(11, { body })], ...extra })));
-  for (const body of ["Text\n\nNotion request: [REQ-1](https://app.notion.com/p/x)", `**Notion request:** https://www.notion.so/Save-${pid(1)}?v=${pid(9)}`, "- notion request: REQ-1"]) assert.deepEqual(await plan(body), [["GitHub issues: add Shop #11"]], body);
-  for (const body of ["This also helps REQ-1.", "See REQ-1 for the words", "Notion request: REQ-10", "Notion request: none", "The Notion request REQ-1 asks for it"]) assert.deepEqual(await plan(body), [], body);
+  for (const body of ["Text\n\nNotion request: [REQ-1](https://app.notion.com/p/x)", `**Notion request:** https://www.notion.so/Save-${pid(1)}?v=${pid(9)}`, "- notion request: REQ-1", "## Notion request: req-1", "- [ ] Notion request: <https://www.notion.so/x?p=" + pid(1) + "&v=" + pid(9) + ">"]) assert.deepEqual(await plan(body), [["GitHub issues: add Shop #11"]], body);
+  for (const body of ["This also helps REQ-1.", "See REQ-1 for the words", "Notion request: REQ-10", "Notion request: none", "The Notion request REQ-1 asks for it", "Notion request: not REQ-1", "> Notion request: REQ-1", "<!--\nNotion request: REQ-1\n-->", "```md\nNotion request: REQ-1\n```", `Notion request: https://www.notion.so/x?v=${pid(1)}`]) assert.deepEqual(await plan(body), [], body);
   assert.deepEqual(await plan("Notion request: REQ-1", { prs: [{ n: 21, issue: 11 }] }), [["GitHub issues: add Shop #11", "PRs: add Shop PR #21", "Status: Planned → In progress"]]);
   assert.deepEqual(await plan("Notion request: REQ-1", { issues: [open(11, { body: "Notion request: REQ-1", assignees: ["sam"] })] }), [], "somebody else's issue");
   assert.deepEqual(requestLine("Notion request: REQ-1, REQ-2").refs, ["req-1", "req-2"]); assert.equal(requestLine("Ask: REQ-1"), null); assert.deepEqual(requestLine("Ask: REQ-1", "Ask").refs, ["req-1"]);
@@ -395,6 +395,34 @@ test("a number no issue of that repository has does not hold back the PR that na
 
 test("starts: an open PR with a line \"Part of #11\" belongs to that issue's request; the words inside a sentence do not count", async () => {
   const plan = async (body) => cards(await run(going({ prs: [{ n: 21, title: "First half", body }] })));
-  for (const body of ["Part of #11", `Words\n- **Part of** ${REPO}#11: the table`, `Part of ${issueUrl(11)}`]) assert.equal((await plan(body)).length, 1, body);
-  for (const body of ["This was part of #11 once", "Part of #110", "Part of other/place#11", `Part of ${DOCS}#11`]) assert.deepEqual(await plan(body), [], body);
+  for (const body of ["Part of #11", `Words\n- **Part of** ${REPO}#11: the table`, `Part of ${issueUrl(11)}`, `Part of [#11](${issueUrl(11)})`, "**Part of**: #11"]) assert.equal((await plan(body)).length, 1, body);
+  for (const body of ["This was part of #11 once", "Part of #110", "Part of other/place#11", `Part of ${DOCS}#11`, "> Part of #11", "<!--\nPart of #11\n-->", "~~~\nPart of #11\n~~~"]) assert.deepEqual(await plan(body), [], body);
+});
+
+test("starts: a large issue named beside the real one is not linked and ties nothing", async () => {
+  const requests = [1, 2].map((n) => ({ n, title: `r${n}`, status: "Planned" })), issues = [open(50), open(51, { body: "Notion request: REQ-1" }), open(52, { body: "Notion request: REQ-2" })];
+  const w = await run(going({ requests, issues, prs: [{ n: 61, title: "One", body: "Closes #51\nPart of #50" }, { n: 62, title: "Two", body: "Closes #52\nPart of #50" }, { n: 63, title: "Three", body: "Part of #50" }] }));
+  assert.deepEqual(cards(w).map((c) => c.join("; ")).sort(), ["GitHub issues: add Shop #51; PRs: add Shop PR #61; Status: Planned → In progress", "GitHub issues: add Shop #52; PRs: add Shop PR #62; Status: Planned → In progress"]); assert.equal(w.P.view().unsure.n, 0);
+  const both = await run(going({ requests, issues, prs: [{ n: 64, title: "Four", body: "Part of #50\nPart of #51" }] })); assert.match(cards(both).flat().join("; "), /add Shop #51; PRs: add Shop PR #64/); assert.doesNotMatch(cards(both).flat().join(), /#50/);
+});
+
+test("starts: a skipped card stays skipped when the build stops and starts again", async () => {
+  const w = world(going({ prs: [] })); let target = "11";
+  const P = makeNotionSync({ cfg: w.cfg, dataDir: w.dir, gh: w.G.gh, fetch: w.N.fetch, sleep: async () => {}, env: { PITWALL_NOTION_TOKEN: "made-up-token" }, getState: () => ({ builderDetail: { jobs: target ? [{ kind: "build", repo: REPO, target }] : [] } }) });
+  await P.refresh(); assert.ok((await P.act("notion-sync-skip", P.needs()[0].actions[1].args)).body.ok);
+  for (const t of ["", "11", "", "11"]) { target = t; await P.refresh(); assert.deepEqual(P.needs(), []); }
+  w.G.prs.push({ n: 21, issue: 11 }); await P.refresh(); assert.equal(P.needs().length, 1, "other words are a new question");
+});
+
+test("a merged PR whose issue names another request than the one that links the PR is listed", async () => {
+  const o = { requests: [{ n: 1, title: "a" }, { n: 2, title: "b", prs: [prUrl(21)] }], issues: [closed(11, { body: "Notion request: REQ-1" })] };
+  const w = await run(base({ ...o, sync: starts() })); assert.deepEqual(cards(w), []); assert.match(listed(w), /REQ-2, REQ-1/);
+  assert.equal(cards(await run(base({ ...o, sync: mode({ unattended: false }) }))).length, 1, "with starts off, as before");
+});
+
+test("Undo leaves a request that is somebody else's by now", async () => {
+  const w = await run(going({ sync: starts({}, { fields: { owner: "Owner" } }), requests: [{ n: 1, title: "x", status: "Planned", issues: [issueUrl(11)], owners: [[ME]] }] }));
+  await w.P.act("notion-sync-confirm", w.P.needs()[0].actions[0].args); assert.equal(w.N.writes().length, 1); w.page(1).owners = [[MATE]];
+  assert.equal((await w.P.act("notion-sync-undo", ["1"])).body.ok, false); assert.equal(w.N.writes().length, 1);
+  w.page(1).owners = [[ME]]; assert.ok((await w.P.act("notion-sync-undo", ["1"])).body.ok); assert.equal(w.page(1).status, "Planned");
 });

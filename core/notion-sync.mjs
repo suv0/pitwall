@@ -106,14 +106,18 @@ export function requestRefs(issue, prefix) {
   const title = find(issue?.title), body = find(issue?.body);
   return title.length ? title : body.length === 1 ? body : [];
 }
+// An issue's or PR's text without what is not said in it: hidden comments (a template's example) and code blocks.
+const shown = (body) => String(body ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/(^|\n) {0,3}(`{3,}|~{3,})[\s\S]*?(?:\n {0,3}\2|$)/g, "\n");
+const LINE = "^[ \\t]*(?:#{1,6}[ \\t]+|[*+-][ \\t]+)?(?:\\[[ xX]\\][ \\t]+)?[*_]*"; // a heading, a list item or a task box may stand before the words; a quote may not
 // The requests an issue says it belongs to, on a line of its own: "Notion request: [REQ-12](link)". A number anywhere else
 // in the text is only a mention. Gives { refs: ["req-12"], pages: [id] }, or null.
 export function requestLine(body, words = DEFAULTS.requestLine) {
   const refs = new Set(), pages = new Set();
-  for (const m of String(body ?? "").matchAll(new RegExp(`^[\\s>*_-]*${esc(words)}[*_]*[ \\t]*:(.*)$`, "gim"))) {
-    const t = m[1].replace(/[?#][^)\s]*/g, "");
+  for (const m of shown(body).matchAll(new RegExp(`${LINE}${esc(words)}[*_]*[ \\t]*:(.*)$`, "gim"))) {
+    const t = m[1].replace(/#[^)\s]*/g, "").replace(/([?&])v=[^&)\s]*/g, "$1"); // a view's id is not a page
+    if (!/^[\s*_]*(?:[[(<]|https?:|[A-Z][A-Z0-9-]*-\d)/i.test(t)) continue; // "not REQ-12", "none"
     for (const u of t.matchAll(/[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}(?![0-9a-f])/gi)) pages.add(pageId(u[0]));
-    for (const u of t.matchAll(/(?<![\w-])[A-Z][A-Z0-9-]*-\d{1,7}(?![\w-])/g)) refs.add(lc(u[0]));
+    for (const u of t.matchAll(/(?<![\w-])[A-Z][A-Z0-9-]*-\d{1,7}(?![\w-])/gi)) refs.add(lc(u[0]));
   }
   return refs.size || pages.size ? { refs: [...refs], pages: [...pages] } : null;
 }
@@ -143,7 +147,7 @@ export function namedIssues(pr, repos) {
 // The issues an open PR is one part of: a line of its text that starts with "Part of #12".
 export function partOf(pr, repos) {
   const out = new Set();
-  for (const m of String(pr.body ?? "").matchAll(/^[\s>*_-]*part of:?[*_]*\s+(?:https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d{1,7})(?!\d)/gim)) {
+  for (const m of shown(pr.body).matchAll(new RegExp(`${LINE}part of[*_]*:?[*_]*[ \\t]+\\[?(?:https?://github\\.com/([\\w.-]+/[\\w.-]+)/issues/|([\\w.-]+/[\\w.-]+)?#)(\\d{1,7})(?!\\d)`, "gim"))) {
     const repo = lc(m[1] ?? m[2] ?? pr.repo); if (repos.includes(repo)) out.add(`${repo}#${+m[3]}`);
   }
   return [...out];
@@ -272,6 +276,8 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
 // more than one, nothing is written and the PR is listed. Somebody else's issue counts for the doubt, never for the tie.
 // With `starts` on: a PR with `open: true` counts too, and so does each of `begun`, the owner's open issues ({ key, url, title,
 // mine, asks: requestLine(), working }): one the builder works on, or one that names its request and is not linked there yet.
+// part: the PR is only "Part of" its issues, and one of them may be a large issue over many requests, so an issue's own link
+// goes only to a request that this issue itself names or stands in.
 export function matchMerges(prs, rows, s, begun = []) {
   const hits = new Map(), listed = new Map(), names = (r, k) => (r.said ?? [...r.issueKeys, ...r.prKeys]).includes(k), named = (l) => l.map((r) => r.ref || `"${r.title}"`).join(", ");
   const list = (p, why) => listed.set(p.key, { id: listId(p.key, "merge"), kind: "unsure", title: p.title, url: p.url, ref: "", issues: [], changes: [], diffs: [], why });
@@ -280,10 +286,10 @@ export function matchMerges(prs, rows, s, begun = []) {
   const hit = (r) => { if (!hits.has(r.id)) hits.set(r.id, { prs: [], issues: [], begun: [], going: [], merged: false }); return hits.get(r.id); };
   for (const p of [...prs].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
     if (!p.mine || !(p.open ? s.starts : s.since && Date.parse(p.mergedAt) >= s.since)) continue;
-    const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = asked(own), all = p.open ? [...new Set([...by, ...more])] : by.length ? by : more, r = all[0];
+    const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = asked(own), all = [...new Set([...by, ...more])], r = all[0];
     if (all.length > 1) list(p, `more than one request names this PR or an issue it closes: ${named(all)}`);
     else if (!r || (![p, ...own].some((x) => names(r, x.key)) && !more.includes(r))) { if (!p.open) list(p, "merged, and no request names it or an issue of yours it closes"); }
-    else { const h = hit(r); h.prs.push(p); h.issues.push(...own); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
+    else { const h = hit(r); h.prs.push(p); h.issues.push(...(p.part ? own.filter((i) => names(r, i.key) || said(r, i)) : own)); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
   }
   for (const i of s.starts ? begun : []) {
     const by = linked([i]); if (!i.mine || (!i.working && by.length)) continue;
