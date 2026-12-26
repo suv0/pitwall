@@ -275,6 +275,14 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .dopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);cursor:pointer}
 .dopt:hover{border-color:var(--dim)}.dopt:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.dopt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .dopt input{margin:3px 0 0;flex:none;width:16px;height:16px;accent-color:var(--accent)}.dopt>span{min-width:0;flex:1}.dopt .ot{font-size:14px;font-weight:600}.dopt .od{display:block;font-size:13.5px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}.dopt .or{display:block;font-size:13px;color:var(--dim);margin-top:2px;overflow-wrap:anywhere}
+/* one question, one look (2.34): short lines with space, today beside after, big answers */
+.pq{max-width:680px;min-width:0}.pq p,.need .pq p{margin:0 0 12px;font-size:16px;line-height:1.5;color:var(--fg);overflow-wrap:anywhere}.pq .pqabout,.need .pq .pqabout{font-size:13.5px;color:var(--dim)}.pq .pqask,.need .pq .pqask{font-size:17px;font-weight:600;margin:16px 0 10px}
+.pqpic{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch;margin:4px 0 16px}.pqpic>div{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 14px;font-size:15px;line-height:1.45;overflow-wrap:anywhere;color:var(--fg)}.pqpic b{display:block;font-size:12.5px;color:var(--dim);margin-bottom:4px}.pqpic .after{border-color:var(--ok)}.pqpic .after b{color:var(--ok)}.pqpic>span{align-self:center;text-align:center;color:var(--dim);font-size:18px}
+.pq .dopts{gap:10px;margin:0}.pq .dopt{padding:14px;min-height:44px;box-sizing:border-box}.pq .dopt .ot{font-size:16px;color:var(--fg)}.pq .dopt .od,.pq .dopt .or{font-size:15px;line-height:1.5;margin-top:8px;color:var(--fg)}.pq .dopt .or{color:var(--dim)}.pq .dopt input{margin-top:4px;width:18px;height:18px}
+.pqnot{margin:14px 0 0;font-size:14px;color:var(--dim);line-height:1.5}.pqnot ul{margin:4px 0 0;padding-left:20px}.pqnot li{margin:4px 0}.pqraw{margin:0 0 12px;padding:10px 12px;border-left:3px solid var(--warn);background:var(--raise);font-size:14px;line-height:1.5;color:var(--fg);max-width:680px}.pqraw button{margin-top:8px}
+.pqgo{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}.pqgo button,.pqgo .btn{font-size:15px;padding:9px 18px;min-height:40px}.pqfold{margin-top:12px;font-size:14px}.pqfold>summary,.need .pqfold>summary{color:var(--dim)}.pqfold .pqorig{margin:8px 0;line-height:1.55;color:var(--dim);overflow-wrap:anywhere;max-width:760px}.pqfold .pqorig>div{margin:0 0 8px}
+.qcard>summary{display:block;position:relative;cursor:pointer;list-style:none;padding-right:28px;font-size:16px;line-height:1.45}.qcard>summary::-webkit-details-marker{display:none}.qcard>summary::after{content:"";position:absolute;right:8px;top:.45em;width:7px;height:7px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}.qcard[open]>summary::after{transform:rotate(225deg);top:.7em}.qcard>summary .qbest{display:block;font-size:14px;color:var(--dim);font-weight:400;margin-top:4px}.qcard[open]>summary{margin-bottom:12px}.qcard[open]>summary .qbest{display:none}
+@media (max-width:820px){.pqgo button,.pqgo .btn,.pqraw button{min-height:44px}.pqfold>summary{min-height:44px;box-sizing:border-box;padding:10px 0}.qcard>summary{min-height:44px;box-sizing:border-box}}@media (max-width:600px){.pqpic{grid-template-columns:minmax(0,1fr)}.pqpic>span{transform:rotate(90deg);height:26px;line-height:26px;justify-self:center}.pqgo button,.pqgo .btn{width:100%}}
 .dtag{font-size:12px;font-weight:600;padding:0 7px;border-radius:9px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}.dtag.best{color:var(--ok)}.dtag.act{color:var(--dim);font-weight:400}
 .dgo{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dsrc{margin-top:8px;font-size:13px;max-width:760px}.dsrc>summary{cursor:pointer;color:var(--dim);width:max-content;max-width:100%}.dsrc div{margin-top:5px;line-height:1.45;overflow-wrap:anywhere;color:var(--dim)}.dsrc q{color:var(--fg)}
 .dsent{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:0 12px 8px;background:var(--raise)}.dbar{height:4px;border-radius:2px;background:var(--line2);margin:8px 0 4px;overflow:hidden}.dbar i{display:block;height:100%;background:var(--ok);transition:width .4s var(--ease)}
@@ -1335,6 +1343,44 @@ function healthMeaning(name, said) {
 const HO_STATE = { warn: ["warn", "Handed off"], bad: ["bad", "Not opened"] };
 const handoffLine = (h, ext) => { if (!h) return ""; const [cls, lbl] = HO_STATE[h.state] ?? ["info", "Handed off"];
   return `<p class="ho"><span class="pill ${cls}">${esc(h.stateLabel ?? lbl)}</span> ${esc(tidy(h.text ?? ""))}${h.log ? ` <button type="button" class="lnk" data-log="${esc(h.log)}">${esc(h.logLabel ?? "Open")}</button>` : ""}${h.url ? " " + ext(h.url, h.urlLabel ?? "Open", "lnk") : ""}</p>${typeof h.cmd === "string" && h.cmd ? `<p class="ho small"><span class="dim">${esc(h.cmdLabel ?? "Run this yourself")}:</span> <code style="overflow-wrap:anywhere">${esc(h.cmd)}</code> <button type="button" class="lnk" data-copy="${esc(h.cmd)}">Copy</button></p>` : ""}`; };
+// ---- one question, one look (2.34) ----
+// Every question on every page is drawn here from its plain view (server/plain-cards.mjs): what it is about, short lines, a
+// small example, today beside after, the answers with what each leads to, the best one and why, and what was not checked.
+const QSEL = new Map(), QOPEN = new Map(); // your pick per question, and the questions you opened or closed
+const QWHY = {
+  running: "Pitwall is saying it again in simple words. Give it a minute.", queued: "Pitwall will say it again in simple words. It is next in line.",
+  room: "No model has room now. These are its first words. Pitwall tries again later.", failed: "The simple version was not good enough. These are its first words.",
+  limit: "Today's number of simple versions is used up. These are its first words.", off: "Simple versions are off in Settings. These are its first words.", none: "No model is set up for this. These are its first words.", can: "These are its first words.",
+};
+const qSel = (v, key) => { const p = QSEL.get(key); return p?.hash === v.hash ? p.i : v.plain.pick; }; // two cards may say the same, so the pick is kept per card
+const qRaw = (v) => (v.ok ? "" : `<div class="pqraw" data-qask="${esc(v.hash)}" data-qst="${esc(v.rewrite ?? "")}"><b>This card is not in plain words yet.</b> ${esc(QWHY[v.rewrite] ?? QWHY.can)}${["can", "failed"].includes(v.rewrite) ? `<br><button type="button" class="small" data-qgo="${esc(v.hash)}">Say it in simple words</button>` : ""}</div>`);
+function qTop(v) {
+  const p = v.plain, a = v.about, pic = p.picture;
+  return qRaw(v) + (a ? `<p class="pqabout">About ${lk(a.url, esc(a.label))}${a.title ? ` (${esc(a.title)})` : ""}</p>` : "") + p.what.map((l) => `<p>${esc(tidy(l))}</p>`).join("") + (p.example ? `<p><b>For example:</b> ${esc(p.example)}</p>` : "")
+    + (pic ? `<div class="pqpic" role="group" aria-label="Today and after"><div><b>Today</b>${esc(pic.before)}</div><span aria-hidden="true">→</span><div class="after"><b>After the best answer</b>${esc(pic.after)}</div></div>` : "");
+}
+// attr(i): the radio's own attributes, so each page keeps its own names and actions. extra(i): a small tag after the label.
+function qOpts(v, name, sel, attr, extra = () => "") {
+  const p = v.plain;
+  return `<fieldset class="dopts"><legend>${esc(p.ask)}</legend>${p.options.map((o, i) => `<label class="dopt"><input type="radio" name="${esc(name)}" value="${i}" ${attr(i)}${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.label)}</span>${i === p.pick ? '<span class="dtag best">Best</span>' : ""}${extra(i)}${o.leadsTo ? `<span class="od">${esc(o.leadsTo)}</span>` : ""}${o.risk ? `<span class="or">But: ${esc(o.risk)}</span>` : ""}${i === p.pick ? `<span class="od"><b>Pitwall picks this.</b> ${esc(p.why || "Its writer gave no reason.")}</span>` : ""}</span></label>`).join("")}</fieldset>${p.pick == null ? '<div class="pqnot">Pitwall has no best answer here.</div>' : ""}`;
+}
+const qAsk = (v) => (v.plain.ask ? `<p class="pqask">${esc(v.plain.ask)}</p>` : "");
+function qNot(v) {
+  const old = v.from !== "code" && v.at && Date.now() - Date.parse(v.at) > 864e5 ? [`if this is still true. It was written ${when(v.at)}.`] : [], l = [...v.plain.notChecked, ...old];
+  return l.length ? `<div class="pqnot"><b>Not checked:</b><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+}
+const qFold = (key, rows, more = "") => `<details class="pqfold" data-review-key="qf:${esc(key)}"><summary>Original words${more ? " and more buttons" : ""}</summary><div class="pqorig">${rows.filter(Boolean).map((x) => `<div>${x}</div>`).join("")}</div>${more}</details>`;
+// The card's plain words are asked for only when you open it. The page sends its hash and nothing else.
+async function qSay(hash) {
+  try { const r = await fetch("/api/plain", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hash }) }), j = await r.json(); if (r.ok && !j.ok) toast(QWHY[j.state] ?? "This card has changed. Look at it again.", "bad"); } catch { toast("The panel did not answer. Try again in a moment.", "bad"); }
+  poll();
+}
+const qAsked = new Set();
+function qOpened(root) { const el = [...root.querySelectorAll('[data-qask][data-qst="can"]')].find((x) => x.offsetParent !== null); if (el && !qAsked.has(el.dataset.qask)) { qAsked.add(el.dataset.qask); qSay(el.dataset.qask); } }
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-qgo]"); if (!b) return; b.disabled = true; qAsked.add(b.dataset.qgo); qSay(b.dataset.qgo); });
+document.addEventListener("change", (ev) => { const h = ev.target?.dataset?.qsel; if (!h) return; QSEL.set(h, { hash: ev.target.dataset.qh, i: Number(ev.target.value) }); render(); document.querySelector(`[data-qsel="${CSS.escape(h)}"]:checked`)?.focus(); });
+// Only your own click counts as opening: a redraw that keeps a card open asks for nothing.
+document.addEventListener("click", (ev) => { const e = ev.target.closest("summary")?.parentElement; if (!e?.matches?.(".qcard,.pkpr,.pkmore") || ev.target.closest("a")) return; if (e.dataset.qcard) QOPEN.set(e.dataset.qcard, !e.open); if (!e.open) setTimeout(() => qOpened(e)); });
 // CI and approval are evidence, not a merge decision: unresolved threads and branch rules can still block the PR.
 function prLine() {
   const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
@@ -1364,11 +1410,24 @@ function overview(x) {
   const ext = (u, label, cls = "btn") => { const w = safeUrl(u); return !w ? "" : pcOnly(w) ? `<span class="small dim">${esc(label)} (PC only)</span>` : `<a class="${cls}" href="${esc(w)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`; };
   const btn = (a) => a.verb ? (!a.copy && Date.now() - (sent.get(`${a.verb}:${(a.args ?? []).join(",")}`) ?? 0) < 180_000
       ? `<button disabled title="Sent. The card updates when the next state arrives.">Sent ✓</button>`
-      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`)
+      : `<button class="${a.primary || a.verb === "fix" || a.verb === "build" ? "primary" : ""}" data-do="${esc(a.verb)}:${esc((a.args ?? []).join(","))}" data-args="${esc(JSON.stringify((a.args ?? []).map(String)))}"${a.copy ? ' data-copyout="1"' : ""}${a.confirm ? ` data-confirm="${esc(a.confirm)}"` : ""}${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`)
     : a.go ? `<button data-go="${esc(a.go)}" data-gof="${esc(a.filter ?? "")}"${a.help ? ` title="${esc(a.help)}"` : ""}>${esc(a.label)}</button>`
     : a.log ? `<button data-log="${esc(a.log)}">${esc(a.label)}</button>`
     : a.url ? ext(a.url, a.label) : "";
-  const card = (n) => { const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
+  const qcard = (n, i) => {
+    const v = n.plainView, sev = n.severity === "high" ? "bad" : "warn", mine = (n.owner ?? "you") === "you", all = n.actions ?? [], key = String(n.key ?? v.hash + (n.link ?? n.text)), sel = qSel(v, key), [cls, lbl] = OWN[n.owner] ?? OWN.you;
+    const nm = /github\.com\/[^/]+\/([^/]+)\/issues\/(\d+)/.exec([n.link, ...all.map((a) => a.url)].filter(Boolean).join(" ")), chip = nm ? nChip(nItem(nm[1], nm[2])) : "";
+    const will = Array.isArray(n.will) && n.will.length ? `<div class="small dim">Will write:</div><ul class="will">${n.will.map((w) => `<li>${esc(String(w))}</li>`).join("")}</ul>` : "";
+    const used = new Set(v.acts.filter((a) => a != null)), rest = all.filter((a, k) => !used.has(k)), a = sel == null ? null : all[v.acts[sel]], o = v.plain.options[sel];
+    const go = !v.choice ? "" : sel == null ? "<button disabled>Pick an answer above</button>" : !a ? '<span class="dim">Nothing to press. The card stays here.</span>' : a.url ? ext(a.url, o.label, "btn primary") : btn({ ...a, label: o.label, primary: true });
+    const links = rest.filter((r) => r.url), other = rest.filter((r) => !r.url), told = [esc(tidy(n.text ?? "")), esc(tidy(n.status ?? "")), n.fix && n.fix !== n.status ? esc(tidy(n.fix)) : "", ...(n.notes ?? []).map((t) => esc(tidy(String(t))))];
+    const end = qNot(v) + qFold(key, told, v.choice && other.length ? `<div class="row">${other.map(btn).join("")}</div>` : ""), since = `<span class="since">${n.since ? "since " + when(n.since) : ""}</span>`;
+    const box = (h) => `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div>${h}</div>${since}</div>`;
+    if (!v.choice) return box(`<div class="pq">${mine ? "" : `<p class="pqabout"><span class="pill ${cls}">${lbl}</span></p>`}${qTop(v)}${chip}${will}${v.nothing ? `<p><b>${esc(v.nothing)}</b></p>` : ""}</div>${handoffLine(n.handoff, ext)}${rest.length ? `<div class="row">${rest.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}${end}`);
+    const best = v.plain.options[v.plain.pick];
+    return box(`<details class="qcard" data-qcard="${esc(key)}"${QOPEN.get(key) ?? i === 0 ? " open" : ""}><summary><b>${esc(v.plain.ask)}</b><span class="qbest">${v.about ? `About ${esc(v.about.label)}${v.about.title ? ` (${esc(clipText(v.about.title, 70).cut)})` : ""}. ` : v.plain.what[0] ? `${esc(clipText(v.plain.what[0], 110).cut)} ` : ""}${best ? `Best: ${esc(best.label)}` : "Open it to pick"}</span></summary><div class="pq">${qTop(v)}${chip}${will}${qOpts(v, "q-" + key, sel, () => `data-qsel="${esc(key)}" data-qh="${esc(v.hash)}"`)}</div><div class="pqgo">${go}${links.map(btn).join("")}</div>${handoffLine(n.handoff, ext)}${end}</details>`);
+  };
+  const card = (n, i) => { if (n.plainView) return qcard(n, i); const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
     const fold = Array.isArray(n.notes) && n.notes.length ? `<details class="more whatdoes" data-review-key="need:${esc(n.key ?? text)}"><summary>What each does</summary><ul class="notes">${n.notes.map((x) => `<li>${esc(tidy(String(x)))}</li>`).join("")}</ul></details>` : "";
     const nm = /github\.com\/[^/]+\/([^/]+)\/issues\/(\d+)/.exec([n.link, ...(n.actions ?? []).map((a) => a.url)].filter(Boolean).join(" ")), chip = nm ? nChip(nItem(nm[1], nm[2])) : "";
     const will = Array.isArray(n.will) && n.will.length ? `<div class="small dim">Will write:</div><ul class="will">${n.will.map((w) => `<li>${esc(String(w))}</li>`).join("")}</ul>` : "";
@@ -2019,7 +2078,7 @@ function pickCard(key, c, prUrl, at) {
   if (m?.status === "okayed") return pkStuck(c, m, at)
     ? done("✕", "bad", `Did not go through: ${esc(c.stuck)}`, null, `<button type="button" class="small" data-pk="${k}" data-pk-act="retry">Try again</button>`)
     : done("…", "info", "Posting… Pitwall writes it into the PR and posts it on its next pass, in about 10 minutes", null, `<button type="button" class="small ghost" data-pk="${k}" data-pk-act="cancel">Cancel</button>`);
-  const q = `<div class="dq">${esc(c.question)}</div>`;
+  const v = c.options?.length ? c.plainView : null, q = `<div class="dq">${esc(v ? v.plain.ask : c.question)}</div>`;
   if (m?.status === "draft") {
     const edit = PK.get("e-" + u) === true;
     const words = edit ? `<label class="sr" for="pk-t-${id}">The reply's words</label><textarea id="pk-t-${id}" data-pkin="t-${id}" rows="6">${esc(pkVal("t-" + u, m.words))}</textarea>` : `<div class="pkpre">${esc(m.words)}</div>`;
@@ -2036,11 +2095,11 @@ function pickCard(key, c, prUrl, at) {
   const why = (o, i) => i === c.pick ? c.why || o.why : null;
   // 2026-12-22: every decision is answered by picking. One with no options yet says so; its own answer is one click away, never an open box.
   const wait = has ? "" : `<div class="pknote mute">${(c.optionsTried ?? 0) >= 3 ? "No options could be worked out from this point. Write your own answer." : c.optionsTried ? "No options yet: Pitwall tries again to work them out on its next pass." : c.optionsWait ? "No options yet: Pitwall works them out from the point on its next pass." : "This decision came without options. Write your own answer."}</div>`;
-  const rows = has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${id}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>${c.derived ? `<div class="pknote mute">Options worked out from the point's own words.</div>` : ""}` : "";
+  const rows = v ? `<div class="pq" style="margin-top:12px">${qTop(v)}${qOpts(v, "pk-r-" + u, sel, () => `data-pkr="${id}"`)}</div>${qNot(v)}${qFold("pk" + u, [esc(c.question), c.point && c.point !== c.question ? esc(c.point) : "", ...opts.map((o, i) => `<b>${i + 1}. ${esc(o.text)}${i === c.pick ? " (suggested)" : ""}</b> ${esc(o.why ?? "")}`), esc(c.why ?? ""), ...(c.evidence ?? []).map((e) => `<span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q>`)])}` : has ? `<fieldset class="dopts"><legend>${esc(c.question)}</legend>${opts.map((o, i) => `<label class="dopt"><input type="radio" name="pk-r-${id}" value="${i}" data-pkr="${id}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.text)}</span>${i === c.pick ? '<span class="dtag best">Suggested</span>' : ""}${why(o, i) ? `<span class="or">${esc(why(o, i))}</span>` : ""}</span></label>`).join("")}</fieldset>${c.derived ? `<div class="pknote mute">Options worked out from the point's own words.</div>` : ""}` : "";
   const own = sel === "own"
     ? `<div class="pkown"><label for="pk-a-${id}" class="small dim">Your own answer${has ? " (instead of the options above)" : ""}</label><textarea id="pk-a-${id}" data-pkin="a-${id}" rows="3" placeholder="Your answer, and why if you like">${esc(pkVal("a-" + u))}</textarea>${has ? `<button type="button" class="lnk pkownl" data-pk="${k}" data-pk-act="noown">Use the options instead</button>` : ""}</div>`
     : `<button type="button" class="lnk pkownl" data-pk="${k}" data-pk-act="own">Write my own answer</button>`;
-  const ev = (c.evidence ?? []).length ? `<div class="pkev"><div class="small dim">Evidence</div>${c.evidence.map((e) => `<div><span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q></div>`).join("")}</div>` : "";
+  const ev = !v && (c.evidence ?? []).length ? `<div class="pkev"><div class="small dim">Evidence</div>${c.evidence.map((e) => `<div><span class="mono">${esc(e.path)}${e.line ? ":" + esc(e.line) : ""}</span> <q>${esc(e.quote)}</q></div>`).join("")}</div>` : "";
   const go = sel == null && !has ? "" : `<div class="dgo"><button type="button" class="primary" data-pk="${k}" data-pk-act="review" data-pk-sel="${esc(sel ?? "")}"${sel == null ? " disabled" : ""}>${sel == null ? "Pick an answer above" : "Review reply →"}</button></div>`;
   return `<div class="pkcard">${step}${q}${not}${wait}${rows}${ev}${own}${go}</div>`;
 }
@@ -3894,6 +3953,14 @@ function briefRow(s) {
   const tell = acts.includes("tell") && skTellOpen.has(n) ? `<form class="sktf" data-skf="${n}"><input name="t" maxlength="500" placeholder="Say what you want instead, in your own words…" aria-label="Your own answer for issue ${n}" value="${esc(skDraft.get(n) ?? "")}"><button class="small primary">Send and build</button></form>` : "";
   const opt = (o, i) => `<label class="dopt"><input type="radio" name="d${n}" value="${i}" data-dp="${n}"${sel === i ? " checked" : ""}><span><span class="ot">${esc(o.title)}</span>${i === d.pick ? `<span class="dtag best">Suggested</span>` : ""}<span class="dtag act">${esc(o.act === "ask" ? `Asks ${o.whoName ?? o.who ?? ""} on GitHub` : D_ACT[o.act]?.[1] ?? "")}</span><span class="od">${esc(o.what)}</span>${o.risk ? `<span class="or">Cost or risk: ${esc(o.risk)}</span>` : ""}</span></label>`;
   const src = `<details class="dsrc" data-note="${n}"${skNoteOpen.has(n) ? " open" : ""}><summary>What was checked${d.sources?.length ? ` (${d.sources.length} quote${d.sources.length === 1 ? "" : "s"})` : ""}</summary>${d.seen ? `<div>Today: ${esc(d.seen)}</div>` : ""}${(d.sources ?? []).map((q) => `<div><q>${esc(q.quote)}</q> ${esc(q.file)}</div>`).join("")}${sel != null && d.options[sel].text ? `<div>${d.options[sel].act === "build" ? "The builder is told" : "Posted on GitHub"}: ${esc(d.options[sel].text)}</div>` : ""}<div>Written by an agent that read the issue, the docs and the code${d.by ? ` (${esc(d.by)})` : ""}. You decide.</div></details>`;
+  const v = d.plainView;
+  if (v) {
+    const b = v.plain.options[v.plain.pick], tags = (i) => { const o = d.options[i]; return `<span class="dtag act">${esc(o.act === "ask" ? `Asks ${o.whoName ?? o.who ?? ""} on GitHub` : D_ACT[o.act]?.[1] ?? "")}</span>`; };
+    const q = `<div class="isq">${esc(v.plain.ask)}</div>${isMeta(s.repo, n, s.title)}<div class="isabout" title="${esc(s.title ?? "")}">${esc(isTitle(s.title).title)}</div>`;
+    if (!open) return `<div class="isrow drow" data-row="${n}"><div class="ismain">${q}${b ? `<div class="issug"><span class="istag">Best</span> <b>${esc(b.label)}.</b> ${esc(clipText(v.plain.why || b.leadsTo, 140).cut)}</div>` : `<div class="isline dim">No best answer yet. Choose one.</div>`}${note}</div><div class="isact">${b ? `<button class="primary" data-dgo="${n}:${d.pick}" aria-label="${esc(dBtn(best))}, issue ${n}: ${esc(b.label)}"${dOff(d)}>${esc(dBtn(best))}</button>` : ""}<button class="${b ? "" : "primary"}" data-dopen="${n}" aria-expanded="false" aria-label="See every answer for issue ${n}">${b ? "Explain it" : "Choose an answer"}</button>${menu}</div>${tell}</div>`;
+    const told = [esc(d.question), esc(d.what), ...d.options.map((o, i) => `<b>${i + 1}. ${esc(o.title)}${i === d.pick ? " (suggested)" : ""}</b> ${esc(o.what)}${o.risk ? ` Cost or risk: ${esc(o.risk)}` : ""}`), esc(d.why ?? "")];
+    return `<div class="isrow drow" data-row="${n}"><div class="ismain">${q}${note}<div class="pq" style="margin-top:14px">${qTop(v)}${qOpts(v, "d" + n, sel, () => `data-dp="${n}"`, tags)}</div><div class="pqgo"><button class="primary" data-dgo="${n}:${sel ?? ""}"${sel == null ? " disabled" : dOff(d)}>${sel == null ? "Choose an answer above" : esc(dBtn(d.options[sel]))}</button>${acts.includes("tell") ? `<button data-sk="tell:${n}" aria-expanded="${skTellOpen.has(n)}">Write my own answer…</button>` : ""}</div>${qNot(v)}${qFold("d" + n, told)}${src}</div><div class="isact"><button class="ghost" data-dopen="${n}" aria-expanded="true" aria-label="Hide the answers of issue ${n}">Close</button>${menu}</div>${tell}</div>`;
+  }
   if (!open) return `<div class="isrow drow" data-row="${n}"><div class="ismain">${head}${best ? `<div class="issug"><span class="istag">Suggested</span> <b>${esc(best.title)}.</b> ${esc(d.why || best.what)}</div>` : `<div class="isline">${esc(d.what)}</div><div class="isline dim">No suggested answer. Choose one.</div>`}${note}</div><div class="isact">${best ? `<button class="primary" data-dgo="${n}:${d.pick}" aria-label="${esc(dBtn(best))}, issue ${n}: ${esc(best.title)}"${dOff(d)}>${esc(dBtn(best))}</button>` : ""}<button class="${best ? "" : "primary"}" data-dopen="${n}" aria-expanded="false" aria-label="See every answer for issue ${n}">${best ? "Other answers" : "Choose an answer"}</button>${menu}</div>${tell}</div>`;
   return `<div class="isrow drow" data-row="${n}"><div class="ismain">${head}<div class="isline">${esc(d.what)}</div>${note}<fieldset class="dopts"><legend>${esc(d.question)}</legend>${d.options.map(opt).join("")}</fieldset>${d.why ? `<div class="issug"><b>Why the suggested one:</b> ${esc(d.why)}</div>` : ""}<div class="dgo"><button class="primary" data-dgo="${n}:${sel ?? ""}"${sel == null ? " disabled" : dOff(d)}>${sel == null ? "Choose an answer above" : esc(dBtn(d.options[sel]))}</button>${acts.includes("tell") ? `<button data-sk="tell:${n}" aria-expanded="${skTellOpen.has(n)}">Write my own answer…</button>` : ""}</div>${src}</div><div class="isact"><button class="ghost" data-dopen="${n}" aria-expanded="true" aria-label="Hide the answers of issue ${n}">Fewer details</button>${menu}</div>${tell}</div>`;
 }
@@ -4196,7 +4263,7 @@ async function decide(s, i) {
   return true;
 }
 document.addEventListener("click", async (ev) => {
-  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); dDraw(); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
+  const o = ev.target.closest("[data-dopen]"); if (o) { const n = +o.dataset.dopen; dOpen.has(n) ? dOpen.delete(n) : dOpen.add(n); dDraw(); if (dOpen.has(n)) document.querySelectorAll(`[data-row="${n}"]`).forEach(qOpened); document.querySelector(`[data-dopen="${n}"]`)?.focus(); return; }
   const g = ev.target.closest("[data-dgo]"); if (g) { const [n, i] = g.dataset.dgo.split(":"), s = skFind(n); if (!s || i === "") return; g.disabled = true; if (!(await decide(s, +i))) g.disabled = false; return; }
   const back = ev.target.closest("[data-dback]"); if (back) { const n = +back.dataset.dback, again = back.dataset.again === "1", d = dSentList().find((x) => +x.issue === n); if (!d) return;
     back.disabled = true; const local = dLocal.has(n); dLocal.delete(n);
@@ -4361,7 +4428,7 @@ document.addEventListener("click", async (ev) => {
   // A card button may carry its own question (a hand-off to a model that may change files, for one): ask it first.
   if (t.dataset.confirm && !(await ask({ title: `${t.textContent.trim()}?`, yes: "Go ahead", no: "Not now", body: t.dataset.confirm }))) return;
   if (verb === "handoff") return act(verb, part.split(",")); // target, card key
-  act(verb, [part]);
+  act(verb, t.dataset.args ? JSON.parse(t.dataset.args) : [part]); // a card's button keeps its values apart: "jam-pick" needs two
 });
 document.addEventListener("click", (ev) => { const m = $("ctlMore"); if (m?.open && !m.contains(ev.target)) m.open = false; });
 document.addEventListener("keydown", ev => {

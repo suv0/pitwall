@@ -6,6 +6,7 @@ export const FAMILIES = {
   analysis: { role: 'quick', needs: ['read'] },
   judge: { role: 'quick', needs: [] },
   'picks-judge': { role: 'quick', needs: [] },
+  'plain-card': { role: 'quick', needs: [] },
   'proc-judge': { role: 'quick', needs: [] },
   'proc-judge-second': { role: 'quick', needs: [] },
 };

@@ -34,6 +34,7 @@ import { tick as dockerPortsTick } from "../core/docker-ports.mjs";
 import { tick as dockerEngineTick } from "../core/docker-engine.mjs";
 import { stopProc, tick as cleanupTick } from "../core/proc-cleanup.mjs";
 import { settle as settleNeeds } from "../core/needs-you.mjs";
+import { makePlainCards } from "./plain-cards.mjs";
 import { ownsKey } from "./panel-settings.mjs";
 import { makeSwitches } from "./switches.mjs";
 
@@ -128,6 +129,8 @@ const panelSettings = makeSwitches({ cfg: panelCfg, file: DEMO ? null : join(DAT
     if (DEMO) { notionCfg.notion.on = panelCfg.notion.on; syncCfg.notion.sync.on = panelCfg.notion.sync.on; syncCfg.notion.sync.mergeUpdates = panelCfg.notion.sync.mergeUpdates; }
     notion.reload(); notionSync.reload();
   } });
+// Every question in plain words (server/plain-cards.mjs). A finished rewrite is drawn from the state the panel already has.
+const plainCards = makePlainCards({ cfg: panelCfg, dataDir: DATA, demo: DEMO, demoAnswers: DEMO ? demo.plainAnswers : {}, log: say, onDone: () => { if (cache.raw) { cache = { ...cache, data: plainCards.attach(cache.raw) }; push(); } } });
 const KEEPER_TASK = DEMO ? null : CFG.keeperTask ?? null; // Windows scheduled task whose health shows as a chip
 const fill = (tpl, v) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? "").replace(/[^\w.\/-]/g, "")) : null;
 
@@ -333,7 +336,8 @@ async function build() {
     // 2.33: every card, the brain's and ours, goes through the same rules: only what needs the owner, one card per item,
     // heads-ups as status lines (core/needs-you.mjs). The brain may have settled its own already; settle() is idempotent.
     const settled = settleNeeds(DEMO ? needs : stampNeeds(needs), { me: ap.authors?.me ?? null });
-    cache = { at: Date.now(), data: { ...ap, rules: panelSettings.rules(ap.rules), notion: notion.view(ap), notionSync: notionSync.view(), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra }, error: null };
+    const raw = { ...ap, rules: panelSettings.rules(ap.rules), notion: notion.view(ap), notionSync: notionSync.view(), prFollowUp: projectFollowUp(ap), needsYou: settled.cards, headsUp: [...(Array.isArray(ap.headsUp) ? ap.headsUp : []), ...settled.headsUp], extra };
+    cache = { at: Date.now(), raw, data: plainCards.attach(raw), error: null };
   }
   else cache = { ...cache, error: `the brain's --json gave no data: ${r.output.slice(0, 200)}` };
   push();
@@ -793,6 +797,14 @@ const server = http.createServer(async (req, res) => {
       const r = handlePick(DATA, body, { checker: join(BUILDER, "check-text.mjs") });
       refresh(true).catch(() => {});
       return send(res, r.code, r.body);
+    }
+    // A card was opened that is not in plain words yet (server/plain-cards.mjs). The page names the card by its hash only.
+    if (req.method === "POST" && url.pathname === "/api/plain") {
+      if (!originOk(req)) return send(res, 403, { error: "bad origin" });
+      if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415, { error: "json only" });
+      let raw = ""; for await (const ch of req) { raw += ch; if (raw.length > 200) return send(res, 413, { error: "too big" }); }
+      let body; try { body = JSON.parse(raw); } catch { return send(res, 400, { error: "bad json" }); }
+      return send(res, 200, plainCards.ask(String(body?.hash ?? "")));
     }
     if (req.method === "POST" && url.pathname === "/api/do") {
       if (!originOk(req)) return send(res, 403, { error: "bad origin" });

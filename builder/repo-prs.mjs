@@ -2,6 +2,7 @@
 // per new review point, ask the reviewer again, merge when the gate passes. Pure decisions plus one loop; the local
 // controller supplies every read and write (io), so a repository differs only by its policy, never by its own code.
 import {alike,pushNeeded} from "../core/pr-check.mjs";
+import {shapePlain} from "../core/plain.mjs";
 const HOUR=3600000;
 // A note about these is never held back to keep an approval.
 const RISKY=/secur|password|secret|token|leak|money|refund|charge|payment|data loss|production|log ?in/i;
@@ -470,12 +471,12 @@ export function cardOf(d,now=Date.now()){
   const point=clip(d?.point??d,300);if(!point)return null;
   const link=typeof d?.link==="string"&&/^https:\/\/github\.com\//.test(d.link)?d.link.slice(0,300):null;
   const options=(Array.isArray(d?.options)?d.options:[]).map(x=>({text:clip(x?.text??x,200),why:clip(x?.why,200)||null})).filter(x=>x.text).slice(0,4);
-  const two=options.length>=2,pick=two&&Number.isInteger(d?.pick)&&d.pick>=0&&d.pick<options.length?d.pick:null;
+  const said=shapePlain(d?.plain,options.length),two=options.length>=2,pick=two&&Number.isInteger(d?.pick)&&d.pick>=0&&d.pick<options.length?d.pick:null;
   const evidence=(Array.isArray(d?.evidence)?d.evidence:[]).map(e=>({path:clip(e?.path,200),line:Number.isInteger(e?.line)?e.line:null,quote:clip(e?.quote,300)})).filter(e=>e.path&&e.quote).slice(0,4);
   const by=Array.isArray(d?.raisedBy)?d.raisedBy:typeof d?.raisedBy==="string"?d.raisedBy.split(/[,\s]+/):[];
   return {id:hashText((link??"")+"\n"+point.slice(0,120).toLowerCase()),point,question:clip(d?.question,300)||point,label:clip(d?.label,80)||null,link,
     raisedBy:[...new Set(by.map(x=>String(x).replace(/^@/,"")).filter(x=>/^[A-Za-z\d][\w-]{0,38}$/.test(x)))].slice(0,6),
-    options:two?options:[],pick,why:clip(d?.why,300)||null,evidence,derived:d?.derived===true,...(d?.blocks===true||d?.blocking===true?{blocking:true}:{}),status:"open",at:new Date(now).toISOString()};
+    options:two?options:[],pick,why:clip(d?.why,300)||null,evidence,...(two&&said?{plain:{...said,pick}}:{}),derived:d?.derived===true,...(d?.blocks===true||d?.blocking===true?{blocking:true}:{}),status:"open",at:new Date(now).toISOString()};
 }
 // The same decision again keeps what is known about it (its status, an earlier judgement, richer options).
 export function mergeCards(old=[],fresh=[],{keep=false}={}){
@@ -484,7 +485,7 @@ export function mergeCards(old=[],fresh=[],{keep=false}={}){
     let was=by.get(c.id);
     if(was?.auto){const {auto,answer,judged,...rest}=was;was={...rest,status:"open",at:c.at}}
     by.set(c.id,!was?c:{...was,...(c.derived?{}:{again:later(was,c)}),...Object.fromEntries(Object.entries(c).filter(([k,v])=>v!=null&&v!==""&&!(Array.isArray(v)&&!v.length)&&!["status","at","derived","pick"].includes(k))),
-      ...(c.options.length?{pick:c.pick,derived:c.derived}:{})});
+      ...(c.options.length?{pick:c.pick,derived:c.derived,plain:c.plain}:{})});
   }
   const all=collapseCards([...by.values()]);
   if(!keep)return all.slice(-30);
@@ -503,7 +504,7 @@ export function mergeNear(cards,same=0.6){
     if(i<0){out.push(c);continue}
     const o=out[i];
     out[i]={...o,again:later(o,c),...(c.blocking?{blocking:true}:{}),raisedBy:[...new Set([...(o.raisedBy??[]),...(c.raisedBy??[])])],link:o.link??c.link,
-      ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived}:{}),
+      ...(!o.options?.length&&c.options?.length?{options:c.options,pick:c.pick,why:c.why,derived:c.derived,...(c.plain?{plain:c.plain}:{})}:{}),
       also:[...new Set([...(o.also??[]),c.point,...(c.also??[])])]};
     // The other wording stays in what you read, so a question that only looked the same is not lost.
     const other=c.question??c.point;

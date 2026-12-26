@@ -17,6 +17,8 @@ import { providerInvocation } from "../core/providers.mjs";
 import { route } from "../core/route.mjs";
 import { familyOf, isLimit, runWithFallback } from "../core/job-policy.mjs";
 import { gateFor, kickGates } from "./clean-gate.mjs";
+import { shapePlain, withPlainRule } from "../core/plain.mjs";
+import { withRules } from "../core/standing-rules.mjs";
 
 const SELF = fileURLToPath(import.meta.url), H = 3600_000, VERSION = 1, TRIES = 5, CAPACITY_WAIT = 20 * 60_000;
 export const MARK = "<!-- pitwall-builder -->";
@@ -71,12 +73,13 @@ export function shapeBrief(a, { roots = [], askable = {} } = {}) {
     if (!act || !title || (act !== "later" && !text) || (act === "ask" && !Object.hasOwn(askable, o.who ?? ""))) return;
     keep.push({ i, title, what: line(o.what, 260), risk: line(o.risk, 160), act, text: act === "later" ? "" : text, who: act === "ask" ? o.who : null, whoName: act === "ask" ? line(askable[o.who], 40) : null });
   });
+  const said = shapePlain(a?.plain, (Array.isArray(a?.options) ? a.options : []).length); // its options follow the ones kept here
   if (keep.length < 2 || !line(a?.question, 220) || !line(a?.what, 260)) return null;
   const options = keep.slice(0, 4), at = options.findIndex((o) => o.i === a.pick);
   const sources = (Array.isArray(a.sources) ? a.sources : []).filter((e) => quoteStands(e, roots)).slice(0, 4).map((e) => ({ quote: line(e.quote, 240), file: line(e.file, 160) }));
   const live = at >= 0 && LIVE.test(`${options[at].title} ${options[at].what} ${options[at].text}`);
   const sure = at < 0 ? "low" : live ? "medium" : a.sure === "high" && sources.length ? "high" : a.sure === "low" ? "low" : "medium";
-  return { checks: checksOf(a.checks), what: line(a.what, 260), seen: line(a.seen, 200), question: line(a.question, 220), why: line(a.why, 300), sure, pick: at < 0 ? null : at, live, options: options.map(({ i, ...o }) => o), sources };
+  return { checks: checksOf(a.checks), what: line(a.what, 260), seen: line(a.seen, 200), question: line(a.question, 220), why: line(a.why, 300), sure, pick: at < 0 ? null : at, live, options: options.map(({ i, ...o }) => o), sources, ...(said ? { plain: { ...said, options: options.map((o) => said.options[o.i]), pick: at < 0 ? null : at } } : {}) };
 }
 // The answer may be bare JSON, or wrapped by the CLI ({ "result": "<text>" }); the object is the outermost {...}.
 export function jsonIn(out) {
@@ -91,7 +94,7 @@ export function promptOf(cfg, iss) {
   const said = (iss.comments ?? []).filter((c) => trusted(c.author?.login) && !String(c.body ?? "").includes(MARK)).slice(-8);
   const skipped = (iss.comments ?? []).length - said.length;
   const who = Object.entries(cfg.decisions.askable ?? {}).map(([k, v]) => `${k} (${v})`).join(", ");
-  return `You prepare one decision for the owner of ${cfg.repo}. Issue ${iss.number} is held by a label until the owner decides. The owner has not read it and will see your answer on one small card. Do the research the owner would do, then give 2 to 4 real choices and the best one.
+  return withRules(withPlainRule(`You prepare one decision for the owner of ${cfg.repo}. Issue ${iss.number} is held by a label until the owner decides. The owner has not read it and will see your answer on one small card. Do the research the owner would do, then give 2 to 4 real choices and the best one.
 
 You may only read files. Folders: ${readDirsOf(cfg).map(slash).join(", ")}. Check what the issue says against the code and the project's documents there before you call anything open.
 
@@ -115,13 +118,14 @@ Answer with ONE JSON object and nothing else:
    "text": "build: the instruction for the builder with the decision spelled out, at most 70 words. ask: the comment, starting with @login, one question. close: the closing comment. later: empty." }],
  "pick": 0,
  "why": "why that one is best, naming the rule or fact that decides it, at most 40 words",
+ "plain": { "the same decision by the Plain questions rule below": "same options, same order, same pick" },
  "sure": "high | medium | low",
  "sources": [{ "quote": "exact words copied from a file, 12 to 200 characters", "file": "path inside one of the folders" }],
  "checks": { "docLine": { "quote": "the exact words in the first folder that say what the picked option builds", "file": "path inside the first folder" },
    "owner": "login of another person whose part the picked option needs, or empty", "backend": "exists | missing | none", "backendFile": "for exists: path of the route or service it uses",
    "frame": "drawn | missing | none (none when no screen changes)", "frameId": "for drawn: the frame id" }
 }
-Rules: plain words, no file names or code in what, question, options and why. Options must really differ. "ask" only for these logins: ${who || "(nobody: don't use ask)"}. A change to anything live, money or stored data is never "high". "close" only when you saw that nothing is left to do. "high" only when a quoted line settles it. Fill checks honestly: a doc line, backend or drawing you did not find is "missing" or empty; that keeps the issue out of the one-click list, which is right.`;
+Rules: plain words, no file names or code in what, question, options and why. Options must really differ. "ask" only for these logins: ${who || "(nobody: don't use ask)"}. A change to anything live, money or stored data is never "high". "close" only when you saw that nothing is left to do. "high" only when a quoted line settles it. Fill checks honestly: a doc line, backend or drawing you did not find is "missing" or empty; that keeps the issue out of the one-click list, which is right. Fill "plain" by the rule below, from the same facts: it is what the owner reads first.`));
 }
 
 // With decisions.command set: runs that command with no shell, the prompt on stdin. The command and its folders come from

@@ -196,6 +196,14 @@ Each row says when it starts and why. Every row has the same shape: number, what
 
 If a brain does not send a build queue, the page shows two lists instead, with the same rows: Up next for your picks, and Next in line for the builder's order.
 
+## Questions in plain words
+
+Everything Pitwall asks you looks the same: the question, a few short lines, a small example, how it is today and how it would be, then the answers. Each answer says what it leads to. The best one is marked, with the reason. Press the main button to take the answer you picked. **Not checked** lists what Pitwall could not look up. **Original words** holds the first text and the technical details.
+
+When a card was written in hard words, it says "This card is not in plain words yet." Open it, and a small model says it again. It may only use what the card says: it cannot add an answer, a number or a name, and it cannot change which answer is best. This runs once per card, with the cheapest model that has room, at most 40 a day. Change or switch it off in Settings, PC and upkeep. When a card has nothing for you to decide, it says so.
+
+Pitwall never guesses. The same two rules lead every job it starts: match what you say against the data at its source, and when the data says something else than the owner said, say so.
+
 ## Decisions on your PRs in other repositories
 
 When the repository lane leaves a decision on a PR of yours, it shows in **Needs you** at the top of the Builder page. Each decision is answered by picking one of its options (the suggested one is marked, with the evidence under the options), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.

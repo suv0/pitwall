@@ -347,6 +347,7 @@ for (const [n, p] of Object.entries(state.prs ?? {})) {
     if (mine) needsYou.push({ severity: "medium", owner: "auto", text: `PR ${n}: you chose "${mine.title}".`, status: `${mine.what} ${busy ? "A job is on it now." : "The builder carries it out at its next check."}`, since: mine.at, actions: [open] });
     else needsYou.push({ key: `jam:${cfg.repo}#${n}:${c.at}`, severity: "high", owner: "you", text: `PR ${n} needs your choice: ${c.question}`, since: c.at,
       status: `A job looked into why this PR was stuck and found more than one way out. Your other PRs keep moving.${p.unstuckNote?.failed ? ` The last pick did not work out: ${p.unstuckNote.text}` : ""}`,
+      ...(c.plain ? { plain: c.plain } : {}),
       notes: c.options.map((o, i) => `${i + 1}. ${o.title}${i === c.pick ? " (recommended)" : ""}: ${o.what}${o.risk ? ` Risk: ${o.risk}` : ""}`),
       actions: [...c.options.map((o, i) => ({ label: o.title, verb: "jam-pick", args: [n, String(i)], ...(i === c.pick ? { primary: true } : {}) })), open] });
     continue;

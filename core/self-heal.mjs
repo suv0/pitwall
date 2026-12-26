@@ -12,6 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withRules } from "./standing-rules.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sha = (s) => createHash("sha1").update(s).digest("hex");
@@ -289,7 +290,7 @@ export function parseResult(text) {
 }
 export const fill = (argv, v) => argv.map((a) => a.replace(/\{(brief|report|dir)\}/g, (_, k) => v[k]));
 export function brief(e, { dir, report }) {
-  return [
+  return withRules([
     "# Pitwall self-heal job",
     "",
     "This is an unattended background job. Nobody is watching and nobody can answer a question: decide within these rules.",
@@ -308,7 +309,7 @@ export function brief(e, { dir, report }) {
     "4. Make the smallest change that fixes the cause. Run `node --check` on each changed file and its `<name>.selftest.mjs` when there is one.",
     `5. Write the report to ${posix(report)}. First line exactly one of: \`RESULT: fixed\`, \`RESULT: already fixed\`, \`RESULT: not-fixed\`, \`RESULT: not-code\`, \`RESULT: owner\`. Then 40 to 100 plain words: the cause, what you changed file by file or why nothing, and how you checked it. When the result is \`RESULT: owner\` and the person is someone other than this setup's owner, add a last line \`WAITING-ON: <their name> (<repo>#<issue>)\`.`,
     "",
-  ].join("\n");
+  ].join("\n"));
 }
 
 // The job, in its own process (builder/self-heal-job.mjs calls it). Returns what goes into result.json.

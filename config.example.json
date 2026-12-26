@@ -19,6 +19,7 @@
   "keepAlive": { "heartbeat": null, "start": [], "staleMin": 3, "maxPerHour": 4 },
   "preload": null,
   "priority": { "raise": true, "lower": [] },
+  "plainCards": { "rewrite": true, "maxPerDay": 40, "command": [] },
   "dockerPorts": { "on": false, "heal": true, "maxPerHour": 2 },
   "dockerEngine": { "on": false, "recover": true, "doctor": { "on": false, "command": [], "timeoutMin": 20 } },
   "notion": {
