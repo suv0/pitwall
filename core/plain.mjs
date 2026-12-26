@@ -95,12 +95,12 @@ const LEAVE = { label: "Leave it for now", what: "Nothing happens. The card stay
 function known(card, all) {
   const by = (v) => all.find(({ a }) => a.verb === v), key = String(card.key ?? ""), status = String(card.status ?? ""), t = String(card.text ?? "");
   const opt = (x, label, leadsTo) => x && { label, leadsTo, act: x.i };
-  const out = (o) => { const os = o.options.filter(Boolean); return os.length < 2 ? null : { ...o, options: os, pick: Math.max(0, os.indexOf(o.best)) }; };
+  const out = (o) => { const os = o.options.filter(Boolean); return os.length < 2 ? null : { ...o, options: os, pick: o.best ? Math.max(0, os.indexOf(o.best)) : null }; };
   if (by("hold-merge") && by("hold-keep")) {
     const small = /judged small/i.test(t), go = opt(by("hold-merge"), "Put it in now", "The change goes in. The open point gets its own issue."), wait = opt(by("hold-keep"), "Wait for the reviewer", "Nothing goes in. The reviewer looks at it first.");
     const point = text(t.replace(/^[^:]*:\s*/, ""));
-    return out({ ask: "Should this change go in now, or wait?", what: ["A change of yours is approved and ready.", "One open point holds it back."], example: point ? `The open point: ${point}` : null, options: small ? [go, wait] : [wait, go], best: small ? go : wait,
-      why: small ? "The open point was judged small." : /judged .*major/i.test(status) ? "The open point was judged big." : "Waiting is safe. Taking a change out again is hard." });
+    return out({ ask: "Should this change go in now, or wait?", what: ["A change of yours is approved and ready.", "One open point holds it back."], example: point ? `The open point: ${point}` : null, options: [wait, go], best: small ? null : wait, ...(small ? { notChecked: ["what stopped the last try to put it in"] } : {}),
+      why: small ? "" : /judged .*major/i.test(status) ? "The open point was judged big." : "Waiting is safe. Taking a change out again is hard." });
   }
   if (/^selfheal:/.test(key)) {
     const m = /:\s*(.+?) failed(?:, (\d+) times)?/.exec(t), again = opt(by("handoff"), "Look for the cause again", "Pitwall searches its own code once more."), fine = /not a problem in its own code/i.test(status), leave = { label: "Leave it alone", leadsTo: "Nothing changes now. The card stays here.", act: null };
@@ -171,12 +171,14 @@ export const originalPlain = (s) => ({ ask: s.ask, what: s.facts, example: null,
 
 // One card's view for the page. writer: what the card's writer sent as `plain`. saved: a kept rewrite. names: "pr 12" -> its title.
 export function viewOf(source, { writer = null, saved = null, names = {}, nothing = null } = {}) {
-  const n = source.options.length, hash = hashOf(source), check = (p) => checkPlain(p, { choice: source.choice });
+  const n = source.options.length, hash = hashOf(source);
+  // A card whose writer left no best answer can't get one here: said plainly, it is plain, and the page says none is known.
+  const check = (p, from) => checkPlain(p, { choice: source.choice }).filter((x) => !(source.pick == null && ["code", "rewrite"].includes(from) && x === "no best option"));
   const first = originalPlain(source), tries = [["writer", shapePlain(writer, n)], ["code", source.code ?? null], ["original", first], ["rewrite", shapePlain(saved, n)]].filter(([, p]) => p).map(([from, p]) => [from, { ...p, pick: source.pick }]);
-  const good = tries.find(([, p]) => !check(p).length);
+  const good = tries.find(([from, p]) => !check(p, from).length);
   const [from, plain] = good ?? tries.find(([f]) => f === "writer") ?? ["original", first];
   const unknown = ["writer", "code"].includes(from) ? [] : refsIn([source.ask, ...source.facts, ...source.options.flatMap((o) => [o.label, o.what, o.risk])].join(" ")).filter((r) => !names[refKey(r)]).slice(0, 3).map((r) => `what ${r} says today`);
-  return { hash, from, ok: !!good, choice: source.choice, plain: { ...plain, notChecked: [...new Set([...plain.notChecked, ...unknown])].slice(0, 6) }, problems: good ? [] : check(plain).slice(0, 6), acts: source.options.map((o) => o.act ?? null), at: source.at ?? null, ...(nothing ? { nothing } : {}) };
+  return { hash, from, ok: !!good, choice: source.choice, plain: { ...plain, notChecked: [...new Set([...plain.notChecked, ...unknown])].slice(0, 6) }, problems: good ? [] : check(plain, from).slice(0, 6), acts: source.options.map((o) => o.act ?? null), at: source.at ?? null, ...(nothing ? { nothing } : {}) };
 }
 export const refKey = (r) => { const m = /(\d+)$/.exec(r); return `${/docs/i.test(r) ? "docs" : /infra/i.test(r) ? "infra" : /issue/i.test(r) ? "issue" : "pr"} ${m?.[1]}`; };
 

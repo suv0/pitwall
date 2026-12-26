@@ -3,11 +3,12 @@
 // so, and is said again by a small model when it is first in Needs you or when you open it. One at a time, a daily limit,
 // and the answer is kept under the card's own hash, so the same card is never paid for twice. The page sends only a hash.
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadRouteConfig } from "../core/config.mjs";
-import { sourceOfBrief, sourceOfCard, sourceOfPick, viewOf } from "../core/plain.mjs";
+import { hashOf, sourceOfBrief, sourceOfCard, sourceOfPick, viewOf } from "../core/plain.mjs";
 
 const WORKER = fileURLToPath(new URL("../core/plain-rewrite.mjs", import.meta.url)), KEEP = 400, HASH = /^[0-9a-f]{16}$/;
 const WAIT = { room: 20 * 60_000, bad: 60 * 60_000 };
@@ -56,19 +57,23 @@ export function makePlainCards({ cfg = {}, dataDir, demo = false, demoAnswers = 
     return count() >= settings(cfg).maxPerDay ? "limit" : null;
   }
   const stateOf = (h) => (running === h ? "running" : queue.includes(h) ? "queued" : held(h) ?? "can");
-  function view(source, extra) {
-    const k = read(viewOf(source).hash), v = viewOf(source, { ...extra, saved: k?.ok ? k.plain : null, names });
-    seen.set(v.hash, source);
-    return v.ok ? v : { ...v, rewrite: stateOf(v.hash) };
+  // The panel reads the brain every 10 seconds and most cards stay the same, so a card is worked out again only when it,
+  // its kept rewrite or a title changed.
+  let memo = new Map(), fresh = new Map(), sig = "";
+  function view(input, sourceOf, extra = {}) {
+    const key = JSON.stringify(input) + sig; let m = memo.get(key) ?? fresh.get(key);
+    if (!m || m.kept !== read(m.v.hash)) { const source = sourceOf(input), k = read(hashOf(source)); m = { source, kept: k, v: viewOf(source, { ...extra, saved: k?.ok ? k.plain : null, names }) }; }
+    fresh.set(key, m); seen.set(m.v.hash, m.source);
+    return m.v.ok ? m.v : { ...m.v, rewrite: stateOf(m.v.hash) };
   }
   const safe = (o, make) => { try { return { ...o, plainView: make() }; } catch (e) { log(`plain card: ${e.message}`); return o; } };
   // New objects only: some of these rows are kept by the code that made them.
   function attach(state) {
-    names = namesOf(state); seen.clear();
-    const card = (c) => safe(c, () => ({ ...view(sourceOfCard(c), { writer: c.plain, nothing: ON_IT[c.owner] ?? null }), about: aboutOf(c, names, state.issuePriority?.repo) }));
+    names = namesOf(state); sig = createHash("sha1").update(JSON.stringify(names)).digest("hex"); seen.clear(); memo = fresh; fresh = new Map();
+    const card = (c) => safe(c, () => ({ ...view(c, sourceOfCard, { writer: c.plain, nothing: ON_IT[c.owner] ?? null }), about: aboutOf(c, names, state.issuePriority?.repo) }));
     const out = { ...state, needsYou: (state.needsYou ?? []).map(card), headsUp: (state.headsUp ?? []).map(card) };
-    if (Array.isArray(state.builderDetail?.skipped)) out.builderDetail = { ...state.builderDetail, skipped: state.builderDetail.skipped.map((s) => (s?.decision?.options?.length > 1 ? { ...s, decision: safe(s.decision, () => view(sourceOfBrief(s.decision), { writer: s.decision.plain })) } : s)) };
-    if (Array.isArray(state.projects)) out.projects = state.projects.map((p) => (!p?.moves ? p : { ...p, moves: Object.fromEntries(Object.entries(p.moves).map(([n, m]) => [n, m?.cards?.length ? { ...m, cards: m.cards.map((c) => (c.status === "open" && c.options?.length ? safe(c, () => view(sourceOfPick(c), { writer: c.plain })) : c)) } : m])) }));
+    if (Array.isArray(state.builderDetail?.skipped)) out.builderDetail = { ...state.builderDetail, skipped: state.builderDetail.skipped.map((s) => (s?.decision?.options?.length > 1 ? { ...s, decision: safe(s.decision, () => view(s.decision, sourceOfBrief, { writer: s.decision.plain })) } : s)) };
+    if (Array.isArray(state.projects)) out.projects = state.projects.map((p) => (!p?.moves ? p : { ...p, moves: Object.fromEntries(Object.entries(p.moves).map(([n, m]) => [n, m?.cards?.length ? { ...m, cards: m.cards.map((c) => (c.status === "open" && c.options?.length ? safe(c, () => view(c, sourceOfPick, { writer: c.plain })) : c)) } : m])) }));
     const top = out.needsYou.find((c) => (c.owner ?? "you") === "you")?.plainView;
     if (top?.rewrite === "can" && !demo) { ask(top.hash, { auto: true }); top.rewrite = stateOf(top.hash); }
     return out;

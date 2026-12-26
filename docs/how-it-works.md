@@ -206,7 +206,7 @@ Pitwall never guesses. The same two rules lead every job it starts: match what y
 
 ## Decisions on your PRs in other repositories
 
-When the repository lane leaves a decision on a PR of yours, it shows in **Needs you** at the top of the Builder page. Each decision is answered by picking one of its options (the suggested one is marked, with the evidence under the options), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.
+When the repository lane leaves a decision on a PR of yours, it shows in **Needs you** at the top of the Builder page. Each decision is answered by picking one of its options (the best one is marked; the evidence is under Original words), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.
 
 ## Issue analysis
 
@@ -234,7 +234,7 @@ Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. 
 
 They are on the Builder's **Issues** tab, which counts the ones that need you. A switch on top picks the repository (for example Monorepo, Docs, Infra), each with its count and how many need you, and one line under it sums up the rest, for example "19 need your answer · 68 wait on someone else · 3 are not code work". Each issue says what it is, where it stands and what you can do, with one main button; everything else is under **More** (Open on GitHub, Close issue, Hide from the builder, your own words, priority and date). The groups, in this order:
 
-- **Needs your answer**: only you can decide. A question leads the row, then the suggested answer and why; **Build it** (or **Ask** someone) takes it, **Other answers** shows every option. The "Needs review" label holds an issue here until you look; **Okay and build** takes the label off and puts the issue next in line. Failed issues land here too. Your answers sit above, in one line once they all went through.
+- **Needs your answer**: only you can decide. A question leads the row, then the best answer and why; **Build it** (or **Ask** someone) takes it, **Explain it** shows the whole question and every answer. The "Needs review" label holds an issue here until you look; **Okay and build** takes the label off and puts the issue next in line. Failed issues land here too. Your answers sit above, in one line once they all went through.
 - **Ready to close**: the work is already done. **Close issue** posts a one-line comment you can edit and closes the issue. **Close all** does every issue in the group after one confirm.
 - **Waiting on someone else**: another person, PR or docs question acts first. The rows are grouped by whom they wait on, and their buttons are under More.
 - **Not code work**: a run, a setting or a bot report. There is no code to write.
