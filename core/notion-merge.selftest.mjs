@@ -412,6 +412,8 @@ test("starts: a skipped card stays skipped when the build stops and starts again
   await P.refresh(); assert.ok((await P.act("notion-sync-skip", P.needs()[0].actions[1].args)).body.ok);
   for (const t of ["", "11", "", "11"]) { target = t; await P.refresh(); assert.deepEqual(P.needs(), []); }
   w.G.prs.push({ n: 21, issue: 11 }); await P.refresh(); assert.equal(P.needs().length, 1, "other words are a new question");
+  assert.ok((await P.act("notion-sync-confirm", P.needs()[0].actions[0].args)).body.ok); assert.ok((await P.act("notion-sync-undo", ["1"])).body.ok); const pr = w.G.prs.pop();
+  for (const back of [false, true, false, true]) { target = ""; w.G.prs.length = 0; if (back) w.G.prs.push(pr); await P.refresh(); assert.deepEqual(P.needs(), [], "what was undone does not come back either"); }
 });
 
 test("a merged PR whose issue names another request than the one that links the PR is listed", async () => {

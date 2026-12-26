@@ -285,7 +285,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       }
       if (back.length) await A.setProps(r, values).finally(() => { patches++; });
       e.state = "undone"; e.note = left.length ? `Left as it is, because it changed since: ${left.map((o) => s.fields[o.field]).join(", ")}.` : "";
-      if (back.length) { store.led.rows[e.page] = undone(store.led.rows[e.page], back); store.cards[e.id] = { hash: cardHash(e.id, e.ops), changes: e.ops, status: "skipped", at: iso() }; delete store.pages[e.page]; } // not offered again as it was
+      if (back.length) { store.led.rows[e.page] = undone(store.led.rows[e.page], back); store.cards[e.id] = { hash: cardHash(e.id, e.ops), changes: e.ops, status: "skipped", at: iso() }; (skips()[e.id] ??= {})[cardHash(e.id, e.ops)] = iso(); delete store.pages[e.page]; } // not offered again as it was
       return { ok: true, output: `${back.length ? "Undone in Notion." : "Nothing was put back."} ${e.note}`.trim() };
     } catch (x) { return no(`Not undone: ${x.message}.`); }
     finally { save(); }
