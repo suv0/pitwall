@@ -38,14 +38,22 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
     }
   }
   const id = (x) => { const p = pageId(x); if (!p) throw new Error("not a Notion id"); return p; };
+  // The people in the property the owner is read from: a person property, or a rollup of one. null when any part of it is
+  // empty or is not people, or when it is so long that Notion may have cut it.
+  const people = (v) => {
+    const parts = v?.type === "people" ? [v] : v?.type === "rollup" && v.rollup?.type === "array" ? v.rollup.array : null;
+    return parts?.length && parts.length < 25 && parts.every((x) => x.type === "people" && x.people?.length) ? parts.flatMap((x) => x.people) : null;
+  };
   const row = (p) => {
     const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
     const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));
+    const own = F.owner ? people(v[F.owner]) : null;
     const said = fieldRefs([...rich(F.issues), { type: "text", text: { content: "\n" } }, ...rich(F.prs)], s);
     return { id: pageId(p.id), url: p.url ?? "", gone: !!(p.in_trash ?? p.archived), table: pageId(p.parent?.data_source_id), edited: p.last_edited_time ?? "",
       title: plain(v[F.topic]?.title).trim(), n: u?.number ?? null, prefix: u?.prefix ?? "", ref: u?.number ? `${u.prefix ? u.prefix + "-" : ""}${u.number}` : "",
       typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
       status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
+      owners: own && ids(own.map((x) => x.id)), ownerNames: [...new Set((own ?? []).map((x) => x.name).filter(Boolean))].join(", "),
       rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
   };
   const block = (b) => {

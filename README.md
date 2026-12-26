@@ -102,6 +102,7 @@ The ten that matter most:
 | --- | --- |
 | Notion beside GitHub: a chip per issue, and requests kept in step with issues; every write waits for your yes by default | Off (`notion`, `notion.sync`), *main* |
 | Notion merge updates only: when your PR is merged, its links and the status go to the one request that names it or its issues, without a card if the config file says so | Off (`notion.sync.mergeUpdates`), *main* |
+| Notion while the work goes on: the issue link, the PR link and In progress go to the request when the work starts, each after your yes | Off (`notion.sync.mergeUpdates.starts`), *main* |
 | TokenEconomizer: set it up and compare jobs with and without it | Optional |
 | Background desktop checks on Windows x64 | Off, *main* |
 | Any CI: the health chip shows your CI's own name and words | From your brain |
@@ -227,7 +228,7 @@ Setup works only on the PC itself, never over the phone door. To change the repo
 
 `config.json` lives in the data folder, `~/.claude/control-panel` by default, or wherever `PITWALL_DATA` points. Runtime files go there too: `port.txt`, `door.json`, `usage-history.jsonl` and `needs-seen.json`. Setup adds `builder.config.json`, `setup.json` (the last dry run), `run-builder.cmd` on Windows, `builder-tick.out` and the builder's own `builder/` folder. [`config.example.json`](config.example.json) shows most keys with their defaults.
 
-**What you can switch in Settings.** You don't need to edit a file for these. Settings, PC and upkeep, has the switches and numbers of `keepAlive`, `dockerEngine`, `dockerPorts` and `cleanup`, and `priority.raise`. Settings, Notion, has `notion.on`, `notion.sync.on` and `notion.sync.mergeUpdates.on`, and how often they run. A change is written to `config.json` and used without a restart; everything else in the file stays. Editing these blocks by hand still works, and the running panel picks that up within about 10 seconds. The starters' own switches are saved by them (see the [builder](builder/README.md#config-keys) and the [reviewer](reviewer/README.md#config-keys)).
+**What you can switch in Settings.** You don't need to edit a file for these. Settings, PC and upkeep, has the switches and numbers of `keepAlive`, `dockerEngine`, `dockerPorts` and `cleanup`, and `priority.raise`. Settings, Notion, has `notion.on`, `notion.sync.on`, `notion.sync.mergeUpdates.on` and `notion.sync.mergeUpdates.starts`, and how often they run. A change is written to `config.json` and used without a restart; everything else in the file stays. Editing these blocks by hand still works, and the running panel picks that up within about 10 seconds. The starters' own switches are saved by them (see the [builder](builder/README.md#config-keys) and the [reviewer](reviewer/README.md#config-keys)).
 
 A command, a file or folder, a login folder, a token or a web address is still set only in the file. A switch that depends on one is disabled and names the key it needs first.
 

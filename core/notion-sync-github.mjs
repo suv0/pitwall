@@ -1,7 +1,7 @@
 // What GitHub says about the issues and PRs a request names (23 Dec 2026). GET requests through `gh` only: nothing here
 // can comment, edit, label or merge. A read that fails throws, so a request is left as it is instead of being judged on
 // half the facts.
-import { prNames, isPart, prReverts, ghRef, namedIssues } from "./notion-sync.mjs";
+import { prNames, isPart, prReverts, ghRef, namedIssues, partOf, requestLine } from "./notion-sync.mjs";
 
 export const getArgs = (path) => ["api", "--method", "GET", path];
 // cache: kept between passes by the caller ({ issues, compare, seen }). Without it every fact is read fresh, which is what
@@ -58,7 +58,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     }
     const back = t.filter((e) => e.event === "reopened").map((e) => e.created_at).sort().pop() ?? null, who = i.assignees ?? [];
     return { key: `${repo}#${n}`, kind: "issue", revertedBy, updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
-      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), doc: s.docRepos.includes(repo), prs: (await Promise.all([...prs].map((k) => pr(...split(k))))).map((p) => (!s.docRepos.includes(repo) && s.docRepos.includes(p.key.split("#")[0]) ? { ...p, side: true, part: false } : p)) };
+      title: i.title, url: i.html_url ?? `https://github.com/${repo}/issues/${n}`, body: String(i.body ?? "").slice(0, 4000), asks: requestLine(i.body, s.requestLine), doc: s.docRepos.includes(repo), prs: (await Promise.all([...prs].map((k) => pr(...split(k))))).map((p) => (!s.docRepos.includes(repo) && s.docRepos.includes(p.key.split("#")[0]) ? { ...p, side: true, part: false } : p)) };
   }
   // Is this issue, of anybody's, still open? Kept with the other facts for a day.
   async function isOpen(k) {
@@ -96,7 +96,11 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   // ---- merge updates only: the owner's PRs merged since the start time, and how far a request's work is.
   const isMine = (p) => ((p.assignees ?? []).length ? p.assignees.some(isMe) : isMe(p.user));
   const mergedOne = (repo, x) => (x.merged_at && isMine(x) && Date.parse(x.merged_at) >= s.since ? { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, mergedAt: x.merged_at, names: namedIssues({ repo, title: x.title, body: x.body }, ALL) } : null);
-  const withIssues = async (p) => ({ ...p, issues: (await Promise.all(p.names.map((k) => issue(...split(k))))).filter(Boolean) });
+  // "(#3498)" in a documents PR often means an issue of another repository. A number higher than the newest one of its own
+  // repository is no issue there, so it is left out instead of failing the whole PR.
+  const newest = async (repo) => Math.max(0, ...(await get(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=1`)).map((i) => i.number));
+  const named = async (p, known = new Map()) => ({ ...p, issues: (await Promise.all(p.names.map(async (k) => { const [repo, n] = split(k); return known.get(k) ?? (n > await newest(repo) ? null : issue(repo, n)); }))).filter(Boolean) });
+  const withIssues = (p) => named(p);
   // The list grows by what changed since the last pass; a new start time begins it again. What changed is read again.
   async function merged() {
     const M = cache.merge?.since === s.since ? cache.merge : (Object.assign(cache, { issues: {}, prs: {}, open: {}, reverts: {} }), cache.merge = { since: s.since, seen: {}, prs: {} });
@@ -117,7 +121,20 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     for (const [k, p] of Object.entries(M.prs)) if (now() - Date.parse(p.mergedAt) > s.lookbackDays * OLD) delete M.prs[k];
     return Object.values(M.prs);
   }
-  async function mergedPr(k) { const [repo, n] = split(k), p = mergedOne(repo, await get(`repos/${repo}/pulls/${n}`)); return p && withIssues(p); }
+  // Work that goes on: the owner's open PRs, and open issues. Lists only, so it costs a few requests a pass.
+  const openOne = (repo, x) => (s.starts && x.state === "open" && isMine(x) ? { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, open: true, names: [...new Set([...namedIssues({ repo, title: x.title, body: x.body }, ALL), ...partOf({ repo, body: x.body }, ALL)])] } : null);
+  const begunOne = (repo, i) => (i.state === "open" && !i.pull_request && (i.assignees ?? []).some(isMe) ? { key: `${repo}#${i.number}`, url: i.html_url, title: i.title, mine: true, asks: requestLine(i.body, s.requestLine), working: working(repo, i.number) } : null);
+  async function going() {
+    const prs = [], begun = [];
+    for (const repo of ALL) {
+      for (const x of await pages(`repos/${repo}/pulls?state=open`, 10)) prs.push(openOne(repo, x));
+      for (const i of await pages(`repos/${repo}/issues?assignee=${encodeURIComponent(s.me.github)}&state=open`, 10)) begun.push(begunOne(repo, i));
+    }
+    const mine = begun.filter(Boolean), by = new Map(mine.map((i) => [i.key, i]));
+    return { begun: mine, prs: prs.filter(Boolean), withIssues: (p) => named(p, by) };
+  }
+  const begunIssue = async (k) => { const [repo, n] = split(k); return begunOne(repo, await get(`repos/${repo}/issues/${n}`)); };
+  async function mergedPr(k) { const [repo, n] = split(k), x = await get(`repos/${repo}/pulls/${n}`), p = mergedOne(repo, x) ?? openOne(repo, x); return p && withIssues(p); }
   async function prFact(k) {
     const [repo, n] = split(k), kept = cache?.prs?.[k]; if (kept && Date.now() - kept.read < OLD) return kept;
     const p = await pr(repo, n); if (cache && ALL.includes(repo) && !p.parked) (cache.prs ??= {})[k] = { ...p, read: Date.now() };
@@ -151,5 +168,5 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   }
   // What is left of GitHub's hourly limit; asking costs nothing. null when GitHub does not say.
   const left = async () => { try { return JSON.parse(await gh(getArgs("rate_limit"))).resources.core.remaining; } catch { return null; } };
-  return { issue: (k) => issue(...split(k)), isOpen, mine, changed, left, merged, mergedPr, withIssues, work };
+  return { issue: (k) => issue(...split(k)), isOpen, mine, changed, left, merged, mergedPr, going, begunIssue, withIssues, work };
 }
