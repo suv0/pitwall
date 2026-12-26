@@ -3,7 +3,8 @@
 //   settings():  config.json "notion.sync"; off, and writing off, unless the file says so
 //   stageOf():   how far one issue is, from its PRs
 //   planSync():  the whole list: create, update, same, unsure, conflict
-//   matchMerges(), planMerges(): "merge updates only": a merged PR of the owner's adds its links and moves the status forward
+//   matchMerges(), planMerges(): "merge updates only": a merged PR of the owner's adds its links and moves the status forward;
+//                with `starts` on, so does work that begins: an issue that names its request, a build, an open PR
 // The reads and writes are plain HTTP and `gh` (core/notion-api.mjs, core/notion-sync-github.mjs), never an agent run.
 import { hash, pageId, ids, similar } from "./notion.mjs";
 
@@ -23,11 +24,14 @@ export const DEFAULTS = {
   trunk: [], // the branches that count as merged; empty = the repository's default branch
   sources: "Sources", close: 0.5, // a topic this alike (shared words) may be the same request, so it is listed
   // The table's own names. status and assignee must be the properties that can be written.
-  fields: { status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
+  // owner: a property that is only read, such as a rollup of the assignee in another table. When it is named, a request is
+  // the owner's only when it holds the owner and nobody else; empty or unreadable means nothing is written.
+  fields: { owner: "", status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
   values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
-  // Merge updates only: its own switch. since: nothing merged before this time is written. unattended: these updates go
+  requestLine: "Notion request", // an issue belongs to a request when a line in it says "Notion request: <its number or link>"
+  // Merge updates only: its own switch. starts: also while the work goes on, before the merge. since: nothing merged before this time is written. unattended: these updates go
   // without a card. live: repository -> { branch }, the branch that holds what is live; none = never Done.
-  mergeUpdates: { on: false, unattended: false, since: "", live: {} },
+  mergeUpdates: { on: false, starts: false, unattended: false, since: "", live: {} },
   leaveAlone: [],
   holdTitles: [], // words: an issue with one in its title never gets a new request, since its title would become the topic
 };
@@ -44,7 +48,7 @@ export function settings(cfg) {
   const since = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(mu.since) ? Date.parse(mu.since) || 0 : 0, merge = mu.on === true, on = o.on === true || merge;
   const s = {
     on, write: on && o.write === true, ask: o.ask !== false,
-    merge, unattended: merge && mu.unattended === true, since,
+    merge, starts: merge && mu.starts === true, unattended: merge && mu.unattended === true, since, requestLine: str(o.requestLine, d.requestLine),
     live: Object.fromEntries(Object.entries(obj(mu.live)).map(([k, x]) => [lc(k), str(obj(x).branch, "")]).filter(([, b]) => /^(?!.*\.\.)[\w./-]{1,200}$/.test(b))),
     everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000), close: num("close", 0.2, 1),
     tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
@@ -102,6 +106,24 @@ export function requestRefs(issue, prefix) {
   const title = find(issue?.title), body = find(issue?.body);
   return title.length ? title : body.length === 1 ? body : [];
 }
+// The requests an issue says it belongs to, on a line of its own: "Notion request: [REQ-12](link)". A number anywhere else
+// in the text is only a mention. Gives { refs: ["req-12"], pages: [id] }, or null.
+export function requestLine(body, words = DEFAULTS.requestLine) {
+  const refs = new Set(), pages = new Set();
+  for (const m of String(body ?? "").matchAll(new RegExp(`^[\\s>*_-]*${esc(words)}[*_]*[ \\t]*:(.*)$`, "gim"))) {
+    const t = m[1].replace(/[?#][^)\s]*/g, "");
+    for (const u of t.matchAll(/[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}(?![0-9a-f])/gi)) pages.add(pageId(u[0]));
+    for (const u of t.matchAll(/(?<![\w-])[A-Z][A-Z0-9-]*-\d{1,7}(?![\w-])/g)) refs.add(lc(u[0]));
+  }
+  return refs.size || pages.size ? { refs: [...refs], pages: [...pages] } : null;
+}
+// Whose request this is: null when it is the owner's to write, or { kind, why }.
+export function notMine(r, s, what) {
+  const me = s.me.notion, read = !!s.fields.owner, l = read ? r.owners : r.assignees;
+  if (read && !l?.length) return { kind: "unsure", why: `"${s.fields.owner}" is empty or could not be read, so nothing is written` };
+  if (!l.some((a) => a !== me)) return null;
+  return l.includes(me) ? { kind: "unsure", why: "someone else is on it in Notion too" } : { kind: "conflict", why: `your ${what}, but Notion names ${(read ? r.ownerNames : r.names) || "someone else"}` };
+}
 // Does this PR say it is for that issue: a closing word with its number, or its number in the title (not as a follow-up).
 export function prNames(pr, repo, n) {
   const full = esc(repo), own = lc(pr.repo) === lc(repo) ? `#${n}|` : "";
@@ -114,6 +136,15 @@ export function namedIssues(pr, repos) {
   const text = `${pr.title ?? ""}\n${pr.body ?? ""}`, out = new Set();
   for (const m of text.matchAll(/(?:https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d{1,7})(?!\d)/gi)) {
     const repo = lc(m[1] ?? m[2] ?? pr.repo); if (repos.includes(repo) && prNames(pr, repo, +m[3])) out.add(`${repo}#${+m[3]}`);
+  }
+  return [...out];
+}
+
+// The issues an open PR is one part of: a line of its text that starts with "Part of #12".
+export function partOf(pr, repos) {
+  const out = new Set();
+  for (const m of String(pr.body ?? "").matchAll(/^[\s>*_-]*part of:?[*_]*\s+(?:https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)(\d{1,7})(?!\d)/gim)) {
+    const repo = lc(m[1] ?? m[2] ?? pr.repo); if (repos.includes(repo)) out.add(`${repo}#${+m[3]}`);
   }
   return [...out];
 }
@@ -217,8 +248,8 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
     const items = byRow.get(r.id); if (!items || s.leaveAlone.includes(r.id) || items.some((i) => i.unread)) continue;
     const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: items.map((i) => i.key), changes: [], diffs: [] };
     if (!r.page) { out.push({ ...base, kind: "unsure", why: "its page has not been read, so what it names is not all known" }); continue; }
-    const mine = r.assignees.includes(me), also = r.assignees.filter((a) => a !== me);
-    if (also.length) { out.push({ ...base, kind: mine ? "unsure" : "conflict", why: mine ? "someone else is on it in Notion too" : `your issue, but Notion names ${r.names || "someone else"}` }); continue; }
+    const mine = r.assignees.includes(me), no = notMine(r, s, "issue") ?? notMine(r, { ...s, fields: { ...s.fields, owner: "" } }, "issue"); // this one can also set the assignee, so that must be free too
+    if (no) { out.push({ ...base, ...no }); continue; }
     const others = [...new Set([...r.issueKeys, ...(r.page?.sources ?? [])])].filter((k) => open.has(k) && !base.issues.includes(k));
     const { want, why } = statusOf(items, others, s.values), was = led.rows?.[r.id] ?? {}, cur = r.status ?? "";
     const diff = (field, has, says, w) => base.diffs.push({ field, has, says, why: w });
@@ -239,15 +270,26 @@ export function planSync({ issues, rows, open = new Set(), led = {}, prefix = ""
 // prs: [{ key, url, title, mine, mergedAt, issues: [{ key, url, title, mine }] }], the issues each PR closes or names in its
 // title. The requests named by the PR and by each of these issues are counted together: exactly one is updated. With none, or
 // more than one, nothing is written and the PR is listed. Somebody else's issue counts for the doubt, never for the tie.
-export function matchMerges(prs, rows, s) {
+// With `starts` on: a PR with `open: true` counts too, and so does each of `begun`, the owner's open issues ({ key, url, title,
+// mine, asks: requestLine(), working }): one the builder works on, or one that names its request and is not linked there yet.
+export function matchMerges(prs, rows, s, begun = []) {
   const hits = new Map(), listed = new Map(), names = (r, k) => (r.said ?? [...r.issueKeys, ...r.prKeys]).includes(k), named = (l) => l.map((r) => r.ref || `"${r.title}"`).join(", ");
   const list = (p, why) => listed.set(p.key, { id: listId(p.key, "merge"), kind: "unsure", title: p.title, url: p.url, ref: "", issues: [], changes: [], diffs: [], why });
+  const said = (r, i) => { const a = i.asks ?? requestLine(i.body, s.requestLine); return !!a && (a.pages.includes(r.id) || (!!r.ref && a.refs.includes(lc(r.ref)))); };
+  const linked = (xs) => rows.filter((r) => xs.some((x) => names(r, x.key))), asked = (xs) => (s.starts ? rows.filter((r) => xs.some((x) => x.mine && said(r, x))) : []);
+  const hit = (r) => { if (!hits.has(r.id)) hits.set(r.id, { prs: [], issues: [], begun: [], going: [], merged: false }); return hits.get(r.id); };
   for (const p of [...prs].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
-    if (!p.mine || !s.since || !(Date.parse(p.mergedAt) >= s.since)) continue;
-    const own = p.issues.filter((i) => i.mine), all = rows.filter((r) => [p, ...p.issues].some((x) => names(r, x.key))), r = all[0];
+    if (!p.mine || !(p.open ? s.starts : s.since && Date.parse(p.mergedAt) >= s.since)) continue;
+    const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = asked(own), all = p.open ? [...new Set([...by, ...more])] : by.length ? by : more, r = all[0];
     if (all.length > 1) list(p, `more than one request names this PR or an issue it closes: ${named(all)}`);
-    else if (!r || ![p, ...own].some((x) => names(r, x.key))) list(p, "merged, and no request names it or an issue of yours it closes");
-    else { const h = hits.get(r.id) ?? { prs: [], issues: [] }; h.prs.push(p); h.issues.push(...own); hits.set(r.id, h); }
+    else if (!r || (![p, ...own].some((x) => names(r, x.key)) && !more.includes(r))) { if (!p.open) list(p, "merged, and no request names it or an issue of yours it closes"); }
+    else { const h = hit(r); h.prs.push(p); h.issues.push(...own); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
+  }
+  for (const i of s.starts ? begun : []) {
+    const by = linked([i]); if (!i.mine || (!i.working && by.length)) continue;
+    const all = [...new Set([...by, ...asked([i])])]; if (!all.length) continue;
+    if (all.length > 1) { list(i, `more than one request names this issue: ${named(all)}`); continue; }
+    const h = hit(all[0]); h.issues.push(i); h.begun.push(i.key); if (i.working) h.going.push(`the builder is working on issue ${i.key.split("#")[1]}`);
   }
   return { hits, listed: [...listed.values()] };
 }
@@ -265,15 +307,20 @@ export function mergeStage(work, s) {
   if (!noRule.length && !wait.length && !untied.length) return { want: V.done, why: `PR ${num(merged)} is live` };
   return { want: V.review, noRule, why: [`PR ${num(merged)} is merged`, wait.length && `PR ${num(wait)} is not live yet`, untied.length && `issue ${num(untied)} is closed with no PR Pitwall can tie to it`, noRule.length && `no live rule for ${noRule.join(", ")}`].filter(Boolean).join("; ") };
 }
+// Before any merge: In progress once a build or an open PR is there. Never for an open issue alone, and never back.
+function startStage(h, cur, s) {
+  const rank = (x) => order(s).indexOf(lc(x)), why = h.going.join("; ") || "an issue of yours says it belongs to this request";
+  return { want: h.going.length && !(cur && (rank(cur) < 0 || rank(cur) > rank(s.values.progress))) ? s.values.progress : null, why };
+}
 // match: matchMerges(). work: request id -> its work; a request whose work could not be read is left out.
 export function planMerges({ match, rows, work, led = {} }, s) {
-  const out = [...match.listed], me = s.me.notion;
+  const out = [...match.listed];
   for (const r of rows) {
     const h = match.hits.get(r.id); if (!h || s.leaveAlone.includes(r.id)) continue;
-    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: h.issues.map((i) => i.key), via: h.prs.map((p) => p.key), changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
-    if (r.assignees.some((a) => a !== me)) { out.push({ ...base, kind: r.assignees.includes(me) ? "unsure" : "conflict", why: r.assignees.includes(me) ? "someone else is on it in Notion too" : `your PR, but Notion names ${r.names || "someone else"}` }); continue; }
-    const w = work.get(r.id); if (!w) continue;
-    const st = lc(cur) === lc(s.values.done) ? { want: cur, why: "Done in Notion" } : mergeStage(w, s);
+    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: [...new Set(h.issues.map((i) => i.key))], via: h.prs.map((p) => p.key), begun: h.begun, changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
+    const no = notMine(r, s, h.prs.length ? "PR" : "issue"); if (no) { out.push({ ...base, ...no }); continue; }
+    const w = work.get(r.id); if (h.merged && !w) continue;
+    const st = lc(cur) === lc(s.values.done) ? { want: cur, why: "Done in Notion" } : h.merged ? mergeStage(w, s) : startStage(h, cur, s);
     if (st.doubt) { out.push({ ...base, kind: "unsure", why: st.doubt }); continue; }
     linkStep(base, "issues", have, links(s, h.issues), was, r.bare);
     linkStep(base, "prs", have, links(s, h.prs, true), was, r.bare);

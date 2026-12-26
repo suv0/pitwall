@@ -17,7 +17,7 @@ const same = (a, b) => [...a].sort().join() === [...b].sort().join();
 // Everything a property's text holds, to tell whether anyone has touched it.
 const sig = (rich) => JSON.stringify((rich ?? []).map((x) => [x.type, x.text?.content ?? x.plain_text ?? "", x.text?.link?.url ?? x.href ?? "", x.mention ?? null]));
 const face = (r, v = {}) => JSON.stringify([!!r.gone, r.title, v.status ?? r.status, [...r.assignees].sort(), shape(v.issues ?? r.rich.issues), shape(v.prs ?? r.rich.prs)]);
-const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), sig(r.rich.issues), sig(r.rich.prs)]);
+const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), sig(r.rich.issues), sig(r.rich.prs), [...(r.owners ?? [])].sort()]);
 // The same text, links, mentions and equations, however Notion cuts the text into pieces. A mention counts by what it
 // points at and an equation by its formula, since Notion adds shown text and an address to both.
 const shape = (rich) => { const out = []; for (const x of rich ?? []) { const m = x.mention?.[x.mention?.type], c = x.type === "mention" ? ["mention", x.mention?.type, m?.id ? pageId(m.id) || m.id : JSON.stringify([m?.start ?? null, m?.end ?? null, m?.time_zone ?? null])] : x.type === "equation" ? ["equation", x.equation?.expression ?? ""] : [x.type, x.text?.content ?? x.plain_text ?? "", x.text?.link?.url ?? x.href ?? ""], p = out.at(-1); if (c[0] === "text" && !c[1]) continue; if (p && p[0] === "text" && c[0] === "text" && p[2] === c[2]) p[1] += c[1]; else out.push(c); } return JSON.stringify(out); };
@@ -100,15 +100,15 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     });
   }
   // Merge updates only: ties the merged PRs, reads the work of each request they touch, and plans it.
-  async function mergePlan(G, rows, prs) {
-    const match = matchMerges(prs, rows, s), work = new Map(), bad = { later: 0, failed: 0, why: "" }, done = s.values.done.toLowerCase();
+  async function mergePlan(G, rows, prs, begun = []) {
+    const match = matchMerges(prs, rows, s, begun), work = new Map(), bad = { later: 0, failed: 0, why: "" }, done = s.values.done.toLowerCase();
     const one = async (r) => {
       const h = match.hits.get(r.id);
       if (r.status.trim().toLowerCase() === done) { work.set(r.id, { issues: [], prs: [] }); return; } // nothing after Done, so its work is not read
       try { work.set(r.id, await G.work([...r.refs, ...h.issues.map((i) => ({ key: i.key, kind: "issue" })), ...h.prs.map((p) => ({ key: p.key, kind: "pr" }))].filter((x, i, l) => l.findIndex((y) => y.key === x.key) === i))); }
       catch (e) { if (e.later) bad.later++; else { bad.failed++; bad.why = `${r.ref || r.title}: ${e.message}`; } }
     };
-    const tied = rows.filter((r) => match.hits.has(r.id)); for (let k = 0; k < tied.length; k += 4) await Promise.all(tied.slice(k, k + 4).map(one)); // a few at a time
+    const tied = rows.filter((r) => match.hits.get(r.id)?.merged); for (let k = 0; k < tied.length; k += 4) await Promise.all(tied.slice(k, k + 4).map(one)); // a few at a time
     return { entries: fit(rows, planMerges({ match, rows, work, led: store.led }, s)), ...bad };
   }
   // One entry joins the store with its card. A skipped card stays skipped while its changes are the same.
@@ -125,7 +125,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   async function look(id, A) {
     const old = store.items.find((x) => x.id === id); if (!old) return { entry: null, rows: [] };
     if (s.merge) {
-      const rows = await table(A), G = facts(), prs = (await Promise.all((old.via ?? []).map((k) => G.mergedPr(k)))).filter(Boolean), p = await mergePlan(G, rows, prs);
+      const rows = await table(A), G = facts(), again = async (l, read) => (await Promise.all((l ?? []).map(read))).filter(Boolean), p = await mergePlan(G, rows, await again(old.via, G.mergedPr), s.starts ? await again(old.begun, G.begunIssue) : []);
       if (p.failed) throw new Error(p.why);
       return { entry: p.entries.find((x) => x.id === id) ?? null, rows };
     }
@@ -145,9 +145,9 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     return auto;
   }
   async function mergePass(G, before) {
-    const prs = await G.merged(), ready = []; let later = 0, failed = 0, why = "";
-    for (let k = 0; k < prs.length; k += 4) ready.push(...(await Promise.all(prs.slice(k, k + 4).map(async (p) => { try { return await G.withIssues(p); } catch (e) { if (e.later) later++; else { failed++; why = e.message; } return null; } }))).filter(Boolean));
-    const p = await mergePlan(G, await table(api()), ready);
+    const merged = await G.merged(), now_ = s.starts ? await G.going() : { prs: [], begun: [] }, prs = [...merged, ...now_.prs], ready = []; let later = 0, failed = 0, why = "";
+    for (let k = 0; k < prs.length; k += 4) ready.push(...(await Promise.all(prs.slice(k, k + 4).map(async (p) => { try { return await (p.open ? now_ : G).withIssues(p); } catch (e) { if (e.later) later++; else { failed++; why = e.message; } return null; } }))).filter(Boolean));
+    const p = await mergePlan(G, await table(api()), ready, now_.begun);
     if (writes !== before) { store.error = null; return []; }
     later += p.later; failed += p.failed;
     const auto = accept(p.entries);
@@ -324,7 +324,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     if (!s.on) return null;
     const head = (x) => ({ id: x.id, title: x.title, ref: x.ref, url: x.url }), plans = open(), of = (k) => store.items.filter((x) => x.kind === k), diffs = store.items.filter((x) => x.diffs.length);
     const part = (l, f) => ({ n: l.length, list: l.slice(0, SHOWN).map(f) }), why = (x) => ({ ...head(x), why: x.why });
-    return { on: true, write: s.write, ask: s.merge ? !s.unattended : s.ask, merge: s.merge ? { since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
+    return { on: true, write: s.write, ask: s.merge ? !s.unattended : s.ask, merge: s.merge ? { starts: s.starts, since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
       plans: part(plans, (x) => ({ ...head(x), kind: x.kind, why: x.why, lines: x.changes.map((c) => line(c, s)) })),
       diffs: part(diffs, (x) => ({ ...head(x), byHand: x.diffs.every((d) => d.byHand), items: x.diffs.map((d) => ({ field: s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
       unsure: part(of("unsure"), why), conflicts: part(of("conflict"), why),
