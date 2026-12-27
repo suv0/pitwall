@@ -368,6 +368,12 @@ test("one PR for several requests: each gets it when all name it the same way, n
   assert.equal(cards(line).length, 2, "the issue's line names two; the third is left alone");
   const odd = await run(base({ requests: [{ n: 1, title: "a", prs: [prUrl(21)] }, { n: 2, title: "b", issues: [issueUrl(11)] }], sync: mode({ unattended: false }) }));
   assert.deepEqual(cards(odd), []); assert.match(listed(odd), /more than one request/);
+  const loose = await run(base({ requests: [1, 2].map((n) => ({ n, title: `r${n}`, prs: [prUrl(21)] })), issues: [open(11)], sync: mode({ unattended: false }) }));
+  assert.deepEqual(cards(loose), [["Status: Untriaged → In progress"], ["Status: Untriaged → In progress"]], "an open issue none of them names: its state still counts, so not In review");
+  const apart = await run(base({ requests: [{ n: 1, title: "a" }, { n: 2, title: "b" }], issues: [closed(11, { body: "Notion request: REQ-1" }), closed(12, { body: "Notion request: REQ-2" })], prs: [merged(21, 11, { body: "Closes #12" })], sync: starts() }));
+  assert.deepEqual(cards(apart), [], "two issues that each name another request"); assert.match(listed(apart), /more than one request/);
+  const second = await run(going({ requests: [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b" }], issues: [open(11, { body: "Notion request: REQ-1, REQ-2" })], prs: [] }));
+  assert.deepEqual(cards(second), [["GitHub issues: add Shop #11"]], "the first is linked already: the second still gets its card");
 });
 
 test("starts: two requests, a status further on or unknown, a teammate's PR: no status and no guess", async () => {

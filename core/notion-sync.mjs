@@ -283,19 +283,21 @@ export function matchMerges(prs, rows, s, begun = []) {
   const list = (p, why) => listed.set(p.key, { id: listId(p.key, "merge"), kind: "unsure", title: p.title, url: p.url, ref: "", issues: [], changes: [], diffs: [], why });
   const said = (r, i) => { const a = i.asks ?? requestLine(i.body, s.requestLine); return !!a && (a.pages.includes(r.id) || (!!r.ref && a.refs.includes(lc(r.ref)))); };
   const linked = (xs) => rows.filter((r) => xs.some((x) => names(r, x.key))), asked = (xs) => (s.starts ? rows.filter((r) => xs.some((x) => x.mine && said(r, x))) : []);
-  const hit = (r) => { if (!hits.has(r.id)) hits.set(r.id, { prs: [], issues: [], begun: [], going: [], merged: false }); return hits.get(r.id); };
+  const hit = (r) => { if (!hits.has(r.id)) hits.set(r.id, { prs: [], issues: [], also: [], begun: [], going: [], merged: false }); return hits.get(r.id); };
   for (const p of [...prs].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
     if (!p.mine || !(p.open ? s.starts : s.since && Date.parse(p.mergedAt) >= s.since)) continue;
     const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = asked(own), all = [...new Set([...by, ...more])], r = all[0];
     // One PR for several requests is no doubt when all of them say so in the same way: each links this very PR, or the request line
     // of an issue it is for names them all. When a link and a line disagree, or only an issue ties them, it is listed.
-    if (all.length > 1 && (all.every((x) => names(x, p.key)) || all.every((x) => more.includes(x)))) for (const x of all) { const h = hit(x); h.prs.push(p); h.issues.push(...own.filter((i) => names(x, i.key) || said(x, i))); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
+    // An issue of the owner's that the PR is for and none of them names: no link of it is written, but its state counts (also).
+    const alike = all.every((x) => names(x, p.key)) || own.some((i) => { const l = asked([i]); return all.every((x) => l.includes(x)); });
+    if (all.length > 1 && alike) for (const x of all) { const h = hit(x); h.prs.push(p); h.also.push(...own.filter((i) => !all.some((y) => names(y, i.key) || said(y, i)))); h.issues.push(...own.filter((i) => names(x, i.key) || said(x, i))); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
     else if (all.length > 1) list(p, `more than one request names this PR or an issue it closes: ${named(all)}`);
     else if (!r || (![p, ...own].some((x) => names(r, x.key)) && !more.includes(r))) { if (!p.open) list(p, "merged, and no request names it or an issue of yours it closes"); }
     else { const h = hit(r); h.prs.push(p); h.issues.push(...(p.part ? own.filter((i) => names(r, i.key) || said(r, i)) : own)); if (p.open) h.going.push(`PR ${p.key.split("#")[1]} is open`); else h.merged = true; }
   }
   for (const i of s.starts ? begun : []) {
-    const by = linked([i]); if (!i.mine || (!i.working && by.length)) continue;
+    const by = linked([i]); if (!i.mine || (!i.working && by.length && asked([i]).every((x) => by.includes(x)))) continue;
     const all = [...new Set([...by, ...asked([i])])]; if (!all.length) continue;
     const line = asked([i]);
     if (all.length > 1 && !all.every((x) => line.includes(x))) { list(i, `more than one request names this issue: ${named(all)}`); continue; }
