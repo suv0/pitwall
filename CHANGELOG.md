@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Notion: one pull request for several requests.** When every request links the pull request, or the request line of its issue names them all, each of them gets its links and status. Before, all of them were only listed. When a link and a request line disagree, nothing is written, as before.
 - **Notion while the work goes on (optional, off by default).** With `notion.sync.mergeUpdates.starts` on (Settings, Notion), a request no longer waits for the merge: it gets its issue link once an issue of yours has a line "Notion request: REQ-12", its PR link once the pull request is open, and In progress when a build is running or that pull request is open. The same limits hold: one request only, never back, never page text, and a card for each write unless `unattended` is on.
 - **Notion: say where the owner is kept.** `notion.sync.fields.owner` names a property that is only read, such as a rollup of the assignee in your release plan. A request is then written only when it holds you and nobody else. When it is empty or cannot be read, nothing is written.
 - **Fixed: a pull request that names an issue number its own repository does not have** (a documents PR with a code issue's number) was reported as unreadable on every Notion check and never written. The number is now left out.

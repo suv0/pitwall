@@ -111,7 +111,6 @@ test("the PR and all its issues count together: exactly one request is updated, 
     ["its issue in one, the PR in the other", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", prs: [prUrl(21)] }]],
     ["the other way round", [{ n: 1, title: "a", prs: [prUrl(21)] }, { n: 2, title: "b", issues: [issueUrl(11)] }]],
     ["an issue in each", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", issues: [issueUrl(12)] }]],
-    ["the PR in both", [1, 2].map((n) => ({ n, title: `r${n}`, prs: [prUrl(21)] }))],
     ["one through a teammate's issue", [{ n: 1, title: "a", issues: [issueUrl(11)] }, { n: 2, title: "b", issues: [issueUrl(12)] }], { issues: [closed(11), closed(12, { assignees: ["sam"] })] }],
   ]) { const w = await two(requests, o); assert.equal(w.N.writes().length, 0, name); assert.equal(w.P.view().plans.n, 0, name); assert.equal(w.P.view().unsure.n, 1, name); assert.match(listed(w), /more than one request names this PR or an issue it closes: REQ-1, REQ-2/, name); }
   const one = await two([{ n: 1, title: "a", issues: [issueUrl(11)] }]);
@@ -360,6 +359,15 @@ test("starts: a new issue is tied by its own request line, never by a mention", 
   assert.deepEqual(await plan("Notion request: REQ-1", { prs: [{ n: 21, issue: 11 }] }), [["GitHub issues: add Shop #11", "PRs: add Shop PR #21", "Status: Planned → In progress"]]);
   assert.deepEqual(await plan("Notion request: REQ-1", { issues: [open(11, { body: "Notion request: REQ-1", assignees: ["sam"] })] }), [], "somebody else's issue");
   assert.deepEqual(requestLine("Notion request: REQ-1, REQ-2").refs, ["req-1", "req-2"]); assert.equal(requestLine("Ask: REQ-1"), null); assert.deepEqual(requestLine("Ask: REQ-1", "Ask").refs, ["req-1"]);
+});
+
+test("one PR for several requests: each gets it when all name it the same way, none when they disagree", async () => {
+  const both = await run(base({ requests: [1, 2].map((n) => ({ n, title: `r${n}`, prs: [prUrl(21)] })), sync: mode({ unattended: false }) }));
+  assert.equal(cards(both).length, 2, "each request links the PR"); assert.equal(both.P.view().unsure.n, 0);
+  const line = await run(going({ requests: [{ n: 1, title: "a" }, { n: 2, title: "b" }, { n: 3, title: "c" }], issues: [open(11, { body: "Notion request: REQ-1, REQ-2" })] }));
+  assert.equal(cards(line).length, 2, "the issue's line names two; the third is left alone");
+  const odd = await run(base({ requests: [{ n: 1, title: "a", prs: [prUrl(21)] }, { n: 2, title: "b", issues: [issueUrl(11)] }], sync: mode({ unattended: false }) }));
+  assert.deepEqual(cards(odd), []); assert.match(listed(odd), /more than one request/);
 });
 
 test("starts: two requests, a status further on or unknown, a teammate's PR: no status and no guess", async () => {
