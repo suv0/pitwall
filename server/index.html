@@ -232,6 +232,8 @@ details.hz[open] .chips{margin-top:8px}
 .pdown{display:inline-block}.pdown summary{cursor:pointer;color:var(--dim);font-size:13px}.pdown[open] summary{margin-bottom:4px}.pdown .plink{margin-right:12px}
 .pnote{color:var(--dim);font-size:12.5px;margin-left:auto}
 .hbad{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;margin-bottom:8px;border-radius:var(--r);background:var(--bad-bg);border:1px solid oklch(0.68 0.19 25 / .3)}.hbad>div{flex:1;min-width:0}.hbad .dot{margin-top:6px}
+.prows{margin-top:10px;border-top:1px solid var(--line2)}.prow{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 12px;align-items:start;padding:9px 0;border-bottom:1px solid var(--line2)}.prow .pill{justify-self:start}.prow>div>a{color:var(--fg);font-weight:600}.press{display:block;margin-top:3px;color:var(--fg)}
+@media (max-width:600px){.prow{grid-template-columns:minmax(0,1fr)}}
 #runIdle a{color:var(--fg)}#running:empty{display:none}.hbad .sub{color:var(--dim);font-size:13.5px}
 #needsOthers:empty{display:none}#healthFine{display:contents}#healthFine details[open]{flex:1 0 100%}.prl{font-size:13.5px;color:var(--dim);margin-top:6px}.prl.warn span{color:var(--warn)}.prl a{margin-left:8px}.needfolds{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}.needfolds>*{min-width:0}.needfolds details[open],.needfolds span:has(details[open]){flex:1 0 100%}details.others{margin-top:8px}.need .row>details.whatdoes{margin:0 0 0 6px}.need .row>details.whatdoes[open]{flex:1 0 100%;margin:4px 0 0}details.others>summary{font-size:13.5px}details.others .needs{margin-top:8px}
 .who{font-weight:600;color:var(--fg)}
@@ -747,7 +749,7 @@ a.qh{width:24px;height:24px}
     <section class="page" id="p-overview">
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <div class="needfolds"><span id="needsOthers"></span><details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div></div>
-      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="providerSummary" hidden></div></div>
+      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="partRows" class="prows" role="group" aria-label="What is on and what is off" hidden></div><div id="providerSummary" hidden></div></div>
       <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
@@ -813,8 +815,9 @@ a.qh{width:24px;height:24px}
         <details class="skg" id="syncDet" hidden><summary><b>What it found</b><span class="gd" id="syncSum"></span></summary><div class="skbody" id="syncItems"></div></details>
       </details>
       <div class="grid2">
-        <div class="card part"><div class="ph"><h2>Review base</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">Code used for comparison.</div><div id="baseCtl"></div></div>
-        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockLoad" class="small dim"></div><div id="dockCtl"></div></div>
+        <div class="card part"><div class="ph"><h2>Test copy</h2><span id="baseState"></span><span class="dim small" id="baseLine"></span></div><div class="swhelp" style="margin:-6px 0 10px">The shared copy of your app that reviews test in.</div><div id="baseCtl"></div></div>
+        <div class="card part"><div class="ph"><h2>Docker auto-start</h2><span id="dockState"></span></div><div id="dockLoad" class="small dim" style="margin-bottom:8px"></div><div id="dockCtl"></div></div>
+        <div class="card part" id="diskCard" hidden><div class="ph"><h2>Disk space</h2><span id="diskState"></span></div><div id="diskBody"></div></div>
       </div>
       </div>
     </section>
@@ -1134,7 +1137,7 @@ const ICON = {
   bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
   ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
 };
-const PART = { reviews: "Reviews", builder: "Builder", base: "Review base", docker: "Docker auto-start", all: "Everything" };
+const PART = { reviews: "Reviews", builder: "Builder", base: "Test copy", docker: "Docker auto-start", all: "Everything" };
 // Extra words for a state that is not "on" (the switch itself shows which state it is).
 const statePill = (st) => st && st !== "on" ? `<span class="pill ${st === "paused" ? "warn" : st === "stopped" ? "bad" : "mute"}">${esc(st)}</span>` : "";
 // What is running right now for a part (Stop ends it; Pause lets it finish).
@@ -1155,7 +1158,7 @@ function runningNow(part) {
 // The words under a switch. Reviews and the builder share the generic ones; the review base and Docker have their own.
 const STATE_HELP = { on: "Starts work whenever an account has room.", paused: "Finishes the job it is on, then starts nothing new.", stopped: "Nothing runs. Any running job was ended." };
 const PART_HELP = {
-  base: { on: "Keeps the shared review copy fresh.", paused: "Finishes a refresh that is running, then leaves the shared copy as it is.", stopped: "Stops refreshing the shared copy. A refresh that was running was ended." },
+  base: { on: "Rebuilds the test copy for new code.", paused: "Finishes a rebuild that is running, then leaves the test copy as it is.", stopped: "Stops rebuilding the test copy. A rebuild that was running was ended." },
   docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
   // s16: a brain that doesn't say whether merges go on while paused: say that they may stop too.
   builder: { paused: "Finishes the job it is on, then starts nothing new. Merges stop too, unless Keep merging while paused is on in Settings." },
@@ -1170,7 +1173,7 @@ function pausedMerges() {
   const c = S.control?.builder ?? {}, b = S.builder ?? {};
   if (c.state !== "paused" || typeof b.mergeWhilePaused !== "boolean") return "";
   const ready = b.readyToMerge ?? [];
-  if (b.mergeWhilePaused) return `<div class="sub" role="status" style="margin-top:8px">Merges keep running while paused: approved, green, clean PRs merge with no model job.</div>`;
+  if (b.mergeWhilePaused) return ""; // the switch's own line says it
   return `<div class="sub" role="status" style="margin-top:8px;color:var(--warn)">Also stops merges${ready.length ? `: ${plural(ready.length, "PR")} ${ready.length === 1 ? "was" : "were"} ready to merge at the last check${b.readyCheckedAt ? " (" + when(b.readyCheckedAt) + ")" : ""}: ${ready.map((n) => prL(n)).join(", ")}` : ""}. <button class="small" data-set2="rule.builder.mergeWhilePaused:true">Keep merging while paused</button></div>`;
 }
 const modeOf = (part) => (S?.modes?.[part] && typeof S.modes[part] === "object" ? S.modes[part] : null);
@@ -1180,9 +1183,60 @@ const sameKey = (a, b) => { const [ra, na] = String(a).includes("#") ? String(a)
 const pickedNow = (part, key) => (modeOf(part)?.picks ?? []).some((p) => p.state !== "done" && sameKey(p.key, key));
 const PICK_STATE = { running: ["info", "Running"], next: ["info", "Next"], held: ["warn", "Can't start"], done: ["ok", "Done"] };
 const MODE_HELP = { auto: "Starts work on its own whenever there is room.", selective: "Starts only what you pick, then stops when those are done." };
+// Plain states (28 Dec 2026): what each part does now, in words that never contradict another part. Pure: the state in, words out.
+// { tone, word, line, press }: press says what turning it on does, only when it is not on.
+const openPicksOf = (s, part) => (s.modes?.[part]?.picks ?? []).filter((p) => p.state !== "done");
+// The switch says On but the brain's own setting for the builder is off: nothing would start, so never call that On or idle.
+const builderDead = (s) => s.control?.builder?.state === "on" && s.builder?.enabled === false && !s.control.builder.quotaLimited;
+const PRESS_ON = { reviews: "reviews of waiting PRs start again.", builder: "builds and fixes start again.", base: "the test copy is rebuilt for new code again.", docker: "Docker is started again when it stops." };
+const BASE_WORD = { ready: "It is ready.", building: "It is being rebuilt now.", failing: "The last rebuild failed.", recovering: "It waits to try again." };
+function partSay(part, s) {
+  const c = s.control?.[part]; if (!c) return null;
+  const st = c.state ?? "?", on = st === "on", meter = c.by === "meter" && st === "paused";
+  const run = part === "reviews" ? (s.watcher?.prs ?? []).filter((p) => p.status === "active").length : 0, wait = part === "reviews" ? (s.watcher?.prs ?? []).length - run : 0;
+  const sel = s.modes?.[part]?.mode === "selective", open = openPicksOf(s, part).length;
+  const word = on ? "On" : st === "stopped" ? "Stopped" : st === "paused" ? "Paused" : "Off", tone = on ? "ok" : st === "stopped" ? "bad" : "warn";
+  const off = `${word}${c.since ? " since " + when(c.since) : ""}${meter ? ": no account has room" : c.why ? ": " + String(c.why).replace(/[.\s]+$/, "") : ", with its switch"}.`;
+  const out = (line) => ({ tone, word, line, press: on || meter ? "" : PRESS_ON[part] });
+  if (part === "reviews") return out(on ? `${run ? run + " running" : "None running"}, ${wait} waiting.${sel ? " Only what you pick starts." : ""}`
+    : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${wait} ${wait === 1 ? "waits" : "wait"}.`);
+  if (part === "builder") {
+    if (builderDead(s)) return { tone: "bad", word: "Not working", line: "The switch says On, but the builder's own setting is off, so no build or fix starts. Press Paused, then On, to turn it back on.", press: "" };
+    return out(on ? (sel ? `Only what you pick starts: ${plural(open, "pick")} open.` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
+  }
+  if (part === "base") {
+    const live = s.control?.reviews?.state === "on" || (s.watcher?.prs ?? []).some((p) => p.status === "active");
+    return out(on ? `Rebuilt for new code. ${BASE_WORD[s.base?.status] ?? ""}`.trim()
+      : [off, "It is not rebuilt for new code.", !s.control?.reviews ? "" : live ? "Reviews still run, with the last copy." : "Reviews are off too, with their own switch.", s.base?.also].filter(Boolean).join(" "));
+  }
+  return out(on ? "Starts Docker again if it stops." : off + " Docker is left alone.");
+}
+// Free disk space (S.disk, optional): what is free, what was cleared last and how much came back, when new jobs wait.
+const gbText = (n) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10) + " GB";
+function diskSay(d) {
+  if (!d || !Number.isFinite(d.free)) return null;
+  const l = d.limits ?? {}, stop = Number.isFinite(l.stop) && l.on !== false ? l.stop : null, waits = stop != null && d.free < stop;
+  const hist = Array.isArray(d.history) ? d.history : [], good = hist.filter((h) => !h.error), last = good.at(-1), same = last ? good.filter((h) => h.at === last.at) : [], bad = hist.filter((h) => h.error).at(-1);
+  return { tone: waits ? "bad" : Number.isFinite(l.tight) && d.free < l.tight ? "warn" : "ok", free: gbText(d.free) + " free",
+    jobs: stop == null ? "" : waits ? `New jobs wait, because less than ${stop} GB is free. Running work goes on.` : `Enough room for new jobs. They wait when less than ${stop} GB is free.`,
+    cleared: last ? `Last cleared ${when(last.at)}: ${same.map((h) => `${h.what}${Number.isFinite(h.gb) ? ` (${gbText(h.gb)} came back)` : ""}`).join(", ")}.` : "Nothing cleared yet.",
+    failed: bad && (!last || Date.parse(bad.at) >= Date.parse(last.at)) ? `Could not clear ${bad.what}: ${bad.error}` : "" };
+}
+// End of plain states
+const sayHtml = (part) => { const v = partSay(part, S); return v ? `${esc(v.line)}${v.press ? ` <span class="press"><b>Press On:</b> ${esc(v.press)}</span>` : ""}` : ""; };
+// Overview, under Running now: one line per part, and the brain's own extra parts (S.parts: name, state, line, page).
+function partRows() {
+  if (S.monitoring) return "";
+  const row = (tone, word, name, html, page) => `<div class="prow"><span class="pill ${tone}">${esc(word)}</span><div>${page ? `<a href="#${esc(page)}">${esc(name)}</a>` : `<b>${esc(name)}</b>`}<div class="sub">${html}</div></div></div>`;
+  const own = switchParts(S).map((p) => { const v = partSay(p, S), picks = p === "builder" && isSel(p) ? openPicksOf(S, p) : [];
+    return row(v.tone, v.word, PART[p], sayHtml(p) + (picks.length ? ` Your open picks: ${picks.slice(0, 5).map((x) => x.kind === "pr" ? prL(+x.n, x.repo) : isL(+x.n)).join(", ")}${picks.length > 5 ? ` and ${picks.length - 5} more` : ""}.` : ""), p === "reviews" || p === "builder" ? p : "builder/upkeep"); });
+  const TONE = { on: "ok", waiting: "warn", paused: "warn", stopped: "bad" }, WORD = { on: "On", waiting: "Waits", paused: "Paused", stopped: "Stopped" };
+  const extra = (Array.isArray(S.parts) ? S.parts : []).filter((p) => p?.name && p.line).map((p) => row(TONE[p.state] ?? "mute", WORD[p.state] ?? "Off", p.name, esc(tidy(p.line)), /^[\w/-]+$/.test(p.page ?? "") ? p.page : ""));
+  return own.concat(extra).join("");
+}
 const upFirst = (s) => String(s ?? "").charAt(0).toUpperCase() + String(s ?? "").slice(1);
 function pickRow(part, p) {
-  const [tone, label] = PICK_STATE[p.state] ?? PICK_STATE.next;
+  const [tone, word] = PICK_STATE[p.state] ?? PICK_STATE.next, label = p.state === "done" ? word : esc(p.label ?? (p.state === "next" && /^Waits\b/.test(p.why ?? "") ? "Waits" : word));
   const ref = part === "reviews" || p.kind === "pr" ? prL(+p.n, p.repo) : isL(+p.n);
   const more = part === "builder" && p.kind !== "pr" ? priMenu(null, +p.n, null, isGh(null, +p.n, p.url)) : "";
   const rm = p.state === "done" && !more ? "" : `<div class="skact">${p.state === "done" ? "" : `<button class="small ghost" data-pick="unpick:${part}:${esc(p.key)}" aria-label="Remove ${part === "reviews" ? "PR" : "number"} ${+p.n} from your picks">Remove</button>`}${more}</div>`;
@@ -1193,24 +1247,34 @@ function modeBlock(part) {
   if (!m) return "";
   const ro = !!S.monitoring;
   const opt = (mode, label) => `<button class="${m.mode === mode ? "sel on" : ""}" role="radio" aria-checked="${m.mode === mode}" data-mode="${part}:${mode}" title="${esc(MODE_HELP[mode])}"${ro ? " disabled" : ""}>${label}</button>`;
-  const line = `<div class="row modeRow"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} mode">${opt("auto", "Auto")}${opt("selective", "Selective")}</span><span class="swhelp">${esc(m.line ?? MODE_HELP[m.mode])}</span></div>`;
+  const line = `<div class="row modeRow"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} mode">${opt("auto", "Auto")}${opt("selective", "Only my picks")}</span><span class="swhelp">${S.control?.[part]?.state !== "on" || (part === "builder" && builderDead(S)) ? "When it is on: " : ""}${esc(m.line ?? MODE_HELP[m.mode])}</span></div>`;
   if (m.mode !== "selective") return line;
   const picks = Array.isArray(m.picks) ? m.picks : [], open = picks.filter((p) => p.state !== "done"), done = picks.filter((p) => p.state === "done");
   const empty = part === "reviews" ? "Nothing picked. Press Pick on a waiting PR below, or type a PR number and press Pick." : "Nothing picked. Press Pick on an issue in the Build queue or Issues, or on a PR in Your PRs.";
+  // A builder that does not run cannot see a merge or a finished check: say how old these lines are.
+  const old = part === "builder" && open.length && S.builder?.checkedMin > 15 ? `<div class="skline dim">From the builder's last check, ${ago(S.builder.checkedMin)}. What changed since then does not show here yet.</div>` : "";
   const doneFold = done.length ? `<details class="more" data-review-key="picks-done:${part}"><summary>${plural(done.length, "done pick")}</summary>${done.map((p) => pickRow(part, p)).join("")}${ro ? "" : `<div class="row" style="margin-top:6px"><button class="small ghost" data-pick="picks-clear:${part}:done">Clear done picks</button></div>`}</details>` : "";
-  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim"> · only these start${part === "builder" ? "; approved green PRs still merge" : ""}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${doneFold}</div>`;
+  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}${part === "builder" ? " · approved green PRs still merge" : ""}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
+}
+// What the brain lets start beside the picks (modes.builder.also: title, line, items with ref, title, url, state, why).
+function alsoStarts(a) {
+  const items = (Array.isArray(a?.items) ? a.items : []).filter((i) => i?.ref); if (!items.length) return "";
+  const WORD = { moving: ["info", "Moving"], waits: ["mute", "Waits"], parked: ["mute", "Parked"], stuck: ["warn", "Stuck"], done: ["ok", "Done"] }, rank = Object.keys(WORD), at = (i) => rank.indexOf(i.state) + 1 || 9, n = {};
+  for (const i of items) { const w = (WORD[i.state] ?? WORD.waits)[1].toLowerCase().replace("waits", "waiting"); n[w] = (n[w] ?? 0) + 1; }
+  return `<details class="more" data-review-key="also-starts"><summary>${esc(a.title || "Also allowed to start")}: ${Object.entries(n).map(([w, c]) => `${c} ${w}`).join(", ")}</summary>${[...items].sort((x, y) => at(x) - at(y)).map((i) => { const [tone, w] = WORD[i.state] ?? WORD.waits, u = safeUrl(i.url);
+    return `<div class="skrow pickrow"><span class="pill ${tone}">${w}</span><div class="skmain"><div class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.ref)}</a>` : esc(i.ref)}${i.title ? " · " + esc(i.title) : ""}</div>${i.why ? `<div class="skline dim">${refsL(upFirst(tidy(i.why)))}</div>` : ""}</div></div>`; }).join("")}</details>`;
 }
 function modePills() {
-  return ["reviews", "builder"].filter(isSel).map((part) => {
-    const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} left` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
-    return `<a class="pill info" href="#${part}" title="${esc(m.line ?? "")}">${PART[part] ?? part}: Selective, ${word}</a> `;
+  return ["reviews", "builder"].filter((p) => isSel(p) && S.control?.[p]?.state === "on" && !(p === "builder" && builderDead(S))).map((part) => {
+    const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} open` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
+    return `<a class="pill info" href="#${part}" title="${esc(m.line ?? "")}">${PART[part] ?? part}: only your picks, ${word}</a> `;
   }).join("");
 }
 // A three-way switch (a radio group) that shows the current state; clicking the current one does nothing.
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
   const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${esc(helpFor(part, state))}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : esc(helpFor(part, st) ?? "")}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : S.control?.[part]?.quotaLimited ? esc(helpFor(part, st) ?? "") : sayHtml(part)}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
@@ -1250,9 +1314,10 @@ function topControls() {
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !runningNow("all").length && !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
   const focusPill = teamFocus() ? `<a class="pill info" href="#reviews" title="${esc(focusSummary())}. Open Reviews to change it.">Focus: ${esc(namesOf(teamFocus().people))}</a> ` : "";
-  V("allState").html = focusPill + modePills() + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
+  const dead = !S.monitoring && builderDead(S) ? '<a class="pill bad" href="#builder">Builder: not working</a> ' : "";
+  V("allState").html = focusPill + dead + modePills() + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
     : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${switchLabel(p, st[p])} ${esc(st[p])}</span>`).join(" ")
-    : parts.length ? '<span class="pill mute" title="Every part is on">All on</span>' : "");
+    : parts.length && !dead ? '<span class="pill mute" title="Every part is on">All on</span>' : "");
   // One short line, linking to the page where you act on it; not shown on that page, which says it already.
   const notes = controlNotes(S), go = notes[0]?.page ?? "accounts", here = typeof route === "function" ? route().p : "";
   $("controlNote").hidden = !notes.length || here === go;
@@ -1260,7 +1325,7 @@ function topControls() {
   const set = (id, ok, why) => { const b = $(id); b.hidden = !ok; b.title = why; };
   // Resume names the part when only one is paused by hand ("Resume builder"); "Resume all" is for two or more.
   const manual = notOn.filter(p => !metered(S.control[p])), one = manual.length === 1 ? manual[0] : "all", rb = $("bResumeAll");
-  set("bResumeAll", manual.length > 0, "Turn on: " + manual.map((p) => PART[p]).join(", "));
+  set("bResumeAll", manual.length > 0, "Turns on: " + manual.map((p) => `${PART[p]} (${PRESS_ON[p].replace(/\.$/, "")})`).join(", "));
   rb.textContent = one === "all" ? "Resume all" : "Resume " + PART[one].toLowerCase();
   rb.dataset.do = "resume:" + one;
   rb.disabled = sent.has("resume:" + one);
@@ -1321,7 +1386,8 @@ const withOthers = (n) => (n.owner === "info" || n.owner === "waiting") && /^iss
 const HEALTH_SAYS = {
   "Docker": ["Docker is not running. Builds and checks that need it wait until it is back.", "builder", "Docker auto-start"],
   "Build stack": ["Some services the build needs are not running, so builds that need them fail."],
-  "Review base": ["The shared review copy could not refresh. Reviews start from an older copy until it does.", "builder", "Review base"],
+  "Test copy": ["The copy of the app that reviews test in could not be rebuilt. Reviews use an older copy until it is.", "builder/upkeep", "Test copy"],
+  "Disk": ["Little disk space is free, so new jobs wait.", "builder/upkeep", "Disk space"],
   "Watch keeper": ["The task that starts Pitwall again after a crash failed its last run. Nothing restarts it by itself now."],
   "Autopilot": ["The brain's loop is not running, so nothing new starts and this page stops changing. The panel starts it again within a few minutes; Start tries now.", "activity", "Activity"],
   "Review watcher": ["Reviews do not start while it is stopped. The autopilot starts it again within a few minutes; Start tries now."],
@@ -1458,7 +1524,7 @@ function overview(x) {
   else {
   if (S.docker != null) h.push(["Docker", S.docker === "up" ? "g" : "r", S.docker === "up" ? "up" : "down"]);
   if (st !== undefined) { const miss = st?.missing ?? [], bad = st?.unhealthy ?? []; h.push(["Build stack", !st ? "a" : miss.length ? "r" : bad.length ? "a" : "g", !st ? "unknown" : miss.length ? "down: " + miss.join(", ") : bad.length ? "unhealthy" : "up"]); }
-  if (S.base) h.push(["Review base", { ready: "g", building: "a", recovering: "a", failing: "r" }[S.base.status] ?? "a", (S.base.status === "recovering" ? "waiting to retry" : S.base.status) ?? "?"]);
+  if (S.base) { const off = S.control?.base && S.control.base.state !== "on"; h.push(["Test copy", off ? "g" : { ready: "g", building: "a", recovering: "a", failing: "r" }[S.base.status] ?? "a", off ? `${S.control.base.state}, not rebuilt` : { building: "being rebuilt", recovering: "waiting to try again", failing: "rebuild failed", unknown: "no word yet" }[S.base.status] ?? S.base.status ?? "no word yet"]); }
   const kok = k && /^(0|267009|267011)$/.test(String(k.lastResult)) && k.state !== "Disabled";
   if (k) h.push(["Watch keeper", !k || k.state === "unknown" ? "a" : kok ? "g" : "r", !k || k.state === "unknown" ? "unknown" : kok ? "ok" : "last run failed"]);
   if (S.watch) h.push(["Autopilot", S.watch.alive ? "g" : "r", S.watch.alive ? ago(S.watch.lastRunMin) : x.keepAlive?.failed ? "not running, could not start it" : "not running", null, null, S.watch.alive ? null : "autopilot"]);
@@ -1469,6 +1535,8 @@ function overview(x) {
   if (S.latest) h.push(["Latest build", S.latest.building ? "a" : S.latest.up ? "g" : "r", S.latest.building ? "rebuilding" : S.latest.up ? (S.latest.sha ? S.latest.sha.slice(0, 7) : "up") : "down", S.latest.up ? S.latest.url : null]);
   if (ph && ph.state !== "off") h.push(["Phone", !ph || ph.state === "starting" ? "a" : ph.state === "ok" ? "g" : ph.state === "fallback" ? "a" : "r", !ph ? "unknown" : ph.state === "down" ? "down" : ph.state === "fallback" ? "port 47800" : "ok"]);
   }
+  const disk = diskSay(S.disk);
+  if (disk) h.push(["Disk", { ok: "g", warn: "a", bad: "r" }[disk.tone], disk.free, null, disk.tone === "bad" ? disk.jobs + " " + disk.cleared : null]);
   // Keep-alive (23 Dec 2026): one chip per background part the brain keeps running. Stopped ones become a row with Start; a part
   // switched off with its own switch is a choice, so it stays a quiet chip.
   const bg = S.background;
@@ -1528,7 +1596,9 @@ function overview(x) {
   if (!(S.watcher?.prs ?? []).some(p=>p.status==="active") && (S.watcher || S.reviews || S.control?.reviews)) idle.unshift(`<a href="#reviews">Reviews</a>: ${S.control?.reviews?.state === "off" ? "off" : S.control?.reviews?.state === "paused" ? "paused" : reviewCapacity()?.blocked ? "waiting for room on an account" : "none running"}${paceHeld().length ? `, ${plural(paceHeld().length, "review")} waiting for today's allowance` : ""}`);
   const cm = Math.min(S.reviews?.checkedMin ?? Infinity, S.builder?.checkedMin ?? Infinity);
   // The idle parts are one short line in the heading: "Reviews: none running · checked 5 min ago".
-  V("runIdle").html = idle.length ? idle.join(" · ") + (Number.isFinite(cm) ? ` <span class="stamp">· checked ${ago(cm)}</span>` : "") : "";
+  const rows = partRows();
+  V("runIdle").html = rows ? (r ? "" : "Nothing runs right now") : idle.length ? idle.join(" · ") + (Number.isFinite(cm) ? ` <span class="stamp">· checked ${ago(cm)}</span>` : "") : "";
+  V("partRows").html = rows; $("partRows").hidden = !rows;
   // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
@@ -1570,7 +1640,7 @@ function reviewSelector() {
     select.dataset.signature = signature;
   }
   $("revPr").placeholder = catalog ? "PR number or GitHub URL" : "PR number";
-  $("revHint").textContent = isSel("reviews") ? "Adds this PR to your picks. Only picks start." : catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
+  $("revHint").textContent = S.control?.reviews && S.control.reviews.state !== "on" ? "Reviews are off now. This PR is kept first and starts after you turn them on." : isSel("reviews") ? "Adds this PR to your picks. Only picks start." : catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
 }
 // Prefer observed counts. Never present elapsed time as completed work.
 function workMeter(t, elapsed, typical, bare = false) {
@@ -1740,7 +1810,7 @@ function laneHeadline() {
   const by = {}; for (const p of run) { const l = p.sharedLane || "code"; by[l] = (by[l] ?? 0) + 1; }
   const set = S.reviews?.slots?.now ?? S.reviews?.slots?.set, free = Number.isFinite(set) ? Math.max(0, set - (by.code ?? 0)) : null, queued = prs.filter((p) => p.status !== "active").length;
   const lanes = Object.keys(by).some((l) => l !== "code"); // no one-at-a-time lane running: plain slots, no "code" label
-  return `${run.length} running${run.length && lanes ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null ? ` · ${plural(free, lanes ? "code slot" : "slot")} free` : ""} · ${queued} queued`;
+  return `${run.length} running${run.length && lanes ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null && S.control?.reviews?.state === "on" ? free ? ` · room for ${free} more` : " · no room for more" : ""} · ${queued} waiting`;
 }
 function reviews(x) {
   reviewSelector();
@@ -1925,7 +1995,7 @@ function teamNext(r, login) {
   if (r.state === "reviewing") return ["pitwall", "Pitwall", "Reviewing it now. Nothing for you."];
   if (r.state === "paused") return ["you", "You, only if you want", "Your focus on other people holds it. It runs when you end the focus or add this person."];
   if (st !== "on") return ["you", "You", `Reviews are ${esc(st)}, so Pitwall will not review it. Turn reviews on, or review it yourself.`];
-  if (sel && r.state !== "next") return ["you", "You", "Reviews are on Selective, so it runs only if you press Pick."];
+  if (sel && r.state !== "next") return ["you", "You", "Reviews start only your picks, so it runs only if you press Pick."];
   if (r.state === "held") return ["pitwall", "Pitwall", "Waits for today's review allowance and runs after that. Press Do next only if it cannot wait."];
   if (r.state === "next") return ["pitwall", "Pitwall", "Reviews it next. Nothing for you."];
   return ["pitwall", "Pitwall", "Will review it when its turn comes. Nothing for you."];
@@ -2293,8 +2363,8 @@ function builder(x) {
   // The start switch and the active job are independent: pausing never means the current job ended.
   const jobs = allJobs(), job = jobs[0] ?? null, local = localWork(S);
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = jobs.length > 1 ? `Working on ${jobs.length} jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : "Idle";
-  const badge = c.state === "paused" ? '<span class="pill warn">Paused: finishes the running job</span>' : statePill(c.state);
+  const work = jobs.length > 1 ? `Working on ${jobs.length} jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : builderDead(S) ? "Nothing starts" : "Nothing running";
+  const badge = c.state === "paused" ? `<span class="pill warn">${job ? "Paused: finishes the running job" : "Paused"}</span>` : builderDead(S) ? '<span class="pill bad">Not working</span>' : statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
   V("bldCtl").html = ctl("builder") + modeBlock("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "");
@@ -2327,12 +2397,18 @@ function builder(x) {
   tabNone("builder", "history", !t);
   V("bldRecent").html = t || `<tr><td colspan="4" class="empty">No jobs yet.</td></tr>`;
   V("bldRecentMore").html = recentAll ? '<button class="small" data-recent="0">Show only the last 6</button>' : older ? `<button class="small" data-recent="1">Show ${plural(older, "older job")}</button>` : "";
-  V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = `${S.base?.status ?? "?"}${S.base?.at ? " · " + S.base.at : ""}`; V("baseCtl").html = ctl("base");
+  V("baseState").html = statePill(S.control?.base?.state); $("baseLine").textContent = S.control?.base?.state === "on" && S.base?.at ? "last word " + S.base.at : ""; V("baseCtl").html = ctl("base");
   V("dockState").html = statePill(S.control?.docker?.state) + ` <span class="dim small">Docker is ${esc(S.docker ?? "?")}</span>`; V("dockCtl").html = ctl("docker", false);
   V("dockLoad").html = S.dockerLoad?.line ? esc(S.dockerLoad.line) : ""; // what Docker costs the PC and what Pitwall did about it (2.33)
   $("baseState").closest(".card").hidden = !S.control?.base; $("dockState").closest(".card").hidden = !S.control?.docker; // parts this brain doesn't have
-  $("baseState").closest(".grid2").hidden = !S.control?.base && !S.control?.docker;
-  const offParts = [["base", "Review base"], ["docker", "Docker auto-start"]].filter(([k]) => S.control?.[k]?.state && S.control[k].state !== "on");
+  const disk = diskSay(S.disk);
+  $("diskCard").hidden = !disk;
+  if (disk) {
+    V("diskState").html = `<span class="pill ${disk.tone}">${esc(disk.free)}</span>${S.disk.at ? ` <span class="dim small">checked ${esc(when(S.disk.at))}</span>` : ""}`;
+    V("diskBody").html = [disk.jobs, disk.cleared, disk.failed].filter(Boolean).map((t) => `<div class="swhelp">${esc(t)}</div>`).join("");
+  }
+  $("baseState").closest(".grid2").hidden = !S.control?.base && !S.control?.docker && !disk;
+  const offParts = [["base", "Test copy"], ["docker", "Docker auto-start"]].filter(([k]) => S.control?.[k]?.state && S.control[k].state !== "on");
   const worst = offParts.some(([k]) => S.control[k].state === "stopped") ? "Stopped" : offParts.length ? "Paused" : "";
   tabMark("builder", "upkeep", worst, worst === "Stopped" ? "bad" : "warn", offParts.map(([k, n]) => `${n} is ${S.control[k].state}`).join(", "));
 }
@@ -2974,7 +3050,7 @@ function providerRoutingView() {
   const ro = !!data.readOnly, roles = data.roles ?? {};
   if (!ro && data.roles && !data.keepLimits && !(typeof paceOnly !== "undefined" && paceOnly)) { $("ladderCard").hidden = true; $("limitLine").hidden = true; }
   const roleLine = Object.entries(PROVIDER_ROLES).filter(([role]) => roles[role]).map(([role, [label]]) => `${label}: ${esc(ro ? autoShort(roles[role]?.auto) : providerPickText(roles[role]?.pick))}`).join(" · ");
-  V("providerSummary").html = `<div>${roleLine}${roleLine ? " · " : ""}<a href="#settings/who">Who does the work</a></div>`;
+  V("providerSummary").html = `<div>${roleLine ? "Which model works. " : ""}${roleLine}${roleLine ? " · " : ""}<a href="#settings/who">Who does the work</a></div>`;
   whoSummary(roleLine.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"'));
   if (document.activeElement?.matches?.("select") && document.activeElement.closest("#providerSettings")) return;
   const providers = data.providers ?? [], choices = providers.flatMap((p) => (p.models ?? []).map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.label ?? p.id} · ${m.id}` })));
@@ -3296,7 +3372,7 @@ function optimistic(verb, args) {
 }
 const sent = new Map(); // "verb:args" -> when it was pressed
 const who = (a) => (PART[a[0]] ?? a[0]).toLowerCase();
-const ACT_TEXT = { "start-part": (a) => `Starting ${a[0] === "sync" ? "the issue sync" : a[0]}…`, mode: (a) => `Switching ${PART[a[0]] ?? a[0]} to ${a[1] === "auto" ? "Auto" : "Selective"}…`, pick: (a) => `Picking ${a[1]}…`, unpick: (a) => `Removing ${String(a[1]).split("#").pop()} from your picks…`, "picks-clear": () => "Clearing done picks…", "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
+const ACT_TEXT = { "start-part": (a) => `Starting ${a[0] === "sync" ? "the issue sync" : a[0]}…`, mode: (a) => `Switching ${PART[a[0]] ?? a[0]} to ${a[1] === "auto" ? "Auto" : "Only my picks"}…`, pick: (a) => `Picking ${a[1]}…`, unpick: (a) => `Removing ${String(a[1]).split("#").pop()} from your picks…`, "picks-clear": () => "Clearing done picks…", "seat-credits": () => "Saving the console number…", "seat-price": () => "Saving the seat price…", "run-anyway": (a) => `Setting Run anyway for ${String(a[1]).split("@")[0]}…`, "run-anyway-cancel": (a) => `Cancelling Run anyway for ${String(a[1]).split("@")[0]}…`, handoff: (a) => a[0] === "copy" ? "Building the context pack…" : "Sending this card with its logs, code and settings…", defaults: () => "Putting every setting back to its default…", build: (a) => `Asking the builder to build issue ${a[0]}…`, review: (a) => `Putting ${targetText(/#/.test(a[0]) ? a[0] : "#" + a[0])} first for review…`, focus: (a) => a[0] === "none" ? "Ending the focus…" : `Focusing reviews on ${namesOf(String(a[0]).split(","))}…`, "review-stop": (a) => `Sending the stop or skip for ${targetText(a[0])}…`, "review-unskip": (a) => `Undoing the skip of ${targetText(a[0])}…`, fix: (a) => `Starting the ${a[0]} repair…`, note: () => "Sending your note to the running job…", meter: () => "Reading the limits (1 to 3 minutes; the page keeps updating)…", pause: (a) => `Pausing ${who(a)}…`, resume: (a) => `Turning ${who(a)} on…`, stop: (a) => `Stopping ${who(a)}…` };
 const UNDO = { pause: "resume", resume: "pause" };
 // A skipped review (not a stopped one: its work is gone) can be taken back from the toast with review-unskip.
 const skipping = new Set();
@@ -3366,7 +3442,7 @@ async function setModeClick(part, mode) {
     const list = unList(part === "builder" ? "build" : "review");
     if (list.length) {
       let empty = false;
-      const answer = ask({ title: `Run ${PART[part] ?? part} Selective?`, body: `${plural(list.length, part === "builder" ? "issue" : "PR")} already ${list.length === 1 ? "waits" : "wait"} in Up next. Keep ${list.length === 1 ? "it" : "them"} as your picks, or start with nothing picked? Running work finishes either way.`, yes: "Keep as picks", no: "Start empty" });
+      const answer = ask({ title: `${PART[part] ?? part}: start only your picks?`, body: `${plural(list.length, part === "builder" ? "issue" : "PR")} already ${list.length === 1 ? "waits" : "wait"} in Up next. Keep ${list.length === 1 ? "it" : "them"} as your picks, or start with nothing picked? Running work finishes either way.`, yes: "Keep as picks", no: "Start empty" });
       const no = $("cfmNo"), close = no.onclick;
       no.onclick = () => { empty = true; close(); };
       const keep = await answer;
@@ -3375,7 +3451,7 @@ async function setModeClick(part, mode) {
     }
   }
   m.mode = mode;
-  m.line = mode === "auto" ? "Auto: starts work on its own whenever there is room." : "Selective: only your picks start. Saving…";
+  m.line = mode === "auto" ? "Auto: starts work on its own whenever there is room." : "Only what you pick starts. Saving…";
   render();
   if (await act("mode", [part, mode, seed])) poll();
 }
@@ -3408,7 +3484,7 @@ function act(verb, args) {
         S = next; lastOk = Date.now(); offline = false;
         const missed = parts.filter(p => next.control[p].state !== (verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused"));
         if (missed.length) toast("Still waiting: " + missed.map(p => PART[p] + (metered(next.control[p]) ? " (waiting for room on an account)" : " (" + next.control[p].state + ")")).join(", "), "bad");
-        else if (verb === "resume") toast((args[0] === "all" ? "Manual switches" : PART[args[0]]) + " on. Account limits still apply.", "ok");
+        else if (verb === "resume") toast(args[0] === "all" ? "Everything is on. Account limits still apply." : `${PART[args[0]]} on: ${PRESS_ON[args[0]]}`, "ok");
         else toast(doneText(verb, j.output), "ok", UNDO[verb] ? () => act(UNDO[verb], args) : null);
       }
       else if (verb === "handoff" && args[0] === "copy") { sent.delete(key); await copyText(String(j.output ?? ""), "Context pack"); }
@@ -3464,7 +3540,7 @@ function bqActions({ kind, n, i, last, sel = false, auto = true }) {
 const BQ_GROUP = {
   yours: ["Your order", "Drag a row, use the arrows or type its number. The builder takes these before its own order."],
   auto: ["The builder's order", "Worked out from priority and deadline at each check, so these rows don't move. Do next puts one into your order."],
-  sel: ["In line", "Selective: only the issues you pick start. Pick adds one, Remove takes it off."],
+  sel: ["In line", "Only the issues you pick start. Pick adds one, Remove takes it off."],
   stuck: ["Won't start yet", "Each row says why."],
 };
 const bqGroupHead = (g, sel) => { const [h, s] = BQ_GROUP[g === "auto" && sel ? "sel" : g]; return `<div class="skwho bqgrp">${h}<span class="dim"> · ${s}</span></div>`; };
