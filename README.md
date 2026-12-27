@@ -68,6 +68,7 @@ The ten that matter most:
 | Build labelled issues assigned to you into PRs, with its own review before pushing | Off until Enable |
 | Fix its PRs after review comments and failing checks, using text only from you and `trustedAuthors` | With the builder |
 | Order by GitHub Priority and target date fields | On (`priority.source` is `auto`) |
+| Start new builds only for your Notion requests, the coming release first | Off (`workFrom`, a choice in Settings), *main* |
 | Merge its own approved, green PRs; hold a merge and ask when unsure | Off (`merge.enabled`, a switch in Settings) |
 | Run more than one job at once | Off (`parallel`), *main* |
 | Ask you a decision as a brief with options and a suggested pick | Off (`decisions.on`), *main* |

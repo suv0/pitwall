@@ -209,6 +209,8 @@ A search box finds any setting by its words. You changed lists every setting tha
 
 **Switches that live in config files.** The panel server's own switches are ordinary rows in PC and upkeep and in Notion, after the brain's rows of that group. Numbers and follow-up choices sit indented under their switch and show only while it is on. A switch that needs a value from a local file is disabled, with one amber line under its sentence: "Needs a command (dockerEngine.doctor.command) in config.json first." The line names the exact key; the page never offers a box for it. Such a row is never under You changed while it is off. Turning on anything that stops programs, restarts Docker, merges or writes in your name asks first, in plain words about what will happen.
 
+**Where new builds come from** (28 Dec 2026) is one choice beside the priority settings, not a new page: it changes which issues may start, as the priorities do. An issue that it holds back shows its reason on its own row in the Build queue.
+
 ## No sideways scrolling
 
 No page may be wider than the screen at 390, even with every fold open and long links and paths in the data. `scripts/dashboard-actions.cjs` checks it on every page. The page lets long words break anywhere, buttons wrap, dropdowns shrink to their row; column headings, times and pills stay whole.

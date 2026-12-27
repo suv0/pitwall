@@ -54,6 +54,8 @@ jobs:
         run: node --test core/notion-sync.selftest.mjs
       - name: Notion merge updates only (ties by links, status rule, start time, read back, panel refusals; fakes only)
         run: node --test core/notion-merge.selftest.mjs
+      - name: Where new builds come from (any issue or your Notion requests; a fake Notion and GitHub only)
+        run: node core/work-source.selftest.mjs
       - name: Page wording and time rules
         run: node server/page.selftest.mjs
       - name: Panel stays live on a busy PC (calm note, stale after minutes, heavy jobs at idle)

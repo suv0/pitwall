@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Choose where new builds come from.** Settings, Priorities and deadlines, has "Where new builds come from". "Any issue assigned to me" stays the default. With "My Notion requests", a new build starts only for an issue of your Notion requests, the coming release first, or one you put first with Do next. Fixes and merges of open PRs always go on.
 - **Fixed: unfinished work was lost in large repositories.** When a job stopped early, saving its work made git read every file again, ran out of time and kept nothing. The save now starts from what git already knows, so the next try can continue.
 - **Notion: one pull request for several requests.** When every request links the pull request, or the request line of its issue names them all, each of them gets its links and status. Before, all of them were only listed. When a link and a request line disagree, nothing is written, as before.
 - **Notion while the work goes on (optional, off by default).** With `notion.sync.mergeUpdates.starts` on (Settings, Notion), a request no longer waits for the merge: it gets its issue link once an issue of yours has a line "Notion request: REQ-12", its PR link once the pull request is open, and In progress when a build is running or that pull request is open. The same limits hold: one request only, never back, never page text, and a card for each write unless `unattended` is on.

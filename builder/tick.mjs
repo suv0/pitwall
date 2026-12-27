@@ -13,6 +13,8 @@
 import { plainRule } from "../core/plain.mjs";
 import { takeLock, releaseLock } from "../core/tick-lock.mjs";
 import { notionFor } from "../server/notion.mjs";
+import { groupsOf, heldBySource } from "../core/work-source.mjs";
+import { workNow } from "./work-source.mjs";
 import { hint } from "../core/efficiency.mjs";
 import { desktopToolPrompt } from "../core/desktop-tools.mjs";
 import { observeClaude, providerReset } from '../core/auto.mjs';
@@ -748,7 +750,7 @@ function assignedIssues() {
       if (cursor) args.push("-f", `c=${cursor}`);
       return ghJson(args).data.repository.issues;
     });
-    for (const i of conn.nodes) out.push({ number: i.number, title: i.title, updatedAt: i.updatedAt, author: i.author, labels: i.labels.nodes, said: { ...shape(i, cfg.priority), repo: cfg.repo } });
+    for (const i of conn.nodes) out.push({ number: i.number, title: i.title, body: i.body, updatedAt: i.updatedAt, author: i.author, labels: i.labels.nodes, said: { ...shape(i, cfg.priority), repo: cfg.repo } });
     if (!conn.pageInfo.hasNextPage) break;
     cursor = conn.pageInfo.endCursor;
   }
@@ -816,6 +818,16 @@ function nextIssue(report) {
     report.push({ issue: n, title: i.title, pick: !reason, reason: reason ?? "eligible", ...(heldBy ? { held: true, updatedAt: heldBy } : {}), ...(prioOn ? { priority: said.priority, due: said.due, whyNext: whyNext(said, prioCtx) } : {}) });
     if (reason) Object.assign(state.issuePriority.items.find((x) => x.n === n), { held: reason, ...(mention ? { pr: mention.number } : rec.pr && builtPr && !builtPr.closedAt && !builtPr.mergedAt ? { pr: rec.pr } : {}) });
     if (!reason) picks.push({ kind: "build", target: String(n), tier, title: i.title, size: sizeFromLabels(i.labels, cfg.sizeLabels) ?? (cfg.inferBuildLane === true ? buildLane(i) ?? undefined : undefined), issueUpdatedAt: i.updatedAt, why: `assigned to ${cfg.assignee}${cfg.label ? ` with the label "${cfg.label}"` : ""}, no open PR` });
+  }
+  // Where new builds come from ("notion"): only issues of the owner's requests, the coming release first, and Do next. PR work never comes through here.
+  if (cfg.workFrom === "notion") {
+    const work = workNow(cfg), groups = groupsOf(work.rows, issues.map((i) => ({ n: i.number, body: i.body })), { repo: cfg.repo, today: prioCtx.today, words: work.words });
+    const waits = heldBySource(picks.map((p) => ({ n: p.target, first: first.includes(Number(p.target)) })), { source: cfg.workFrom, groups, read: work.read });
+    for (const [n, w] of waits) {
+      Object.assign(report.find((r) => r.issue === n), { pick: false, reason: w.why, whyNext: w.why });
+      Object.assign(state.issuePriority.items.find((x) => x.n === n), { held: w.why });
+      picks.splice(picks.findIndex((p) => Number(p.target) === n), 1);
+    }
   }
   state.liftSeen = liftSeen;
   state.heldRows = report.filter((r) => r.held).map(({ issue, title, reason, held, updatedAt }) => ({ issue, title, reason, held, updatedAt }));
@@ -1012,6 +1024,8 @@ if (!DRY) {
 }
 state.checkedAt = now();
 state.lastReport = report;
+// Your Notion requests, when new builds come from them: read again every 10 minutes, detached.
+if (!DRY && cfg.workFrom === "notion" && workNow(cfg).due) try { spawn(process.execPath, [join(HERE, "work-source.mjs"), "refresh", "--config", cfg.configFile], { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref(); } catch {}
 // Project board (board.on in the config file): a detached pass keeps your rows current (builder/board.mjs).
 if (!DRY && boardDue(cfg, state)) { state.boardAt = now(); try { spawn(process.execPath, [join(HERE, "board.mjs"), "--config", cfg.configFile], { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref(); } catch {} }
 // Decision briefs for held issues (decisions.on): a detached worker writes the missing ones; decided picks are sent.

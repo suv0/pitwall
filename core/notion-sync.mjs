@@ -26,7 +26,8 @@ export const DEFAULTS = {
   // The table's own names. status and assignee must be the properties that can be written.
   // owner: a property that is only read, such as a rollup of the assignee in another table. When it is named, a request is
   // the owner's only when it holds the owner and nobody else; empty or unreadable means nothing is written.
-  fields: { owner: "", status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
+  // release: a property that is only read, the day a request ships (builder/work-source.mjs).
+  fields: { owner: "", release: "", status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
   values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
   requestLine: "Notion request", // an issue belongs to a request when a line in it says "Notion request: <its number or link>"
   // Merge updates only: its own switch. starts: also while the work goes on, before the merge. since: nothing merged before this time is written. unattended: these updates go

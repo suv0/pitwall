@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { pageId, ids } from "./notion.mjs";
 import { keysOf, fieldRefs } from "./notion-sync.mjs";
+import { releaseDay } from "./work-source.mjs";
 
 export const VERSION = "2025-09-03", HOST = "https://api.notion.com/v1/";
 export function readToken(s, env = process.env, read = (f) => readFileSync(f, "utf8")) {
@@ -54,7 +55,7 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
       typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
       status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
       owners: own && ids(own.map((x) => x.id)), ownerNames: [...new Set((own ?? []).map((x) => x.name).filter(Boolean))].join(", "),
-      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
+      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), release: F.release ? releaseDay(v[F.release]) : "", refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
   };
   const block = (b) => {
     const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? []), ...(c.cells ?? []).flat()];
