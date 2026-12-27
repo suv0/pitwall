@@ -43,12 +43,13 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   assert.match(partSay("base", quiet).line, /Reviews are off too/);
   assert.equal(partSay("reviews", quiet).line, "Paused: disk full. Nothing new starts. None is running, 2 wait.");
   quiet.watcher.prs[0].status = "active";
-  assert.match(partSay("reviews", quiet).line, /1 still finishes, 1 waits/); assert.match(partSay("base", quiet).line, /Reviews still run/);
+  assert.match(partSay("reviews", quiet).line, /1 still finishes, 1 waits/); assert.match(partSay("base", quiet).line, /Reviews are off too.*the ones that run now finish with the last copy/);
   // The switch says On while the brain's own setting is off: never On, never idle.
   assert.equal(partSay("builder", st({ builder: { enabled: false } })).word, "Not working");
   assert.equal(partSay("builder", st({ builder: {} })).word, "On", "a brain that does not send enabled is not called broken");
   const limited = st({ builder: { enabled: false } }); limited.control.builder.quotaLimited = true; assert.equal(partSay("builder", limited).word, "On");
   assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /Only what you pick starts: 1 pick open/);
+  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [], also: { line: "Your requests start too." } } } })).line, /0 picks open\. Your requests start too\./);
   const meter = st(); meter.control.builder = { state: "paused", by: "meter" }; assert.equal(partSay("builder", meter).press, ""); assert.match(partSay("builder", meter).line, /no account has room/);
   assert.equal(partSay("docker", st()), null);
   // Disk: nothing without the field; what came back; when new jobs wait.

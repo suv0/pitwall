@@ -1202,12 +1202,12 @@ function partSay(part, s) {
     : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${wait} ${wait === 1 ? "waits" : "wait"}.`);
   if (part === "builder") {
     if (builderDead(s)) return { tone: "bad", word: "Not working", line: "The switch says On, but the builder's own setting is off, so no build or fix starts. Press Paused, then On, to turn it back on.", press: "" };
-    return out(on ? (sel ? `Only what you pick starts: ${plural(open, "pick")} open.` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
+    return out(on ? (sel ? `Only what you pick starts: ${plural(open, "pick")} open.${s.modes.builder.also?.line ? " " + s.modes.builder.also.line : ""}` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
   }
   if (part === "base") {
-    const live = s.control?.reviews?.state === "on" || (s.watcher?.prs ?? []).some((p) => p.status === "active");
+    const revOn = s.control?.reviews?.state === "on", busy = (s.watcher?.prs ?? []).some((p) => p.status === "active");
     return out(on ? `Rebuilt for new code. ${BASE_WORD[s.base?.status] ?? ""}`.trim()
-      : [off, "It is not rebuilt for new code.", !s.control?.reviews ? "" : live ? "Reviews still run, with the last copy." : "Reviews are off too, with their own switch.", s.base?.also].filter(Boolean).join(" "));
+      : [off, "It is not rebuilt for new code.", !s.control?.reviews ? "" : revOn ? "Reviews still run, with the last copy." : busy ? "Reviews are off too, with their own switch; the ones that run now finish with the last copy." : "Reviews are off too, with their own switch.", s.base?.also].filter(Boolean).join(" "));
   }
   return out(on ? "Starts Docker again if it stops." : off + " Docker is left alone.");
 }
@@ -1274,7 +1274,7 @@ function modePills() {
 function ctl(part, stop = true) {
   const st = S?.control?.[part]?.state ?? "?", run = runningNow(part);
   const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${esc(helpFor(part, state))}">${label}</button>`;
-  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : S.control?.[part]?.quotaLimited ? esc(helpFor(part, st) ?? "") : sayHtml(part)}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
+  return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : S.control?.[part]?.quotaLimited ? esc(helpFor(part, st) ?? "") : part === "builder" && st === "on" && isSel(part) && !builderDead(S) ? "Work may start. The next line says which." : sayHtml(part)}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
 const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
