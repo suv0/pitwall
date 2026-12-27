@@ -105,7 +105,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const one = async (r) => {
       const h = match.hits.get(r.id);
       if (r.status.trim().toLowerCase() === done) { work.set(r.id, { issues: [], prs: [] }); return; } // nothing after Done, so its work is not read
-      try { work.set(r.id, await G.work([...r.refs, ...h.issues.map((i) => ({ key: i.key, kind: "issue" })), ...h.prs.map((p) => ({ key: p.key, kind: "pr" }))].filter((x, i, l) => l.findIndex((y) => y.key === x.key) === i))); }
+      try { work.set(r.id, await G.work([...r.refs, ...[...h.issues, ...(h.also ?? [])].map((i) => ({ key: i.key, kind: "issue" })), ...h.prs.map((p) => ({ key: p.key, kind: "pr" }))].filter((x, i, l) => l.findIndex((y) => y.key === x.key) === i))); }
       catch (e) { if (e.later) bad.later++; else { bad.failed++; bad.why = `${r.ref || r.title}: ${e.message}`; } }
     };
     const tied = rows.filter((r) => match.hits.get(r.id)?.merged); for (let k = 0; k < tied.length; k += 4) await Promise.all(tied.slice(k, k + 4).map(one)); // a few at a time
