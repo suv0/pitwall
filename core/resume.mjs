@@ -3,8 +3,8 @@
 // commits) is kept as one commit under refs/pitwall/wip/<kind>-<target> in that checkout, and the next try of the same
 // job is told to continue from it. Nothing is pushed; the retry limit in tick.mjs still ends the job after its tries.
 import {execFileSync} from "node:child_process";
-import {rmSync} from "node:fs";
-import {join} from "node:path";
+import {copyFileSync,rmSync} from "node:fs";
+import {join,resolve} from "node:path";
 
 const OK = new Set(["pr", "fixed", "merged", "answered", "skipped", "nothing to do"]);
 export const isDone = (outcome) => OK.has(String(outcome).toLowerCase().replace(/[-_]+/g, " ").trim());
@@ -13,7 +13,7 @@ export const wipRef = (kind, target) => {
   return `refs/pitwall/wip/${kind}-${target}`;
 };
 
-export function saveWip(ws, kind, target, runDir, { baseRef = "origin/main", startHead = null, git = (args, env) => execFileSync("git", ["-C", ws, ...args], { encoding: "utf8", windowsHide: true, timeout: 60_000, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] }).trim() } = {}) {
+export function saveWip(ws, kind, target, runDir, { baseRef = "origin/main", startHead = null, git = (args, env) => execFileSync("git", ["-C", ws, ...args], { encoding: "utf8", windowsHide: true, timeout: 300_000, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] }).trim() } = {}) {
   const head = git(["rev-parse", "HEAD"]);
   const dirty = git(["status", "--porcelain=v1", "--untracked-files=normal", "--", ".", ":(exclude)infrastructure/secrets"]);
   let unpushed = "";
@@ -22,7 +22,10 @@ export function saveWip(ws, kind, target, runDir, { baseRef = "origin/main", sta
   const index = join(runDir, `wip-index-${process.pid}`);
   const env = { ...process.env, GIT_INDEX_FILE: index, GIT_OPTIONAL_LOCKS: "0" };
   try {
-    git(["read-tree", head], env);
+    // An empty index makes git read every file again, which times out in a large repository. A copy of the slot's
+    // own index keeps what git already knows about each file; --reset puts its entries back to head.
+    try { copyFileSync(resolve(ws, git(["rev-parse", "--git-path", "index"])), index); git(["read-tree", "--reset", head], env); }
+    catch { rmSync(index, { force: true }); git(["read-tree", head], env); }
     git(["add", "-A", "--", ".", ":(exclude)infrastructure/secrets"], env);
     const tree = git(["write-tree"], env);
     // A fix or finish starts from its PR head: only what this try added is kept, not the whole PR again.
