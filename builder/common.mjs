@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ghRead } from "../core/ghcall.mjs";
 import { settingsFrom } from "../core/issue-priority.mjs";
 import { REPO_RE } from "../core/settings-rows.mjs";
+import { sourceOf } from "../core/work-source.mjs";
 
 export const HERE = dirname(fileURLToPath(import.meta.url)); // import.meta.dirname needs Node 20.11, so it is not used
 const argv = process.argv;
@@ -107,6 +108,8 @@ export function loadConfig() {
   // the config file only (2026-12-10, "Run a command").
   const { command: _c, commandTimeoutSec: _t, ...panelTrigger } = saved.ci?.trigger ?? {};
   c.ci.trigger = { ...c.ci.trigger, ...panelTrigger };
+  // Where new builds come from (core/work-source.mjs): "issues" or "notion".
+  c.workFrom = sourceOf(saved.workFrom ?? c.workFrom);
   // The panel may change only these; where priorities are kept stays in the config file.
   for (const k of ["dueSoonDays", "urgentBeforeFixes", "askedFixesFirst"]) if (saved.priority?.[k] !== undefined) c.priority[k] = saved.priority[k];
   c.priority = { ...settingsFrom(c.priority), timeZone: c.priority.timeZone || undefined };

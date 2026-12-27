@@ -230,6 +230,23 @@ Every issue has a priority (Urgent, High, Normal, Low) and can have a deadline. 
 
 **What it never does.** A near deadline moves an issue up the queue, but it never changes its priority, and no job sets Urgent: only you do. An issue on hold stays on hold whatever its priority.
 
+### Where new builds come from
+
+Settings, **Where new builds come from** (`workFrom` in the builder's config file), has two values:
+
+- **Any issue assigned to me** (`issues`, the default): every open issue assigned to you may start, in the order above.
+- **My Notion requests** (`notion`): a new build starts only for an issue that belongs to one of your requests in Notion, or that you put first with **Do next**. The order above still counts inside one release.
+
+It holds new builds only. Review fixes, conflicts and merges of open PRs go on as before.
+
+**Which requests count.** Those that name you (`fields.owner`, or the assignee when it is empty) and have a release day of today or later (`fields.release`). The coming release goes first. A later release starts only when no issue of an earlier one can start. A request without a release day, or without you on it, does not count.
+
+**Which issue belongs to a request.** One that the request links in its **GitHub issues** property, or one with a line of its own such as `Notion request: REQ-12`. A number elsewhere in the text is only a mention.
+
+**The reading.** The builder reads the requests table every 10 minutes with the connection of **Notion in step** (`notion.sync` in the panel's config file), which does not have to be switched on for this. It never writes there. When Notion can't be read for 2 days, or was never read, only **Do next** starts and each waiting issue says so.
+
+**Not here yet:** Pitwall does not check whether your documents already describe a request, and it makes no issue for a request that has none. Make that issue yourself, with the request line in it.
+
 ## Issues the builder holds back
 
 They are on the Builder's **Issues** tab, which counts the ones that need you. A switch on top picks the repository (for example Monorepo, Docs, Infra), each with its count and how many need you, and one line under it sums up the rest, for example "19 need your answer · 68 wait on someone else · 3 are not code work". Each issue says what it is, where it stands and what you can do, with one main button; everything else is under **More** (Open on GitHub, Close issue, Hide from the builder, your own words, priority and date). The groups, in this order:
@@ -308,6 +325,7 @@ A request with several issues is Done only when every one is, and while it names
 - `tokenFile` (or the environment variable named in `tokenEnv`, `PITWALL_NOTION_TOKEN`), `dataSource` (the requests table, `collection://…`), `owner` (default: `notion.owner`), `repos` (your code repositories), `docRepos` (document repositories), `issuesSince` (a day like 2026-12-15).
 - `linkNames`: the word each repository gets in a link, as in "[Repo #12]" and "[Repo PR #20]".
 - `fields` (`status`, `assignee`, `topic`, `ref`, `type`, `issues`, `prs`): your table's names. `status` and `assignee` must be properties that can be written. A formula or rollup cannot: if your table shows a status worked out from another table, name the plain status property here, and know that the shown one does not move.
+- `fields.release` (empty): the property that says when a request ships, only ever read: a date, or a formula or rollup that gives one. Only **Where new builds come from** (Priority and deadlines) uses it.
 - `fields.owner` (empty): the property that says whose request it is, only ever read. It can be a rollup, for example of the assignee in your release plan. With it set, a request is written only when it holds you and nobody else; when it is empty or cannot be read, nothing is written and the request is listed. Without it, `assignee` decides.
 - `values` (`start`, `planned`, `progress`, `review`, `done`, `bugType`, `newType`, `bugLabels`, `featureLabels`), `sources` (the heading), `leaveAlone` (pages never to touch), `holdTitles` (words: an issue with one in its title never gets a new request), `trunk` (the branches that count as merged; default: the default branch).
 - `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over several passes), `lookbackDays` (120), `maxCalls` (300 GitHub requests a pass) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.

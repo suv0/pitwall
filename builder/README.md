@@ -131,6 +131,7 @@ Pause, resume and stop on the panel write `control.json` in the data folder, and
 | `preCheck.enabled`, `prSetup.on`, `prSetup.reviewersOnDrafts` | Nothing |
 | `router` | Nothing. Not offered when Setup manages the providers (`setupRoute`). |
 | `parallel.maxJobs` | `parallel.checkouts`, one clone per extra job; without them one job runs |
+| `workFrom` | For `notion`: the Notion connection in the panel's config file (`notion.sync`: `dataSource`, `owner.notionUser`, `fields.release` and a token) |
 | `parallel.fillSlots`, `parallel.cpuPct`, most `caps`, `priority.dueSoonDays`, `priority.urgentBeforeFixes`, `priority.askedFixesFirst` | Nothing |
 | `parallel.mergeLane` (On or Off) | `parallel.mergeLane.checkout` |
 | `decisions.on` | `decisions.command`, or providers in `core/route.config.json` |

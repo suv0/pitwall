@@ -21,6 +21,7 @@ import { routingState, pacingState, runOutCards } from '../core/route.mjs';
 import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { annotate as selfHealCards, readState as selfHealState, settingsFrom as selfHealSettings } from "../core/self-heal.mjs";
+import { gapOf } from "./work-source.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { checkNeeds, checkValue, publicRow } from "../core/settings-rows.mjs";
@@ -62,6 +63,8 @@ const CATALOG = [
   { key: "builder.selfHeal.on", section: "Self-heal", label: "Pitwall fixes its own problems", help: "A failure in Pitwall's own scripts gets one background fix job with the agent command from the config file, instead of a card for you. The command is set only in the builder's config file (selfHeal.command).", type: "bool", default: false,
     needs: (c) => (c.selfHealConfigured ? null : `an agent command (selfHeal.command) ${FILE}`),
     confirm: { values: [true], title: "Let an agent fix Pitwall itself?", text: "When one of Pitwall's own scripts fails, the agent command from your config file runs on this PC and may change Pitwall's code." } },
+  { key: "builder.workFrom", section: "Priorities and deadlines", label: "Where new builds come from", help: "With My Notion requests, a new build starts only for an issue of your Notion requests, the coming release first, or one you put first with Do next. Fixes and merges of open PRs always go on.", type: "choice", default: "issues",
+    choices: ["issues", "notion"], choiceLabels: { issues: "Any issue assigned to me", notion: "My Notion requests" } },
   { key: "builder.priority.urgentBeforeFixes", section: "Priorities and deadlines", label: "Urgent and Do next builds go before routine PR fixes", help: "Approved merges always go first. Off puts every PR fix before any new build.", type: "bool", default: true },
   { key: "builder.priority.askedFixesFirst", section: "Priorities and deadlines", label: "Fixes a reviewer asked for go before new builds", help: "A fix for a person's new review or change request goes before Do next and urgent builds. Merges and the PRs of Do next issues still go first.", type: "bool", default: true },
   { key: "builder.priority.dueSoonDays", section: "Priorities and deadlines", label: "Days before a deadline to warn and move it up", help: "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", type: "num", default: 3, min: 1, max: 30, unit: "days" },
@@ -139,6 +142,7 @@ function setRule(key, raw) {
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
   let v;
   try { v = checkValue(r, text); checkNeeds(r, v, cfg); } catch (e) { say(false, e.message); }
+  if (k === "builder.workFrom" && v === "notion") { const gap = gapOf(); if (gap) say(false, `${r.label} needs ${gap}`); }
   if (k === "builder.docsFirst.repo" && v && v.toLowerCase() === String(cfg.repo).toLowerCase()) say(false, "That is the repository the builder works in. Name the docs repository.");
   const saved = readJson(P.settings, {});
   clearRisky(saved, cfg.repo);
