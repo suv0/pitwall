@@ -18,10 +18,16 @@ const refOf = (repo, n, home) => `${repo === home ? "" : /docs$/i.test(repo) ? "
 const names = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] ?? "a reviewer");
 
 // ctx: { on, home, docsRepo, prs: Map "owner/repo#n" -> pr, closed: Set of keys known merged or closed }
-// pr: { repo, n, draft, decision, mergeable, merge, labels, body, changesBy, askedAgain, checks, job, questions, handsOff, claimedBy, stop, other, note }
+// pr: { repo, n, draft, decision, mergeable, merge, labels, body, changesBy, askedAgain, checks, job, questions, handsOff, claimedBy, stop, other, paused, note }
+// paused: the owner put this PR's work off for now; the words say what goes first. An approved PR that is ready still merges.
 // stop: the brain's own reason why it will not go on without the owner. other: a teammate's PR assigned to the owner.
-// by: whose move it is: "pitwall", "you", "person" or "github". target: the PR that move is on (the last one in a chain).
+// by: whose move it is: "pitwall", "you", "person", "github", or "later" (paused). target: the PR that move is on (the last one in a chain).
 export function lineOf(pr, ctx, depth = 0, path = new Set()) {
+  const l = plainLine(pr, ctx, depth, path);
+  if (!pr.paused || pr.job || pr.claimedBy || pr.handsOff || pr.other || ctx.on === false || l.status === "Ready to merge") return l;
+  return { ...l, status: pr.draft ? "Draft, paused" : pr.decision === "APPROVED" ? "Approved, paused" : "Paused for now", waitsFor: pr.paused, by: "later", tone: "mute", target: `${pr.repo}#${pr.n}` };
+}
+function plainLine(pr, ctx, depth, path) {
   const key = `${pr.repo}#${pr.n}`, s = (status, waitsFor, by, tone = "mute", target = key) => ({ status, waitsFor, by, tone, target });
   const approved = pr.decision === "APPROVED";
   if (pr.job) return s(pr.job === "merge" ? "Merging now" : "Being fixed now", "The job on it to finish.", "pitwall", "info");
