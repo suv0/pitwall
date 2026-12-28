@@ -37,6 +37,11 @@ for (const o of [{}, { draft: true }, { checks: "red" }, { checks: "running" }, 
   const x = lineOf(pr(4, o), ctx()); assert.ok(x.status && x.waitsFor && x.by, JSON.stringify(o));
 }
 
+// Paused for now: said on the row, no alarm, and a PR that is ready still merges.
+l = lineOf(pr(6, { paused: "The release to be done first.", mergeable: "CONFLICTING" }), ctx()); assert.equal(l.status, "Paused for now"); assert.equal(l.by, "later"); assert.equal(l.waitsFor, "The release to be done first.");
+assert.equal(lineOf(pr(6, { paused: "x", decision: "APPROVED", merge: "CLEAN" }), ctx()).status, "Ready to merge");
+assert.equal(lineOf(pr(6, { paused: "x", job: "fix" }), ctx()).status, "Being fixed now", "running work finishes");
+assert.equal(lineOf(pr(6, { paused: "x", decision: "APPROVED", mergeable: "CONFLICTING" }), ctx()).status, "Approved, paused");
 // The watch: nothing for a PR that waits on a person, a push after 30 minutes, a card after 2 hours, a fresh start on a change.
 const T = 1_800_000_000_000, m = 60_000, line = { repo: APP, n: 9, head: "a", decision: "APPROVED", status: "Approved, has a conflict", waitsFor: "x", by: "pitwall" };
 let w = watchApproved([line], {}, { now: T }); assert.equal(w[`${APP}#9`].act, null);
@@ -45,6 +50,7 @@ assert.equal(watchApproved([line], w, { now: T + 31 * m })[`${APP}#9`].act, "pus
 assert.equal(watchApproved([line], w, { now: T + 121 * m })[`${APP}#9`].act, "card");
 assert.equal(watchApproved([{ ...line, head: "b" }], w, { now: T + 121 * m })[`${APP}#9`].min, 0);
 assert.equal(watchApproved([{ ...line, by: "person" }], {}, { now: T })[`${APP}#9`].act, null);
+assert.equal(watchApproved([{ ...line, by: "later" }], w, { now: T + 999 * m })[`${APP}#9`].act, null, "a paused PR raises no alarm");
 assert.deepEqual(watchApproved([{ ...line, decision: "REVIEW_REQUIRED" }, { ...line, draft: true }], {}, { now: T }), {});
 const busy = new Set([DOCS]), far = { ...line, target: `${DOCS}#12` };
 w = watchApproved([far], {}, { now: T });

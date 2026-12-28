@@ -827,7 +827,7 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-prs">
-      <div class="card part"><div class="ph"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></div><div id="prsCtl"></div></div>
+      <div class="card part"><div class="ph"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></div><div id="prsCtl"></div><div id="prsFocus" style="margin-top:10px"></div></div>
       <details class="card fold" id="pickArea" hidden><summary class="sh"><h2>Your answers</h2><span class="note" id="pickNote"></span></summary><div id="pickRows"></div></details>
       <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your open PRs</h2><span class="note" id="followSummary"></span></div>
         <div class="list" id="followRows"></div></div>
@@ -1326,7 +1326,7 @@ function threeSay(part) {
 }
 function three() {
   $("threeCard").hidden = !threeOn(); if (!threeOn()) return;
-  V("three").html = THREE.filter((p) => S.control[p]).map((p) => { const v = partSay(p, S), t = threeSay(p), stuck = p === "prs" ? (S.myPrs?.rows ?? []).filter((r) => r.decision === "APPROVED" && !r.draft).length : 0;
+  V("three").html = THREE.filter((p) => S.control[p]).map((p) => { const v = partSay(p, S), t = threeSay(p), stuck = p === "prs" ? (S.myPrs?.rows ?? []).filter((r) => r.decision === "APPROVED" && !r.draft && r.by !== "later").length : 0;
     return `<div class="threeb"><div class="threeh"><a href="#${p}">${esc(PART[p])}</a><span class="pill ${v.tone}">${esc(v.word)}</span></div><dl><dt>Now</dt><dd>${t.now}</dd><dt>Next</dt><dd>${t.next}</dd></dl>${stuck ? `<div class="sub"><a href="#prs">${plural(stuck, "approved PR")} not merged yet</a></div>` : ""}</div>`; }).join("");
 }
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
@@ -2119,13 +2119,16 @@ function progressNote(p, compact = false) {
 // One status and the one thing it waits for, as the brain worked it out (S.myPrs.rows). An older brain sends none: then the rows below.
 function myPrRows() {
   const rows = S.myPrs.rows, key = (r) => `${r.repo}#${r.n}`, still = (r) => r.stillMin >= 60 ? ` (for ${r.stillMin >= 2880 ? plural(Math.floor(r.stillMin / 1440), "day") : plural(Math.floor(r.stillMin / 60), "hour")})` : "";
-  const appr = rows.filter((r) => r.decision === "APPROVED" && !r.draft), rest = rows.filter((r) => !appr.includes(r) && !r.draft), drafts = rows.filter((r) => r.draft);
+  const later = rows.filter((r) => r.by === "later" && !r.draft), appr = rows.filter((r) => r.decision === "APPROVED" && !r.draft && !later.includes(r)), rest = rows.filter((r) => !appr.includes(r) && !later.includes(r) && !r.draft), drafts = rows.filter((r) => r.draft);
   const TONES = ["ok", "warn", "bad", "info"], row = (r) => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(r.status)}</span><div><div class="title2 one">${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(r.title ?? "")}${nChip(nPrItem(r.repo, r.n))}</div><div class="prnext"><span class="sub"><b>Waits for</b> ${esc(r.waitsFor)}${esc(still(r))}</span>${r.note && r.note !== r.waitsFor ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
   const group = (t, l) => l.length ? `<div class="skwho">${t}<span class="dim"> · ${l.length}</span></div>${l.map(row).join("")}` : "", by = (...w) => rest.filter((r) => w.includes(r.by));
   const you = rows.filter((r) => r.by === "you" && !r.draft).length, age = Math.max(0, Math.round((Date.now() - Date.parse(S.myPrs.at)) / 60000)), off = S.myPrs.off ?? [];
   $("prsCard").hidden = false;
-  $("followSummary").textContent = `${plural(rows.length, "open PR")}: ${appr.length} approved, ${you} ${you === 1 ? "waits" : "wait"} for you${drafts.length ? `, ${plural(drafts.length, "draft")}` : ""} · checked ${ago(age)}${(S.myPrs.failed ?? []).length ? " · GitHub did not answer for every repository" : ""}`;
+  $("followSummary").textContent = `${plural(rows.length, "open PR")}: ${appr.length} approved, ${you} ${you === 1 ? "waits" : "wait"} for you${later.length ? `, ${later.length} paused` : ""}${drafts.length ? `, ${plural(drafts.length, "draft")}` : ""} · checked ${ago(age)}${(S.myPrs.failed ?? []).length ? " · GitHub did not answer for every repository" : ""}`;
+  const fo = S.myPrs.focus;
+  V("prsFocus").html = !fo ? "" : fo.on ? `<div class="row"><span><b>Only some PRs are worked on for now.</b> ${esc(fo.line ?? "")} ${plural(later.length + drafts.filter((r) => r.by === "later").length, "other PR")} ${later.length === 1 ? "is" : "are"} paused: nothing is lost, and a finished one still merges.</span>${S.monitoring ? "" : '<button class="small" data-do="prs-focus:off">Work on all PRs again</button>'}</div>` : S.monitoring ? "" : `<div class="row"><button class="small ghost" data-do="prs-focus:on">${esc(fo.offer ?? "Pause the other PRs")}</button></div>`;
   V("followRows").html = (off.length ? `<div class="sub">Off in Settings: ${esc(off.join(", "))}.</div>` : "") + (group("Approved, not merged yet", appr) + group("Needs you", by("you")) + group("Pitwall's move", by("pitwall")) + group("Waits for someone else", by("person", "github"))
+    + (later.length ? `<details class="more" data-review-key="prs:later" open><summary>${later.length} paused for now</summary>${later.map(row).join("")}</details>` : "")
     + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary>${drafts.map(row).join("")}</details>` : "") || '<div class="empty">No open PRs at the last check.</div>');
 }
 function followUp() {

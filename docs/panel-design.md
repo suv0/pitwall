@@ -74,6 +74,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | A running review | Reviews, Running now | Overview, Running now (with Stop and Log, because it is question 2) |
 | The running build or fix | Builder, under its switch | Overview, Running now |
 | Each open PR: its one status and the one thing it waits for | My PRs | Overview, My PRs block: what it does now and what is next |
+| PRs paused for now, and why | My PRs, one line under the switch with its button, and a group of their own | none: a choice is not news |
 | An approved PR that sits still | My PRs, its row (how long) | Needs you, only when Pitwall's own tries changed nothing for 2 hours |
 | An approved, green PR the builder still checks review feedback on | My PRs: "Waiting for review checks" on its row, from the builder's `reviewWait`, only while the last check is fresh (an old check reads "Approved and green") | none |
 | Jobs queued on PRs | Builder, Build queue | The PR row says "Fix queued, number 3 in line" |
