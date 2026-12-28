@@ -249,7 +249,7 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   const pk = page.slice(page.indexOf("// Docs PR decision cards"), page.indexOf("// Your open PRs in an added repository"));
   assert.ok(!page.includes("(my pick)") && !page.includes("Options read from the job"), "the bot's pick is Suggested, never 'my pick'");
   assert.ok(pk.includes("Suggested") && pk.includes("Step 1 of 2") && pk.includes("Step 2 of 2") && pk.includes("Review reply →") && pk.includes(">Post reply<") && pk.includes("Write my own answer"), "the two steps");
-  assert.ok(/id="pickArea"[^]*?<div class="tabs" role="tablist" aria-label="Builder sections"/.test(page), "the cards sit above the Builder tabs");
+  assert.ok(/id="p-prs"[^]*?id="pickArea"[^]*?id="prsCard"/.test(page), "the questions sit on My PRs, above the list");
   assert.ok(!/pickCards\(/.test(page), "no decision card inside Upkeep");
   assert.ok(/textarea,input:not\(\[type=radio\]\)"\) && a\.closest\("#pickRows"\)\) return/.test(pk), "no redraw under a typing cursor");
   assert.ok(/PKD\.set\(slot, \{ pick: j\.pick/.test(pk), "the drafted words show from the draft answer, before the next refresh");

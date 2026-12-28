@@ -618,12 +618,12 @@ details.hsec[open]{padding-bottom:12px}
 @media (max-width:820px){
   body{overflow:auto}.app{display:block;height:auto}
   nav{position:fixed;left:0;right:0;bottom:0;flex-direction:row;gap:0;padding:6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));border-right:0;border-top:1px solid var(--line);z-index:6;overflow:visible}
-  nav a{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;min-height:52px;font-size:11px;position:relative;border-radius:10px;min-width:0}
+  nav a{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:6px 1px;min-height:52px;font-size:11px;position:relative;border-radius:10px;min-width:0}
   nav a .full{display:none}nav a .short{display:block;text-align:center;line-height:1.15;font-size:10px;overflow-wrap:normal}
   nav a.cur{background:transparent;color:var(--accent);box-shadow:inset 0 3px 0 var(--accent);font-weight:700}
   nav a.cur::after{content:"";position:absolute;bottom:3px;left:30%;right:30%;height:2px;border-radius:1px;background:var(--accent)}
   nav a svg{width:20px;height:20px}
-  nav .cnt{position:absolute;top:3px;left:calc(50% + 5px);margin:0;padding:0 5px;font-size:10px;min-width:16px}
+  nav .cnt{position:absolute;top:3px;left:calc(50% + 4px);margin:0;padding:0 4px;font-size:10px;min-width:16px;white-space:nowrap}
   nav .sep,nav .foot,.brand{display:none}
   main{height:auto;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .scroll{overflow:visible}
@@ -787,7 +787,6 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-builder">
       <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
-      <details class="card fold" id="pickArea" hidden><summary class="sh"><h2>Needs you</h2><span class="note" id="pickNote"></span></summary><div id="pickRows"></div></details>
       <div class="tabs" role="tablist" aria-label="Builder sections" hidden></div>
       <div class="tabp" data-tab="now" data-label="Now">
       <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><div class="list" id="bldJob"></div>
@@ -829,6 +828,7 @@ a.qh{width:24px;height:24px}
 
     <section class="page" id="p-prs">
       <div class="card part"><div class="ph"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></div><div id="prsCtl"></div></div>
+      <details class="card fold" id="pickArea" hidden><summary class="sh"><h2>Your answers</h2><span class="note" id="pickNote"></span></summary><div id="pickRows"></div></details>
       <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your open PRs</h2><span class="note" id="followSummary"></span></div>
         <div class="list" id="followRows"></div></div>
     </section>
@@ -2164,7 +2164,7 @@ function followUp() {
     || (f.available ? '<div class="empty">No open PRs at the last check.</div>' : "");
 }
 // Docs PR decision cards (2026-12-21, redrawn the same day for one clear next action; docs/panel-design.md "A decision
-// on your PR in another repository"). Builder > Needs you, above the tabs: one header per PR, then each decision in two
+// on your PR in another repository"). My PRs > Your answers, above the list: one header per PR, then each decision in two
 // steps: the question with its options, then the reply's exact words with Post reply. Done ones shrink to one line.
 // The rules underneath stay in server/docs-picks.mjs and builder/repo-prs.mjs: nothing posts before the okay, and once.
 const PK = new Map(); // typed text, the selected option, an open answer box, edit mode: survive the 5-second redraw
@@ -3196,7 +3196,7 @@ function render() {
   setTitle();
   $("foot").innerHTML = `Phone: ${esc(S.phone?.url ?? "off")}<br>PC: 127.0.0.1:${esc(x.port ?? 47800)}`;
   const views = {
-    overview: [overview, providerRoutingView], reviews: [reviews, teamView], builder: [builder], prs: [followUp],
+    overview: [overview, providerRoutingView], reviews: [reviews, teamView], builder: [builder], prs: [followUp, () => picksView()],
     accounts: [accounts, providerRoutingView], activity: [activity],
     settings: [providerRoutingView, settings, rulesPage, lookCard],
   };

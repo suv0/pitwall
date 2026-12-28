@@ -18,19 +18,21 @@ const refOf = (repo, n, home) => `${repo === home ? "" : /docs$/i.test(repo) ? "
 const names = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] ?? "a reviewer");
 
 // ctx: { on, home, docsRepo, prs: Map "owner/repo#n" -> pr, closed: Set of keys known merged or closed }
-// pr: { repo, n, draft, decision, mergeable, merge, labels, body, changesBy, askedAgain, checks, job, questions, handsOff, claimedBy, note }
+// pr: { repo, n, draft, decision, mergeable, merge, labels, body, changesBy, askedAgain, checks, job, questions, handsOff, claimedBy, stop, other, note }
+// stop: the brain's own reason why it will not go on without the owner. other: a teammate's PR assigned to the owner.
 // by: whose move it is: "pitwall", "you", "person" or "github". target: the PR that move is on (the last one in a chain).
 export function lineOf(pr, ctx, depth = 0, path = new Set()) {
   const key = `${pr.repo}#${pr.n}`, s = (status, waitsFor, by, tone = "mute", target = key) => ({ status, waitsFor, by, tone, target });
   const approved = pr.decision === "APPROVED";
   if (pr.job) return s(pr.job === "merge" ? "Merging now" : "Being fixed now", "The job on it to finish.", "pitwall", "info");
-  if (pr.handsOff) return s("Left alone", "You put it on the hands-off list.", "you");
-  if (ctx.on === false) return s("Paused", "My PRs is switched off.", "you", "warn");
-  if (pr.claimedBy) return s("Being fixed now", `Another session works on it (${pr.claimedBy}).`, "pitwall", "info");
+  if (pr.other) return s("Assigned to you", "You to say that Pitwall may take it over. It never changes or merges a teammate's PR by itself.", "you");
+  if (pr.handsOff) return s("Left alone", "You to take it off the hands-off list.", "you");
+  if (ctx.on === false) return s("Paused", "You to switch My PRs on.", "you", "warn");
+  if (pr.claimedBy) return s("Being fixed now", `The other session that works on it (${pr.claimedBy}).`, "pitwall", "info");
   const label = (pr.labels ?? []).find((l) => HOLD.test(l));
   if (label) {
     const open = blockersIn(pr.body, pr.repo, ctx.docsRepo).filter((b) => !ctx.closed?.has(`${b.repo}#${b.n}`));
-    if (!open.length) return s("Blocked", `The ${label} label. Its text names nothing that is still open.`, "you", "warn");
+    if (!open.length) return s("Blocked", `You to check the ${label} label. The PR's text names nothing that is still open.`, "you", "warn");
     path = new Set([...path, key]);
     const lines = open.map((b) => {
       const name = b.kind === "issue" ? `issue ${b.n}` : refOf(b.repo, b.n, ctx.home), next = b.kind === "pr" ? ctx.prs?.get(`${b.repo}#${b.n}`) : null;
@@ -42,9 +44,11 @@ export function lineOf(pr, ctx, depth = 0, path = new Set()) {
     const first = lines.find((l) => l.by === "you") ?? lines.find((l) => l.by === "person") ?? lines[0];
     return s(approved ? "Approved, blocked" : "Blocked", first.text + (lines.length > 1 ? ` Also ${names(lines.filter((l) => l !== first).map((l) => l.name))}.` : ""), first.by, first.by === "you" ? "warn" : "mute", first.target);
   }
-  if (pr.draft) return s("Draft", "Nobody reviews or merges a draft.", "you");
-  if (pr.questions > 0) return s("Needs you", `Your answer to ${pr.questions === 1 ? "1 question" : `${pr.questions} questions`}.`, "you", "warn");
-  if (pr.mergeable === "CONFLICTING") return s(approved ? "Approved, has a conflict" : "Has a conflict", "Pitwall to take the newest version in.", "pitwall", "info");
+  if (pr.draft) return s("Draft", "You to mark it ready for review.", "you");
+  const ask = pr.questions > 0 ? `your answer to ${pr.questions === 1 ? "1 question" : `${pr.questions} questions`}` : "";
+  if (pr.stop) return s("Needs you", `${pr.stop}${ask ? ` Also ${ask}.` : ""}`, "you", "warn");
+  if (pr.mergeable === "CONFLICTING") return s(approved ? "Approved, has a conflict" : "Has a conflict", `Pitwall to take the newest version in${ask ? `, and ${ask}` : ""}.`, ask ? "you" : "pitwall", ask ? "warn" : "info");
+  if (ask) return s("Needs you", `Your${ask.slice(4)}.`, "you", "warn");
   if (pr.decision === "CHANGES_REQUESTED") {
     const by = pr.changesBy ?? [], again = by.length > 0 && by.every((x) => (pr.askedAgain ?? []).includes(x));
     return again ? s("Asked again", `${names(by)} to look again.`, "person") : s("Changes asked", `Pitwall to handle the points of ${names(by)}.`, "pitwall", "info");

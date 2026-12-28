@@ -12,8 +12,8 @@ The owner opens the panel with these questions. The order is the order of the Ov
 
 | # | Question | Answered on Overview by | The full answer lives on |
 |---|----------|-------------------------|--------------------------|
-| 1 | Is anything waiting for me? | Needs you | Needs you itself (each card has its button) |
-| 2 | What is on, what does it do now, what is next? | The three parts at the top: Reviews, Builder, My PRs | Each part's own page (its switch and its list) |
+| 1 | What is on, what does it do now, what is next? | The three parts at the top: Reviews, Builder, My PRs, a few lines each | Each part's own page (its switch and its list) |
+| 2 | Is anything waiting for me? | Needs you, right below; the menu count shows it from any page | Needs you itself (each card has its button) |
 | 3 | Is work flowing, and if not, why? | The band under the header (only what stops work unexpectedly), the switch pills, Health | Reviews and Builder (switch, "why it waits" on each row) |
 | 4 | Will my accounts last, and will anything expire unused? | This week: one sentence, then one row per account | Accounts |
 | 5 | What got done? | Done in 7 days (one line, charts folded) | Activity, Review history, Recent jobs |
@@ -77,7 +77,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | An approved PR that sits still | My PRs, its row (how long) | Needs you, only when Pitwall's own tries changed nothing for 2 hours |
 | An approved, green PR the builder still checks review feedback on | My PRs: "Waiting for review checks" on its row, from the builder's `reviewWait`, only while the last check is fresh (an old check reads "Approved and green") | none |
 | Jobs queued on PRs | Builder, Build queue | The PR row says "Fix queued, number 3 in line" |
-| A decision on your PR in another repository | Builder, Needs you (above the tabs) | Upkeep, Additional repositories: one line on the PR's row that points there |
+| A decision on your PR in another repository | My PRs, Your answers (above the list) | Upkeep, Additional repositories: one line on the PR's row that points there |
 | Account use, reset, landing at reset | Accounts, This week | Overview, This week (the same rows, compact) |
 | Account steering, caps and sign-in | Accounts, that account's row (opened) | none |
 | A choice the owner made (an account off, a part paused) | That account's row or that part's switch | none: a choice is not news, so it never shows in the band or Needs you |
@@ -178,7 +178,7 @@ The owner has not read the issue. So the row asks one question in everyday words
 
 ## A decision on your PR in another repository
 
-When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), it shows in **Needs you** at the top of the Builder page, above the tabs, so it is seen on every tab. The PR's row in Upkeep, Additional repositories keeps one line that points there. The card is built for one clear next action and few controls.
+When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), it shows in **Your answers** on the My PRs page, between the switch and the list. The PR's row in Upkeep, Additional repositories keeps one line that points there. The card is built for one clear next action and few controls.
 
 - **The jobs come first (22 Dec 2026).** Needs you never pushes the running jobs off the first screen. Twenty open cards once filled 6375 px above the tabs, and the first running job sat 6594 px down. So the cards stay behind one line per PR until opened.
 - **One line per PR, closed.** "Docs PR 1313 · <its title, cut at a word>", a pill "2 decisions need you" (or "All answered"), "1 reply ready to post" when a drafted reply waits for Post reply, and "0 of 2 answered". The PRs that need you come first. At most three lines show; the rest sit under "Show 2 more PRs (6 decisions)". The lane's own wait reason is not repeated there.

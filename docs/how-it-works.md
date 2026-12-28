@@ -206,7 +206,7 @@ Pitwall never guesses. The same two rules lead every job it starts: match what y
 
 ## Decisions on your PRs in other repositories
 
-When the repository lane leaves a decision on a PR of yours, it shows in **Needs you** at the top of the Builder page. Each decision is answered by picking one of its options (the best one is marked; the evidence is under Original words), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.
+When the repository lane leaves a decision on a PR of yours, it shows in **Your answers** on the My PRs page. Each decision is answered by picking one of its options (the best one is marked; the evidence is under Original words), or by writing your own answer; then Review reply shows the exact words, and Post reply posts them. A decision that came without options gets them worked out from its own words on the lane's next pass, when the controller supplies that step (`io.recard`); until then the card says so. The same point is never shown twice.
 
 ## Issue analysis
 
