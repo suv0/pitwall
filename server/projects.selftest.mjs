@@ -80,4 +80,7 @@ for(const scenario of ["ok","pause","claim","unassigned","badDigest","same","mon
    await prepare(opts);await prepare(opts);assert.equal(count,scenario==="ok"?1:0,scenario);
  }finally{rmSync(dir,{recursive:true,force:true})}
 }
+{ const {pickCards}=await import("./projects.mjs"),at=new Date().toISOString(),card=(i,status)=>({id:"c"+i,point:"Point number "+i+" about topic "+i,question:"Question "+i+"?",status,at,options:[]});
+  const all=[...Array(30).keys()].map(i=>card(i,"open")),done=[...Array(20).keys()].map(i=>card(100+i,"settled"));
+  assert.equal(pickCards({cards:all}).length,30,"every open question shows");assert.equal(pickCards({cards:[...done,...all]}).filter(c=>c.status==="open").length,30);assert.equal(pickCards({cards:done}).length,12,"answered ones stay short"); }
 console.log("Build authorization and handoff tests passed");
