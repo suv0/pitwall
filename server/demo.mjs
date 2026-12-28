@@ -13,6 +13,8 @@ import { providersFor } from "../core/providers.mjs";
 import { seatList, seatCards } from "../core/seats.mjs";
 import { compareIssues, dayIn, parseSet, stageOf, tierOf, warningCards, whyNext, workKey } from "../core/issue-priority.mjs";
 import { scorecard } from "../core/review-scorecard.mjs";
+import { SWITCHES } from "../core/lanes.mjs";
+import { lineOf } from "../core/pr-line.mjs";
 // A made-up reviewer scorecard: the team seat reviews, Claude reviews when it rests and shadows 1 in 5 privately.
 function demoScorecard(now) {
   const rows = [], f = (path, line, severity) => ({ path, line, severity });
@@ -184,7 +186,7 @@ function demoPriority(rows) {
 }
 const W = { rules: { "builder.fixRounds24h": 5, "review.finishPopup": false, "builder.ciTrigger": "comment", "builder.ciCommand": "node C:/ci/start-ci.mjs {pr}" },
   providerRoles: {},
-  control: { reviews: "on", builder: "on", base: "on", docker: "on" },
+  control: Object.fromEntries(SWITCHES.map((k) => [k, "on"])),
   settings: { "review.slots": 2, "review.model": "opus", "review.criticalModel": "fable", "builder.model": "opus", "builder.mergeModel": "sonnet" },
   prefs: { primary: { mode: "auto", weekCap: 100, fiveCap: 100 }, review: { mode: "auto", weekCap: 100, fiveCap: 100 }, codex: { weekCap: 60 } },
   reviews: [
@@ -303,7 +305,7 @@ function baseState() {
   const acc = (key, email, role, week, five, doing) => ({ key, label: `Claude ${key}`, dir: `~/.claude-${key}`, email, role, doingNow: doing, login: "ok", loginExpires: "2027-06-30", fiveHour: five, week, fiveResets: ENDS.five, weekResets: ENDS[key], readAt: iso(W.usageAt) });
   const st = (p) => ({ state: W.control[p], since: iso(T0 - 3 * H) });
   return {
-    control: { reviews: st("reviews"), builder: st("builder"), base: st("base"), docker: st("docker"), buildFirst: W.queue, reviewFirst: W.reviewFirst },
+    control: { ...Object.fromEntries(SWITCHES.map((k) => [k, st(k)])), buildFirst: W.queue, reviewFirst: W.reviewFirst },
     prs: [
       { n: 1188, title: "Invoices: show the tax line per country", url: "https://github.com/example/storefront/pull/1188", base: "development", draft: false, decision: "CHANGES_REQUESTED", ci: "green", changesBy: ["sam"], checkedAt: iso(now - 4 * MIN) },
       { n: 1196, title: "Dashboard: weekly revenue chart", url: "https://github.com/example/storefront/pull/1196", base: "development", draft: false, decision: "APPROVED", ci: "waiting", changesBy: [], checkedAt: iso(now - 4 * MIN) },
@@ -315,7 +317,6 @@ function baseState() {
     modes: demoModes(),
     // Free disk space and the brain's own extra parts (docs/state-schema.md: disk, parts).
     disk: { at: iso(now - 4 * MIN), free: 62.4, limits: { on: true, low: 40, tight: 15, stop: 5 }, history: [{ at: iso(now - 5 * H), what: "Docker's unused build cache", gb: 8.6 }] },
-    parts: [{ name: "Merges", state: W.control.builder === "stopped" ? "stopped" : "on", line: W.control.builder === "stopped" ? "Nothing merges while the builder is stopped." : "Your approved PRs merge once their checks are green.", page: "builder/prs" }],
     projects: demoProjects(),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
@@ -363,7 +364,7 @@ function baseState() {
     builderDetail: {
       job,
       // A second slot: a fix on a PR runs beside the build (brains with several job slots send jobs).
-      jobs: job && W.control.builder !== "stopped" ? [job, { kind: "fix", target: "1188", title: "Invoices: show the tax line per country", elapsed: 9, quietMin: 1, step: "answering the reviewer's two threads", model: "codex", account: "codex", why: "a reviewer asked for changes", runDir: "fix-1188-demo" }] : [],
+      jobs: [...(job && W.control.builder !== "stopped" ? [job] : []), ...(job && W.control.prs !== "stopped" ? [{ kind: "fix", target: "1188", title: "Invoices: show the tax line per country", elapsed: 9, quietMin: 1, step: "answering the reviewer's two threads", model: "codex", account: "codex", why: "a reviewer asked for changes", runDir: "fix-1188-demo" }] : [])],
       localWork: { state: "review-patch-ready", providerLabel: "Codex", target: "421", readyCount: 2, unsubmitted: true },
       openPrs: [
         { n: 1188, issue: 402, url: "https://github.com/example/storefront/pull/1188", title: "Invoices: show the tax line per country", decision: "REVIEW_REQUIRED", wait: "Waits for a teammate's review. Sam asked to keep the tax line hidden for countries without VAT, and the fix is pushed; the open thread about rounding stays until Sam answers whether totals round per line or per invoice." },
@@ -377,6 +378,7 @@ function baseState() {
       ],
       decisions: decisions(), skipped: W.skipped,
     },
+    myPrs: demoMyPrs(W, now),
     // Patches a coding agent wrote on this PC and has not pushed (the brain's builderChecks, docs/state-schema.md).
     builderChecks: [
       // at: when it was saved; checkedAt: when its own check finished (both optional). Rows stay in view until they become a PR; dropped and superseded ones fold.
@@ -601,7 +603,7 @@ export function act(verb, args) {
   }
   if (verb === "sync" || verb === "sync-apply") return syncAct(W.sync, verb, args);
   if (["pause", "resume", "stop"].includes(verb)) {
-    const parts = a === "all" ? ["reviews", "builder", "base", "docker"] : [a];
+    const parts = a === "all" ? SWITCHES : [a];
     for (const p of parts) W.control[p] = verb === "resume" ? "on" : verb === "stop" && p !== "docker" ? "stopped" : "paused";
     if (verb === "stop" && (a === "all" || a === "builder") && W.job) { builds.unshift({ t: iso(Date.now()), kind: W.job.kind, target: W.job.target, outcome: "stopped", note: "stopped from the panel", minutes: Math.round((Date.now() - W.job.start) / MIN) }); W.job = null; }
     if (verb === "stop" && (a === "all" || a === "reviews")) W.reviews = [];
@@ -957,4 +959,21 @@ export function tokenEconomizer() {
     versions: { claude: "2.1.320", codex: "0.167.0" }, notes: [], at: new Date().toISOString(),
     repos: [{ repo: "example/shop", host: "claude", sessions: 14, effectiveTokens: 1840000, overheadPct: 0.4, redirects: 2, facts: 3, microskills: "on", prune: { mode: "propose", proposal: ["NotebookEdit"], applied: [] }, loopguard: "nudge", source: "status" },
       { repo: "example/shop", host: "codex", sessions: 9, effectiveTokens: 920000, overheadPct: 0, redirects: 0, facts: 0, microskills: "off", prune: { mode: "propose", proposal: [], applied: [] }, loopguard: "nudge", source: "status" }] };
+}
+
+// My PRs (docs/state-schema.md): the made-up open pull requests, each with its one status from core/pr-line.mjs.
+function demoMyPrs(W, now) {
+  const APP = "example/storefront", DOCS = "example/docs", on = W.control.prs === "on";
+  const pr = (repo, n, title, o) => ({ repo, n, title, url: `https://github.com/${repo}/pull/${n}`, head: "d", decision: "REVIEW_REQUIRED", mergeable: "MERGEABLE", merge: "BLOCKED", labels: [], body: "", ...o });
+  const list = [
+    pr(APP, 1188, "Invoices: show the tax line per country", { decision: "CHANGES_REQUESTED", changesBy: ["Sam"], job: on ? "fix" : null }),
+    pr(APP, 1196, "Dashboard: weekly revenue chart", { decision: "APPROVED", checks: "running" }),
+    pr(APP, 1179, "Checkout: the postcode hint", { decision: "APPROVED", labels: ["Blocked"], body: "Blocked on: Docs 88" }),
+    pr(DOCS, 88, "The words of the postcode hint", { decision: "CHANGES_REQUESTED", questions: 2 }),
+    pr(APP, 1201, "Search: keep the filter after Back", {}),
+    pr(APP, 1203, "Profile: larger photo", { draft: true }),
+  ];
+  const ctx = { on, home: APP, docsRepo: DOCS, closed: new Set(), prs: new Map(list.map((p) => [`${p.repo}#${p.n}`, p])) };
+  const rows = list.map((p) => ({ repo: p.repo, n: p.n, title: p.title, url: p.url, draft: !!p.draft, decision: p.decision, note: null, ...lineOf(p, ctx), ...(p.n === 1179 ? { stillMin: 1500 } : {}) }));
+  return { state: W.control.prs, at: new Date(now - 2 * 60000).toISOString(), failed: [], rows, now: on ? [`${APP}#1188`] : [], next: null, off: [] };
 }

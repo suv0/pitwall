@@ -4,6 +4,10 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Reviews, Builder and My PRs are three parts, each with its own switch.** My PRs takes your open pull requests to the merge and goes on when Reviews or Builder is off. The Overview starts with one block per part: on or off, what it does now, what is next. For a brain that reports `control.prs`; the starter builder still has one switch for builds and PRs.
+- **My PRs is a page of its own.** Every open PR has one status and the one thing it waits for. A PR that waits for another one shows the end of that chain ("Docs PR 88 to merge. There: your answer to 2 questions"). It replaces the Your PRs tab, Latest PR work and the PR line on the Overview, and the Pick button on PRs. Old links open it.
+- **An approved PR that sits still is noticed** (`core/pr-line.mjs`): after 30 minutes with no job a check should start, after 2 hours it is a card with the reason.
+- **One list of parts** (`core/lanes.mjs`) instead of a copy in the server, the page and the demo.
 - **Only my picks limits new builds, not your open PRs.** On the Builder, the page and the brain contract now say that fixes, conflicts and merges of your open PRs go on in this mode.
 - **An issue built in parts stays open.** When an issue is too big for one pull request, the build job writes `Part of #12` instead of `Closes #12` and lists what is left on the issue. The merge then leaves the issue open, and the builder takes the next part. Before, the first part closed the whole issue.
 - **Fixed: a docs number is looked up in the docs repository.** With `docsFirst.repo` set, "Waits for Docs 12", "Docs #12" and "Docs PRs 12 and 13" now hold a PR like "Docs PR 12" does; before, they were missed. A shared reader (`core/refs.mjs`) says which repository a written PR or issue number belongs to, and gives none when the words don't make it clear.
