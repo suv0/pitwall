@@ -261,6 +261,7 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
 // 2026-12-28: the page's parts are core/lanes.mjs's parts, in the same order, and no other list is written out.
 { const { SWITCHES } = await import("../core/lanes.mjs"), part = /const PART = \{([^}]*)\}/.exec(page)[1], keys = [...part.matchAll(/(\w+): "/g)].map((m) => m[1]).filter((k) => k !== "all");
   if (keys.join() !== SWITCHES.join()) throw new Error("the page's parts differ from core/lanes.mjs: " + keys.join());
+  const press = /const PRESS_ON = \{([^\n]*)\}/.exec(page)[1]; for (const k of SWITCHES) if (!press.includes(k + ": ")) throw new Error("no words for turning " + k + " on"); // a missing one broke the header
   for (const f of ["./server.mjs", "./demo.mjs"]) if (/"reviews", "builder", "base"/.test(readFileSync(new URL(f, import.meta.url), "utf8"))) throw new Error(f + " writes the parts out again");
   if (/#builder\/prs"/.test(page.replace(/^\s*\/\/.*$/gm, ""))) throw new Error("a link still opens the old Your PRs tab"); }
 console.log("page selftest ok");

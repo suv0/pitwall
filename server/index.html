@@ -1203,7 +1203,7 @@ const MODE_HELP = { auto: "Starts work on its own whenever there is room.", sele
 const openPicksOf = (s, part) => (s.modes?.[part]?.picks ?? []).filter((p) => p.state !== "done");
 // The switch says On but the brain's own setting for the builder is off: nothing would start, so never call that On or idle.
 const builderDead = (s) => s.control?.builder?.state === "on" && s.builder?.enabled === false && !s.control.builder.quotaLimited;
-const PRESS_ON = { reviews: "reviews of waiting PRs start again.", builder: "builds and fixes start again.", base: "the test copy is rebuilt for new code again.", docker: "Docker is started again when it stops." };
+const PRESS_ON = { reviews: "reviews of waiting PRs start again.", builder: "builds start again.", prs: "fixes, updates and merges of your open PRs start again.", base: "the test copy is rebuilt for new code again.", docker: "Docker is started again when it stops." };
 const BASE_WORD = { ready: "It is ready.", building: "It is being rebuilt now.", failing: "The last rebuild failed.", recovering: "It waits to try again." };
 // Reviews by hand (only your picks): the open PRs of others, latest first. asked = they ask for your review or are assigned to you.
 // A brain that sends every open PR (reviewCatalog.open) also says which ask you; without it the waiting reviews are the list.
@@ -1378,7 +1378,7 @@ function topControls() {
   // Resume names the part when only one is paused by hand ("Resume builder"); "Resume all" is for two or more.
   const manual = notOn.filter(p => !metered(S.control[p])), one = manual.length === 1 ? manual[0] : "all", rb = $("bResumeAll");
   set("bResumeAll", manual.length > 0, "Turns on: " + manual.map((p) => `${PART[p]} (${PRESS_ON[p].replace(/\.$/, "")})`).join(", "));
-  rb.textContent = one === "all" ? "Resume all" : "Resume " + PART[one].toLowerCase();
+  rb.textContent = one === "all" ? "Resume all" : "Resume " + (one === "prs" ? PART[one] : PART[one].toLowerCase());
   rb.dataset.do = "resume:" + one;
   rb.disabled = sent.has("resume:" + one);
   set("bPauseAll", on.length > 0, "Pause: " + on.map((p) => PART[p]).join(", ") + ". Running jobs finish first.");
