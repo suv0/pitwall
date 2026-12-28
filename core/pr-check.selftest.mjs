@@ -155,3 +155,35 @@ assert.notEqual(patchKey(doc("a.md", "1.2", "1.2", "x")), patchKey(doc("a.md", "
 const index = (note) => doc("INDEX.md", "2.9", "2.9", "x").replace("first.", note);
 assert.equal(patchKey(index("first.")), patchKey(index("first. Somebody else's note.")), "a base merge in the index buys no second check");
 console.log("content key ok");
+
+// A check in parts: a full answer is kept, a part that is not full is read again, then by the other model; an empty one is read twice.
+{
+  const { PARTS, inTurn, partPrompt, readPart } = await import("./pr-check.mjs");
+  const hit = { findings: [{ problem: "x" }], full: true, usd: 1 }, empty = { findings: [], full: true, usd: 1 }, half = { findings: [{ problem: "h" }], full: false, usd: 1 }, broke = { findings: null, full: false, failed: "limit", usd: 0 };
+  const run = async (first, other, saved) => { const asked = []; const q = { first: [...first], other: [...other] }; const io = { saved: () => saved, first: async () => (asked.push("first"), q.first.shift()), other: async () => (asked.push("other"), q.other.shift()) }; return { ...(await readPart("walk", io)), asked: asked.join() }; };
+  assert.deepEqual((({ asked, full, usd }) => ({ asked, full, usd }))(await run([hit], [])), { asked: "first", full: true, usd: 1 });
+  assert.deepEqual((({ asked, usd }) => ({ asked, usd }))(await run([], [], hit)), { asked: "", usd: 0 }, "a saved full answer costs nothing");
+  assert.equal((await run([hit], [], half)).asked, "first", "a saved half answer is not used");
+  const again = await run([half, hit], []); assert.equal(again.asked, "first,first"); assert.equal(again.findings.length, 2, "what the half read found is kept");
+  assert.equal((await run([broke, broke], [hit])).asked, "first,first,other"); assert.equal((await run([broke, broke], [hit])).full, true);
+  const gone = await run([broke, broke], [broke]); assert.equal(gone.full, false); assert.equal(gone.failed, "limit");
+  assert.equal((await run([empty], [hit])).asked, "first,other", "nothing found is confirmed"); assert.equal((await run([empty], [broke])).full, false, "an empty part nobody confirmed is not full");
+  assert.equal((await run([empty], [empty])).full, true);
+  let most = 0, now = 0; const order = await inTurn([1, 2, 3, 4, 5], 2, async (x) => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 5)); now--; return x * 2; });
+  assert.deepEqual(order, [2, 4, 6, 8, 10]); assert.equal(most, 2);
+  for (const p of Object.keys(PARTS)) assert.ok(partPrompt(p).includes(PARTS[p]));
+  const { report } = await import("./pr-check.mjs");
+  assert.match(report({ why: "w", rounds: 1, usd: 0, dropped: [{ file: "a", problem: "p", why: "because" }] }), /Checked and not kept \(1\)[\s\S]*Why not: because/);
+  console.log("check in parts ok");
+}
+
+// A second check of the same pull request is short only after a whole one that was read to the end, and while little changed.
+{
+  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 100, wholeLines: 200 };
+  assert.equal(mayBeShort(was, size), true); assert.equal(mayBeShort(null, size), false); assert.equal(mayBeShort({ ...was, parts: undefined }, size), false);
+  assert.equal(mayBeShort({ ...was, partial: "1 of 5 parts" }, size), false); assert.equal(mayBeShort({ ...was, status: "error" }, size), false);
+  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 290, wholeLines: 1000 }), true);
+  assert.match(partPrompt("again"), /earlier\.json[\s\S]*since\.patch/);
+  const r = await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], partial: "1 of 5 parts" }) } }); assert.equal(r.partial, "1 of 5 parts");
+  console.log("short second check ok");
+}

@@ -6,11 +6,12 @@
 // The readers only get Read, Grep and Glob inside an exported copy with no git history. --fix lets a fixer edit the
 // checkout (never commit or push). Exit 0 clean, 1 findings left, 2 a limit was hit, 3 it could not run.
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyVerify, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, applyVerify, inTurn, mayBeShort, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,9 @@ if (opt("writer")) cfg.writer = opt("writer");
 if (flag("fix") && headRef) { console.error("--fix works on the checkout as it is: leave --head out"); process.exit(3); }
 const out = resolve(opt("out", join(tmpdir(), "pitwall-pr-check-" + Date.now())));
 mkdirSync(out, { recursive: true });
+
+// A check takes a while and nobody waits at the screen for it: what you and your builds do goes first.
+if (cfg.lowPriority) try { setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
 
 // Outside that folder? On Windows a path on another drive comes back absolute, not as "..".
 const outside = (dir, p) => { const r = relative(dir, p); return r.startsWith("..") || isAbsolute(r); };
@@ -123,6 +127,17 @@ function prepare() {
     "# Old words that still stand elsewhere", ...family.map((f) => `\n## "${f.term}" (${f.count} places)\n` + f.hits.map((h) => `- ${h.path}:${h.line} ${h.text}`).join("\n")),
     "\n# Lines in the changed files that call something open", ...open.map((o) => `- ${o.path}:${o.line} ${o.text}`),
   ].join("\n"));
+  // A short second check: what the whole check before it found, and the change since.
+  let short = false;
+  if (cfg.parts && headRef && opt("earlier")) try {
+    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--", ...changed), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
+    const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
+    short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff) });
+    if (short) {
+      writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
+      writeFileSync(join(tree, "_check", "earlier.json"), JSON.stringify([...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ file: f.file, line: f.line, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof })), null, 1));
+    }
+  } catch { short = false; }
   const header = [
     "## This run", "", `Kind: ${cfg.kind}. Changed files: ${changed.slice(0, 60).join(", ")}${changed.length > 60 ? ` and ${changed.length - 60} more` : ""}.`,
     "Read `_check/diff.patch`, `_check/context.md` and `_check/leads.md`.",
@@ -133,7 +148,7 @@ function prepare() {
     cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -201,6 +216,33 @@ function claude(seat, prompt, cwd, { tools, usd, edit = false, log, keep = false
   });
 }
 
+// One Codex reader: read only and without a network. It has no file tools of its own, so it searches with commands in the
+// same exported copy. Its plan is paid by the week, so it reports tokens and no dollars.
+function codexReader(r, prompt, cwd, { log }) {
+  return new Promise((done) => {
+    const last = join(out, log.replace(".json", ".txt")), started = Date.now(); rmSync(last, { force: true });
+    const [cmd, ...lead] = r.command ?? ["codex"];
+    const args = [...lead, "exec", "--ignore-user-config", ...(r.model ? ["-m", r.model] : []), "-s", "read-only", "-C", cwd, "--skip-git-repo-check", "--ephemeral", "--json",
+      "-c", 'approval_policy="never"', "-c", `model_reasoning_effort="${r.effort ?? "high"}"`, ...(process.platform === "win32" ? ["-c", 'windows.sandbox="elevated"'] : []), "-o", last, "-"];
+    const child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    let text = "", err = "", killed = false;
+    const timer = setTimeout(() => { killed = true; child.kill(); }, (cfg.minutes ?? 90) * 60_000);
+    child.stdout.on("data", (d) => { text += d; }); child.stderr.on("data", (d) => { err += d; }); child.stdin.on("error", () => {});
+    child.on("error", (e) => { clearTimeout(timer); done({ failed: e.message, usd: 0 }); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const ev = text.split("\n").filter((l) => l.startsWith("{")).map((l) => { try { return JSON.parse(l); } catch { return {}; } });
+      const tokens = ev.findLast((e) => e.type === "turn.completed")?.usage ?? null, wrong = ev.findLast((e) => e.type === "error" || e.type === "turn.failed");
+      let answer = ""; try { answer = readFileSync(last, "utf8"); } catch {}
+      const usage = { model: r.model ?? "codex", usd: 0, tokens, minutes: Math.round((Date.now() - started) / 6000) / 10 };
+      writeFileSync(join(out, log), JSON.stringify({ ...usage, code, result: answer || null, err: String(wrong?.message ?? wrong?.error?.message ?? err).slice(-1000) }, null, 1));
+      if (code !== 0 || !answer.trim()) done({ failed: killed ? "timed out" : String(wrong?.message ?? wrong?.error?.message ?? err.trim().split("\n").at(-1) ?? "").slice(0, 200) || "exit " + code, usd: 0, usage });
+      else done({ text: answer, usd: 0, usage });
+    });
+    child.stdin.end(prompt);
+  });
+}
+
 // One reader. When its cost cap stops it, it is asked once, on a small extra cap, for what it has found by then. That
 // answer is kept, and the check still counts as not full.
 const ASK_NOW = "Your cost limit is reached. Read nothing more. Answer now in the asked form with the findings you have so far.";
@@ -247,10 +289,35 @@ async function main() {
   let spent = 0, round = 0;
   // What is left of the cost cap. Without a cap (the default) nothing stops a reader before it has read everything.
   const left = () => (cfg.maxUsd == null ? Infinity : cfg.maxUsd - spent);
+  // The check in parts: each answer is written down with the change it belongs to, so a stop loses only what was running.
+  async function inParts(n) {
+    const mark = createHash("sha256").update(readFileSync(join(run.tree, "_check", "diff.patch"))).update(find + run.short).digest("hex").slice(0, 16);
+    const file = (part) => join(out, `part-${n}-${part}.json`);
+    const ask = (part) => `${find}\n---\n\n${run.header}${partPrompt(part)}`;
+    const read = (r) => { const p = r.failed ? null : parseJson(r.text); return { findings: r.failed ? null : findingsOf(p), full: p?.complete === true && !r.capped, failed: r.failed ?? null, usd: r.usd ?? 0 }; };
+    const by = async (part, name, go) => { const r = await go(); spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", part, ...r.usage }); return read(r); };
+    const viaClaude = (seat, part, tag) => by(part, tag, () => reader(seat, ask(part), run.tree, { tools: "Read,Grep,Glob", usd: left(), log: `find-${n}-${part}-${tag}-${Date.now()}.json` }));
+    const codex = cfg.reader?.provider === "codex", places = "\n\nYou search and read with commands (rg, sed, Get-Content) in place of Read, Grep and Glob. Open no path outside the working folder. No web, no git.\n";
+    const lists = await inTurn(run.short ? ["again"] : Object.keys(PARTS), cfg.readersAtOnce, async (part) => {
+      const r = await readPart(part, {
+        saved: () => { try { const s = JSON.parse(readFileSync(file(part), "utf8")); return s.mark === mark ? s : null; } catch { return null; } },
+        first: () => codex ? by(part, "codex", () => codexReader(cfg.reader, withRules(ask(part) + places), run.tree, { log: `find-${n}-${part}-codex-${Date.now()}.json` })) : viaClaude(finders[0], part, "first"),
+        other: () => viaClaude(verifier, part, "other"),
+      });
+      writeFileSync(file(part), JSON.stringify({ mark, part, ...r }, null, 1));
+      return { part, ...r };
+    });
+    const open = lists.filter((l) => !l.full), usd = lists.reduce((a, l) => a + (l.usd ?? 0), 0);
+    if (lists.every((l) => l.failed)) return { findings: [], usd, failed: lists[0].failed };
+    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part })))];
+    return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd,
+      partial: open.length ? `${open.length} of ${lists.length} parts were not read to the end (${open.map((l) => l.part).join(", ")})` : null, capped: false };
+  }
   const io = {
     async find(n) {
       round = n;
       if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); }
+      if (cfg.parts) return inParts(n);
       const results = [];
       for (const [i, seat] of finders.entries()) {
         const share = left() * 0.7 / (finders.length - i);
@@ -305,7 +372,7 @@ async function main() {
   const result = await runCheck({ cfg, io });
   result.notes = [...notes, skipped ? `${skipped} new file(s) not added to git were not read (--untracked reads them).` : ""].filter(Boolean);
   rmSync(run.tree, { recursive: true, force: true });
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(cfg.parts ? { parts: true, short: run.short } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

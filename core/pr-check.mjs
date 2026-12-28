@@ -15,11 +15,51 @@ export const DEFAULTS = {
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
   version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
   finders: 2,                // how many readers, each a different model
+  parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
+  readersAtOnce: 3,          // how many of those run together
+  lowPriority: false,        // true: runs below other programs, so builds and your own work go first
+  reader: null,              // {provider: "codex", command: ["codex"], model, effort}: who reads the parts; null = the first of your models
   maxRounds: 3,
   maxUsd: null,              // no cost cap: a check reads everything. A number stops the readers at that cost, and such a check never counts as clean
   writer: null,              // the model that wrote the PR: it never checks its own work
 };
 export const settings = (raw = {}) => ({ ...DEFAULTS, ...Object.fromEntries(Object.entries(raw ?? {}).filter(([, v]) => v !== undefined && v !== null)) });
+
+// The five jobs of a check in parts. Each reader sees the whole change and does one job to its end.
+export const PARTS = {
+  sweep: "step 1, the family sweep, without its point about values: old facts that still stand, new facts with several homes, new exceptions, twin homes. In code: every caller, copy and twin of what changed",
+  values: "step 1's point 'What leans on a changed value without naming it', alone: every example, story, sample row, test case, fake and default in the whole repository that only works with the old value or shape. Work each one out",
+  decide: "steps 2, 3, 6 and 7: recorded decisions and written requirements, open and undecided lines, the issue, earlier reviewer points, and every quote, count, date, name and claim the change adds, each opened at its source",
+  land: "step 4, landing: every row, route, table, version note, decision line, term, type, label, translation and test that must carry the change",
+  walk: "step 5: every branch of each new or changed rule or code path, with real numbers, before, during and after, in every ended state, and the tests that would or would not fail",
+};
+// The second and later checks of the same pull request: one reader looks at the earlier points and at what changed since.
+const AGAIN = "The whole pull request was read before, at an older commit, by five readers. `_check/earlier.json` holds what they found, `_check/since.patch` what changed in its files since then (a merge of the base may stand in it too). Do two jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that somebody kept with a proof is reported only when the proof is wrong. Second: do all steps above for the lines in `_check/since.patch`: what did the fixes break, contradict, leave out or leave untested? Do not start over on the parts that did not change.";
+// May this check be a short one? Only after a whole check in parts that was read to the end, and while little changed since.
+export function mayBeShort(earlier, { sinceLines, wholeLines }) {
+  return !!earlier && earlier.parts === true && !earlier.partial && ["clean", "findings"].includes(earlier.status) && sinceLines <= Math.max(150, wholeLines * 0.3);
+}
+export const partPrompt = (part) => part === "again" ? `\n\n## Your part\n\n${AGAIN}\n` : `\n\n## Your part\n\nFive readers share this check and each does one job to its end. Yours is ${PARTS[part]}. Read the whole diff first. Then do only this job, for every changed rule in the diff, not a sample. Before the JSON write one line per changed rule or place you handled, so that a gap shows. "complete" is about your job only.\n`;
+// Runs jobs a few at a time and keeps their order.
+export async function inTurn(list, width, run) {
+  const out = Array(list.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(width, list.length)) }, async () => { for (let i; (i = next++) < list.length;) out[i] = await run(list[i], i); }));
+  return out;
+}
+// One part, start to end: the saved answer of an earlier try of the same check, else a read, a second read when the first
+// failed or says it is not full, and the other model when that fails too (a used-up plan, for example). A part in which
+// nothing was found is read once more by the other model, so an empty answer is never taken from one reader alone.
+// io: { saved(part), first(part), other(part) }, each { findings, full, failed, usd }.
+export async function readPart(part, io) {
+  const whole = (r) => r && !r.failed && r.findings && r.full;
+  const kept = io.saved?.(part); if (whole(kept)) return { ...kept, usd: 0 };
+  let usd = 0, tries = [];
+  const ask = async (who) => { const r = await io[who](part); usd += r.usd ?? 0; tries.push(r); return r; };
+  let r = await ask("first"); if (!whole(r)) r = await ask("first"); if (!whole(r) && io.other) r = await ask("other");
+  const all = tries.flatMap((t) => t.findings ?? []);
+  if (whole(r) && !all.length && io.other && tries.length < 3) { const second = await ask("other"); if (!whole(second)) r = second; }
+  return { findings: tries.flatMap((t) => t.findings ?? []), full: !!whole(r), failed: tries.some((t) => t.findings) ? null : r.failed ?? "no answer in the asked form", usd };
+}
 
 const squash = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 export const around = (line, at, len = 200) => {
@@ -283,7 +323,7 @@ export function canRun(state, cfg) {
 // io.verify(findings) -> {real, unsure, dropped, usd}; io.fix(real) -> {changed, usd} (optional: without it one round).
 export async function runCheck({ cfg, io }) {
   const state = { rounds: 0, usd: 0 }, log = [];
-  const done = (status, why, extra = {}) => ({ status, why: state.partial && !why.includes(state.partial) ? `${why} Not a full check: ${state.partial}.` : why, rounds: state.rounds, usd: Math.round(state.usd * 100) / 100, log, ...extra });
+  const done = (status, why, extra = {}) => ({ status, partial: state.partial ?? null, why: state.partial && !why.includes(state.partial) ? `${why} Not a full check: ${state.partial}.` : why, rounds: state.rounds, usd: Math.round(state.usd * 100) / 100, log, ...extra });
   let last = { real: [], unsure: [], dropped: [], extra: [] };
   for (;;) {
     const may = canRun(state, cfg);
@@ -334,6 +374,8 @@ export function report(result, { title = "Pre-review check" } = {}) {
   const part = (head, list) => list?.length ? `\n## ${head}\n\n${list.map(line).join("\n")}\n` : "";
   const out = [...(result.real ?? []), ...(result.unsure ?? [])].sort((a, b) => !!b.risk - !!a.risk);
   const left = result.extra?.length ? `\n## Left out as extra scope (${result.extra.length})\n\n${result.extra.map((f) => `- ${f.file ?? "?"} ${f.problem} (${f.leftOut})`).join("\n")}\n` : "";
+  // A point the second read turned down stays visible with its proof: that read is wrong now and then.
+  const not = result.dropped?.length ? `\n## Checked and not kept (${result.dropped.length})\n\n${result.dropped.map((f) => `- ${f.file ?? "?"}${f.line ? ":" + f.line : ""} ${f.problem}\n  Why not: ${f.why || "-"}${f.proof ? ` (${f.proof.path}: "${f.proof.quote}")` : ""}`).join("\n")}\n` : "";
   return `# ${title}\n\n${result.why}\nRounds ${result.rounds}, cost $${result.usd}. Left out as extra scope: ${result.extra?.length ?? 0}.\n` + (result.notes?.length ? result.notes.join("\n") + "\n" : "")
-    + part("Real", out.filter((f) => result.real?.includes(f))) + part("Not proven either way", out.filter((f) => result.unsure?.includes(f))) + left;
+    + part("Real", out.filter((f) => result.real?.includes(f))) + part("Not proven either way", out.filter((f) => result.unsure?.includes(f))) + left + not;
 }
