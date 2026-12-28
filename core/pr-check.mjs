@@ -18,7 +18,7 @@ export const DEFAULTS = {
   parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
   readersAtOnce: 3,          // how many of those run together
   lowPriority: false,        // true: runs below other programs, so builds and your own work go first
-  reader: null,              // {provider: "codex", command: ["codex"], model, effort}: who reads the parts; null = the first of your models
+  reader: null,              // {provider: "codex", command: ["codex"], model, effort, clears}: who reads the parts, and who takes over when no Claude account has room (clears: true = its reading alone may clear a change); null = the first of your models
   maxRounds: 3,
   maxUsd: null,              // no cost cap: a check reads everything. A number stops the readers at that cost, and such a check never counts as clean
   writer: null,              // the model that wrote the PR: it never checks its own work
@@ -358,6 +358,7 @@ export async function runCheck({ cfg, io }) {
     if (!spent.ok) return done("limit", `Stopped before the PR was clean: ${spent.why}.`, last);
     const fixed = await io.fix(mine);
     state.usd += fixed.usd ?? 0;
+    if (!fixed.changed && fixed.failed) return done("error", `The fix could not run: ${fixed.failed}.`, last);
     if (!fixed.changed) return fixed.broke ? done("limit", "Stopped before the PR was clean: the cost limit is reached.", last) : done("findings", "The fix step changed nothing.", last);
   }
 }

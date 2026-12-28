@@ -40,13 +40,13 @@ console.log(JSON.stringify({ is_error: false, result: JSON.stringify(v), total_c
 const c = JSON.parse(process.env.PW_CASE), i = process.argv.indexOf("--refused"), told = i < 0 ? "" : process.argv[i + 1];
 if (told) appendFileSync(c.log, "router told:" + (/acct-a/.test(told) ? "a" : "") + (/acct-b/.test(told) ? "b" : "") + "\\n");
 const a = c.stubborn || !/acct-a/.test(told) ? ${JSON.stringify(A)} : /acct-b/.test(told) ? null : ${JSON.stringify(B)};
-console.log(JSON.stringify(a && !c.hold ? { model: "opus", account: a } : { hold: true, why: "no room", codex: c.codex === true, waitUntil: Date.now() + 3600000 }));`);
+console.log(JSON.stringify(a && !c.hold ? { model: "opus", account: a } : { hold: true, why: "no room", codex: c.codex === true, ...(c.model ? { model: c.model } : {}), waitUntil: Date.now() + 3600000 }));`);
   writeFileSync(codex, `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 const ask = readFileSync(0, "utf8"), c = JSON.parse(process.env.PW_CASE), step = ask.includes("findings.json") ? "verify" : "find";
 appendFileSync(c.log, step + ":codex\\n");
 if (c.codexFull) { console.log(JSON.stringify({ type: "error", message: "You've hit your usage limit." })); process.exit(1); }
-const f = { file: "example.mjs", line: 1, problem: "p", severity: "must", quote: "export const value = 1;" };
-writeFileSync(process.argv[process.argv.indexOf("-o") + 1], JSON.stringify(step === "find" ? { complete: true, findings: c.finds ? [f] : [] } : { verdicts: [{ id: 0, verdict: "not", why: "fine", proof: { path: "example.mjs", quote: "export const value = 1;", source: "code" } }] }));`);
+const f = { file: "example.mjs", line: 1, problem: "p", severity: c.optional ? "optional" : "must", quote: "export const value = 1;" };
+writeFileSync(process.argv[process.argv.indexOf("-o") + 1], JSON.stringify(step === "find" ? { complete: true, findings: c.finds ? [f] : [] } : { verdicts: [{ id: 0, verdict: c.extra ? "real" : "not", ...(c.extra ? { scope: "extra", risk: false } : {}), why: "fine", proof: { path: "example.mjs", quote: "export const value = 1;", source: "code" } }] }));`);
   const script = fileURLToPath(new URL("./pr-check.mjs", import.meta.url));
   const go = (name, c, conf = {}) => new Promise((done) => {
     const out = join(dir, name), log = join(dir, name + ".log"), config = join(dir, name + ".json");
@@ -76,6 +76,14 @@ writeFileSync(process.argv[process.argv.indexOf("-o") + 1], JSON.stringify(step 
   assert.equal(codexFull.r.status, "error"); assert.ok(codexFull.r.retryAt);
   assert.equal(start.r.status, "findings"); assert.deepEqual(start.log, ["find:codex", "verify:codex"], "full at the start: Codex begins at once");
   assert.ok(!own.log.includes("find:codex"), "the writer never checks itself"); assert.ok(own.r.retryAt);
+
+  const parts = { parts: true, readersAtOnce: 5 };
+  const [extra, capOk, capOver, bare, inParts] = await Promise.all([go("extra", { full: ["a", "b"], codex: true, finds: true, extra: true }), go("capOk", { full: ["a"] }, { maxUsd: 2.9 }), go("capOver", { full: ["a"] }, { maxUsd: 1.45 }), go("bare", { hold: true, codex: true, model: "opus" }, { models: [] }), go("inParts", { full: ["a", "b"], codex: true, optional: true, finds: true }, parts)]);
+  assert.equal(extra.r.status, "findings", "a point Codex calls extra stays open too"); assert.equal(extra.r.unsure.length, 1); assert.equal(extra.r.extra.length, 0);
+  assert.equal(capOk.r.status, "limit", "1 of the 1.03 left is close to the cap"); assert.equal(capOver.r.status, "limit", "a refused read counts in the cap"); assert.deepEqual(capOver.log, ["find:a:opus", "router told:a"]);
+  assert.equal(bare.r.status, "error", bare.r.why); assert.ok(bare.r.retryAt); assert.deepEqual(bare.log, ["find:codex"]);
+  assert.equal(inParts.r.status, "error", "in parts Codex alone clears nothing either: " + inParts.r.why); assert.ok(inParts.r.retryAt);
+  const capFree = await go("capFree", { full: ["a"] }, { maxUsd: 5 }); assert.equal(capFree.r.status, "clean", "what a refused run cost is not this reader's own cost: " + capFree.r.why);
 
   const fromList = await go("list", { full: ["a"] }, { routeCommand: null, reader: null });
   assert.equal(fromList.r.status, "error"); assert.ok(fromList.r.retryAt, "one account and no router: it waits for the reset");
