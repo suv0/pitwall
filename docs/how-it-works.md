@@ -328,6 +328,7 @@ A request with several issues is Done only when every one is, and while it names
 - `fields` (`status`, `assignee`, `topic`, `ref`, `type`, `issues`, `prs`): your table's names. `status` and `assignee` must be properties that can be written. A formula or rollup cannot: if your table shows a status worked out from another table, name the plain status property here, and know that the shown one does not move.
 - `fields.release` (empty): the property that says when a request ships, only ever read: a date, or a formula or rollup that gives one. Only **Where new builds come from** (Priority and deadlines) uses it.
 - `fields.owner` (empty): the property that says whose request it is, only ever read. It can be a rollup, for example of the assignee in your release plan. With it set, a request is written only when it holds you and nobody else; when it is empty or cannot be read, nothing is written and the request is listed. Without it, `assignee` decides.
+- `ownerEmpty` (`"skip"`): with `"assignee"`, a request that has no row at all where `fields.owner` reads from is judged by `assignee` instead. A row there without a person still means nothing is written. The Notion connection must be able to read that other table, or every request looks as if it had no row.
 - `values` (`start`, `planned`, `progress`, `review`, `done`, `bugType`, `newType`, `bugLabels`, `featureLabels`), `sources` (the heading), `leaveAlone` (pages never to touch), `holdTitles` (words: an issue with one in its title never gets a new request), `trunk` (the branches that count as merged; default: the default branch).
 - `everyMin` (15), `maxPages` (40 changed pages a pass; a large table fills in over several passes), `lookbackDays` (120), `maxCalls` (300 GitHub requests a pass) and `leaveCalls` (2000): under that many left in the hour, or while the builder's GitHub pause is on, the sync waits.
 - `mergeUpdates`: the next part.
@@ -346,6 +347,8 @@ A link counts in any form: to the PR's files or a comment, a bare address, or th
 - **In review**: everything is merged, and something is not live yet.
 - **Done**: every merged PR of the request is live, which means its commit is in the branch named in `live` for its repository. A repository with no rule there never gives Done, so a request with a PR in one stays In review and is listed. For a documents repository where merged is live, name its main branch. A branch that is filled by squash merges does not hold the original commits, so it cannot be used as the live branch.
 
+With `done` set to `"merged"`, nothing waits for a live branch and `live` is not needed: a request is **Done** once every PR of its work is merged into the main branch and every issue it names is closed. Merged with an issue or a PR still open is In progress. Merged with no closed issue to say that this was all of it is In review.
+
 When a merged PR takes back one of the request's PRs ("Reverts #20"), the request is listed and not written, also after the work was merged again. A revert made without a PR is not seen.
 
 It never moves a status back, creates a request, sets a name, or changes page text or the Release plan. What you changed by hand after Pitwall wrote it stays.
@@ -358,13 +361,13 @@ It never moves a status back, creates a request, sets a name, or changes page te
 
 The rules above hold here too: exactly one request, never one of somebody else's, and the same card, read back and Undo. An open pull request that no request names is not listed.
 
-**Writing.** `notion.sync.write` must be on. With `unattended` on, these two kinds of change go without a card, except on a request where you pressed **Undo**; with it off, each is a card. `ask` has no say here, and `unattended` has none outside this mode. Right before a write the request is read again, and any change since the plan stops that write. After it the request is read once more. If its status, links, topic or people differ from what was written, the mode stops and one Needs you line says so, until **Start again**. If it cannot be read at that moment, the next check only reads it again; whatever a person changed by then stays. A write that Notion refuses is tried again by itself after 30 minutes, then after twice as long each time, up to a day; its card in Needs you gives the reason and lets you try at once. **Last writes** keeps the **Undo**, and failed writes never push one out.
+**Writing.** `notion.sync.write` must be on. With `unattended` true, these two kinds of change go without a card, except on a request where you pressed **Undo**; with `"merges"`, only a request with a merged pull request of yours goes without one, and work that has only started still asks; with false, each is a card. `ask` has no say here, and `unattended` has none outside this mode. Right before a write the request is read again, and any change since the plan stops that write. After it the request is read once more. If its status, links, topic or people differ from what was written, the mode stops and one Needs you line says so, until **Start again**. If it cannot be read at that moment, the next check only reads it again; whatever a person changed by then stays. A write that Notion refuses is tried again by itself after 30 minutes, then after twice as long each time, up to a day; its card in Needs you gives the reason and lets you try at once. **Last writes** keeps the **Undo**, and failed writes never push one out.
 
 What this mode wrote is not a yes to the full comparison: with `ask` off there, the first status it writes on such a request still asks.
 
 **Settings**, all set only in `config.json` except `on` and `starts`:
 
-- `on` (false), `starts` (false), `unattended` (false).
+- `on` (false), `starts` (false), `unattended` (false, `"merges"` or true), `done` (`"live"` or `"merged"`).
 - `since`: a full time with its zone, like `2026-12-25T18:00:00Z`. Nothing merged before it is ever written, and the mode does not run without it. PRs merged while the switch was off count once it is on again, unless you move this time. PRs merged more than `lookbackDays` ago are no longer followed.
 - `live`: `{ "owner/repo": { "branch": "production" } }`.
 

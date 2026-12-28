@@ -48,8 +48,9 @@
       "linkNames": { "your-org/your-repo": "Repo" },
       "issuesSince": "",
       "fields": { "owner": "", "status": "Status", "assignee": "Assignee", "issues": "GitHub issues", "prs": "PRs" },
+      "ownerEmpty": "skip",
       "everyMin": 15,
-      "mergeUpdates": { "on": false, "starts": false, "unattended": false, "since": "", "live": { "your-org/your-repo": { "branch": "production" } } }
+      "mergeUpdates": { "on": false, "starts": false, "unattended": false, "done": "live", "since": "", "live": { "your-org/your-repo": { "branch": "production" } } }
     }
   },
   "cleanup": { "on": false, "live": true, "askModel": true, "busyPercent": 75, "heavyPercent": 50, "heavyMB": 2048, "protect": [] },

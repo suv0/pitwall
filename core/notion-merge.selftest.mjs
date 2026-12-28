@@ -442,3 +442,36 @@ test("Undo leaves a request that is somebody else's by now", async () => {
   assert.equal((await w.P.act("notion-sync-undo", ["1"])).body.ok, false); assert.equal(w.N.writes().length, 1);
   w.page(1).owners = [[ME]]; assert.ok((await w.P.act("notion-sync-undo", ["1"])).body.ok); assert.equal(w.page(1).status, "Planned");
 });
+
+// ---- a merge writes alone, merged is Done, and a request that is not in the owner's table yet
+test("unattended \"merges\": a merge is written without a card, work that only started still asks, and Undo makes it ask", async () => {
+  const sync = starts({ unattended: "merges" });
+  const w = await run(going({ sync })); assert.equal(w.N.writes().length, 0); assert.equal(cards(w).length, 1); assert.equal(w.P.view().ask, true); assert.equal(w.P.view().merge.alone, true);
+  Object.assign(w.G.prs[0], { merged: AFTER, updated: new Date().toISOString() }); Object.assign(w.G.issues[0], { state: "closed", reason: "completed" });
+  await w.P.refresh(); assert.equal(w.N.writes().length, 1); assert.deepEqual(cards(w), []); assert.equal(w.page(1).status, "In review"); assert.equal(w.page(1).prs.length, 1); assert.equal(w.P.view().log[0].by, "auto");
+  assert.ok((await w.P.act("notion-sync-undo", ["1"])).body.ok); const n = w.N.writes().length; await w.P.refresh(); assert.equal(w.N.writes().length, n);
+  for (const unattended of ["merge", "yes", 1]) assert.equal((await run(base({ sync: mode({ unattended }) }))).N.writes().length, 0, String(unattended));
+  assert.equal((await run(base({ sync: mode({ unattended: "merges" }, { write: false }) }))).N.writes().length, 0);
+});
+
+test("done \"merged\": Done when all is merged and closed, with no live rule; anything open keeps it from Done", async () => {
+  const sync = () => mode({ done: "merged", live: {} }), status = async (o) => (await run(base({ sync: sync(), ...o }))).page(1).status;
+  assert.equal(await status({}), "Done");
+  assert.equal(await status({ issues: [closed(11, { state: "open", reason: null })] }), "In progress");
+  assert.equal(await status({ prs: [merged(21, 11), { n: 22, issue: 11 }] }), "In progress", "another PR of it is open");
+  assert.equal(await status({ prs: [merged(21, 11, { base: "b30" }), { n: 30, issue: 99 }] }), "In progress", "only in another PR's branch");
+  assert.equal(await status({ requests: [{ n: 1, title: "x", status: "Planned", issues: [issueUrl(11), issueUrl(12)] }], issues: [closed(11), { n: 12, title: "Theirs", assignees: ["sam"] }] }), "In progress", "a teammate's part is open");
+  assert.equal(await status({ requests: [{ n: 1, title: "x", status: "Planned", prs: [prUrl(21)] }], issues: [], prs: [{ n: 21, title: "Work", merged: AFTER }] }), "In review", "no issue says it was all of it");
+  assert.equal(await status({ requests: [{ n: 1, title: "x", status: "Planned", issues: [issueUrl(11)], prs: [prUrl(7, DOCS)] }], prs: [merged(21, 11), { n: 7, repo: DOCS, title: "Words", merged: AFTER }] }), "Done", "a documents PR needs no live rule");
+  for (const done of ["Merged", "yes", true, undefined]) assert.equal((await run(base({ sync: mode({ done }) }))).page(1).status, "In review", String(done));
+});
+
+test("ownerEmpty \"assignee\": only a request with no row in the other table is judged by its assignee", async () => {
+  const sync = () => mode({}, { fields: { owner: "Owner" }, ownerEmpty: "assignee" }), row = (x) => [{ n: 1, title: "x", status: "Planned", issues: [issueUrl(11)], ...x }];
+  const wrote = async (x, o = {}) => (await run(base({ sync: sync(), requests: row(x), ...o }))).N.writes().length;
+  assert.equal(await wrote({ owners: [], assignees: [ME] }), 1); assert.equal(await wrote({ owners: [[ME]] }), 1);
+  for (const x of [{ owners: [] }, { owners: [], assignees: [MATE] }, { owners: [], assignees: [ME, MATE] }, { owners: [[]], assignees: [ME] }, { owners: [[ME], []], assignees: [ME] }, { owners: [[MATE]], assignees: [ME] }, { assignees: [ME] }]) assert.equal(await wrote(x), 0, JSON.stringify(x));
+  assert.equal(await wrote({ owners: [], assignees: [ME] }, { sync: mode({}, { fields: { owner: "Owner" } }) }), 0, "off unless the file says so");
+  let v; v = world(base({ sync: sync(), requests: row({ owners: [], assignees: [ME] }), fetch: (N) => async (url, o) => { if (o.method === "GET" && url.includes("/pages/")) v.page(1).owners = [[]]; return N.fetch(url, o); } }));
+  await v.P.refresh(); assert.equal(v.N.writes().length, 0, "it entered the other table right before the write");
+});
