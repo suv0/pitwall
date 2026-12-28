@@ -31,6 +31,42 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   assert.equal(m[3], m[2], `the phone tab of ${m[1]} uses the menu name`);
   assert.equal(PAGES[m[1]], m[2], `the heading of ${m[1]} uses the menu name`);
 }
+// Plain states (28 Dec 2026): a part's words never contradict its switch or its neighbour.
+{
+  const { partSay, diskSay, byHand } = vm.runInNewContext(between("// Plain states (28 Dec 2026)", "// End of plain states") + "\n({ partSay, diskSay, byHand })", { when: (t) => "at " + t, plural: (n, a, b = a + "s") => `${n} ${n === 1 ? a : b}` });
+  const st = (o) => ({ control: { reviews: { state: "on" }, builder: { state: "on" }, base: { state: "paused", since: "T1" } }, watcher: { prs: [{ status: "active" }, { status: "waiting" }] }, builder: { enabled: true }, modes: {}, base: { status: "unknown" }, ...o });
+  assert.equal(partSay("reviews", st()).line, "1 running, 1 waiting.");
+  // A paused test copy says that reviews go on, and what turning it on does; "unknown" is never shown.
+  assert.equal(partSay("base", st()).line, "Paused since at T1, with its switch. It is not rebuilt for new code. Reviews still run, with the last copy.");
+  assert.match(partSay("base", st()).press, /rebuilt for new code again/);
+  const quiet = st({ watcher: { prs: [{ status: "waiting" }, { status: "waiting" }] } }); quiet.control.reviews = { state: "paused", why: "disk full." };
+  assert.match(partSay("base", quiet).line, /Reviews are off too/);
+  assert.equal(partSay("reviews", quiet).line, "Paused: disk full. Nothing new starts. None is running, 2 wait.");
+  quiet.watcher.prs[0].status = "active";
+  assert.match(partSay("reviews", quiet).line, /1 still finishes, 1 waits/); assert.match(partSay("base", quiet).line, /Reviews are off too.*the ones that run now finish with the last copy/);
+  // The switch says On while the brain's own setting is off: never On, never idle.
+  assert.equal(partSay("builder", st({ builder: { enabled: false } })).word, "Not working");
+  assert.equal(partSay("builder", st({ builder: {} })).word, "On", "a brain that does not send enabled is not called broken");
+  const limited = st({ builder: { enabled: false } }); limited.control.builder.quotaLimited = true; assert.equal(partSay("builder", limited).word, "On");
+  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /Only what you pick starts: 1 pick open/);
+  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [], also: { line: "Your requests start too." } } } })).line, /0 picks open\. Your requests start too\./);
+  const meter = st(); meter.control.builder = { state: "paused", by: "meter" }; assert.equal(partSay("builder", meter).press, ""); assert.match(partSay("builder", meter).line, /no account has room/);
+  assert.equal(partSay("docker", st()), null);
+  // Reviews by hand: who asks you first, latest first; running, picked and handled PRs are told apart; without open the waiting list is used.
+  const o = (n, x) => ({ repo: "a/b", n, createdAt: `2026-12-${10 + n}T00:00:00Z`, requested: false, ...x });
+  const hs = st({ modes: { reviews: { mode: "selective", picks: [{ n: 6, repo: "a/b", state: "next" }, { n: 2, repo: "a/b", state: "done" }] } }, watcher: { prs: [{ repo: "a/b", n: 5, status: "active" }] }, reviewCatalog: { open: [o(1, { requested: true }), o(2, { assigned: true }), o(3), o(4, { requested: true, handled: true }), o(5, { requested: true }), o(6, { requested: true })] } });
+  assert.equal(byHand(hs).asked.map((p) => p.n).join(), "4,2,1"); assert.equal(byHand(hs).other.map((p) => p.n).join(), "3");
+  assert.equal(partSay("reviews", hs).line, "1 running. Only what you start by hand is reviewed. 3 PRs ask for your review.");
+  assert.equal(byHand(st({ watcher: { prs: [{ n: 8, status: "active" }, { n: 9, status: "waiting" }] } })).asked.map((p) => p.n).join(), "9");
+  assert.ok(page.includes("Waiting for your review") && page.includes("Review this one now"), "the list and its one button");
+  // Disk: nothing without the field; what came back; when new jobs wait.
+  assert.equal(diskSay(undefined), null); assert.equal(diskSay({ free: null }), null);
+  const d = diskSay({ free: 16.24, limits: { tight: 15, stop: 5 }, history: [{ at: "T1", what: "old cache", gb: 1 }, { at: "T2", what: "build cache", gb: 12.34 }, { at: "T2", what: "download cache", gb: 0.52 }] });
+  assert.equal(d.tone, "ok"); assert.equal(d.free, "16 GB free"); assert.equal(d.cleared, "Last cleared at T2: build cache (12 GB came back), download cache (0.5 GB came back)."); assert.match(d.jobs, /wait when less than 5 GB/);
+  const low = diskSay({ free: 3.2, limits: { tight: 15, stop: 5 }, history: [{ at: "2026-12-28T00:00:00Z", what: "docker", error: "busy" }] });
+  assert.equal(low.tone, "bad"); assert.match(low.jobs, /^New jobs wait/); assert.equal(low.cleared, "Nothing cleared yet."); assert.equal(low.failed, "Could not clear docker: busy");
+  assert.ok(!/"Review base"|Selective, \$|slot`\)\} free/.test(page), "the old names are gone");
+}
 // e7: one way to write a PR or an issue.
 const refs = vm.runInNewContext(between("const repoShort", "// Who opened it") + "\n({ refText, targetText })", { UI: { links: { defaultRepo: "storefront" } }, repoOf: (r) => String(r ?? "") || "storefront", lk: (u, t) => t, linkTo: () => null, esc: String });
 assert.equal(refs.refText("pr", 3026, "octo/storefront"), "PR 3026");

@@ -145,7 +145,7 @@ Each PR shows its state (reviewing, up next, to review, waiting for the pace, pa
 
 - **Pitwall**: it reviews the PR now, next, or when its turn or today's allowance comes. Nothing for you.
 - **The author**: fix the review points and push; Pitwall reviews the new commit.
-- **You**: only when Pitwall will not start it by itself: reviews are paused or stopped, Reviews is on Selective and the PR is not picked, or your focus on other people holds it.
+- **You**: only when Pitwall will not start it by itself: reviews are paused or stopped, Reviews is on Only my picks and the PR is not picked, or your focus on other people holds it.
 - **Nobody**: you approved this commit.
 
 
@@ -172,7 +172,8 @@ The page has the switch on top and five tabs under it: **Now** (the running job 
 - **Build next**, at the top of the Build queue: type an issue number to put that issue first.
 - **Started, not finished**: code an agent wrote and saved on this PC, with no PR yet. Each row says what happens to it: the builder is finishing it now, it is in the queue, or what it waits on. The builder goes on from this code and checks it before anything is pushed. Who wrote it, when, and what its check found are in Details. Code that will never be used folds away.
 - **Recent jobs**: the last 6 finished jobs, one line each, with their result and how long they took; older ones open with one button. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
-- **Review base**: the shared copy of the repository that every review starts from. It has its own switch.
+- **Test copy**: the shared copy of your app that reviews test in. It has its own switch. Paused means only that it is not rebuilt for new code: reviews still run, with the last copy.
+- **Disk space**: how much is free, what was cleared last and how much came back, and when new jobs wait. It shows when your brain measures it.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
 - **Docker port proxy** (Settings, PC and upkeep, or `dockerPorts` in `config.json`; off by default): Docker can answer while every forwarded localhost port resets the connection, so apps and screen checks fail although every container is up. The server notices that from a few ports that answered before, restarts Docker Desktop, and lets builds and reviews retry without counting a try.
 - **Docker engine** (Settings, PC and upkeep, or `dockerEngine` in `config.json`; off by default): one minute-by-minute answer to "is Docker up?", which the builder and the reviewer read instead of finding out one by one. A job that ended on Docker during an outage waits for Docker: no try is used, there is no 15- or 30-minute timer, and it starts once the engine has answered for 3 minutes (never later than 12 hours). Jobs that don't need Docker keep running. A file older than 3 minutes is never trusted, so a stopped server can't hold jobs on an old "down". Recovery: Docker Desktop not running is started; a silent engine (8 minutes) is quit, its Windows socket folder moved aside, and started. Every start or quit-and-start is a try, 15 minutes apart. After two failed tries the doctor runs once (`doctor.command`, text in, JSON out, a hard limit of at most 20 minutes), then one try an hour. Every stop Pitwall makes is written down first. A stop with no record gets its cause from Docker's logs: a quit request (also logged for `docker desktop` commands), a crash, an out-of-memory kill, an update or a shutdown.
