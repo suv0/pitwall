@@ -167,13 +167,18 @@ console.log("content key ok");
   const again = await run([half, hit], []); assert.equal(again.asked, "first,first"); assert.equal(again.findings.length, 2, "what the half read found is kept");
   assert.equal((await run([broke, broke], [hit])).asked, "first,first,other"); assert.equal((await run([broke, broke], [hit])).full, true);
   const gone = await run([broke, broke], [broke]); assert.equal(gone.full, false); assert.equal(gone.failed, "limit");
-  assert.equal((await run([empty], [hit])).asked, "first,other", "nothing found is confirmed"); assert.equal((await run([empty], [broke])).full, false, "an empty part nobody confirmed is not full");
+  assert.equal((await run([empty], [hit])).asked, "first,other", "nothing found is confirmed"); assert.equal((await run([empty], [broke, broke])).full, false, "an empty part nobody confirmed is not full");
   assert.equal((await run([empty], [empty])).full, true);
+  assert.equal((await run([broke, broke], [empty, broke])).full, false, "one empty answer of the fallback is not enough"); assert.equal((await run([broke, broke], [empty, empty])).full, true);
+  const back = await run([hit], [], half); assert.equal(back.findings.length, 2, "a half answer saved before a stop is carried on"); assert.equal(back.full, true);
+  const { stillOpen } = await import("./pr-check.mjs"), was = [{ problem: "a", severity: "must" }, { problem: "b" }, { problem: "c", kept: "proof" }, { problem: "d" }];
+  assert.deepEqual(stillOpen(was, [{ i: 0, state: "open" }, { i: 1, state: "fixed" }]).map((x) => x.problem), ["a", "d"], "only a point called fixed or kept with proof goes"); assert.equal(stillOpen(was, null).length, 3);
   let most = 0, now = 0; const order = await inTurn([1, 2, 3, 4, 5], 2, async (x) => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 5)); now--; return x * 2; });
   assert.deepEqual(order, [2, 4, 6, 8, 10]); assert.equal(most, 2);
   for (const p of Object.keys(PARTS)) assert.ok(partPrompt(p).includes(PARTS[p]));
   const { report } = await import("./pr-check.mjs");
-  assert.match(report({ why: "w", rounds: 1, usd: 0, dropped: [{ file: "a", problem: "p", why: "because" }] }), /Checked and not kept \(1\)[\s\S]*Why not: because/);
+  const drop = { why: "w", rounds: 1, usd: 0, dropped: [{ file: "a", problem: "p", why: "because" }] }; assert.ok(!report(drop).includes("not kept"), "nothing changes with parts off");
+  assert.match(report(drop, { showDropped: true }), /Checked and not kept \(1\)[\s\S]*Why not: because/);
   console.log("check in parts ok");
 }
 
