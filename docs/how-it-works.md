@@ -26,7 +26,7 @@ If one read of the brain is slow or fails, the page keeps the last data, the dot
 
 ### Tabs inside a page
 
-Reviews, Builder, Settings and this page are split into a few tabs under the part's switch, so a page shows one screen of what you came for. The switch and its state line stay above the tabs. A tab with something that needs you shows a count (Your PRs 9, Issues 23), and the Overview shows it too. A tab with nothing in it is hidden; a page with only one part shows no tabs at all.
+Reviews, Builder, Settings and this page are split into a few tabs under the part's switch, so a page shows one screen of what you came for. The switch and its state line stay above the tabs. A tab with something that needs you shows a count (Issues 23), and the Overview shows it too. A tab with nothing in it is hidden; a page with only one part shows no tabs at all.
 
 Each tab has its own address, such as `#builder/prs`, so Back steps through tabs and a link opens the right one. The menu opens a page at the tab you used last on it, for 30 minutes; after that, at the first tab. The 10 second refresh never changes the tab. With the keyboard, Left and Right move between tabs, Home and End go to the first and last. On a phone the tabs scroll sideways; a fade at the edge shows there are more.
 
@@ -164,11 +164,10 @@ The Builder page is for the builder. About every five minutes it looks at GitHub
 - **finish**: a brain may also send finish jobs, which ready a PR to be merged.
 - **merge**: merges an approved PR whose checks are green. It is off in the starter builder until you turn it on.
 
-The page has the switch on top and five tabs under it: **Now** (the running job and the Build queue), **Your PRs**, **Issues** (per repository, the issues held back or assigned to you, and Priorities and deadlines), **History** (recent jobs) and **Upkeep** (Review base, Docker auto-start, Issue sync and Additional repositories). Its parts:
+The page has the switch on top and its tabs under it: **Now** (the running job and the Build queue), **Issues** (per repository, the issues held back or assigned to you, and Priorities and deadlines), **History** (recent jobs) and **Upkeep** (Review base, Docker auto-start, Issue sync and Additional repositories). Its parts:
 
 - **The switch** (On, Paused, Stopped), same meaning as for reviews.
 - **The running job**, first on Now, with its log. The log opens with the job's steps (getting the branch ready, reading the issue, writing the change, tests, the fresh check, pushing, answering review points...), each with its state and time, and what it is doing now; when it ended, what it ended with, why, and what happens next. The raw lines sit folded under Technical log. Each finished job on Recent jobs, and each job's end line on Activity, has the same log button. **Tell this job something** opens a box for an instruction, which the job reads between steps. It is there only while a job runs.
-- **Your PRs**: what needs you first, then what is moving; PRs waiting on someone else fold into one line. See [Your PRs](#your-prs).
 - **Build next**, at the top of the Build queue: type an issue number to put that issue first.
 - **Started, not finished**: code an agent wrote and saved on this PC, with no PR yet. Each row says what happens to it: the builder is finishing it now, it is in the queue, or what it waits on. The builder goes on from this code and checks it before anything is pushed. Who wrote it, when, and what its check found are in Details. Code that will never be used folds away.
 - **Recent jobs**: the last 6 finished jobs, one line each, with their result and how long they took; older ones open with one button. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
@@ -455,16 +454,22 @@ With no brain set, the panel opens on **Setup**: check the tools, save your proj
 `node server/server.mjs --demo` serves made-up data. Its buttons change only the demo, and nothing is written to disk.
 
 
-## Your PRs
+## My PRs
 
-On the Builder page, under the builder. Every open PR the brain reports gets one plain state, worked out from GitHub's answer and the builder's own plan, never from a sentence: a job on it now, a queued fix or merge (with its place in the Build queue), held by the builder (with its reason), merge conflict, CI red, waiting for CI, changes asked, asked again (your fixes are in and the reviewer is asked to look again), blocked on someone, open threads, ready to merge, or needs approval. "Ready to merge" only shows for a check from the last three minutes; an older one reads "Approved and green" and is checked again before any merge. Each PR is two lines: its state and title, then what happens next or who must act. Everything else (blockers, the builder's note, progress, when it was checked) is under **Details**. PRs that need you come first, then the ones moving; the ones waiting on someone else fold into one line, and drafts fold at the end. This list used to be a page of its own, PR follow-up; old links to it open here.
+A page of its own, with its own switch. My PRs takes every open pull request of yours to the merge: it fixes conflicts and red checks, handles what reviewers wrote, keeps the PR up to date and merges it once it is approved. **It goes on when Reviews or Builder is off.** Paused finishes the running job and then leaves your PRs alone; nothing merges. Stopped also ends the running job.
 
-**Latest PR work** (on the Overview, under Running now) shows what your local worker reported for the current commit. A tested patch may still be on your computer. Read its next step before assuming the PR was updated. GitHub checks and approvals appear separately. A local test result never counts as approval.
+**What you see.** Each PR has one status and the one thing it waits for. When a PR waits for another one, the line follows that chain to its end: "Docs PR 88 to merge. There: your answer to 2 questions." The groups: approved and not merged yet, needs you, Pitwall's move, waits for someone else. Drafts fold at the end.
+
+**An approved PR never sits still in silence.** Its row says how long nothing changed. When the next move is Pitwall's and nothing runs for 30 minutes, it starts a check by itself. When that changes nothing for 2 hours (6 hours while it waits its turn behind another job), it becomes a card in Needs you with the reason.
+
+**What it never does.** It merges only your own pull requests. A Blocked label stays, with its reason shown. A point that needs a decision comes to you.
+
+A brain that sends no `myPrs` shows the older list here: one state per PR, worked out from GitHub's answer and the builder's plan, and no switch when it reports none. The starter builder still does this: its one switch covers both builds and PRs.
 
 **Some accounts full** (a note next to a switch) means some accounts have no room while the switch stays on. Depending on your controller, another provider can still inspect feedback or prepare local fixes. Required checks still apply before publication. Accounts shows the latest available usage. An unavailable reading does not mean zero usage.
 
 - **Reviews** looks at other people's eligible pull requests and shows review work in progress.
-- **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in Your PRs instead of starting the same issue again.
-- **Your PRs** checks open pull requests outside the issue queue. It tells you if a draft, a review, checks or conflicts are blocking the PR. If data is missing, it says so. It can show a fix or merge job already planned by your brain, but it does not start that job, approve anything, or merge anything.
+- **Builder** picks up eligible issues assigned to you and prepares a change. An existing pull request belongs in My PRs instead of starting the same issue again.
+- **My PRs** takes your open pull requests to the merge. See [My PRs](#my-prs).
 
 Quick jobs such as decision briefs say what they need, the router picks a provider that can run it, and when that provider fails or gives an unusable answer the job moves to the next provider that can, holding only when none is left (`core/job-policy.mjs`).

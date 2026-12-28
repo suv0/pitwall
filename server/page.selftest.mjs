@@ -258,4 +258,9 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   assert.ok(/<details class="card fold" id="pickArea" hidden>/.test(page) && /box\.open = innerWidth > 600/.test(pk), "Needs you starts closed on a phone");
   assert.ok(/rows\.slice\(0, cap\)/.test(page) && /data-review-key="bq:more"/.test(page), "the Build queue shows its first jobs and folds the rest");
 }
+// 2026-12-28: the page's parts are core/lanes.mjs's parts, in the same order, and no other list is written out.
+{ const { SWITCHES } = await import("../core/lanes.mjs"), part = /const PART = \{([^}]*)\}/.exec(page)[1], keys = [...part.matchAll(/(\w+): "/g)].map((m) => m[1]).filter((k) => k !== "all");
+  if (keys.join() !== SWITCHES.join()) throw new Error("the page's parts differ from core/lanes.mjs: " + keys.join());
+  for (const f of ["./server.mjs", "./demo.mjs"]) if (/"reviews", "builder", "base"/.test(readFileSync(new URL(f, import.meta.url), "utf8"))) throw new Error(f + " writes the parts out again");
+  if (/#builder\/prs"/.test(page.replace(/^\s*\/\/.*$/gm, ""))) throw new Error("a link still opens the old Your PRs tab"); }
 console.log("page selftest ok");

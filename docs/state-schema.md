@@ -80,6 +80,7 @@ Every field is optional. A section without its data stays empty or hidden, so st
 "control": {
   "reviews": { "state": "on", "since": "2026-11-28T09:00:00Z" },
   "builder": { "state": "paused" },
+  "prs":     { "state": "on" },
   "base":    { "state": "on" },
   "docker":  { "state": "on" }
 }
@@ -490,7 +491,11 @@ node examples/minimal-brain.mjs --json
 
 ## PR follow-up
 
-These fields fill **Your PRs** on the Builder page (it used to be a page of its own, PR follow-up; `#follow-up` still opens it). Each optional `builderDetail.openPrs[]` record can include `progress` with a matching `head`, a `stage` (analysis, repair, tested, finding, waiting or failed), optional `provider`, `model`, `detail`, ISO timestamp `at`, and positive integer `passed` for tested work. Send short public summaries only. Omit local paths, commands, credentials and raw logs. Entries join to snapshot rows by PR URL and commit. No stage grants actions or proves GitHub readiness. A controller can set `control.builder.quotaLimited` with `light` and a plain-language `why` to explain partial availability while on.
+**My PRs.** `control.prs` is its own switch: the builder's switch limits new builds, this one the work on the owner's open pull requests. A brain with one switch for both leaves it out; then the page shows no My PRs switch and no three blocks on the Overview. The parts and their order come from `core/lanes.mjs`.
+
+`myPrs` (optional) fills the page: `{ "state", "at", "failed": [repositories GitHub did not answer for], "rows": [], "now": ["owner/repo#n"], "next": "owner/repo#n" or null, "off": [names of its parts switched off in Settings] }`. A row has `repo`, `n`, `title`, `url`, `draft`, `decision`, `status`, `waitsFor`, `by` (`pitwall`, `you`, `person`, `github`), `tone`, and optional `note`, `stillMin` (minutes with nothing changed, approved PRs only). `core/pr-line.mjs` works out the line and watches approved PRs that sit still.
+
+Without `myPrs`, these fields fill the list on the My PRs page (it used to be a page of its own, PR follow-up; `#follow-up` still opens it). Each optional `builderDetail.openPrs[]` record can include `progress` with a matching `head`, a `stage` (analysis, repair, tested, finding, waiting or failed), optional `provider`, `model`, `detail`, ISO timestamp `at`, and positive integer `passed` for tested work. Send short public summaries only. Omit local paths, commands, credentials and raw logs. Entries join to snapshot rows by PR URL and commit. No stage grants actions or proves GitHub readiness. A controller can set `control.builder.quotaLimited` with `light` and a plain-language `why` to explain partial availability while on.
 
 A brain may supply `prs` as its separate open-PR snapshot. Each row has `n`, `title`, `url`, `base`, `head`, `draft` and any known `decision`, `ci`, or `changesBy`. Keep polling it when build work is paused. The current status rollup can show waiting or failing, but cannot prove required checks or permissions to merge.
 

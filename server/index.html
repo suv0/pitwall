@@ -703,6 +703,13 @@ a.qh{width:24px;height:24px}
 #followRows .item{grid-template-columns:136px minmax(0,1fr) auto;align-items:start}
 #followRows summary{cursor:pointer;min-height:28px;padding-top:4px}
 #followRows .title2{display:block;overflow-wrap:anywhere}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px}
+.threeb+.threeb{border-left:1px solid var(--line);padding-left:28px}
+.threeh{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;margin-bottom:8px}
+.three dl{display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px 8px;margin:0;line-height:1.5}
+.three dt{color:var(--dim)}
+.three dd{margin:0;overflow-wrap:anywhere}
+@media (max-width:900px){.three{grid-template-columns:minmax(0,1fr)}.threeb+.threeb{border-left:0;padding-left:0;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}}
 @media(max-width:600px){
  #followRows .item{grid-template-columns:minmax(0,1fr);padding:16px 0}
  a.qh{width:28px;height:28px}
@@ -718,6 +725,7 @@ a.qh{width:24px;height:24px}
   <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
   <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Reviews</span><span class="short">Reviews</span></a>
   <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
+  <a href="#prs" data-p="prs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.500V10a3 3 0 0 0-3-3h-4M13.500 4.500L11 7l2.500 2.500"/></svg><span class="full">My PRs</span><span class="short">My PRs</span></a>
   <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts</span><span class="short">Accounts</span></a>
   <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">Activity</span><span class="short">Activity</span></a>
   <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
@@ -747,13 +755,14 @@ a.qh{width:24px;height:24px}
     <div class="control-note" id="controlNote" role="status" hidden></div>
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
+      <div class="card" id="threeCard" hidden><div class="three" id="three" role="group" aria-label="What Pitwall does now"></div></div>
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <div class="needfolds"><span id="needsOthers"></span><details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div></div>
       <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="partRows" class="prows" role="group" aria-label="What is on and what is off" hidden></div><div id="providerSummary" hidden></div></div>
       <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
-      <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="prLine" hidden></div><div class="lline" id="nLine" hidden></div></div>
+      <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="nLine" hidden></div></div>
       <details class="fold" id="chartsFold"><summary class="sh"><h2>Per day, last 14 days</h2><span class="note" id="chartsSum"></span></summary>
       <div class="grid2">
         <div class="card"><div class="sh"><h2>Reviews per day</h2><span class="note">posted · last 14 days</span></div><div class="legend"><span><i style="background:var(--ok)"></i>approved</span><span><i style="background:var(--warn)"></i>changes requested</span><span><i style="background:var(--info)"></i>comment</span></div><div id="chRev"></div><div class="chsum" id="chRevSum"></div></div>
@@ -787,10 +796,6 @@ a.qh{width:24px;height:24px}
         <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><div id="bldUp"></div></div>
       <div class="card" id="bldNextCard"><div class="sh"><h2 id="bldNextH">Next in line</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div></div>
       </div>
-      <div class="tabp" data-tab="prs" data-label="Your PRs">
-      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your PRs</h2><a class="qh" href="#help/your-prs" aria-label="How Your PRs works" title="How Your PRs works">?</a><span class="note" id="followSummary"></span></div>
-        <div class="list" id="followRows"></div></div>
-      </div>
       <div class="tabp" data-tab="issues" data-label="Issues">
       <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
       <div class="card" id="notionCard" data-sec="notion" hidden><div class="sh"><h2>Only in Notion</h2><a class="qh" href="#help/notion" aria-label="How Notion shows here" title="How Notion shows here">?</a><span class="note" id="notionNote"></span></div><div id="notionRows"></div></div>
@@ -820,6 +825,12 @@ a.qh{width:24px;height:24px}
         <div class="card part" id="diskCard" hidden><div class="ph"><h2>Disk space</h2><span id="diskState"></span></div><div id="diskBody"></div></div>
       </div>
       </div>
+    </section>
+
+    <section class="page" id="p-prs">
+      <div class="card part"><div class="ph"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></div><div id="prsCtl"></div></div>
+      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your open PRs</h2><span class="note" id="followSummary"></span></div>
+        <div class="list" id="followRows"></div></div>
     </section>
 
     <section class="page" id="p-accounts">
@@ -991,10 +1002,10 @@ a.qh{width:24px;height:24px}
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", accounts: "Accounts", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
+const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", prs: "My PRs", accounts: "Accounts", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
-// "#follow-up" was its own page until the PR list moved to Builder: old links open Builder at Your PRs.
-const route = () => { let [p, sec] = location.hash.slice(1).split("/"); if (p === "follow-up") [p, sec] = ["builder", "prs"]; return { p: Object.hasOwn(PAGES,p) ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
+// "#follow-up" and "#builder/prs" are old addresses of the PR list: both open My PRs.
+const route = () => { let [p, sec] = location.hash.slice(1).split("/"); if (p === "follow-up" || (p === "builder" && sec === "prs")) [p, sec] = ["prs", ""]; return { p: Object.hasOwn(PAGES,p) ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
 // Setup was opened by the page (brain not answering), not by you: kept across reloads, since the app window reopens its last address.
 let forcedSetup = (() => { try { return localStorage.getItem("pw.forcedSetup") === "1"; } catch { return false; } })();
 const setForced = (v) => { forcedSetup = v; try { v ? localStorage.setItem("pw.forcedSetup", "1") : localStorage.removeItem("pw.forcedSetup"); } catch {} };
@@ -1137,7 +1148,7 @@ const ICON = {
   bad: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
   ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
 };
-const PART = { reviews: "Reviews", builder: "Builder", base: "Test copy", docker: "Docker auto-start", all: "Everything" };
+const PART = { reviews: "Reviews", builder: "Builder", prs: "My PRs", base: "Test copy", docker: "Docker auto-start", all: "Everything" };
 // Extra words for a state that is not "on" (the switch itself shows which state it is).
 const statePill = (st) => st && st !== "on" ? `<span class="pill ${st === "paused" ? "warn" : st === "stopped" ? "bad" : "mute"}">${esc(st)}</span>` : "";
 // What is running right now for a part (Stop ends it; Pause lets it finish).
@@ -1148,11 +1159,13 @@ function runningNow(part) {
   if (part === "reviews") return (S.watcher?.prs ?? []).filter((p) => p.status === "active").map((p) => "PR " + p.n);
   if (part === "builder") {
     const js = allJobs();
+    if (S.control?.prs) return js.filter((j) => !isPrWork(j)).map((j) => `${j.kind} ${j.target}`); // its PR jobs belong to My PRs
     if (js.length) return js.map((j) => `${j.kind} ${j.target}`);
     return S.builderDetail?.localWork?.state === "running" ? [localWork(S)] : [];
   }
+  if (part === "prs") return allJobs().filter(isPrWork).map((j) => `${j.kind} ${j.target}`);
   if (part === "base") return S.base?.status === "building" ? ["base refresh"] : [];
-  if (part === "all") return ["reviews", "builder", "base"].flatMap(runningNow);
+  if (part === "all") return switchParts(S).flatMap(runningNow);
   return [];
 }
 // The words under a switch. Reviews and the builder share the generic ones; the review base and Docker have their own.
@@ -1160,10 +1173,12 @@ const STATE_HELP = { on: "Starts work whenever an account has room.", paused: "F
 const PART_HELP = {
   base: { on: "Rebuilds the test copy for new code.", paused: "Finishes a rebuild that is running, then leaves the test copy as it is.", stopped: "Stops rebuilding the test copy. A rebuild that was running was ended." },
   docker: { on: "Starts Docker again if it stops.", paused: "Leaves Docker alone." },
+  prs: { on: "Fixes, updates and merges your open PRs.", paused: "Finishes the job it is on, then leaves your PRs alone. Nothing merges.", stopped: "Nothing touches your PRs and nothing merges. A running job was ended." },
   // s16: a brain that doesn't say whether merges go on while paused: say that they may stop too.
   builder: { paused: "Finishes the job it is on, then starts nothing new. Merges stop too, unless Keep merging while paused is on in Settings." },
 };
-const helpFor = (part, state) => part === "builder" && state === "on" && S?.control?.builder?.quotaLimited
+const helpFor = (part, state) => part === "builder" && state !== "on" && S?.control?.prs ? (state === "paused" ? "Finishes the build it is on, then builds nothing new. Your open PRs go on." : "No builds. A running build was ended. Your open PRs go on.")
+  : part === "builder" && state === "on" && S?.control?.builder?.quotaLimited
   ? S.control.builder.why || "Some jobs are waiting for provider capacity. Check Accounts."
   : part === "builder" && state === "paused" && typeof S?.builder?.mergeWhilePaused === "boolean"
   ? STATE_HELP.paused + (S.builder.mergeWhilePaused ? " Ready PRs still merge (no model job)." : " Merges stop too.")
@@ -1209,7 +1224,9 @@ function partSay(part, s) {
   const out = (line) => ({ tone, word, line, press: on || meter ? "" : PRESS_ON[part] });
   if (part === "reviews") return out(on ? `${run ? run + " running" : "None running"}${sel ? `. Only what you start by hand is reviewed. ${plural(byHand(s).asked.length, "PR")} ${byHand(s).asked.length === 1 ? "asks" : "ask"} for your review.` : `, ${wait} waiting.`}`
     : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${wait} ${wait === 1 ? "waits" : "wait"}.`);
+  if (part === "prs") return out(on ? "Fixes, updates and merges your open PRs. It goes on when Reviews or Builder is off." : `${off} Nothing fixes, updates or merges your open PRs.`);
   if (part === "builder") {
+    if (!on && s.control?.prs) return out(`${off} No new build starts. Your open PRs go on, with their own switch.`);
     if (builderDead(s)) return { tone: "bad", word: "Not working", line: "The switch says On, but the builder's own setting is off, so no build or fix starts. Press Paused, then On, to turn it back on.", press: "" };
     return out(on ? (sel ? `${part === "builder" ? "New builds start only from your picks" : "Only what you pick starts"}: ${plural(open, "pick")} open.${s.modes.builder.also?.line ? " " + s.modes.builder.also.line : ""}` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
   }
@@ -1237,7 +1254,7 @@ const sayHtml = (part) => { const v = partSay(part, S); return v ? `${esc(v.line
 function partRows() {
   if (S.monitoring) return "";
   const row = (tone, word, name, html, page) => `<div class="prow"><span class="pill ${tone}">${esc(word)}</span><div>${page ? `<a href="#${esc(page)}">${esc(name)}</a>` : `<b>${esc(name)}</b>`}<div class="sub">${html}</div></div></div>`;
-  const own = switchParts(S).map((p) => { const v = partSay(p, S), picks = p === "builder" && isSel(p) ? openPicksOf(S, p) : [];
+  const own = switchParts(S).filter((p) => !threeOn() || !THREE.includes(p)).map((p) => { const v = partSay(p, S), picks = p === "builder" && isSel(p) ? openPicksOf(S, p) : [];
     return row(v.tone, v.word, PART[p], sayHtml(p) + (picks.length ? ` Your open picks: ${picks.slice(0, 5).map((x) => x.kind === "pr" ? prL(+x.n, x.repo) : isL(+x.n)).join(", ")}${picks.length > 5 ? ` and ${picks.length - 5} more` : ""}.` : ""), p === "reviews" || p === "builder" ? p : "builder/upkeep"); });
   const TONE = { on: "ok", waiting: "warn", paused: "warn", stopped: "bad" }, WORD = { on: "On", waiting: "Waits", paused: "Paused", stopped: "Stopped" };
   const extra = (Array.isArray(S.parts) ? S.parts : []).filter((p) => p?.name && p.line).map((p) => row(TONE[p.state] ?? "mute", WORD[p.state] ?? "Off", p.name, esc(tidy(p.line)), /^[\w/-]+$/.test(p.page ?? "") ? p.page : ""));
@@ -1259,12 +1276,12 @@ function modeBlock(part) {
   const line = `<div class="row modeRow"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} mode">${opt("auto", "Auto")}${opt("selective", "Only my picks")}</span><span class="swhelp">${S.control?.[part]?.state !== "on" || (part === "builder" && builderDead(S)) ? "When it is on: " : ""}${esc(m.line ?? MODE_HELP[m.mode])}</span></div>`;
   if (m.mode !== "selective") return line;
   const picks = Array.isArray(m.picks) ? m.picks : [], open = picks.filter((p) => p.state !== "done"), done = picks.filter((p) => p.state === "done");
-  const empty = part === "reviews" ? "Nothing picked. Press Review this one now on a PR below, or type a PR number." : "Nothing picked. Press Pick on an issue in the Build queue or Issues, or on a PR in Your PRs.";
+  const empty = part === "reviews" ? "Nothing picked. Press Review this one now on a PR below, or type a PR number." : "Nothing picked. Press Pick on an issue in the Build queue or Issues,.";
   // A builder that does not run cannot see a merge or a finished check: say how old these lines are.
   const old = part === "builder" && open.length && S.builder?.checkedMin > 15 ? `<div class="skline dim">From the builder's last check, ${ago(S.builder.checkedMin)}. What changed since then does not show here yet.</div>` : "";
   const doneFold = done.length ? `<details class="more" data-review-key="picks-done:${part}"><summary>${plural(done.length, "done pick")}</summary>${done.map((p) => pickRow(part, p)).join("")}${ro ? "" : `<div class="row" style="margin-top:6px"><button class="small ghost" data-pick="picks-clear:${part}:done">Clear done picks</button></div>`}</details>` : "";
   if (part === "reviews" && !open.length) return line + (doneFold ? `<div class="picks">${doneFold}</div>` : ""); // the list to start from is right below
-  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}${part === "builder" ? " · approved green PRs still merge" : ""}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
+  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
 }
 // What the brain lets start beside the picks (modes.builder.also: title, line, items with ref, title, url, state, why).
 function alsoStarts(a) {
@@ -1287,7 +1304,31 @@ function ctl(part, stop = true) {
   const opt = (state, verb, label) => `<button class="${state === st ? "sel " + state : ""}" role="radio" aria-checked="${state === st}" data-do="${verb}:${part}" ${state === "on" && metered(S.control?.[part]) ? "disabled" : ""} title="${esc(helpFor(part, state))}">${label}</button>`;
   return `<div class="row" style="gap:10px 14px"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} state">${opt("on", "resume", "On")}${opt("paused", "pause", "Paused")}${stop ? opt("stopped", "stop", "Stopped") : ""}</span><span class="swhelp">${metered(S.control?.[part]) ? 'No account has room for new jobs. Running work finishes. See <a href="#accounts">Accounts</a>.' : S.control?.[part]?.quotaLimited ? esc(helpFor(part, st) ?? "") : part === "builder" && st === "on" && isSel(part) && !builderDead(S) ? "Work may start. The next line says which." : sayHtml(part)}${run.length ? " Running now: " + esc(run.join(", ")) + "." : ""}</span></div>`;
 }
-const switchParts = s => ["reviews", "builder", "base", "docker"].filter(p => s?.control?.[p]);
+// The page's one list of parts is PART; core/lanes.mjs has the same keys in the same order (page.selftest.mjs compares them).
+const switchParts = s => Object.keys(PART).filter(p => p !== "all" && s?.control?.[p]);
+// ---- The three parts at the top of the Overview (28 Dec 2026): state, what it does now, what is next. -------------------
+const THREE = ["reviews", "builder", "prs"];
+const threeOn = () => !S.monitoring && !!S.control?.prs;
+const myPr = (key) => (S.myPrs?.rows ?? []).find((r) => `${r.repo}#${r.n}` === key);
+const prName = (r) => `${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(clipText(r.title ?? "", 60).cut)}`;
+function threeSay(part) {
+  const on = S.control?.[part]?.state === "on", none = (t) => `<span class="dim">${t}</span>`, some = (l, n = 2) => l.slice(0, n).join("<br>") + (l.length > n ? `<br><span class="dim">and ${l.length - n} more</span>` : "");
+  if (part === "reviews") {
+    const l = S.watcher?.prs ?? [], run = l.filter((p) => p.status === "active").map((p) => prL(p.n, p.repo)), picks = openPicksOf(S, part), wait = isSel(part) ? picks.map((p) => prL(+p.n, p.repo)) : l.filter((p) => p.status !== "active").map((p) => prL(p.n, p.repo));
+    return { now: run.length ? `Reviewing ${some(run)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : wait.length ? some(wait, 1) : none(isSel(part) ? "Nothing until you start one" : "Nothing waits") };
+  }
+  if (part === "builder") {
+    const run = allJobs().filter((j) => !isPrWork(j)).map((j) => `${isL(+j.target)}${j.elapsed != null ? `, ${j.elapsed} min in` : ""}`), q = (S.buildQueue ?? []).find((x) => x.kind === "build" && x.status === "queued" && +x.n > 0);
+    return { now: run.length ? `Building ${some(run)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : q ? `${isL(+q.n)} ${esc(clipText(q.title ?? "", 60).cut)}` : none(isSel(part) ? "Nothing from your picks or requests can start" : "Nothing can start") };
+  }
+  const m = S.myPrs ?? {}, rows = m.rows ?? [], run = (m.now ?? []).map(myPr).filter(Boolean), nx = myPr(m.next), jobs = allJobs().filter(isPrWork).map((j) => prL(+j.target));
+  return { now: run.length ? `Working on ${some(run.map(prName))}` : jobs.length ? `Working on ${some(jobs)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : nx ? prName(nx) : none(rows.length ? "Every PR waits for a person or a check" : "No open PRs") };
+}
+function three() {
+  $("threeCard").hidden = !threeOn(); if (!threeOn()) return;
+  V("three").html = THREE.filter((p) => S.control[p]).map((p) => { const v = partSay(p, S), t = threeSay(p), stuck = p === "prs" ? (S.myPrs?.rows ?? []).filter((r) => r.decision === "APPROVED" && !r.draft).length : 0;
+    return `<div class="threeb"><div class="threeh"><a href="#${p}">${esc(PART[p])}</a><span class="pill ${v.tone}">${esc(v.word)}</span></div><dl><dt>Now</dt><dd>${t.now}</dd><dt>Next</dt><dd>${t.next}</dd></dl>${stuck ? `<div class="sub"><a href="#prs">${plural(stuck, "approved PR")} not merged yet</a></div>` : ""}</div>`; }).join("");
+}
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
 const metered = c => c?.by === "meter" && c.state === "paused";
 function localWork(s) {
@@ -1305,7 +1346,7 @@ function controlNotes(s) {
   for (const p of switchParts(s)) {
     const c = s.control[p];
     if (metered(c)) add(`${switchLabel(p, c.state)}: waiting for room on an account${c.why ? " · " + c.why : ""}`);
-    else if (c.state !== "on" && c.why) add(`${switchLabel(p, c.state)} ${c.state}: ${c.why}`, p === "builder" || p === "reviews" ? p : "overview");
+    else if (c.state !== "on" && c.why) add(`${switchLabel(p, c.state)} ${c.state}: ${c.why}`, THREE.includes(p) ? p : "overview");
     else if (c.state === "on" && c.quotaLimited) add(`${PART[p]}: ${c.why || "provider capacity is limited"}`);
   }
   if (s.builder?.pausedUntil && !s.control?.builder?.quotaLimited && !metered(s.control?.builder)) add("Builder queue: waiting for room on an account until " + s.builder.pausedUntil);
@@ -1457,26 +1498,8 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-
 document.addEventListener("change", (ev) => { const h = ev.target?.dataset?.qsel; if (!h) return; QSEL.set(h, { hash: ev.target.dataset.qh, i: Number(ev.target.value) }); render(); document.querySelector(`[data-qsel="${CSS.escape(h)}"]:checked`)?.focus(); });
 // Only your own click counts as opening: a redraw that keeps a card open asks for nothing.
 document.addEventListener("click", (ev) => { const e = ev.target.closest("summary")?.parentElement; if (!e?.matches?.(".qcard,.pkpr,.pkmore") || ev.target.closest("a")) return; if (e.dataset.qcard) QOPEN.set(e.dataset.qcard, !e.open); if (!e.open) setTimeout(() => qOpened(e)); });
-// CI and approval are evidence, not a merge decision: unresolved threads and branch rules can still block the PR.
-function prLine() {
-  const el = $("prLine"), ps = Array.isArray(S?.prs) ? S.prs : null;
-  if (!el) return;
-  if (!ps) { el.hidden = true; return; }
-  const open = ps.filter((p) => !p.draft), drafts = ps.length - open.length;
-  const appr = open.filter((p) => p.decision === "APPROVED");
-  const stacked = appr.filter((p) => p.base && (p.defaultBranch?p.base!==p.defaultBranch:!["development", "main", "master", "staging"].includes(p.base)));
-  const green = appr.filter(p => !stacked.includes(p) && p.ci === "green").length;
-  const other = appr.length - stacked.length - green;
-  const changes = open.filter((p) => p.decision === "CHANGES_REQUESTED").length, review = open.length - appr.length - changes;
-  const parts = [`${appr.length} approved` + (appr.length ? ` (${[green ? `${green} with green CI` : "", stacked.length ? `${stacked.length} stacked on another PR` : "", other ? `${other} with CI pending, failing or unknown` : ""].filter(Boolean).join(", ")})` : ""),
-    changes ? `${changes} with changes requested` : "", review ? `${review} waiting for review` : "", drafts ? `${drafts} draft${drafts > 1 ? "s" : ""}` : ""].filter(Boolean);
-  const repo = (ps[0]?.url ?? "").match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
-  const link = new Set(ps.map(p=>p.url?.split("/pull/")[0])).size>1?'<a href="#builder/prs">Your PRs</a>':repo ? `<a href="https://github.com/${esc(repo)}/pulls/@me" target="_blank" rel="noopener">open on GitHub</a>` : "";
-  el.innerHTML = `<div class="prl ${other > 0 ? "warn" : ""}"><span>${esc(`Your open PRs: ${ps.length}. ${parts.join(", ")}.`)}</span>${link}</div>`;
-  el.hidden = false;
-}
 function overview(x) {
-  try { prLine(); } catch {}
+  three();
   try { nLine(); } catch {}
   // 2.33: heads-ups the server took out of Needs you (S.headsUp) sit in the quiet fold; the usage one is the limit line's.
   const all = S.needsYou ?? [], nl = all.filter((n) => !quiet(n)), qt = [...all.filter(quiet), ...(S.headsUp ?? []).filter((n) => n?.key !== "usage-runout")], nolive = notLive();
@@ -1584,7 +1607,7 @@ function overview(x) {
   // A first day (nothing done, nothing followed) is one sentence, not three zeros.
   V("kpis").html = !rv && !bj && !waiting ? '<span class="dim small">Nothing done yet in the last 7 days. Reviews and builds show here once a part is on.</span>' : kp("reviews", rv, `reviews posted (${sum("approve")} approved, ${sum("changes")} asked for changes)`)
     + kp("builder", bj, `builder jobs (${sum("ok")} done, ${sum("failed")} failed)`, sum("failed") > sum("ok") ? "var(--warn)" : "")
-    + kp("builder/prs", waiting, "PRs the builder follows", S.ci?.blocked && waiting ? "var(--bad)" : "");
+    + kp("prs", S.myPrs?.at ? S.myPrs.rows.length : waiting, "open PRs of yours", S.ci?.blocked && waiting ? "var(--bad)" : "");
   $("chartsSum").textContent = "reviews and builder jobs";
 
   if (x.stats) {
@@ -1614,7 +1637,7 @@ function overview(x) {
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   if (teamFocus()) r = `<div class="item"><span class="pill info">focus</span><div>${esc(focusSummary())}. <a href="#reviews">Team</a></div><div class="meta stamp">${teamFocus().until ? "until " + esc(when(teamFocus().until)) : ""}</div></div>` + r;
-  V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map((p) => projectInfo(p, true)).join("") + progressSummary();
+  V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map((p) => projectInfo(p, true)).join("");
 }
 // Which model on which account runs a job (2026-12-03).
 // A provider that is not one of the brain's accounts (a seat, a CLI) is named by its own label: "Team seat · big-model".
@@ -2089,26 +2112,32 @@ function progressNote(p, compact = false) {
   const old = notLive() || (["analysis","repair"].includes(x.stage) && (elapsed == null || elapsed >= 15));
   const title = (old ? "Last reported · " : "") + labels[x.stage];
   const meta = [x.provider, x.model, x.passed ? plural(x.passed, "test") + " passed" : "", elapsed == null ? "" : ago(elapsed)].filter(Boolean);
-  const link = compact ? '<a href="#builder/prs">' + esc(refText("pr", p.n, p.repo)) + '</a> · ' : "";
+  const link = compact ? '<a href="#prs">' + esc(refText("pr", p.n, p.repo)) + '</a> · ' : "";
   return '<div class="progress-note">' + link + '<b>' + esc(title) + '</b><div class="sub">' +
     esc(meta.join(" · ")) + '</div>' + esc(x.detail) + (!old && ["analysis","repair"].includes(x.stage) ? workMeter(x) : "") + '</div>';
 }
-function progressSummary() {
-  const rows = (S.prFollowUp?.rows ?? []).filter(p => p.progress)
-    .sort((a,b) => (Date.parse(b.progress.at)||0) - (Date.parse(a.progress.at)||0));
-  if (!rows.length) return "";
-  return '<div class="item" style="display:block"><b>Latest PR work</b>' +
-    rows.slice(0,3).map(p => progressNote(p,true)).join("") +
-    '<div class="sub"><a href="#builder/prs">Your PRs</a></div></div>';
+// One status and the one thing it waits for, as the brain worked it out (S.myPrs.rows). An older brain sends none: then the rows below.
+function myPrRows() {
+  const rows = S.myPrs.rows, key = (r) => `${r.repo}#${r.n}`, still = (r) => r.stillMin >= 60 ? ` (for ${r.stillMin >= 2880 ? plural(Math.floor(r.stillMin / 1440), "day") : plural(Math.floor(r.stillMin / 60), "hour")})` : "";
+  const appr = rows.filter((r) => r.decision === "APPROVED" && !r.draft), rest = rows.filter((r) => !appr.includes(r) && !r.draft), drafts = rows.filter((r) => r.draft);
+  const TONES = ["ok", "warn", "bad", "info"], row = (r) => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(r.status)}</span><div><div class="title2 one">${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(r.title ?? "")}${nChip(nPrItem(r.repo, r.n))}</div><div class="prnext"><span class="sub"><b>Waits for</b> ${esc(r.waitsFor)}${esc(still(r))}</span>${r.note && r.note !== r.waitsFor ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
+  const group = (t, l) => l.length ? `<div class="skwho">${t}<span class="dim"> · ${l.length}</span></div>${l.map(row).join("")}` : "", by = (...w) => rest.filter((r) => w.includes(r.by));
+  const you = rows.filter((r) => r.by === "you" && !r.draft).length, age = Math.max(0, Math.round((Date.now() - Date.parse(S.myPrs.at)) / 60000)), off = S.myPrs.off ?? [];
+  $("prsCard").hidden = false;
+  $("followSummary").textContent = `${plural(rows.length, "open PR")}: ${appr.length} approved, ${you} ${you === 1 ? "waits" : "wait"} for you${drafts.length ? `, ${plural(drafts.length, "draft")}` : ""} · checked ${ago(age)}${(S.myPrs.failed ?? []).length ? " · GitHub did not answer for every repository" : ""}`;
+  V("followRows").html = (off.length ? `<div class="sub">Off in Settings: ${esc(off.join(", "))}.</div>` : "") + (group("Approved, not merged yet", appr) + group("Needs you", by("you")) + group("Pitwall's move", by("pitwall")) + group("Waits for someone else", by("person", "github"))
+    + (drafts.length ? `<details class="more" data-review-key="prs:drafts"><summary>${plural(drafts.length, "draft")}: nothing merges while a PR is a draft</summary>${drafts.map(row).join("")}</details>` : "") || '<div class="empty">No open PRs at the last check.</div>');
 }
 function followUp() {
+  const mine = S.control?.prs, v = mine && partSay("prs", S);
+  $("prsCtl").closest(".card").hidden = !mine;
+  if (mine) { V("prsState").html = `<span class="pill ${v.tone}">${esc(v.word)}</span>`; V("prsCtl").html = (S.monitoring ? "" : ctl("prs")); }
+  if (S.myPrs?.at) return myPrRows();
   const f = S.prFollowUp ?? {}, stale = notLive();
   const rows = f.rows ?? [];
   const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank <= 0).length, needs = sts.filter((x) => x.rank === 1).length;
   const newest = Math.max(...rows.map((r) => (typeof r.checkedAt === "number" ? r.checkedAt : Date.parse(r.checkedAt ?? "")) || 0), 0);
   $("prsCard").hidden = !f.available && !rows.length;
-  tabNone("builder", "prs", !rows.length);
-  tabMark("builder", "prs", needs || "", "warn", needs ? `${needs} need you` : "");
   $("followSummary").textContent = !f.available ? "" : f.localOnly ? "from the builder's own records: GitHub was not checked" :
     `${plural(rows.length, "open PR")}: ${needs} need you, ${moving} moving, ${rows.length - moving - needs - sts.filter((x) => x.rank >= 3).length} waiting${newest ? " · GitHub " + checkedAgo({ checkedAt: newest }) : ""}${stale ? " · may be out of date" : ""}`;
   const repoOfRow = (p) => p.repo||p.url?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\//)?.[1]||"";
@@ -2127,7 +2156,7 @@ function followUp() {
       ...(unique.length ? [`<div class="sub">Blocking: ${esc(unique.join(" · "))}</div>`] : []), ...(p.base ? [`<div class="sub">Merges into ${esc(p.base)}</div>`] : []),
       ...(st.note && st.label !== "Held" ? [`<div class="sub">Builder's note: ${refsL(tidy(st.note))}</div>`] : []), progressNote(p), `<div class="sub dim">${esc(checkedAgo(p))}</div>`].filter(Boolean);
     return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + nChip(nPrItem(repoOfRow(p), p.n)) + '</div>'
-      + '<div class="prnext"><span class="sub">' + esc(next) + '</span>' + prPickBtn(p) + '<details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
+      + '<div class="prnext"><span class="sub">' + esc(next) + '</span>' + '<details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
   };
   // What waits on someone else is not yours to act on: it folds to one line.
   V("followRows").html = GROUPS.map(([k, t]) => { const g = rows.filter((p) => k === 0 ? prStatus(p).rank <= 0 : prStatus(p).rank === k).sort(byPos); return !g.length ? "" : k === 2 ? `<details class="more" data-review-key="prs:waiting"><summary>${plural(g.length, "PR")} waiting on someone else</summary><div class="list">${g.map(row).join("")}</div></details>` : `<div class="skwho">${t} (${g.length})</div>` + g.map(row).join(""); }).join("")
@@ -2316,11 +2345,7 @@ function savedPatches() {
   const jobs = (S?.builderDetail?.jobs?.length ? S.builderDetail.jobs : [S?.builderDetail?.job ?? S?.builder?.job]).filter((j) => j && typeof j === "object"), fin = live.filter((x) => jobs.some((j) => j.kind === "build" && +j.target === +x.n)).length;
   return (live.length ? `<details class="more" data-review-key="patches-live"><summary>${plural(live.length, "job")} started, not finished${fin ? `, ${fin} finishing now` : ""}: code saved on this PC</summary><div class="small dim" style="margin-bottom:4px">Each one becomes a PR when it is finished and checked.</div><div class="list" aria-label="Started, not finished">${live.map(checkRow).join("")}</div></details>` : "") + oldBlock;
 }
-function prPickBtn(p) {
-  if (!isSel("builder") || S.monitoring || prStatus(p).rank === -1 || !(S?.builderDetail?.openPrs ?? []).some((x) => samePr(x, p))) return "";
-  return pickedNow("builder", String(+p.n)) ? '<span class="small dim"> picked </span>' : '<button class="small go" data-pick="pick:builder:' + (+p.n) + '" title="Let the builder fix and merge PR ' + (+p.n) + '">Pick</button>';
-}
-// ---- My PRs (2.31): one plain status per open PR, shown in Builder > Your PRs ---------------------------------------
+// ---- My PRs (2.31): one plain status per open PR, for a brain that sends no myPrs ---------------------------------------
 // From the GitHub snapshot (prs, prFollowUp.rows) joined by PR with what the builder knows (builderDetail.openPrs wait and
 // held, the running job, the build queue). The short state comes from fields, never from a brain's sentence (except the reviewWait fallback for brains without that field); the brain's
 // own note sits behind "Builder's note".
@@ -3171,7 +3196,7 @@ function render() {
   setTitle();
   $("foot").innerHTML = `Phone: ${esc(S.phone?.url ?? "off")}<br>PC: 127.0.0.1:${esc(x.port ?? 47800)}`;
   const views = {
-    overview: [overview, providerRoutingView], reviews: [reviews, teamView], builder: [builder, followUp],
+    overview: [overview, providerRoutingView], reviews: [reviews, teamView], builder: [builder], prs: [followUp],
     accounts: [accounts, providerRoutingView], activity: [activity],
     settings: [providerRoutingView, settings, rulesPage, lookCard],
   };
@@ -3376,7 +3401,7 @@ function show(keepScroll) {
   if (p === "help" && !keepScroll) setTimeout(loadHelp); // after the script has run, like Setup
   if (!keepScroll) { $("scroll").scrollTop = 0; scrollTo(0, 0); if (tabStrip(p)) { const st = tabSt(p); st.arrive = true; if (prev === p) st.cur = ""; } if (p === "help" && helpState.loaded) helpScroll(); }
   if (p === "help") tabsSync(p); // the other pages sync after their draw (render), so an undrawn page is never judged empty
-  // "#builder/prs" opens a page at one of its tabs or cards (data-sec), after the first draw.
+  // "#builder/issues" opens a page at one of its tabs or cards (data-sec), after the first draw.
   if (!keepScroll && p !== "help" && route().sec) setTimeout(() => { if (!tabRoute(p)) { const el = document.querySelector(`#p-${p} [data-sec="${route().sec}"]`); if (el?.tagName === "DETAILS") el.open = true; el?.scrollIntoView({ block: "start" }); } }, 60);
 }
 addEventListener("hashchange", () => { show(); if (S) render(); }); show();
