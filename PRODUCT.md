@@ -18,7 +18,7 @@ Plain, direct, calm. Like a race engineer on the radio: short, specific, no dram
 
 ## Strategic principles
 
-1. "Needs you" first; all-clear is a visible, quiet state.
+1. What is on, what runs and what is next, in a few lines; then "Needs you", before everything else. All-clear is a visible, quiet state.
 2. One obvious action per situation; dangerous actions are possible but never the loudest thing on screen.
 3. Every state is shown with text, not colour alone.
 4. Works one-handed on a phone: 44px targets, rows that stack, navigation at the thumb.

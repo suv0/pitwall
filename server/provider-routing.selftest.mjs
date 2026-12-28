@@ -240,11 +240,7 @@ state.providerRouting = partial;
 render();
 assert.equal((element("providerSettings").html.match(/<select [^>]*data-set="route\.roles/g) ?? []).length, 3);
 assert.doesNotMatch(element("providerSettings").html + element("providerSummary").html, /provider-live|Live:/);
-const openPrs = runInNewContext(page.slice(page.indexOf("function prLine()"), page.indexOf("function overview(")) + "\nprLine", { ...ctx, ICON: { ok: "", warn: "" } });
-state.prs = [{ decision: "APPROVED" }, { decision: "APPROVED", base: "main", ci: "green" }];
-openPrs();
-assert.doesNotMatch(element("prLine").innerHTML, /ready to merge/i);
-assert.match(element("prLine").innerHTML, /1 with green CI/);
+assert.ok(!page.includes("function prLine("), "the Overview has no second PR count: My PRs is its one home");
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "", priLabel: () => "", priMenu: (repo, n, row, extra = "") => extra, linkTo: (tpl, repo, n) => `https://github.com/example/project/issues/${n}`, safeUrl: (u) => u, UI: { links: {} } });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide from the builder, issue 42"/);
 const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {

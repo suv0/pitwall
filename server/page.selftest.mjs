@@ -48,7 +48,7 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   assert.equal(partSay("builder", st({ builder: { enabled: false } })).word, "Not working");
   assert.equal(partSay("builder", st({ builder: {} })).word, "On", "a brain that does not send enabled is not called broken");
   const limited = st({ builder: { enabled: false } }); limited.control.builder.quotaLimited = true; assert.equal(partSay("builder", limited).word, "On");
-  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /Only what you pick starts: 1 pick open/);
+  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /New builds start only from your picks: 1 pick open/);
   assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [], also: { line: "Your requests start too." } } } })).line, /0 picks open\. Your requests start too\./);
   const meter = st(); meter.control.builder = { state: "paused", by: "meter" }; assert.equal(partSay("builder", meter).press, ""); assert.match(partSay("builder", meter).line, /no account has room/);
   assert.equal(partSay("docker", st()), null);
@@ -249,7 +249,7 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   const pk = page.slice(page.indexOf("// Docs PR decision cards"), page.indexOf("// Your open PRs in an added repository"));
   assert.ok(!page.includes("(my pick)") && !page.includes("Options read from the job"), "the bot's pick is Suggested, never 'my pick'");
   assert.ok(pk.includes("Suggested") && pk.includes("Step 1 of 2") && pk.includes("Step 2 of 2") && pk.includes("Review reply →") && pk.includes(">Post reply<") && pk.includes("Write my own answer"), "the two steps");
-  assert.ok(/id="pickArea"[^]*?<div class="tabs" role="tablist" aria-label="Builder sections"/.test(page), "the cards sit above the Builder tabs");
+  assert.ok(/id="p-prs"[^]*?id="pickArea"[^]*?id="prsCard"/.test(page), "the questions sit on My PRs, above the list");
   assert.ok(!/pickCards\(/.test(page), "no decision card inside Upkeep");
   assert.ok(/textarea,input:not\(\[type=radio\]\)"\) && a\.closest\("#pickRows"\)\) return/.test(pk), "no redraw under a typing cursor");
   assert.ok(/PKD\.set\(slot, \{ pick: j\.pick/.test(pk), "the drafted words show from the draft answer, before the next refresh");
@@ -258,4 +258,10 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   assert.ok(/<details class="card fold" id="pickArea" hidden>/.test(page) && /box\.open = innerWidth > 600/.test(pk), "Needs you starts closed on a phone");
   assert.ok(/rows\.slice\(0, cap\)/.test(page) && /data-review-key="bq:more"/.test(page), "the Build queue shows its first jobs and folds the rest");
 }
+// 2026-12-28: the page's parts are core/lanes.mjs's parts, in the same order, and no other list is written out.
+{ const { SWITCHES } = await import("../core/lanes.mjs"), part = /const PART = \{([^}]*)\}/.exec(page)[1], keys = [...part.matchAll(/(\w+): "/g)].map((m) => m[1]).filter((k) => k !== "all");
+  if (keys.join() !== SWITCHES.join()) throw new Error("the page's parts differ from core/lanes.mjs: " + keys.join());
+  const press = /const PRESS_ON = \{([^\n]*)\}/.exec(page)[1]; for (const k of SWITCHES) if (!press.includes(k + ": ")) throw new Error("no words for turning " + k + " on"); // a missing one broke the header
+  for (const f of ["./server.mjs", "./demo.mjs"]) if (/"reviews", "builder", "base"/.test(readFileSync(new URL(f, import.meta.url), "utf8"))) throw new Error(f + " writes the parts out again");
+  if (/#builder\/prs"/.test(page.replace(/^\s*\/\/.*$/gm, ""))) throw new Error("a link still opens the old Your PRs tab"); }
 console.log("page selftest ok");

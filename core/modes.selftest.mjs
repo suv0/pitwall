@@ -74,7 +74,7 @@ ok("what may start beside the picks is said and listed, only in Selective; a pic
   assert.equal(modeView(c, "builder", undefined, also).also, undefined);
   setMode(c, "builder", "selective", { now: T }); addPick(c, "builder", "9", T);
   const v = modeView(c, "builder", () => ({ state: "next", label: "Waits", why: "Waits for PR 5." }), also);
-  assert.equal(v.also.items.length, 1); assert.match(v.line, /Only what you pick starts\. 1 of 1 pick is still open\. Your requests start too\./);
+  assert.equal(v.also.items.length, 1); assert.match(v.line, /New builds start only from your picks\. Your open PRs still get fixes and merges\. 1 of 1 pick is still open\. Your requests start too\./);
   assert.equal(v.picks[0].label, "Waits"); assert.ok(!/nothing else starts/i.test(v.line));
   assert.equal(modeView(c, "builder").also, undefined);
 });

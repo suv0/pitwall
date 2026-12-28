@@ -12,8 +12,8 @@ The owner opens the panel with these questions. The order is the order of the Ov
 
 | # | Question | Answered on Overview by | The full answer lives on |
 |---|----------|-------------------------|--------------------------|
-| 1 | Is anything waiting for me? | Needs you | Needs you itself (each card has its button) |
-| 2 | What is running? | Running now | Reviews and Builder (their lists, with Stop and Log) |
+| 1 | What is on, what does it do now, what is next? | The three parts at the top: Reviews, Builder, My PRs, a few lines each | Each part's own page (its switch and its list) |
+| 2 | Is anything waiting for me? | Needs you, right below; the menu count shows it from any page | Needs you itself (each card has its button) |
 | 3 | Is work flowing, and if not, why? | The band under the header (only what stops work unexpectedly), the switch pills, Health | Reviews and Builder (switch, "why it waits" on each row) |
 | 4 | Will my accounts last, and will anything expire unused? | This week: one sentence, then one row per account | Accounts |
 | 5 | What got done? | Done in 7 days (one line, charts folded) | Activity, Review history, Recent jobs |
@@ -22,14 +22,14 @@ Status visibility: the header always shows whether the panel is live, and the sw
 
 ## Pages
 
-Six pages and help. "PR follow-up" is merged into Builder: it showed the same PR rows, worked out by the same code, as Builder's My PRs strip, and its second card repeated the Build queue. One list, one home. The old address `#follow-up` opens Builder at Your PRs.
+Seven pages and help. The three parts that work on their own have a page each: Reviews (everyone's code), Builder (your issues) and My PRs (your open pull requests, to the merge). Each has its own switch, and turning one off never stops another (28 Dec 2026). One list, one home. The old addresses `#follow-up` and `#builder/prs` open My PRs.
 
 | Page | Leads with | Then | Folded (Details) |
 |------|-----------|------|------------------|
-| Overview | Needs you | Running now (idle parts in its heading), This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
+| Overview | The three parts, one block each: its state, what it does now, what is next | Needs you, Running now, This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
 | Reviews | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (a top line that says whether anything waits on you, then one line per person; each PR names who acts next), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
-| Builder | The switch with its one-line state, then the mode and (Selective) Your picks, then Needs you (one line per PR with decisions for you, at most three) | Tabs: Now (the running job, Build queue with Build next, the first 6 jobs), Your PRs (needs you, moving; two lines each), Issues (one repository at a time, what needs you first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | Each PR's decisions (open its line), PRs past the first three, queue jobs past the first 6, jobs started and not finished, PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
-| Accounts | One sentence, then one row per account | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
+$1Issues (one repository at a time, what needs you first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | Each PR's decisions (open its line), PRs past the first three, queue jobs past the first 6, jobs started and not finished, PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
+| My PRs | The switch with its one-line state | Every open PR of yours: one status and the one thing it waits for, in groups (approved and not merged, needs you, Pitwall's move, waits for someone else) | Drafts, each row's Details |$1 | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
 | Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
 
@@ -41,7 +41,7 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 |------|------------------------------|---------------------|-----------------|
 | Overview | everything | none: one glance | |
 | Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
-| Builder | Issue builder: switch, one state line (it names the running job); Needs you, when a PR of yours in another repository has a decision for you: one line per PR, never the cards themselves until you open a line | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (a repository switch, then the issues held back or assigned there, what needs you first; Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Test copy, Docker auto-start, Disk space, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many need you, in every repository. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Builder | Issue builder: switch, one state line (it names the running job); Needs you, when a PR of yours in another repository has a decision for you: one line per PR, never the cards themselves until you open a line | **Now** (running job, note, saved patches, Build queue) · **Issues** (a repository switch, then the issues held back or assigned there, what needs you first; Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Test copy, Docker auto-start, Disk space, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many need you, in every repository. Upkeep: "Paused" or "Stopped" when a switch is not On |
 | Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
 | Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
 | Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
@@ -50,10 +50,10 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 Rules:
 
 - **When a page gets tabs.** Only when it is longer than about one and a half screens at 1440 with real data, and its parts are independent: nobody reads two of them side by side (NN/g "Tabs, used right"; GOV.UK tabs). One level only, never tabs inside tabs (menu breadth beats depth: Miller 1981, Kiger 1984, Larson and Czerwinski 1998). At most eight on a page (Carbon).
-- **Nothing urgent only inside a closed tab.** Whatever needs the owner is above the tabs, on the tab as a count or a word, and on the Overview (Needs you, Running now, the band). The tab's count is in its accessible name in words ("Your PRs, 9 need you") (GOV.UK: hidden content goes unnoticed; Atlassian: page-wide information above the tab line).
+- **Nothing urgent only inside a closed tab.** Whatever needs the owner is above the tabs, on the tab as a count or a word, and on the Overview (Needs you, Running now, the band). The tab's count is in its accessible name in words ("Issues, 9 need you") (GOV.UK: hidden content goes unnoticed; Atlassian: page-wide information above the tab line).
 - **The switch stays on top.** A part's On, Paused, Stopped switch and its one line of state sit above the tabs on every tab (Atlassian).
 - **Which tab opens.** The first tab is the one used most: Now, You changed (or Who does the work when nothing is changed), Start here (NN/g: the default tab holds the high-use content). The menu opens a page at the tab you used last on it, for 30 minutes in this browser; after that, or without stored data, the first tab.
-- **Addresses.** Every tab has its own address, `#page/tab` (`#builder/prs`, `#settings/who`), so Back steps through tabs and a link can be shared. An address that names a card (`#builder/priorities`, `#help/needs-you`) opens the tab that holds it, opens the card and scrolls to it. Old addresses keep working: `#follow-up` opens Builder at Your PRs.
+- **Addresses.** Every tab has its own address, `#page/tab` (`#builder/issues`, `#settings/who`), so Back steps through tabs and a link can be shared. An address that names a card (`#builder/priorities`, `#help/needs-you`) opens the tab that holds it, opens the card and scrolls to it. Old addresses keep working: `#follow-up` opens Builder at Your PRs.
 - **Empty sections.** A tab whose section has nothing to show is hidden. When a page has one section with something in it, it shows no strip and draws the page as one list, empty lines included ("No review history yet"). The tab you are on is never hidden under you; it goes when you leave it.
 - **The 10 second refresh** never changes the tab, never scrolls, never closes what is open and never touches typed text. It may update a count on a tab; it never adds or removes the strip while you are on the page (change blindness: Simons and Rensink 2005).
 - **Search in Settings** looks in every tab: while the box has words, the strip steps aside and every match shows, from every tab, with its group name.
@@ -70,13 +70,14 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | Fact | Home | Elsewhere (one line, linked) |
 |------|------|------------------------------|
 | What needs you | Overview, Needs you | Menu count |
+| The state, the current work and the next work of Reviews, Builder and My PRs | That part's page | Overview, its block at the top |
 | A running review | Reviews, Running now | Overview, Running now (with Stop and Log, because it is question 2) |
 | The running build or fix | Builder, under its switch | Overview, Running now |
-| Latest work on a PR | Builder, Your PRs (on its row) | Overview: up to three lines under Running now |
-| Each open PR's state, and whose move it is (yours, the builder's, or a named person's) | Builder, Your PRs | Overview: "Your open PRs: …" |
-| An approved, green PR the builder still checks review feedback on | Builder, Your PRs: "Waiting for review checks" on its row, from the builder's `reviewWait`, only while the last check is fresh (an old check reads "Approved and green") | none |
+| Each open PR: its one status and the one thing it waits for | My PRs | Overview, My PRs block: what it does now and what is next |
+| An approved PR that sits still | My PRs, its row (how long) | Needs you, only when Pitwall's own tries changed nothing for 2 hours |
+| An approved, green PR the builder still checks review feedback on | My PRs: "Waiting for review checks" on its row, from the builder's `reviewWait`, only while the last check is fresh (an old check reads "Approved and green") | none |
 | Jobs queued on PRs | Builder, Build queue | The PR row says "Fix queued, number 3 in line" |
-| A decision on your PR in another repository | Builder, Needs you (above the tabs) | Upkeep, Additional repositories: one line on the PR's row that points there |
+| A decision on your PR in another repository | My PRs, Your answers (above the list) | Upkeep, Additional repositories: one line on the PR's row that points there |
 | Account use, reset, landing at reset | Accounts, This week | Overview, This week (the same rows, compact) |
 | Account steering, caps and sign-in | Accounts, that account's row (opened) | none |
 | A choice the owner made (an account off, a part paused) | That account's row or that part's switch | none: a choice is not news, so it never shows in the band or Needs you |
@@ -105,7 +106,7 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 - **Fitts:** the actions used most (Pause all, Do next, Stop, a question's own answer) are full-size buttons next to what they act on; 44 px tall on a phone.
 - **Hick:** one obvious action per row; the rest sit in a More menu. Merging PR follow-up into Builder takes one choice out of the menu.
 - **Proximity:** Read limits now sits next to the This week picture it refreshes; Stop sits on the running row.
-- **Information scent:** a link says where it goes ("Accounts", "Your PRs"); the band under the header names the page that fixes it.
+- **Information scent:** a link says where it goes ("Accounts", "My PRs"); the band under the header names the page that fixes it.
 - **Status visibility:** "Updated 05:56", a dim page when the data is old, and no green all-clear while the page is not live. One slow or failed read of the brain is not "Not live": the page keeps the last data, the dot turns amber and the header says "controller slow, retrying". Not live comes only after 5 minutes without an answer, or when the panel server itself stops answering. The server sends at least every 30 seconds, so a long read never looks like a dead page.
 
 ## How each page keeps short
@@ -141,8 +142,8 @@ Reviews and the builder each run in one of two modes, beside their On, Paused, S
 
 - **Auto** (the default, and what an older brain means): starts work on its own whenever there is room, as before.
 - **Selective**: only what the owner picks starts. Running work finishes, and a running review's approval check still runs so its approval can post. When every pick is done the part stays Selective and idles, and its line says so ("Only what you pick starts, and your 3 picks are done. Pick more, or switch to Auto."). That is his choice, so it never shows in the band or in Needs you.
-- **The builder in Selective** follows a picked issue through its PR until that PR merges (fixes, red checks, the merge). A PR can be picked on its own. Approved green PRs still merge, picked or not, in every repository the builder watches; nothing else of an unpicked PR runs except no-model upkeep that keeps merges possible (restarting stuck checks, docs pointer checks). No new docs pointer PR is opened.
-- **Picks**: in Selective the Do next buttons read Pick (waiting reviews, the Build queue, Issues), the Review next box reads Pick, and each of the builder's open PRs gets Pick. Your picks sit under the mode control above the tabs, so they show on every tab: Running, Next, Can't start (with the reason) or Done (folded, with Clear done picks). Remove takes a pick out.
+- **The builder in Selective** limits new builds only. Your open PRs are the work of My PRs, which has no mode: it takes all of them, always.
+- **Picks**: in Selective the Do next buttons read Pick (waiting reviews, the Build queue, Issues), and the Review next box reads Pick. A PR is never picked for the builder. Your picks sit under the mode control above the tabs, so they show on every tab: Running, Next, Can't start (with the reason) or Done (folded, with Clear done picks). Remove takes a pick out.
 - **Switching to Selective** with items already in Up next asks once: keep them as picks, or start empty.
 - **Phone**: the same rows in the same order; the two controls wrap onto their own lines.
 - A brain that sends no `modes` shows no mode control and no Pick wording.
@@ -177,7 +178,7 @@ The owner has not read the issue. So the row asks one question in everyday words
 
 ## A decision on your PR in another repository
 
-When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), it shows in **Needs you** at the top of the Builder page, above the tabs, so it is seen on every tab. The PR's row in Upkeep, Additional repositories keeps one line that points there. The card is built for one clear next action and few controls.
+When the repository lane leaves a decision on a PR of yours (docs PRs keep only basics for the lane), it shows in **Your answers** on the My PRs page, between the switch and the list. The PR's row in Upkeep, Additional repositories keeps one line that points there. The card is built for one clear next action and few controls.
 
 - **The jobs come first (22 Dec 2026).** Needs you never pushes the running jobs off the first screen. Twenty open cards once filled 6375 px above the tabs, and the first running job sat 6594 px down. So the cards stay behind one line per PR until opened.
 - **One line per PR, closed.** "Docs PR 1313 · <its title, cut at a word>", a pill "2 decisions need you" (or "All answered"), "1 reply ready to post" when a drafted reply waits for Post reply, and "0 of 2 answered". The PRs that need you come first. At most three lines show; the rest sit under "Show 2 more PRs (6 decisions)". The lane's own wait reason is not repeated there.
@@ -253,7 +254,7 @@ One word per idea, everywhere. Texts say what happened, why, and what happens ne
 | Word | Means | Not |
 |------|-------|-----|
 | On, Paused, Stopped | A part's switch. Paused finishes the running job and starts nothing new. Stopped ends it. | enabled, halted, braked |
-| Auto, Only my picks | A part's mode. Auto starts work on its own; Only my picks ("Selective" in the state) starts only your picks | Selective (on the page), manual mode, whitelist |
+| Auto, Only my picks | A part's mode. Auto starts work on its own; Only my picks ("Selective" in the state) starts only your picks. On the Builder it limits new builds; fixes, conflicts and merges of your open PRs go on | Selective (on the page), manual mode, whitelist |
 | Test copy | The shared copy of the app that reviews test in | review base, base |
 | Not working | The switch says On, but the brain's own setting keeps the part off | idle |
 | Pick | Something you chose for a Selective part to do | selection, allow-list |

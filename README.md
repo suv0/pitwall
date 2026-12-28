@@ -11,7 +11,7 @@ Pitwall is a local dashboard and tray app for agents that review pull requests a
 
 **[Try the demo with sample data](#quick-start-try-the-demo)** · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
 
-<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a question on an issue answered by picking an option, Reviews in Selective mode with a pick, the Team tab, a running job's log as plain steps, the Builder's Your PRs, Issues and Analysis tabs, Accounts and limits, Activity, Settings with Who does the work, a number and Reset all, and the How it works page" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a question on an issue answered by picking an option, Reviews in Selective mode with a pick, the Team tab, a running job's log as plain steps, the Builder's Issues and Analysis tabs, Accounts and limits, Activity, Settings with Who does the work, a number and Reset all, and the How it works page" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
 
 ## What is Pitwall
@@ -48,7 +48,7 @@ The ten that matter most:
 | It can | Default |
 | --- | --- |
 | Overview, Reviews, Builder, Accounts, Activity, Settings, How it works and Setup pages | On |
-| Tabs inside pages (Reviews: Now, Team, History; Builder: Now, Your PRs, Issues, Analysis, History, Upkeep), with a count on a tab when something there needs you | On, *main* |
+| Tabs inside pages (Reviews: Now, Team, History; Builder: Now, Issues, Analysis, History, Upkeep), with a count on a tab when something there needs you | On, *main* |
 | Auto and Selective modes for Reviews and Builder: in Selective only the PRs or issues you pick are worked on | When your brain supports it (the demo shows it; the starters don't yet), *main* |
 | Up next lists you can reorder by dragging, by number or with arrows | When your brain supports it (the demo shows it; the starters don't yet) |
 | Every PR and issue shows who opened it, and each waiting PR says what happens next | On |
@@ -119,7 +119,7 @@ The ten that matter most:
 | "Another path when one is blocked" and a fresh-source check for checkouts | Library, *main* |
 
 <p align="center"><img src="docs/overview.png" alt="Overview in demo mode: needs-you cards, each with who is on it and its buttons" width="640">&nbsp;<img src="docs/phone.png" alt="Overview on a phone: needs-you cards with their buttons, and the page menu at the bottom of the screen" width="200"></p>
-<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch and its Auto or Selective mode on top, then the Now, Your PRs, Issues, Analysis, History and Upkeep tabs" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
+<p align="center"><img src="docs/builder.png" alt="Builder page in demo mode: the builder switch and its Auto or Selective mode on top, then the Now, Issues, Analysis, History and Upkeep tabs" width="430">&nbsp;<img src="docs/settings.png" alt="Settings page in demo mode: the search box and Reset all to defaults, then tabs for You changed, Who does the work, each group and This panel" width="430"></p>
 
 ## How it works
 
@@ -305,7 +305,7 @@ The Windows installer is per-user (no admin). The app finds a running server thr
 | Path | What it is |
 | --- | --- |
 | `server/server.mjs` | Plain Node server, no packages: the page, a JSON API, server-sent events and the brain calls. |
-| `server/index.html` | The whole interface: Overview, Reviews (Now, Team, History), Builder (Now, Your PRs, Issues, Analysis, History, Upkeep), Accounts, Activity, Settings, How it works, and Setup on first run. |
+| `server/index.html` | The whole interface: Overview, Reviews (Now, Team, History), Builder (Now, Issues, Analysis, History, Upkeep), Accounts, Activity, Settings, How it works, and Setup on first run. |
 | `server/buildlog.mjs` | Reads a `builder.log` line into a finished-job row (`node server/buildlog.selftest.mjs` checks it). |
 | `server/setup.mjs` | The first-run Setup steps: tool checks, the project form, the dry run and the schedule. |
 | `server/demo.mjs` | The made-up state for `--demo`. |
