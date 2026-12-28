@@ -38,6 +38,8 @@ jobs:
         run: node core/pathways.selftest.mjs
       - name: Improvement engine
         run: node core/improve.selftest.mjs
+      - name: An issue built in parts stays open
+        run: node builder/parts.selftest.mjs
       - name: GitHub-limit pause selftest
         run: node core/ghlimit.selftest.mjs
       - name: gh calls (timeouts, retries, deadline, plain error lines)
