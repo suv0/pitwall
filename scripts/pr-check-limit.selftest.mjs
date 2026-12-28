@@ -12,10 +12,11 @@ assert.equal(resetTime("You've hit your 5-hour limit · resets 5am (Asia/Dhaka)"
 assert.equal(resetTime("resets 4:50pm (Asia/Dhaka)", now), dhaka("2026-12-29T16:50:00"));
 assert.equal(resetTime("resets 2am (Asia/Dhaka)", now), dhaka("2026-12-30T02:00:00"));
 assert.equal(resetTime("resets Jan 3, 10am (Asia/Dhaka)", now), dhaka("2027-01-03T10:00:00"));
-assert.equal(resetTime("resets soon", now), null);
+assert.equal(resetTime("resets soon", now), null); assert.equal(resetTime("resets 5:60am (Asia/Dhaka)", now), null); assert.equal(resetTime("resets 5am (No/Where)", now), null);
 const said = "You've hit your 5-hour limit · resets 5am (Asia/Dhaka)";
 const no = { is_error: true, subtype: "success", api_error: "usage_limit_reached", api_error_status: 429, result: said };
 assert.equal(refusal(no, now).until, dhaka("2026-12-29T05:00:00"));
+assert.equal(refusal({ ...no, resetsAt: (now + 3600_000) / 1000 }, now).until, now + 3600_000);
 assert.equal(refusal({ ...no, is_error: false }, now), null, "an answer that quotes the sentence is an answer");
 assert.equal(refusal({ is_error: true, subtype: "error_max_budget_usd", result: "" }, now), null);
 assert.equal(refusal({ ...no, result: "You've hit your Fable limit · resets 5am (Asia/Dhaka)" }, now).modelOnly, true);

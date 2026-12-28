@@ -394,7 +394,7 @@ export function report(result, { title = "Pre-review check", showDropped = false
 // "resets 5am (Asia/Dhaka)" or "resets Jan 3, 10am (Asia/Dhaka)" -> the time in ms; null when it cannot be read.
 export function resetTime(text, now = Date.now()) {
   const m = /resets\s+(?:([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d\d))?\s*(am|pm)(?:\s*\(([\w/+-]+)\))?/i.exec(String(text ?? ""));
-  if (!m) return null;
+  if (!m || Number(m[3]) > 12 || Number(m[4] ?? 0) > 59) return null;
   const hour = Number(m[3]) % 12 + (/pm/i.test(m[5]) ? 12 : 0), minute = Number(m[4] ?? 0);
   let clock; try { clock = new Intl.DateTimeFormat("en-US", { timeZone: m[6], hourCycle: "h23", month: "short", day: "numeric", hour: "numeric", minute: "numeric" }); } catch { return null; }
   const step = 60_000, first = Math.floor(now / step) * step;
@@ -414,5 +414,7 @@ export function refusal(r, now = Date.now()) {
   const said = String(r.result ?? "");
   const limit = r.api_error === "usage_limit_reached" || /^You've hit your .{0,30}limit\b/i.test(said);
   if (!limit && r.api_error_status !== 429) return null;
-  return { until: resetTime(said, now) ?? now + (limit ? 30 : 10) * 60_000, modelOnly: /hit your (fable|opus|sonnet|haiku) limit/i.test(said) };
+  // A time the provider gives as a number comes first (seconds or ms), then the clock in its sentence.
+  const n = Number(r.resets_at ?? r.resetsAt), given = n < 1e10 ? n * 1000 : n;
+  return { until: (given > now && given < now + 32 * 86400_000 ? given : null) ?? resetTime(said, now) ?? now + (limit ? 30 : 10) * 60_000, modelOnly: /hit your (fable|opus|sonnet|haiku) limit/i.test(said) };
 }
