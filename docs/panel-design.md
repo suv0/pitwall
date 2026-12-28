@@ -253,7 +253,7 @@ One word per idea, everywhere. Texts say what happened, why, and what happens ne
 | Word | Means | Not |
 |------|-------|-----|
 | On, Paused, Stopped | A part's switch. Paused finishes the running job and starts nothing new. Stopped ends it. | enabled, halted, braked |
-| Auto, Only my picks | A part's mode. Auto starts work on its own; Only my picks ("Selective" in the state) starts only your picks | Selective (on the page), manual mode, whitelist |
+| Auto, Only my picks | A part's mode. Auto starts work on its own; Only my picks ("Selective" in the state) starts only your picks. On the Builder it limits new builds; fixes, conflicts and merges of your open PRs go on | Selective (on the page), manual mode, whitelist |
 | Test copy | The shared copy of the app that reviews test in | review base, base |
 | Not working | The switch says On, but the brain's own setting keeps the part off | idle |
 | Pick | Something you chose for a Selective part to do | selection, allow-list |

@@ -1182,7 +1182,7 @@ const dnLabel = (part) => (isSel(part) ? "Pick" : "Do next");
 const sameKey = (a, b) => { const [ra, na] = String(a).includes("#") ? String(a).split("#") : ["", String(a)], [rb, nb] = String(b).includes("#") ? String(b).split("#") : ["", String(b)]; return na === nb && (!ra || !rb || ra.split("/").pop() === rb.split("/").pop()); };
 const pickedNow = (part, key) => (modeOf(part)?.picks ?? []).some((p) => p.state !== "done" && sameKey(p.key, key));
 const PICK_STATE = { running: ["info", "Running"], next: ["info", "Next"], held: ["warn", "Can't start"], done: ["ok", "Done"] };
-const MODE_HELP = { auto: "Starts work on its own whenever there is room.", selective: "Starts only what you pick, then stops when those are done." };
+const MODE_HELP = { auto: "Starts work on its own whenever there is room.", selective: "Starts only what you pick. On the Builder this limits new builds, never the work on your open PRs." };
 // Plain states (28 Dec 2026): what each part does now, in words that never contradict another part. Pure: the state in, words out.
 // { tone, word, line, press }: press says what turning it on does, only when it is not on.
 const openPicksOf = (s, part) => (s.modes?.[part]?.picks ?? []).filter((p) => p.state !== "done");
@@ -1211,7 +1211,7 @@ function partSay(part, s) {
     : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${wait} ${wait === 1 ? "waits" : "wait"}.`);
   if (part === "builder") {
     if (builderDead(s)) return { tone: "bad", word: "Not working", line: "The switch says On, but the builder's own setting is off, so no build or fix starts. Press Paused, then On, to turn it back on.", press: "" };
-    return out(on ? (sel ? `Only what you pick starts: ${plural(open, "pick")} open.${s.modes.builder.also?.line ? " " + s.modes.builder.also.line : ""}` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
+    return out(on ? (sel ? `${part === "builder" ? "New builds start only from your picks" : "Only what you pick starts"}: ${plural(open, "pick")} open.${s.modes.builder.also?.line ? " " + s.modes.builder.also.line : ""}` : "Picks its own work when an account has room.") : `${off} No new build or fix starts. ${s.builder?.mergeWhilePaused === true && st === "paused" ? "Approved PRs still merge." : typeof s.builder?.mergeWhilePaused === "boolean" || st === "stopped" ? "Merges stop too." : "Merges stop too, unless Keep merging while paused is on in Settings."}`);
   }
   if (part === "base") {
     const revOn = s.control?.reviews?.state === "on", busy = (s.watcher?.prs ?? []).some((p) => p.status === "active");
