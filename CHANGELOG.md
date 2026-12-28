@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Optional focused follow-up review.** `incremental: true` keeps a completed first review's coverage proof. A small descendant diff with unchanged base, references and requirements can use a focused read and independent verification of all earlier findings. Incomplete evidence, a changed scope or larger diff still needs a full check; a short check never waives a reviewer or decision.
+
 - **One working row per PR.** A fix and its independent pre-check appear together, with verification progress and ETA explicitly scoped to that phase. The log recognizes running repository PR fixes, not just Builder jobs.
 
 - **My PRs has counted, keyboard-accessible tabs.** Working, Up next, Needs you, Waiting and All PRs are the five tabs; secondary filters distinguish Pitwall work, other sessions, paused work and drafts.  Running Pitwall jobs, work held by another session, the next PR, and waiting/paused work have separate groups. Even approved or draft PRs remain visible while being worked on. Last pre-check results, release badges and honest progress remain visible. No merge gates change.

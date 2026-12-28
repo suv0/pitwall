@@ -15,6 +15,7 @@ export const DEFAULTS = {
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
   version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
   finders: 2,                // how many readers, each a different model
+  incremental: false,        // reuse only completed, exact-scope evidence for a small follow-up diff
   parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
   readersAtOnce: 3,          // how many of those run together
   lowPriority: false,        // true: runs below other programs, so builds and your own work go first
@@ -34,10 +35,10 @@ export const PARTS = {
   walk: "step 5: every branch of each new or changed rule or code path, with real numbers, before, during and after, in every ended state, and the tests that would or would not fail",
 };
 // The second and later checks of the same pull request: one reader looks at the earlier points and at what changed since.
-const AGAIN = "The whole pull request was read before, at an older commit, by five readers. `_check/earlier.json` holds what they found, `_check/since.patch` what changed in its files since then (a merge of the base may stand in it too). Do two jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that somebody kept with a proof is reported only when the proof is wrong. Second: do all steps above for the lines in `_check/since.patch`: what did the fixes break, contradict, leave out or leave untested? Do not start over on the parts that did not change. In the JSON block add `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`, one entry for every point of earlier.json by its number `i`.";
+const AGAIN = "The whole pull request was read before, at an older commit, with complete coverage. `_check/earlier.json` holds what they found, `_check/since.patch` what changed in its files since then (a merge of the base may stand in it too). Do two jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that somebody kept with a proof is reported only when the proof is wrong. Second: do all steps above for the lines in `_check/since.patch`: what did the fixes break, contradict, leave out or leave untested? Do not start over on the parts that did not change. In the JSON block add `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`, one entry for every point of earlier.json by its number `i`.";
 // May this check be a short one? Only after a whole check in parts that was read to the end, and while little changed since.
 export function mayBeShort(earlier, { sinceLines, wholeLines, scope, ancestor = true, sinceFiles = 0 }) {
-  return !!earlier && earlier.parts === true && !earlier.partial && ["clean", "findings"].includes(earlier.status) && ancestor && (scope == null || earlier.scope === scope) && sinceFiles <= 20 && sinceLines <= Math.min(150, Math.max(10, wholeLines * 0.3));
+  return !!earlier && (earlier.parts === true || earlier.coverageComplete === true) && !earlier.partial && ["clean", "findings"].includes(earlier.status) && ancestor && (scope == null || earlier.scope === scope) && sinceFiles <= 20 && sinceLines <= Math.min(150, Math.max(10, wholeLines * 0.3));
 }
 export const partPrompt = (part) => part === "again" ? `\n\n## Your part\n\n${AGAIN}\n` : `\n\n## Your part\n\nFive readers share this check and each does one job to its end. Yours is ${PARTS[part]}. Read the whole diff first. Then do only this job, for every changed rule in the diff, not a sample. Before the JSON write one line per changed rule or place you handled, so that a gap shows. "complete" is about your job only.\n`;
 // Runs jobs a few at a time and keeps their order.
@@ -55,7 +56,7 @@ export async function readPart(part, io) {
   const kept = io.saved?.(part); if (whole(kept)) return { ...kept, usd: 0 };
   let usd = 0; const reads = kept?.findings?.length ? [{ ...kept, full: false }] : [];
   const found = () => reads.flatMap((t) => t.findings ?? []), full = () => reads.filter(whole).length, done = () => full() > (found().length ? 0 : 1);
-  for (const who of ["first", "first", ...(io.other ? ["other", "other"] : [])]) {
+  for (const who of (io.bounded ? ["first", ...(io.other ? ["other"] : [])] : ["first", "first", ...(io.other ? ["other", "other"] : [])])) {
     if (done()) break;
     // An empty full read is confirmed by the other model, not by the same one.
     if (who === "first" && io.other && full()) continue;

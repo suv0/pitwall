@@ -128,16 +128,16 @@ function prepare() {
     "\n# Lines in the changed files that call something open", ...open.map((o) => `- ${o.path}:${o.line} ${o.text}`),
   ].join("\n"));
   // A short second check: what the whole check before it found, and the change since.
-  const scope = createHash("sha256").update(JSON.stringify({ base:git("rev-parse",base).trim(), references:refs, authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,context:opt("context")?readFileSync(opt("context"),"utf8"):"" })).digest("hex");
+  const scope = createHash("sha256").update(JSON.stringify({ base:git("rev-parse",base).trim(), references:refs, kind:cfg.kind,authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,version:cfg.version,openWords:cfg.openWords,context:opt("context")?readFileSync(opt("context"),"utf8"):"" })).digest("hex");
   let short = false, earlier = [];
-  if (cfg.parts && headRef && opt("earlier")) try {
+  if ((cfg.parts || cfg.incremental) && headRef && opt("earlier")) try {
     const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--"), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
     const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
     let ancestor=false;try{git("merge-base","--is-ancestor",was.head,headRef);ancestor=true}catch{}
     short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
     if (short) {
       writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
-      earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
+      earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, owner:f.owner, risk:f.risk, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
       writeFileSync(join(tree, "_check", "earlier.json"), JSON.stringify(earlier.map((f, i) => ({ i, ...f })), null, 1));
     }
   } catch { short = false; earlier = []; }
@@ -357,11 +357,12 @@ async function main() {
     const read = (r) => { const p = r.failed ? null : parseJson(r.text); return { findings: r.failed ? null : findingsOf(p), earlier: Array.isArray(p?.earlier) ? p.earlier : [], full: p?.complete === true && !r.capped, failed: r.failed ?? null, usd: r.usd ?? 0 }; };
     const by = async (part, name, go) => { const r = await go(); spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", part, ...r.usage }); return read(r); };
     // With a cost cap, readers side by side share what is left of it.
-    const share = () => left() / (run.short ? 1 : Math.max(1, cfg.readersAtOnce));
+    const share = () => left() * (run.short ? 0.7 : 1) / (run.short ? 1 : Math.max(1, cfg.readersAtOnce));
     const viaClaude = (seat, part, tag) => by(part, tag, async () => share() <= 0.05 ? { failed: "the cost limit is reached", usd: 0 } : reader(seat, ask(part), run.tree, { tools: "Read,Grep,Glob", usd: share(), log: `find-${n}-${part}-${tag}-${Date.now()}.json` }, { alone: false, codex: !codex })); // Codex never confirms its own reading
     const codex = cfg.reader?.provider === "codex";
     const lists = await inTurn(run.short ? ["again"] : Object.keys(PARTS), cfg.readersAtOnce, async (part) => {
       const r = await readPart(part, {
+        bounded:run.short,
         saved: () => { try { const s = JSON.parse(readFileSync(file(part), "utf8")); return s.mark === mark ? s : null; } catch { return null; } },
         first: () => codex ? by(part, "codex", () => codexReader(cfg.reader, withRules(ask(part) + PLACES), run.tree, { log: `find-${n}-${part}-codex-${Date.now()}.json` })) : viaClaude(finders[0], part, "first"),
         other: () => viaClaude(verifier, part, "other"),
@@ -372,7 +373,7 @@ async function main() {
     for (const seat of [finders[0], verifier, ...(home ? [{ configDir: home.dir }] : []), ...closed.map((c) => ({ configDir: c.dir }))]) dropSession(seat, run.tree);
     const open = lists.filter((l) => !l.full), usd = lists.reduce((a, l) => a + (l.usd ?? 0), 0);
     if (lists.every((l) => l.failed)) return { findings: [], usd, failed: lists[0].failed };
-    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? stillOpen(run.earlier, lists.flatMap((l) => l.earlier ?? [])) : [])];
+    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? run.earlier.map(({kept,...f})=>({...f,stillOpen:true})) : [])];
     return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd,
       partial: open.length ? `${open.length} of ${lists.length} parts were not read to the end (${open.map((l) => l.part).join(", ")})` : null, capped: false };
   }
@@ -380,7 +381,7 @@ async function main() {
     async find(n) {
       round = n;
       if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); }
-      if (cfg.parts) return inParts(n);
+      if (cfg.parts || run.short) return inParts(n);
       const results = [];
       for (const [i, seat] of finders.entries()) {
         const share = left() * 0.7 / (finders.length - i);
@@ -449,7 +450,7 @@ async function main() {
   }
   // No account had room: when to try again. The caller waits until then, and it is no failed try.
   const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed, scope:run.scope } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...((cfg.parts || cfg.incremental) ? { parts:cfg.parts, short:run.short, changed:run.changed, scope:run.scope, coverageComplete:!result.partial&&["clean","findings"].includes(result.status)&&!(skipped>0) } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

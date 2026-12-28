@@ -19,4 +19,11 @@ try{
     if(expected==="error")assert.match(result.why,/Not a full check/,mode);
   }
   console.log("whole-check completion: five cases passed");
+  const cfg=JSON.parse(readFileSync(config,"utf8"));cfg.incremental=true;writeFileSync(config,JSON.stringify(cfg));
+  const testRun=(name,extra=[])=>{const out=join(dir,name);const r=spawnSync(process.execPath,[script,"--repo",repo,"--base",base,"--head","HEAD","--config",config,"--out",out,...extra],{env:{...process.env,PW_COMPLETION_MODE:"complete"},encoding:"utf8",windowsHide:true});assert.equal(r.status,0,r.stderr);return {out,result:JSON.parse(readFileSync(join(out,"result.json"),"utf8"))};};
+  const first=testRun("baseline");assert.equal(first.result.coverageComplete,true);assert.equal(first.result.short,false);
+  writeFileSync(join(repo,"example.mjs"),"export const value = 2;\n");git("add","example.mjs");git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-q","-m","followup");
+  const next=testRun("delta",["--earlier",first.out]);assert.equal(next.result.short,true);assert.equal(next.result.coverageComplete,true);
+  cfg.brief=["New requirement"];writeFileSync(config,JSON.stringify(cfg));assert.equal(testRun("changed-scope",["--earlier",first.out]).result.short,false);
+  console.log("incremental follow-up: complete proof reused; changed scope falls back");
 }finally{rmSync(dir,{recursive:true,force:true})}

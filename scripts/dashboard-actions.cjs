@@ -47,6 +47,10 @@ async function check(browser, width) {
   assert.equal(await page.evaluate(() => $("prsCtl").closest(".card").hidden), true, "no switch for a brain that reports none");
   // My PRs: one status and one thing it waits for per PR, the switch, and one block per part on the Overview.
   await page.evaluate(() => { [S.myPrs, S.control.prs] = window.myBefore; S.myPrs = { ...S.myPrs, rows: S.myPrs.rows.map((r) => r.n === 1201 ? { ...r, title: "Search <img src=x>" } : r) }; render(); });
+  await page.click("#my-pr-tab-working");
+  assert.equal(await page.locator("#followRows .item").count(),1,"fix and pre-check share one PR row");
+  assert.match(await page.locator("#followRows").innerText(),/Verification phase progress/);
+  await page.click("#my-pr-tab-waiting");
   const mine = await page.locator("#p-prs").innerText();
   assert.match(mine, /PR 1179[^]*Waits for Docs PR 88 to merge\. There: [^\n]*your answer to 2 questions\. \(for 25 hours\)/);
   assert.equal(await page.locator("#followRows img").count(), 0);
@@ -486,7 +490,8 @@ async function check(browser, width) {
   await page.evaluate(() => { Storage.prototype.getItem = window.__ls; });
   // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
   await page.evaluate(() => { location.hash = "#prs"; }); await page.waitForTimeout(200);
-  await page.evaluate(() => { const d = document.querySelector("#followRows details"); d.open = true; window.__d = d.dataset.reviewKey; });
+  await page.click("#my-pr-tab-all");
+  await page.evaluate(() => { const d = document.querySelector("#followRows details[data-review-key]"); d.open = true; window.__d = d.dataset.reviewKey; });
   await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
   await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
   assert.equal(await page.evaluate(() => route().p), "prs");

@@ -194,3 +194,18 @@ console.log("content key ok");
 }
 
 {const {mayBeShort}=await import("./pr-check.mjs");const prior={parts:true,status:"clean",scope:"base+refs+context"};const delta={sinceLines:12,wholeLines:120,scope:prior.scope,ancestor:true,sinceFiles:2};assert.equal(mayBeShort(prior,delta),true);assert.equal(mayBeShort(prior,{...delta,scope:"changed"}),false);assert.equal(mayBeShort(prior,{...delta,ancestor:false}),false);assert.equal(mayBeShort(prior,{...delta,sinceFiles:21}),false);assert.equal(mayBeShort({...prior,scope:undefined},delta),false);}
+{
+ const {mayBeShort}=await import("./pr-check.mjs");
+ const prior={coverageComplete:true,status:"findings",scope:"stable",partial:null};
+ assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"stable"}),true);
+ assert.equal(mayBeShort({...prior,partial:"missing walk"},{sinceLines:12,wholeLines:100,scope:"stable"}),false);
+ assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"changed"}),false);
+}
+
+{
+ const {readPart}=await import("./pr-check.mjs");
+ let reads=0;
+ const r=await readPart("again",{bounded:true,first:async()=>{reads++;return {findings:[],full:false}},other:async()=>{reads++;return {findings:[],full:true}}});
+ assert.equal(reads,2);
+ assert.equal(r.full,false,"an incomplete first read plus an empty second read is not enough");
+}

@@ -2187,14 +2187,6 @@ function chooseMyPrTab(id,focus=false) {
   if(!S.myPrs?.at||!myPrTabs(myPrGroups(S.myPrs)).some(t=>t.id===id))return;
   myPrTab=id;myPrRows();if(focus)$("my-pr-tab-"+id)?.focus({preventScroll:true});
 }
-document.addEventListener("click",ev=>{const tab=ev.target.closest("[data-prs-tab]");if(tab)chooseMyPrTab(tab.dataset.prsTab,true);});
-document.addEventListener("change",ev=>{if(ev.target.id==="myPrWorkingFilter"){myPrWorkingFilter=ev.target.value;myPrRows();$("myPrWorkingFilter")?.focus();}else if(ev.target.id==="myPrAllFilter"){myPrAllFilter=ev.target.value;myPrRows();$("myPrAllFilter")?.focus();}});
-document.addEventListener("keydown",ev=>{
-  const tab=ev.target.closest("[data-prs-tab]");if(!tab||!["ArrowRight","ArrowLeft","Home","End"].includes(ev.key))return;
-  const list=[...$("myPrTabs").querySelectorAll("[data-prs-tab]")],i=list.indexOf(tab);if(i<0)return;
-  ev.preventDefault();const n=ev.key==="Home"?0:ev.key==="End"?list.length-1:(i+(ev.key==="ArrowRight"?1:-1)+list.length)%list.length;
-  chooseMyPrTab(list[n].dataset.prsTab,true);
-});
 function prJobsFor(row,jobs) {
   return (jobs??[]).filter(j=>j.repo===row.repo&&Number(j.target)===Number(row.n));
 }
@@ -4686,6 +4678,14 @@ document.addEventListener("keydown", ev => {
 });
 document.addEventListener("toggle", (ev) => { if (ev.target.matches?.("details.adv[data-g]")) advOpen.set(ev.target.dataset.g, ev.target.open); }, true);
 document.addEventListener("input", (ev) => { if (ev.target.id === "setFind") { setFind = ev.target.value; rulesPage(); tabsSync("settings"); } });
+document.addEventListener("click",ev=>{const tab=ev.target.closest("[data-prs-tab]");if(tab)chooseMyPrTab(tab.dataset.prsTab,true);});
+document.addEventListener("change",ev=>{if(ev.target.id==="myPrWorkingFilter"){myPrWorkingFilter=ev.target.value;myPrRows();$("myPrWorkingFilter")?.focus();}else if(ev.target.id==="myPrAllFilter"){myPrAllFilter=ev.target.value;myPrRows();$("myPrAllFilter")?.focus();}});
+document.addEventListener("keydown",ev=>{
+  const tab=ev.target.closest("[data-prs-tab]");if(!tab||!["ArrowRight","ArrowLeft","Home","End"].includes(ev.key))return;
+  const list=[...$("myPrTabs").querySelectorAll("[data-prs-tab]")],i=list.indexOf(tab);if(i<0)return;
+  ev.preventDefault();const n=ev.key==="Home"?0:ev.key==="End"?list.length-1:(i+(ev.key==="ArrowRight"?1:-1)+list.length)%list.length;
+  chooseMyPrTab(list[n].dataset.prsTab,true);
+});
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-theme-cycle]")) { const order = ["dark", "light", "auto"], cur = document.documentElement.dataset.theme || "dark"; return setTheme(order[(order.indexOf(cur) + 1) % 3]); }
   const t = ev.target.closest("[data-sreset],[data-theme-set]"); if (!t) return;
