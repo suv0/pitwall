@@ -266,7 +266,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const g = gate(); if (g) return no(g);
     const e = store.log.find((x) => x.n === n); if (!e || !canUndo(e)) return no("There is nothing to undo here.");
     try {
-      writes++; delete store.checks[e.id];
+      writes++; delete store.checks[e.id]; store.led.rows[e.page] = { ...store.led.rows[e.page], ask: true }; // it asks from now on, also when this Undo fails or puts nothing back
       const A = api(), r = await A.page(e.page), back = [], left = [], values = {};
       const create = e.ops.find((o) => o.field === "create")?.to;
       if (create) {
@@ -285,8 +285,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
       }
       if (back.length) await A.setProps(r, values).finally(() => { patches++; });
       e.state = "undone"; e.note = left.length ? `Left as it is, because it changed since: ${left.map((o) => s.fields[o.field]).join(", ")}.` : "";
-      store.led.rows[e.page] = undone(store.led.rows[e.page], back); // also when nothing was put back: it asks from now on
-      if (back.length) { store.cards[e.id] = { hash: cardHash(e.id, e.ops), changes: e.ops, status: "skipped", at: iso() }; (skips()[e.id] ??= {})[cardHash(e.id, e.ops)] = iso(); delete store.pages[e.page]; } // not offered again as it was
+      if (back.length) { store.led.rows[e.page] = undone(store.led.rows[e.page], back); store.cards[e.id] = { hash: cardHash(e.id, e.ops), changes: e.ops, status: "skipped", at: iso() }; (skips()[e.id] ??= {})[cardHash(e.id, e.ops)] = iso(); delete store.pages[e.page]; } // not offered again as it was
       return { ok: true, output: `${back.length ? "Undone in Notion." : "Nothing was put back."} ${e.note}`.trim() };
     } catch (x) { return no(`Not undone: ${x.message}.`); }
     finally { save(); }
