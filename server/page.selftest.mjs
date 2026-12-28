@@ -33,7 +33,7 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
 }
 // Plain states (28 Dec 2026): a part's words never contradict its switch or its neighbour.
 {
-  const { partSay, diskSay } = vm.runInNewContext(between("// Plain states (28 Dec 2026)", "// End of plain states") + "\n({ partSay, diskSay })", { when: (t) => "at " + t, plural: (n, a, b = a + "s") => `${n} ${n === 1 ? a : b}` });
+  const { partSay, diskSay, byHand } = vm.runInNewContext(between("// Plain states (28 Dec 2026)", "// End of plain states") + "\n({ partSay, diskSay, byHand })", { when: (t) => "at " + t, plural: (n, a, b = a + "s") => `${n} ${n === 1 ? a : b}` });
   const st = (o) => ({ control: { reviews: { state: "on" }, builder: { state: "on" }, base: { state: "paused", since: "T1" } }, watcher: { prs: [{ status: "active" }, { status: "waiting" }] }, builder: { enabled: true }, modes: {}, base: { status: "unknown" }, ...o });
   assert.equal(partSay("reviews", st()).line, "1 running, 1 waiting.");
   // A paused test copy says that reviews go on, and what turning it on does; "unknown" is never shown.
@@ -52,6 +52,13 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [], also: { line: "Your requests start too." } } } })).line, /0 picks open\. Your requests start too\./);
   const meter = st(); meter.control.builder = { state: "paused", by: "meter" }; assert.equal(partSay("builder", meter).press, ""); assert.match(partSay("builder", meter).line, /no account has room/);
   assert.equal(partSay("docker", st()), null);
+  // Reviews by hand: who asks you first, latest first; running, picked and handled PRs are told apart; without open the waiting list is used.
+  const o = (n, x) => ({ repo: "a/b", n, createdAt: `2026-12-${10 + n}T00:00:00Z`, requested: false, ...x });
+  const hs = st({ modes: { reviews: { mode: "selective", picks: [{ n: 6, repo: "a/b", state: "next" }, { n: 2, repo: "a/b", state: "done" }] } }, watcher: { prs: [{ repo: "a/b", n: 5, status: "active" }] }, reviewCatalog: { open: [o(1, { requested: true }), o(2, { assigned: true }), o(3), o(4, { requested: true, handled: true }), o(5, { requested: true }), o(6, { requested: true })] } });
+  assert.equal(byHand(hs).asked.map((p) => p.n).join(), "4,2,1"); assert.equal(byHand(hs).other.map((p) => p.n).join(), "3");
+  assert.equal(partSay("reviews", hs).line, "1 running. Only what you start by hand is reviewed. 3 PRs ask for your review.");
+  assert.equal(byHand(st({ watcher: { prs: [{ n: 8, status: "active" }, { n: 9, status: "waiting" }] } })).asked.map((p) => p.n).join(), "9");
+  assert.ok(page.includes("Waiting for your review") && page.includes("Review this one now"), "the list and its one button");
   // Disk: nothing without the field; what came back; when new jobs wait.
   assert.equal(diskSay(undefined), null); assert.equal(diskSay({ free: null }), null);
   const d = diskSay({ free: 16.24, limits: { tight: 15, stop: 5 }, history: [{ at: "T1", what: "old cache", gb: 1 }, { at: "T2", what: "build cache", gb: 12.34 }, { at: "T2", what: "download cache", gb: 0.52 }] });

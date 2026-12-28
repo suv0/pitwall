@@ -526,6 +526,8 @@ The optional local builder setting `inferBuildLane` defaults to false. Explicit 
 
 ### Review catalog
 
+Optional reviewCatalog may also carry open: every open PR of others that is not a draft, `{ repo, n, target, title, author, url, createdAt, requested, assigned, handled }` (`requested`: it asks for your review; `assigned`: it is assigned to you; `handled`: this version was reviewed or skipped). While reviews run only your picks, the Reviews page lists those that ask you or are assigned to you first, latest first, each with a button that sends `review <target>`, and folds the others. For a handled PR that still asks you the brain should accept that `review` and review it again. Without open the waiting reviews are the list.
+
 Optional reviewCatalog contains repos (trusted owner/repository names) and rows with repo, n, head, title and target (owner/repository#number@40-character-lowercase-commit). The controller rechecks repository, PR status and commit before acting. Ambiguous numbers require a repository. watcher.prs and upNext.review carry status, why and optional draft provider. A draft is local evidence only. No model or command can be supplied by the form. Without a catalog the number-only form is retained.
 
 ### Independent checks

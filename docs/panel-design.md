@@ -131,6 +131,7 @@ The owner read "Builder: Selective, 4 left" and "Review base paused" beside runn
 - **On is only said when it is true.** If the brain's own setting keeps the builder off while its switch says On, the page says Not working, in red, and how to turn it back on.
 - **No reason is made up.** A pause with a saved reason (`control.<part>.why`) shows it; one without says "with its switch", so it is clear that no limit did it.
 - **Names.** The shared review copy is "Test copy". The mode is "Only my picks" on the page; "Selective" stays the word in the state, the verbs and these documents.
+- **Reviews by hand.** While reviews run only your picks, the Reviews page says "Pitwall reviews only what you start here. Nothing starts by itself." and lists "Waiting for your review": the open PRs that ask for you or are assigned to you, latest first, each with one button, Review this one now. The other open PRs are folded below. There is no Skip there, because nothing starts by itself.
 - **Old lines say so.** When the builder's last check is more than 15 minutes old, the picks say how old they are.
 - **Disk space** is a Health check and a card in Upkeep: free space, what was cleared last and how much came back, and under how many GB new jobs wait. Nothing shows when the brain does not measure it.
 

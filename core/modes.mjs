@@ -129,11 +129,12 @@ export function modeView(control, part, describe = () => ({}), also = null) {
   const running = count("running"), next = count("next"), held = count("held"), done = count("done");
   const left = running + next + held;
   let line;
+  const lead = part === "reviews" ? "Pitwall reviews only what you start here. Nothing starts by itself." : "Only what you pick starts.";
   if (mode === "auto") line = "Auto: starts work on its own whenever there is room.";
-  else if (!left && !done) line = "Only what you pick starts. There is nothing picked yet: pick items below.";
-  else if (!running && !next && held) line = `Only what you pick starts. ${plural(held, "pick")} can't start (see why on each).`;
-  else if (!left) line = `Only what you pick starts, and your ${plural(done, "pick")} ${done === 1 ? "is" : "are"} done. Pick more, or switch to Auto.`;
-  else line = `Only what you pick starts. ${left} of ${left + done} ${left + done === 1 ? "pick is" : "picks are"} still open${held ? `, ${held} can't start` : ""}.`;
+  else if (!left && !done) line = part === "reviews" ? lead : `${lead} There is nothing picked yet: pick items below.`;
+  else if (!running && !next && held) line = `${lead} ${plural(held, "pick")} can't start (see why on each).`;
+  else if (!left) line = part === "reviews" ? lead : `Only what you pick starts, and your ${plural(done, "pick")} ${done === 1 ? "is" : "are"} done. Pick more, or switch to Auto.`;
+  else line = `${lead} ${left} of ${left + done} ${left + done === 1 ? "pick is" : "picks are"} still open${held ? `, ${held} can't start` : ""}.`;
   if (mode === "selective" && also?.line) line += ` ${also.line}`;
   return { mode, since: control?.modes?.[part]?.since ?? null, picks, left, running, next, held, done, finished: mode === "selective" && !running && !next, line,
     ...(mode === "selective" && also?.items?.length ? { also: { title: also.title ?? "", line: also.line ?? "", items: also.items } } : {}) };

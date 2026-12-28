@@ -5,6 +5,7 @@ What changed in each release. Installers for every version are on the [Releases]
 ## Unreleased
 
 - **The panel says what is on in plain words.** The Overview has one line per part under Running now: on, paused or off, since when, why, and what turning it on does. "Selective" reads "Only my picks", and says which picks are open and what each waits for. "Review base" is now "Test copy", and while it is paused it says that reviews still run.
+- **Reviews by hand.** With "Only my picks" on, the Reviews page lists the PRs waiting for your review, latest first, each with "Review this one now". The other open PRs are folded below (`reviewCatalog.open`).
 - **Fixed: the builder said On when nothing could start.** When the brain's own setting keeps the builder off, the page now says Not working and how to turn it back on.
 - **Disk space.** A brain that measures it can show how much is free, what was cleared last and how much came back, and when new jobs wait (`disk` in the state). It can also list its other parts, such as merges (`parts`), and what may start beside your picks (`modes.builder.also`).
 - **Choose where new builds come from.** Settings, Priorities and deadlines, has "Where new builds come from". "Any issue assigned to me" stays the default. With "My Notion requests", a new build starts only for an issue of your Notion requests, the coming release first, or one you put first with Do next. Fixes and merges of open PRs always go on.

@@ -64,7 +64,7 @@ ok("done picks stop counting, the line says so, and done ones can be cleared", (
   assert.equal(v.picks.at(-1).why, "Review posted.");
   markDone(c, "reviews", "acme/app#2", "Review posted.");
   v = modeView(c, "reviews");
-  assert.equal(v.finished, true); assert.match(v.line, /your 2 picks are done/);
+  assert.equal(v.finished, true); assert.equal(v.line, "Pitwall reviews only what you start here. Nothing starts by itself.");
   assert.equal(clearPicks(c, "reviews", "done"), 2);
   assert.throws(() => clearPicks(c, "reviews", "some"));
 });
