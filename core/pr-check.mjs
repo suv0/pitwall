@@ -18,7 +18,7 @@ export const DEFAULTS = {
   parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
   readersAtOnce: 3,          // how many of those run together
   lowPriority: false,        // true: runs below other programs, so builds and your own work go first
-  reader: null,              // {provider: "codex", command: ["codex"], model, effort}: who reads the parts; null = the first of your models
+  reader: null,              // {provider: "codex", command: ["codex"], model, effort, clears}: who reads the parts, and who takes over when no Claude account has room (clears: true = its reading alone may clear a change); null = the first of your models
   maxRounds: 3,
   maxUsd: null,              // no cost cap: a check reads everything. A number stops the readers at that cost, and such a check never counts as clean
   writer: null,              // the model that wrote the PR: it never checks its own work
@@ -358,6 +358,7 @@ export async function runCheck({ cfg, io }) {
     if (!spent.ok) return done("limit", `Stopped before the PR was clean: ${spent.why}.`, last);
     const fixed = await io.fix(mine);
     state.usd += fixed.usd ?? 0;
+    if (!fixed.changed && fixed.failed) return done("error", `The fix could not run: ${fixed.failed}.`, last);
     if (!fixed.changed) return fixed.broke ? done("limit", "Stopped before the PR was clean: the cost limit is reached.", last) : done("findings", "The fix step changed nothing.", last);
   }
 }
@@ -387,4 +388,33 @@ export function report(result, { title = "Pre-review check", showDropped = false
   const not = showDropped && result.dropped?.length ? `\n## Checked and not kept (${result.dropped.length})\n\n${result.dropped.map((f) => `- ${f.file ?? "?"}${f.line ? ":" + f.line : ""} ${f.problem}\n  Why not: ${f.why || "-"}${f.proof ? ` (${f.proof.path}: "${f.proof.quote}")` : ""}`).join("\n")}\n` : "";
   return `# ${title}\n\n${result.why}\nRounds ${result.rounds}, cost $${result.usd}. Left out as extra scope: ${result.extra?.length ?? 0}.\n` + (result.notes?.length ? result.notes.join("\n") + "\n" : "")
     + part("Real", out.filter((f) => result.real?.includes(f))) + part("Not proven either way", out.filter((f) => result.unsure?.includes(f))) + left + not;
+}
+
+// ---- an account at its usage limit
+// "resets 5am (Asia/Dhaka)" or "resets Jan 3, 10am (Asia/Dhaka)" -> the time in ms; null when it cannot be read.
+export function resetTime(text, now = Date.now()) {
+  const m = /resets\s+(?:([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d\d))?\s*(am|pm)(?:\s*\(([\w/+-]+)\))?/i.exec(String(text ?? ""));
+  if (!m || Number(m[3]) > 12 || Number(m[4] ?? 0) > 59) return null;
+  const hour = Number(m[3]) % 12 + (/pm/i.test(m[5]) ? 12 : 0), minute = Number(m[4] ?? 0);
+  let clock; try { clock = new Intl.DateTimeFormat("en-US", { timeZone: m[6], hourCycle: "h23", month: "short", day: "numeric", hour: "numeric", minute: "numeric" }); } catch { return null; }
+  const step = 60_000, first = Math.floor(now / step) * step;
+  const at = (t) => Object.fromEntries(clock.formatToParts(t).map((x) => [x.type, x.value]));
+  // The next moment that clock shows this time: to the minute first, then hour by hour.
+  let t = first; while (Number(at(t).minute) !== minute) t += step;
+  for (let i = 0; i < 24 * 32; i++, t += 60 * step) {
+    const c = at(t);
+    if (t > now && Number(c.hour) === hour && (!m[1] || c.month.toLowerCase() === m[1].toLowerCase() && Number(c.day) === Number(m[2]))) return t;
+  }
+  return null;
+}
+// The provider itself refused the run because its limit is reached: { until, modelOnly } or null. Only a failed run counts:
+// an answer that talks about limits (a pull request can hold those very words) is an answer.
+export function refusal(r, now = Date.now()) {
+  if (r?.is_error !== true) return null;
+  const said = String(r.result ?? "");
+  const limit = r.api_error === "usage_limit_reached" || /^You've hit your .{0,30}limit\b/i.test(said);
+  if (!limit && r.api_error_status !== 429) return null;
+  // A time the provider gives as a number comes first (seconds or ms), then the clock in its sentence.
+  const n = Number(r.resets_at ?? r.resetsAt), given = n < 1e10 ? n * 1000 : n;
+  return { until: (given > now && given < now + 32 * 86400_000 ? given : null) ?? resetTime(said, now) ?? now + (limit ? 30 : 10) * 60_000, modelOnly: /hit your (fable|opus|sonnet|haiku) limit/i.test(said) };
 }

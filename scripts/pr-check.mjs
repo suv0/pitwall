@@ -11,7 +11,7 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, applyVerify, inTurn, mayBeShort, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, applyVerify, inTurn, mayBeShort, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -153,33 +153,83 @@ function prepare() {
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
+const dirOf = (d) => resolve(d ?? join(homedir(), ".claude")); // a reader without a folder runs on the default account: see claude()
+const sameDir = (a, b) => dirOf(a).toLowerCase() === dirOf(b).toLowerCase();
+// Accounts that refused this check because their limit is reached: { dir, provider, until, modelOnly }.
+const closed = [];
+// Asks the router. With accounts that refused, it is told which ones, so it can pick another and send other work elsewhere too.
+async function askRouter(size) {
+  if (cfg.routeCommand?.length) {
+    const told = closed.filter((c) => !c.modelOnly).map((c) => `${c.dir}@${c.until}`), left = closed.filter((c) => c.modelOnly).map((c) => `${c.dir}@0`);
+    const r = JSON.parse(execFileSync(cfg.routeCommand[0], [...cfg.routeCommand.slice(1), "precheck", size, "--json", ...(closed.length ? ["--refused", [...told, ...left].join(",")] : [])], { encoding: "utf8", windowsHide: true, timeout: 120000 }));
+    return { ...r, configDir: r.configDir ?? (/[\\/]/.test(r.account ?? "") ? r.account : undefined), codex: r.codex === true };
+  }
+  const { routeNow } = await import("../core/route.mjs");
+  const { loadRouteConfig } = await import("../core/config.mjs");
+  const config = loadRouteConfig(cfg.routeConfig);
+  const providerPauses = Object.fromEntries(closed.filter((c) => c.provider).map((c) => [c.provider, new Date(c.until).toISOString()]));
+  const r = await routeNow({ kind: "precheck", size }, { config, providerPauses });
+  const other = !r.hold && r.builder !== "claude";
+  return { ...r, hold: r.hold || other, codex: other || !!(r.hold && r.waitUntil), why: other ? `the router picked ${r.provider}` : r.why, models: [...(config.models ?? [])].reverse() };
+}
+// Where the Claude readers run: undefined = each seat's own account, { dir, provider } = moved there, null = no account has room.
+let home, codexOpen = false, waitUntil = null;
+const notes = [];
+const codexMay = () => cfg.reader?.provider === "codex" && codexOpen && !(cfg.writer && family(cfg.reader.model ?? "codex") === family(cfg.writer));
+const noRoom = (r) => { home = null; codexOpen = r.codex; const t = [Date.parse(r.waitUntil ?? ""), Number(r.waitUntil), ...closed.map((c) => c.until)].filter((x) => x > Date.now()); waitUntil = t.length ? Math.min(...t) : Date.now() + 30 * 60_000; };
 async function ladder() {
   const listed = (cfg.models ?? []).map((m) => ({ model: m }));
   if (!cfg.routeCommand?.length && listed.length) return listed;
   const picks = [];
   try {
-    if (cfg.routeCommand?.length) {
-      for (const size of ["critical", "light"]) {
-        const r = JSON.parse(execFileSync(cfg.routeCommand[0], [...cfg.routeCommand.slice(1), "precheck", size, "--json"], { encoding: "utf8", windowsHide: true, timeout: 120000 }));
-        if (r.hold) throw new Error("the router says hold: " + r.why);
-        const dir = r.configDir ?? (/[\\/]/.test(r.account ?? "") ? r.account : undefined);
-        picks.push({ model: r.model, configDir: dir });
-      }
-      // the router's pick reads first; the other readers come from your list, on the same account
-      picks.push(...listed.map((s) => ({ ...s, configDir: picks[0].configDir })));
-    } else {
-      const { routeNow } = await import("../core/route.mjs");
-      const { loadRouteConfig } = await import("../core/config.mjs");
-      const config = loadRouteConfig(cfg.routeConfig);
-      const r = await routeNow({ kind: "precheck", size: "critical" }, { config });
+    for (const size of cfg.routeCommand?.length ? ["critical", "light"] : ["critical"]) {
+      const r = await askRouter(size);
+      const start = listed.length ? listed : r.model && !/^gpt|codex/i.test(r.model) ? [{ model: r.model }] : [];
+      if (r.hold && start.length) { noRoom(r); notes.push(`No Claude account had room at the start: ${r.why}`); return start; }
       if (r.hold) throw new Error("the router says hold: " + r.why);
-      if (r.builder !== "claude") throw new Error(`the router picked ${r.provider}, which this check cannot run yet`);
-      picks.push({ model: r.model, configDir: r.configDir });
-      for (const m of [...(config.models ?? [])].reverse()) picks.push({ model: m, configDir: r.configDir });
+      picks.push({ model: r.model, configDir: r.configDir, provider: r.provider });
+      for (const m of r.models ?? []) picks.push({ model: m, configDir: r.configDir, provider: r.provider });
     }
+    // the router's pick reads first; the other readers come from your list, on the same account
+    if (cfg.routeCommand?.length) picks.push(...listed.map((s) => ({ ...s, configDir: picks[0].configDir })));
   } catch (e) { throw new Error("no model to run: " + e.message.split("\n")[0]); }
   return picks;
 }
+const hhmm = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+// An account refused: ask for another one. Readers side by side can be refused together, so the moves go one at a time.
+let moving = Promise.resolve();
+const moveFrom = (seat, no) => moving = moving.then(async () => {
+  if (!closed.some((c) => sameDir(c.dir, seat.configDir))) closed.push({ dir: dirOf(seat.configDir), provider: seat.provider, ...no });
+  if (home === null || home && !closed.some((c) => sameDir(c.dir, home.dir))) return;
+  let r; try { r = !cfg.routeCommand?.length && cfg.models?.length ? { hold: true, codex: true } : await askRouter("critical"); } catch (e) { r = { hold: true, why: e.message, codex: false }; }
+  // The router can only move the check to an account that did not refuse it.
+  if (r.hold || closed.some((c) => sameDir(c.dir, r.configDir))) noRoom(r); else home = { dir: r.configDir, provider: r.provider };
+  notes.push(`A Claude account reached its limit (open again ${hhmm(no.until)}). The check went on ${home ? "on another Claude account, with the same model" : codexMay() ? "with Codex" : "waiting: no account has room"}.`);
+});
+// Runs one Claude reader where there is room. A refusal is no answer and no failure of the check: the same read starts
+// again on the next account, then with Codex when that may do it (codex), else the check waits.
+// run(seat, lost): lost is what refused runs of this read already cost, so a cost cap holds over all of them together.
+let claudeDid = false;
+async function whereRoom(seat, run, codex = null) {
+  let lost = 0;
+  for (;;) {
+    // An account opened again while this check ran.
+    if (home === null && waitUntil <= Date.now()) { home = undefined; closed.splice(0, closed.length, ...closed.filter((c) => c.until > Date.now())); }
+    if (home === null) {
+      const r = codex && codexMay() ? await codex() : null;
+      if (r && !r.limited) return { ...r, usd: (r.usd ?? 0) + lost, lost, byCodex: true };
+      if (r) codexOpen = false;
+      return { failed: `no account has room before ${hhmm(waitUntil)}`, usd: lost };
+    }
+    const at = home ? { ...seat, configDir: home.dir, provider: home.provider } : seat;
+    const r = await run(at, lost);
+    if (!r.refused) { claudeDid ||= !r.failed; return { ...r, usd: (r.usd ?? 0) + lost, lost }; }
+    lost += r.usd ?? 0;
+    if (r.usage) usage.push({ step: "stopped by the account's limit", ...r.usage });
+    await moveFrom(at, r.refused);
+  }
+}
+const usage = [];
 export function seats(list, writer, n) {
   const seen = new Set(), out2 = [];
   for (const s of list) {
@@ -209,9 +259,11 @@ function claude(seat, prompt, cwd, { tools, usd, edit = false, log, keep = false
     child.on("close", (code) => {
       clearTimeout(timer);
       let r = null; try { r = JSON.parse(text); } catch {}
-      const usage = { model: seat.model, usd: r?.total_cost_usd ?? (killed && Number.isFinite(usd) ? Number(Math.max(0.5, usd).toFixed(2)) : 0), minutes: Math.round((Date.now() - started) / 6000) / 10, turns: r?.num_turns ?? null, denied: r?.permission_denials?.length ?? 0 };
+      const usage = { model: seat.model, account: (seat.configDir ?? "default").replace(/^.*[\\/]/, ""), usd: r?.total_cost_usd ?? (killed && Number.isFinite(usd) ? Number(Math.max(0.5, usd).toFixed(2)) : 0), minutes: Math.round((Date.now() - started) / 6000) / 10, turns: r?.num_turns ?? null, denied: r?.permission_denials?.length ?? 0 };
       if (log) writeFileSync(join(out, log), JSON.stringify({ ...usage, code, subtype: r?.subtype ?? null, result: r?.result ?? null, err: err.slice(-2000) }, null, 1));
-      if (!r || r.is_error || typeof r.result !== "string") done({ failed: killed ? "timed out" : r?.subtype ?? (err.trim().split("\n").at(-1) || "exit " + code), broke: /budget/i.test(r?.subtype ?? ""), session: r?.session_id ?? null, usd: usage.usd, usage });
+      const no = refusal(r);
+      if (no) done({ failed: "the account's limit is reached", refused: no, usd: usage.usd, usage });
+      else if (!r || r.is_error || typeof r.result !== "string") done({ failed: killed ? "timed out" : (r?.is_error && r.subtype === "success" ? String(r.result ?? "").slice(0, 200) : r?.subtype) || (err.trim().split("\n").at(-1) || "exit " + code), broke: /budget/i.test(r?.subtype ?? ""), session: r?.session_id ?? null, usd: usage.usd, usage });
       else done({ text: r.result, usd: usage.usd, usage });
     });
     child.stdin.end(prompt);
@@ -238,7 +290,8 @@ function codexReader(r, prompt, cwd, { log }) {
       let answer = ""; try { answer = readFileSync(last, "utf8"); } catch {}
       const usage = { model: r.model ?? "codex", usd: 0, tokens, minutes: Math.round((Date.now() - started) / 6000) / 10 };
       writeFileSync(join(out, log), JSON.stringify({ ...usage, code, result: answer || null, err: String(wrong?.message ?? wrong?.error?.message ?? err).slice(-1000) }, null, 1));
-      if (code !== 0 || !answer.trim()) done({ failed: killed ? "timed out" : String(wrong?.message ?? wrong?.error?.message ?? err.trim().split("\n").at(-1) ?? "").slice(0, 200) || "exit " + code, usd: 0, usage });
+      const said = String(wrong?.message ?? wrong?.error?.message ?? err);
+      if (code !== 0 || !answer.trim()) done({ limited: !killed && /usage limit|hit your .{0,30}limit|\b429\b/i.test(said.slice(-1000)), failed: killed ? "timed out" : String(wrong?.message ?? wrong?.error?.message ?? err.trim().split("\n").at(-1) ?? "").slice(0, 200) || "exit " + code, usd: 0, usage });
       else done({ text: answer, usd: 0, usage });
     });
     child.stdin.end(prompt);
@@ -248,14 +301,18 @@ function codexReader(r, prompt, cwd, { log }) {
 // One reader. When its cost cap stops it, it is asked once, on a small extra cap, for what it has found by then. That
 // answer is kept, and the check still counts as not full.
 const ASK_NOW = "Your cost limit is reached. Read nothing more. Answer now in the asked form with the findings you have so far.";
-async function reader(seat, prompt, cwd, opts, { alone = true } = {}) {
+const PLACES = "\n\nYou search and read with commands (rg, sed, Get-Content) in place of Read, Grep and Glob. Open no path outside the working folder. No web, no git.\n";
+const capped = async (usd, lost, go) => lost && usd - lost <= 0.05 ? { failed: "the cost limit is reached", broke: true, usd: 0 } : go(usd - lost);
+const reader = (seat, prompt, cwd, opts, o) => whereRoom(seat, (at, lost) => capped(opts.usd, lost, (usd) => readerAt(at, prompt, cwd, { ...opts, usd }, o)),
+  o?.codex === false ? null : () => codexReader(cfg.reader, withRules(prompt + PLACES), cwd, { log: opts.log.replace(".json", "-codex.json") }));
+async function readerAt(seat, prompt, cwd, opts, { alone = true } = {}) {
   prompt = withRules(prompt);
   const first = await claude(seat, prompt, cwd, { ...opts, keep: true });
   let out2 = first;
   if (first.broke && first.session) {
     const last = await claude(seat, ASK_NOW, cwd, { ...opts, tools: "Read", usd: 0.6, keep: true, resume: first.session, log: opts.log.replace(".json", "-last.json") });
     const usd = (first.usd ?? 0) + (last.usd ?? 0);
-    out2 = last.failed ? { ...first, usd } : { text: last.text, usd, capped: true, usage: { ...first.usage, usd } };
+    out2 = last.refused ? { ...last, usd } : last.failed ? { ...first, usd } : { text: last.text, usd, capped: true, usage: { ...first.usage, usd } };
   }
   if (alone) dropSession(seat, cwd); // readers side by side share that folder: it goes after the last one
   return out2;
@@ -264,12 +321,11 @@ async function reader(seat, prompt, cwd, opts, { alone = true } = {}) {
 function dropSession(seat, cwd) {
   const name = cwd.replace(/[^a-zA-Z0-9]/g, "-");
   if (!name.includes("pwcheck-")) return;
-  rmSync(join(seat.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects", name), { recursive: true, force: true });
+  rmSync(join(dirOf(seat.configDir), "projects", name), { recursive: true, force: true });
 }
 
 async function main() {
   let run = prepare();
-  const usage = [];
   if (flag("dry")) {
     writeFileSync(join(out, "header.md"), run.header);
     cpSync(join(run.tree, "_check"), join(out, "_check"), { recursive: true });
@@ -285,7 +341,7 @@ async function main() {
   // The one who fixes should not be the one who reads it again: the writer's own model, else a model that does not read.
   const free = seats(list, cfg.writer, 9).find((s) => s.model !== verifier.model && !finders.some((f) => f.model === s.model));
   const fixer = list.find((s) => cfg.writer && family(s.model) === family(cfg.writer)) ?? free ?? other ?? finders[0];
-  const notes = [cfg.writer ? "" : "The writer was not named (--writer), so a reader may be the model that wrote it.", other ? "" : "Only one other model was free: the second read used a first reader.", flag("fix") && [verifier, ...finders].some((s) => s.model === fixer.model) ? "No separate model was free to fix: one that reads also fixes." : ""].filter(Boolean);
+  notes.push(...[cfg.writer ? "" : "The writer was not named (--writer), so a reader may be the model that wrote it.", other ? "" : "Only one other model was free: the second read used a first reader.", flag("fix") && [verifier, ...finders].some((s) => s.model === fixer.model) ? "No separate model was free to fix: one that reads also fixes." : ""].filter(Boolean));
   const find = readFileSync(join(HERE, "..", "builder", "prompts", "precheck-find.md"), "utf8");
   const check = readFileSync(join(HERE, "..", "builder", "prompts", "precheck-verify.md"), "utf8");
   let spent = 0, round = 0;
@@ -300,18 +356,18 @@ async function main() {
     const by = async (part, name, go) => { const r = await go(); spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", part, ...r.usage }); return read(r); };
     // With a cost cap, readers side by side share what is left of it.
     const share = () => left() / (run.short ? 1 : Math.max(1, cfg.readersAtOnce));
-    const viaClaude = (seat, part, tag) => by(part, tag, async () => share() <= 0.05 ? { failed: "the cost limit is reached", usd: 0 } : reader(seat, ask(part), run.tree, { tools: "Read,Grep,Glob", usd: share(), log: `find-${n}-${part}-${tag}-${Date.now()}.json` }, { alone: false }));
-    const codex = cfg.reader?.provider === "codex", places = "\n\nYou search and read with commands (rg, sed, Get-Content) in place of Read, Grep and Glob. Open no path outside the working folder. No web, no git.\n";
+    const viaClaude = (seat, part, tag) => by(part, tag, async () => share() <= 0.05 ? { failed: "the cost limit is reached", usd: 0 } : reader(seat, ask(part), run.tree, { tools: "Read,Grep,Glob", usd: share(), log: `find-${n}-${part}-${tag}-${Date.now()}.json` }, { alone: false, codex: !codex })); // Codex never confirms its own reading
+    const codex = cfg.reader?.provider === "codex";
     const lists = await inTurn(run.short ? ["again"] : Object.keys(PARTS), cfg.readersAtOnce, async (part) => {
       const r = await readPart(part, {
         saved: () => { try { const s = JSON.parse(readFileSync(file(part), "utf8")); return s.mark === mark ? s : null; } catch { return null; } },
-        first: () => codex ? by(part, "codex", () => codexReader(cfg.reader, withRules(ask(part) + places), run.tree, { log: `find-${n}-${part}-codex-${Date.now()}.json` })) : viaClaude(finders[0], part, "first"),
+        first: () => codex ? by(part, "codex", () => codexReader(cfg.reader, withRules(ask(part) + PLACES), run.tree, { log: `find-${n}-${part}-codex-${Date.now()}.json` })) : viaClaude(finders[0], part, "first"),
         other: () => viaClaude(verifier, part, "other"),
       });
       writeFileSync(file(part), JSON.stringify({ mark, part, ...r }, null, 1));
       return { part, ...r };
     });
-    for (const seat of [finders[0], verifier]) dropSession(seat, run.tree);
+    for (const seat of [finders[0], verifier, ...(home ? [{ configDir: home.dir }] : []), ...closed.map((c) => ({ configDir: c.dir }))]) dropSession(seat, run.tree);
     const open = lists.filter((l) => !l.full), usd = lists.reduce((a, l) => a + (l.usd ?? 0), 0);
     if (lists.every((l) => l.failed)) return { findings: [], usd, failed: lists[0].failed };
     const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? stillOpen(run.earlier, lists.flatMap((l) => l.earlier ?? [])) : [])];
@@ -331,8 +387,8 @@ async function main() {
         spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", ...r.usage });
         // A reader is told its cap and cuts its own reading to fit, so an answer from close to the cap, or one that says
         // it did not finish, is not a full read.
-        if (!r.failed && (r.usd ?? 0) >= share * 0.85) r.capped = true;
-        else if (!r.failed && parseJson(r.text)?.complete === false) r.capped ||= cfg.maxUsd != null, r.unread = true;
+        if (!r.failed && (r.usd ?? 0) - (r.lost ?? 0) >= (share - (r.lost ?? 0)) * 0.85) r.capped = true;
+        else if (!r.failed && parseJson(r.text)?.complete !== true) r.capped ||= cfg.maxUsd != null, r.unread = true;
         results.push(r);
       }
       const lists = results.map((r) => r.failed ? null : findingsOf(parseJson(r.text)));
@@ -349,12 +405,16 @@ async function main() {
     async verify(findings) {
       if (left() <= 0.05) return { failed: "the cost limit is reached", broke: true };
       writeFileSync(join(run.tree, "_check", "findings.json"), JSON.stringify(findings.map((f, id) => ({ id, ...f })), null, 1));
-      const r = await claude(verifier, withRules(`${check}\n---\n\n${run.header.replace("`_check/diff.patch`, `_check/context.md` and `_check/leads.md`", "`_check/findings.json` and `_check/diff.patch`")}\n`),
-        run.tree, { tools: "Read,Grep,Glob", usd: left(), log: `verify-${round}.json` });
+      const ask = `${check}\n---\n\n${run.header.replace("`_check/diff.patch`, `_check/context.md` and `_check/leads.md`", "`_check/findings.json` and `_check/diff.patch`")}\n`;
+      const r = await whereRoom(verifier, (at, lost) => capped(left(), lost, (usd) => claude(at, withRules(ask), run.tree, { tools: "Read,Grep,Glob", usd, log: `verify-${round}.json` })),
+        () => codexReader(cfg.reader, withRules(ask + PLACES), run.tree, { log: `verify-${round}-codex.json` }));
       spent += r.usd ?? 0; if (r.usage) usage.push({ step: "verify", ...r.usage });
       const parsed = r.failed ? null : parseJson(r.text);
       if (!parsed) return { failed: r.failed ?? "no answer in the asked form", broke: r.broke, usd: r.usd };
-      return { ...applyVerify(findings, parsed, run.read, run.baseText, cfg.kind), usd: r.usd };
+      const got = applyVerify(findings, parsed, run.read, run.baseText, cfg.kind);
+      // Codex turned down a real point in our tests, so its no does not drop one: the point stays open with its reason.
+      if (r.byCodex) { got.unsure.push(...[...got.dropped, ...got.extra].map((f) => ({ ...f, owner: true, why: `Codex says no, not settled by Claude: ${f.leftOut ?? f.why}` }))); got.dropped = []; got.extra = []; }
+      return { ...got, usd: r.usd };
     },
     ...(flag("fix") ? {
       async fix(real) {
@@ -367,17 +427,27 @@ async function main() {
           + " "
           + " Fix the same mistake everywhere it stands, not only the line named. Change nothing else. Follow each quoted source. Do not commit.\n\n"
           + JSON.stringify(real.map(({ file, line, problem, fix, proof }) => ({ file, line, problem, fix, proof })), null, 1);
-        const r = await claude(fixer, withRules(ask), repo, { tools: "Read,Grep,Glob,Edit,Write", usd: left(), edit: true, log: `fix-${round}.json` });
+        const r = await whereRoom(fixer, (at, lost) => capped(left(), lost, (usd) => claude(at, withRules(ask), repo, { tools: "Read,Grep,Glob,Edit,Write", usd, edit: true, log: `fix-${round}.json` })));
         spent += r.usd ?? 0; if (r.usage) usage.push({ step: "fix", ...r.usage });
         for (const f of untracked()) if (!had.has(f)) made.add(f);
-        return { changed: state() !== before, broke: r.broke, usd: r.usd };
+        return { changed: state() !== before, broke: r.broke, usd: r.usd, ...(home === null ? { failed: r.failed } : {}) };
       },
     } : {}),
   };
   const result = await runCheck({ cfg, io });
   result.notes = [...notes, skipped ? `${skipped} new file(s) not added to git were not read (--untracked reads them).` : ""].filter(Boolean);
   rmSync(run.tree, { recursive: true, force: true });
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  // Codex reads well, but it was not proven to see everything a Claude reader sees: alone it clears nothing, unless the
+  // config says it may for this kind of change.
+  if (!claudeDid && ["clean", "findings"].includes(result.status) && cfg.reader?.clears !== true && result.notes.some((x) => /with Codex|had room at the start/.test(x))) {
+    const only = "only Codex read it, because no Claude account had room, and a Claude reader has to confirm that nothing is left";
+    result.partial = result.partial ? `${result.partial}; ${only}` : only;
+    result.why = result.status === "clean" ? `Not a full check: ${only}.` : `${result.why} Not a full check: ${only}.`;
+    if (result.status === "clean") result.status = "error";
+  }
+  // No account had room: when to try again. The caller waits until then, and it is no failed try.
+  const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

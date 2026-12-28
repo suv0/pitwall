@@ -431,7 +431,8 @@ The config file (every field optional):
 | `version` | off | `{line, noteLine, noteNumber}` regular expressions: the note must open with the file's version |
 | `openWords` | open, undecided, pending and the like | words that mark a line as unanswered |
 | `models` | none | the other readers, by model name |
-| `routeCommand` | Pitwall's router | a command that prints `{model, account, hold}` for `precheck critical --json` |
+| `routeCommand` | Pitwall's router | a command that prints `{model, account, hold}` for `precheck critical --json`. To move the check at a usage limit, `account` (or `configDir`) must be the account's config folder. After a refusal it is called again with `--refused <folder>@<ms when it opens>,...` (`@0`: only one model's limit) and must name another account, or answer `hold: true` with `waitUntil` and `codex: true` when Codex has room |
+| `reader` | none | `{provider: "codex", command, model, effort, clears}`: Codex takes over when no Claude account has room. `clears: true` lets its reading alone clear a change |
 | `writer` | none | the model that wrote the change: it never checks it |
 | `finders` | 2 | how many readers |
 | `maxRounds`, `maxUsd` | 3, 8 | the limits of one run: a builder job that runs it 3 times can spend 3 times `maxUsd` |
