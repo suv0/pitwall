@@ -351,3 +351,17 @@ assert.equal(rp.do,"wait");assert.equal(rp.ready,true);assert.equal(rp.why,"Read
   console.log("check before review ok");
 }
 console.log("Repository PR lane checks passed");
+
+// A known verification-cap hold never spends another fix worker.
+{
+  const pr = {...base,reviews:[],comments:[{by:"ann",at:ago(0.1),body:"Please fix the typo"}]};
+  const state = {};
+  const r = await run(pr,{fixAdmission:async()=>({hold:true,why:"The pre-check budget is exhausted; saved work stays put."})},state);
+  assert.deepEqual(r.log,[],"a blocked fix does not even claim a PR");
+  assert.match(r.report[0].why,/pre-check budget is exhausted/);
+  assert.equal(state.job,undefined);
+  const allowed = await run(pr,{fixAdmission:async()=>({hold:false})},{});
+  assert.ok(allowed.log.includes("fix"),"a fix with available budget still starts");
+  const merged = await run(base,{fixAdmission:async()=>({hold:true,why:"cap"})},{});
+  assert.ok(merged.log.includes("merge"),"unrelated deterministic merge is untouched");
+}

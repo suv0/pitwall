@@ -975,5 +975,5 @@ function demoMyPrs(W, now) {
   ];
   const ctx = { on, home: APP, docsRepo: DOCS, closed: new Set(), prs: new Map(list.map((p) => [`${p.repo}#${p.n}`, p])) };
   const rows = list.map((p) => ({ repo: p.repo, n: p.n, title: p.title, url: p.url, draft: !!p.draft, decision: p.decision, note: null, ...lineOf(p, ctx), ...(p.n === 1179 ? { stillMin: 1500 } : {}) }));
-  return { state: W.control.prs, at: new Date(now - 2 * 60000).toISOString(), failed: [], rows, now: on ? [`${APP}#1188`] : [], next: null, off: [] };
+  return { state: W.control.prs, at: new Date(now - 2 * 60000).toISOString(), failed: [], rows, jobs:on?[{repo:APP,target:1188,kind:"fix",why:"Address review feedback",step:"Running tests for the invoice tax fix",model:"opus",account:"primary",elapsed:6,progress:{elapsedSec:360,typicalMin:15,samples:12,completed:2,total:5},runDir:"repofix-demo",events:["Review feedback read","Invoice test updated","Validating fix"]}]:[], now: on ? [`${APP}#1188`] : [], next: null, off: [] };
 }

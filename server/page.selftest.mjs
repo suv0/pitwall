@@ -57,6 +57,7 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   const hs = st({ modes: { reviews: { mode: "selective", picks: [{ n: 6, repo: "a/b", state: "next" }, { n: 2, repo: "a/b", state: "done" }] } }, watcher: { prs: [{ repo: "a/b", n: 5, status: "active" }] }, reviewCatalog: { open: [o(1, { requested: true }), o(2, { assigned: true }), o(3), o(4, { requested: true, handled: true }), o(5, { requested: true }), o(6, { requested: true })] } });
   assert.equal(byHand(hs).asked.map((p) => p.n).join(), "4,2,1"); assert.equal(byHand(hs).other.map((p) => p.n).join(), "3");
   assert.equal(partSay("reviews", hs).line, "1 running. Only what you start by hand is reviewed. 3 PRs ask for your review.");
+  assert.equal(partSay("reviews", hs).word,"Manual","manual selection is not automatic On"); assert.equal(partSay("builder", st({modes:{builder:{mode:"selective",picks:[]}}})).word,"Manual");
   assert.equal(byHand(st({ watcher: { prs: [{ n: 8, status: "active" }, { n: 9, status: "waiting" }] } })).asked.map((p) => p.n).join(), "9");
   assert.ok(page.includes("Waiting for your review") && page.includes("Review this one now"), "the list and its one button");
   // Disk: nothing without the field; what came back; when new jobs wait.
@@ -249,7 +250,7 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   const pk = page.slice(page.indexOf("// Docs PR decision cards"), page.indexOf("// Your open PRs in an added repository"));
   assert.ok(!page.includes("(my pick)") && !page.includes("Options read from the job"), "the bot's pick is Suggested, never 'my pick'");
   assert.ok(pk.includes("Suggested") && pk.includes("Step 1 of 2") && pk.includes("Step 2 of 2") && pk.includes("Review reply →") && pk.includes(">Post reply<") && pk.includes("Write my own answer"), "the two steps");
-  assert.ok(/id="p-prs"[^]*?id="pickArea"[^]*?id="prsCard"/.test(page), "the questions sit on My PRs, above the list");
+  assert.ok(/id="p-prs"[^]*?id="prsCard"[^]*?id="pickArea"/.test(page), "the questions stay on My PRs, below the working view, not above the list");
   assert.ok(!/pickCards\(/.test(page), "no decision card inside Upkeep");
   assert.ok(/textarea,input:not\(\[type=radio\]\)"\) && a\.closest\("#pickRows"\)\) return/.test(pk), "no redraw under a typing cursor");
   assert.ok(/PKD\.set\(slot, \{ pick: j\.pick/.test(pk), "the drafted words show from the draft answer, before the next refresh");
@@ -265,3 +266,91 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   for (const f of ["./server.mjs", "./demo.mjs"]) if (/"reviews", "builder", "base"/.test(readFileSync(new URL(f, import.meta.url), "utf8"))) throw new Error(f + " writes the parts out again");
   if (/#builder\/prs"/.test(page.replace(/^\s*\/\/.*$/gm, ""))) throw new Error("a link still opens the old Your PRs tab"); }
 console.log("page selftest ok");
+
+// My PRs: live work is separated from queued and externally claimed PRs.
+{
+  const start = page.indexOf("function myPrGroups("), end = page.indexOf("function myPrTabs(", start);
+  assert.ok(start >= 0 && end > start, "My PRs has a separate, testable grouping function");
+  const groups = vm.runInNewContext(page.slice(start, end) + "\nmyPrGroups");
+  const rows = [
+    {repo:"o/code", n:1, decision:"APPROVED", by:"pitwall"},
+    {repo:"o/docs", n:1, draft:true, by:"pitwall", waitsFor:"The other session that works on it (qatar)."},
+    {repo:"o/code", n:2, by:"pitwall"},
+    {repo:"o/code", n:3, by:"later", decision:"APPROVED"},
+    {repo:"o/docs", n:2, draft:true, by:"you"},
+    {repo:"o/code", n:4, by:"github"},
+    {repo:"o/code", n:5, by:"pitwall", decision:"APPROVED"},
+    {repo:"o/code", n:6, by:"you"},
+    {repo:"o/docs", n:3, draft:true, by:"pitwall"},
+  ];
+  const g = groups({rows, now:["o/code#1","o/docs#1","o/docs#3"], next:"o/code#2"});
+  const keys = list => list.map(r => r.repo+"#"+r.n).join(",");
+  assert.equal(keys(g.active),"o/code#1,o/docs#3","approved and draft running jobs are still active");
+  assert.equal(keys(g.external),"o/docs#1","an externally held PR is not a Pitwall job");
+  assert.equal(keys(g.next),"o/code#2");
+  assert.equal(keys(g.paused),"o/code#3");
+  assert.equal(keys(g.drafts),"o/docs#2");
+  assert.equal(keys(g.approved),"o/code#5");
+  assert.equal(keys(g.you),"o/code#6");
+  assert.equal(keys(g.waiting),"o/code#4");
+  assert.equal(Object.values(g).flat().length,rows.length,"each PR appears once");
+  const no = groups({rows, now:[], next:"o/code#3"});
+  assert.equal(no.active.length,0); assert.equal(no.next.length,0,"paused PR does not become up next");
+  assert.equal(groups({rows, now:["missing#9"]}).active.length,0,"unknown ref is not a job");
+  const ui = page.slice(page.indexOf("function myPrRows()", end), page.indexOf("function followUp()", end));
+  assert.ok(ui.indexOf("Working now") < ui.indexOf("Up next") && ui.includes("Other session") && ui.includes("No Pitwall PR work running"),"current work clearly first, including idle state");
+}
+// My PR tabs partition the same list, without hiding active work or inflating counts.
+{
+  const start=page.indexOf("function myPrTabs("),end=page.indexOf("let myPrTab",start);
+  assert.ok(start>=0&&end>start,"testable tab model");
+  const tabs=vm.runInNewContext(page.slice(start,end)+"\nmyPrTabs");
+  const g={active:[1],external:[2],next:[3],approved:[4],you:[5],queued:[6],waiting:[7],paused:[8],drafts:[9]};
+  const t=tabs(g);
+  assert.equal(t.map(x=>x.id+"="+x.count).join(","),"working=2,next=2,you=1,waiting=2,all=9");
+  assert.equal(t.slice(0,-1).reduce((n,x)=>n+x.count,0)+g.paused.length+g.drafts.length,9);
+  assert.ok(page.includes("myPrWorkingFilter")&&page.includes("myPrAllFilter"),"secondary filters retain external, paused and draft PRs");
+  assert.ok(/role="tablist"/.test(page)&&/aria-selected/.test(page)&&/aria-controls/.test(page),"keyboard-accessible tabs");
+  assert.ok(page.includes("data-prs-tab")&&page.includes('"ArrowRight"')&&page.includes('"ArrowLeft"'),"tab navigation");
+}
+// Live PR job details must be matched by repository AND number.
+{
+  const a=page.indexOf("function prJobsFor("),b=page.indexOf("function prLiveDetails(",a);
+  assert.ok(a>=0&&b>a,"PR job matcher");
+  const fn=vm.runInNewContext(page.slice(a,b)+"\nprJobsFor");
+  const jobs=[{repo:"o/code",target:12,kind:"fix"},{repo:"o/docs",target:12,kind:"fix"},{repo:"o/docs",target:12,kind:"precheck"}];
+  assert.equal(fn({repo:"o/docs",n:12},jobs).length,2);
+  assert.equal(fn({repo:"o/other",n:12},jobs).length,0);
+  assert.ok(page.includes("Estimated remaining")&&page.includes("Live progress unavailable")&&page.includes("jobMeter(j)"),"progress and ETA use honest values");
+}
+// Working now reuses Builder's job row, not a nested custom card.
+{
+  const a=page.indexOf("function prLiveDetails("),b=page.indexOf("function myPrRows()",a);
+  const block=page.slice(a,b);
+  assert.ok(block.includes("jobRow(")&&!block.includes("pr-live-job"),"one common running-job component");
+  assert.ok(!page.includes('class="card pr-live-job"'),"no card inside a PR row");
+}
+// A running job always explains the user's outcome before the model or activity.
+{
+  const a=page.indexOf("function jobPurpose("),b=page.indexOf("function jobEta(",a);
+  assert.ok(a>=0&&b>a,"shared job purpose");
+  const fn=vm.runInNewContext(page.slice(a,b)+"\njobPurpose");
+  assert.equal(fn({kind:"fix",why:"merge lane: review notes before merge"}),"Fix existing PR: address review feedback");
+  assert.equal(fn({kind:"fix",why:"conflict with master"}),"Fix existing PR: resolve merge conflict");
+  assert.equal(fn({kind:"build"}),"Build issue and open a PR");
+  assert.equal(fn({kind:"finish"}),"Complete existing draft PR");
+  assert.equal(fn({kind:"merge"}),"Merge existing approved PR");
+  assert.equal(fn({kind:"precheck"}),"Verify existing PR before review");
+  assert.equal(fn({kind:"feedback"}),"Verify only new review feedback");
+  assert.equal(fn({kind:"review"}),"Review someone else's PR");
+}
+// Every tablist uses the same button renderer and semantic style tokens.
+{
+  assert.ok(page.includes("function sharedTabButton("));
+  const a=page.indexOf("function tabsSync("),b=page.indexOf("function tabCut(",a);
+  assert.ok(page.slice(a,b).includes("sharedTabButton("));
+  const c=page.indexOf("function myPrRows()"),d=page.indexOf("function followUp()",c);
+  assert.ok(page.slice(c,d).includes("sharedTabButton("));
+  assert.ok(!/\.pr-tabs button\[aria-selected/.test(page),"one selected-tab visual rule");
+  for(const t of ["--control-radius","--control-gap","--control-touch","--focus-ring","--tab-active-bg"])assert.ok(page.includes(t),t);
+}

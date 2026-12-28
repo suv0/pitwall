@@ -57,3 +57,6 @@ w = watchApproved([far], {}, { now: T });
 assert.equal(watchApproved([far], w, { now: T + 121 * m, busy })[`${APP}#9`].act, null, "waiting its turn is no alarm");
 assert.equal(watchApproved([far], w, { now: T + 361 * m, busy })[`${APP}#9`].act, "card", "but not for ever");
 console.log("pr-line: ok");
+assert.equal(lineOf(pr(6,{claimedBy:"external"}),ctx()).status,"Reserved by other session");
+assert.equal(lineOf(pr(6,{claimedBy:"external",claimActive:true}),ctx()).status,"Being fixed now");
+assert.equal(lineOf(pr(6,{claimedBy:"external",draft:true,ownerHold:"Owner paused it"}),ctx()).status,"Draft, paused");

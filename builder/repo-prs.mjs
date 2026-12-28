@@ -340,6 +340,8 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       if(d.do==="update"&&state.job?.repo===row.repo){say(wait("Next: "+d.why+", after the fix job that runs in this repository","job"));continue}
       if(d.do==="fix"&&state.job){say(wait("Next: "+d.why,"job"));continue}
       if(!io.allowed()){say(wait("The builder is paused","you"));continue}
+      // Do not buy another fix if its mandatory verification budget cannot admit the resulting change.
+      if(d.do==="fix"&&io.fixAdmission){const gate=await io.fixAdmission(row,pr,d,policy,s);if(gate?.hold){say(wait(gate.why,"you"));continue}}
       if(!io.claim(key,pr)){say(wait("Someone else just took it","job"));continue}
       let keep=false;
       try{

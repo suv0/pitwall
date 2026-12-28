@@ -11,6 +11,10 @@ Pitwall is public. Other people run it with their own repositories, CI systems, 
 3. **Keep it safe by default.** The panel can be reached from other devices. Nothing the panel sends may run a program or a shell command on the PC. Anything that runs on the PC is set only in a local config file, run with an argument list and no shell, with a timeout, and refused by both the server and the brain when the panel tries to set it.
 4. **Write the design down first.** Before coding, write a few lines: the options, the fields and their defaults, and the security limits. Check them against the three points above. Put the result in the PR body.
 
+**Use the shared UI system (docs/ui-system.md).** Never create another control or visual pattern without checking and migrating existing equivalent usages; use shared semantic tokens and component renderers.
+
+**Verify the UI reflection with every change.** When changing routing, state, queues, recovery or any visible workflow, inspect the live panel and its desktop and mobile experience in the same task. Proactively compare accessible, familiar patterns, show actual status/step/reason/log and evidence-based progress or ETA (clearly unavailable when unknown), and fix misleading or missing UI instead of waiting for the user to report it.
+
 ## Checks
 
 - Every selftest in `.github/workflows/check.yml` must pass. Add tests for the behaviour you add, including what must be refused.

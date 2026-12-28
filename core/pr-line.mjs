@@ -34,7 +34,8 @@ function plainLine(pr, ctx, depth, path) {
   if (pr.other) return s("Assigned to you", "You to say that Pitwall may take it over. It never changes or merges a teammate's PR by itself.", "you");
   if (pr.handsOff) return s("Left alone", "You to take it off the hands-off list.", "you");
   if (ctx.on === false) return s("Paused", "You to switch My PRs on.", "you", "warn");
-  if (pr.claimedBy) return s("Being fixed now", `The other session that works on it (${pr.claimedBy}).`, "pitwall", "info");
+  if (pr.ownerHold) return s(pr.draft ? "Draft, paused" : "Paused for now", pr.ownerHold, "later");
+  if (pr.claimedBy) return pr.claimActive ? s("Being fixed now", `The other session that works on it (${pr.claimedBy}).`, "person", "info") : s("Reserved by other session", `Reserved by ${pr.claimedBy}; active work is not confirmed.`, "person");
   const label = (pr.labels ?? []).find((l) => HOLD.test(l));
   if (label) {
     const open = blockersIn(pr.body, pr.repo, ctx.docsRepo).filter((b) => !ctx.closed?.has(`${b.repo}#${b.n}`));
