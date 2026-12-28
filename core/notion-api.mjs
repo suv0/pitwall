@@ -45,8 +45,8 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
     const parts = v?.type === "people" ? [v] : v?.type === "rollup" && v.rollup?.type === "array" ? v.rollup.array : null;
     return parts?.length && parts.length < 25 && parts.every((x) => x.type === "people" && x.people?.length) ? parts.flatMap((x) => x.people) : null;
   };
-  // Surely not in the other table: the rollup has no row at all, or the person property is empty. A row without a person is not that.
-  const none = (v) => (v?.type === "people" ? v.people?.length === 0 : v?.type === "rollup" && v.rollup?.type === "array" && v.rollup.array?.length === 0);
+  // Surely not in the other table: the rollup has no row at all. A row without a person is not that.
+  const none = (v) => v?.type === "rollup" && v.rollup?.type === "array" && v.rollup.array?.length === 0;
   const row = (p) => {
     const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
     const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));

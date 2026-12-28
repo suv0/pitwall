@@ -475,3 +475,14 @@ test("ownerEmpty \"assignee\": only a request with no row in the other table is 
   let v; v = world(base({ sync: sync(), requests: row({ owners: [], assignees: [ME] }), fetch: (N) => async (url, o) => { if (o.method === "GET" && url.includes("/pages/")) v.page(1).owners = [[]]; return N.fetch(url, o); } }));
   await v.P.refresh(); assert.equal(v.N.writes().length, 0, "it entered the other table right before the write");
 });
+
+test("done \"merged\": a number without its repository keeps a request from Done, and it is listed", async () => {
+  const w = world(base({ sync: mode({ done: "merged" }) })); w.page(1).issues.push({ type: "text", text: { content: ", #12", link: null }, plain_text: ", #12", href: null });
+  await w.P.refresh(); assert.equal(w.N.writes().length, 0); assert.match(listed(w), /#12 without a repository/);
+});
+
+test("Undo makes a request ask, also when a person changed everything and nothing is put back", async () => {
+  const w = await run(base()); assert.equal(w.N.writes().length, 1); w.page(1).status = "In progress"; w.page(1).prs = [];
+  assert.match((await w.P.act("notion-sync-undo", ["1"])).body.output, /Nothing was put back/); assert.equal(w.P.store().led.rows[pid(1)].ask, true);
+  const n = w.N.writes().length; await w.P.refresh(); assert.equal(w.N.writes().length, n, "nothing alone after an Undo");
+});

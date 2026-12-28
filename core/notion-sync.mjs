@@ -342,6 +342,8 @@ export function planMerges({ match, rows, work, led = {} }, s) {
     const no = notMine(r, s, h.prs.length ? "PR" : "issue"); if (no) { out.push({ ...base, ...no }); continue; }
     const w = work.get(r.id); if (h.merged && !w) continue;
     const st = lc(cur) === lc(s.values.done) ? { want: cur, why: "Done in Notion" } : h.merged ? mergeStage(w, s) : startStage(h, cur, s);
+    const odd = (r.bare ?? []).filter((n) => !have.some((k) => +k.split("#")[1] === n)); // "#12" with no repository: nobody can say whether it is closed
+    if (s.doneMerged && h.merged && odd.length && lc(st.want) === lc(s.values.done) && lc(cur) !== lc(s.values.done)) st.doubt = `it names #${odd.join(", #")} without a repository, so it is not sure that all of it is done`;
     if (st.doubt) { out.push({ ...base, kind: "unsure", why: st.doubt }); continue; }
     linkStep(base, "issues", have, links(s, h.issues), was, r.bare);
     linkStep(base, "prs", have, links(s, h.prs, true), was, r.bare);
