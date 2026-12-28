@@ -166,7 +166,7 @@ console.log("content key ok");
   assert.equal((await run([hit], [], half)).asked, "first", "a saved half answer is not used");
   const again = await run([half, hit], []); assert.equal(again.asked, "first,first"); assert.equal(again.findings.length, 2, "what the half read found is kept");
   assert.equal((await run([broke, broke], [hit])).asked, "first,first,other"); assert.equal((await run([broke, broke], [hit])).full, true);
-  const gone = await run([broke, broke], [broke]); assert.equal(gone.full, false); assert.equal(gone.failed, "limit");
+  const gone = await run([broke, broke], [broke, broke]); assert.equal(gone.full, false); assert.equal(gone.failed, "limit");
   assert.equal((await run([empty], [hit])).asked, "first,other", "nothing found is confirmed"); assert.equal((await run([empty], [broke, broke])).full, false, "an empty part nobody confirmed is not full");
   assert.equal((await run([empty], [empty])).full, true);
   assert.equal((await run([broke, broke], [empty, broke])).full, false, "one empty answer of the fallback is not enough"); assert.equal((await run([broke, broke], [empty, empty])).full, true);

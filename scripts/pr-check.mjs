@@ -198,7 +198,8 @@ function claude(seat, prompt, cwd, { tools, usd, edit = false, log, keep = false
     const args = ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--model", seat.model, "--tools", tools, "--output-format", "json", ...(keep ? [] : ["--no-session-persistence"]), ...(resume ? ["--resume", resume] : []),
       ...(Number.isFinite(usd) ? ["--max-budget-usd", String(Math.max(resume ? 0.25 : 0.5, usd).toFixed(2))] : []), ...(edit ? ["--permission-mode", "acceptEdits"] : [])];
     const started = Date.now();
-    const child = spawn(cfg.claudeCommand ?? "claude", args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const [command, ...lead] = [].concat(cfg.claudeCommand ?? "claude");
+    const child = spawn(command, [...lead, ...args], { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     let text = "", err = "";
     let killed = false;
     const timer = setTimeout(() => { killed = true; child.kill(); }, (cfg.minutes ?? (Number.isFinite(usd) ? 20 : 90)) * 60_000);
