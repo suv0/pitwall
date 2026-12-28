@@ -41,7 +41,7 @@ A long page is split into a few sections, each behind a tab, so a page shows one
 |------|------------------------------|---------------------|-----------------|
 | Overview | everything | none: one glance | |
 | Reviews | Auto reviews: switch, one state line, why reviews wait | **Now** (running, your picks, waiting, add a PR) · **Team** · **History** (review history, Reviewer scorecard) | Now: how many run or wait. Team: "Focus" while one is on |
-| Builder | Issue builder: switch, one state line (it names the running job); Needs you, when a PR of yours in another repository has a decision for you: one line per PR, never the cards themselves until you open a line | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (a repository switch, then the issues held back or assigned there, what needs you first; Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Review base, Docker auto-start, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many need you, in every repository. Upkeep: "Paused" or "Stopped" when a switch is not On |
+| Builder | Issue builder: switch, one state line (it names the running job); Needs you, when a PR of yours in another repository has a decision for you: one line per PR, never the cards themselves until you open a line | **Now** (running job, note, saved patches, Build queue) · **Your PRs** · **Issues** (a repository switch, then the issues held back or assigned there, what needs you first; Priorities and deadlines) · **Analysis** (Issue analysis: four groups, a row opens the analysis with Re-analyze and History) · **History** (recent jobs) · **Upkeep** (Test copy, Docker auto-start, Disk space, Issue sync, Additional repositories) | Your PRs: how many need you. Issues: how many need you, in every repository. Upkeep: "Paused" or "Stopped" when a switch is not On |
 | Accounts | everything | none: it fits about one and a half screens, and the chart is read against the rows | |
 | Activity | everything | none: it has filters, and tabs over filters would be two rows of choices | |
 | Settings | the search box, Reset all | **You changed** · **Who does the work** · one per group (Builder, Reviews, …) · **This panel** | You changed: how many |
@@ -83,8 +83,9 @@ A fact has one home. Elsewhere it gets at most one line that links to the home.
 | Who does the work (role picks, model limits, reviews at once) | Settings, Who does the work | Overview: one line under Running now |
 | A setting's value | Settings, its group | You changed, when it differs from the default |
 | Updating Pitwall | Settings, This panel, Updates: a Git checkout shows Check for updates and Update and restart; the installed desktop app shows Check for app updates, which checks the signed release and asks before installing; a browser on an installed copy shows Open latest release | The desktop tray menu: Check for app updates |
-| Switch state of each part | That part's page | Header pills |
-| Auto or Selective, and the picks | That part's page, under its switch: the mode control, then Your picks (Selective only) | Header pill "Reviews: Selective, 2 left" |
+| Switch state of each part | That part's page | Header pills; Overview, one line per part under Running now |
+| Free disk space | Builder, Upkeep, Disk space | Overview, Health (one check) |
+| Auto or Selective, and the picks | That part's page, under its switch: the mode control, then Your picks (Selective only) | Header pill "Reviews: only your picks, 2 open" |
 | Why work waits | The waiting row itself | Header band names it once and links |
 | Health checks | Overview, Health | none |
 | Reviews and jobs per day | Overview, folded charts | none |
@@ -120,12 +121,26 @@ Measured with the owner's real state at 1440 wide (live-state-2.json). Each page
 | Activity | 3955 | 1528 | Routine lines fold per day; review and second review one row; failures first |
 | Settings | 10538 | 2126 | Search, You changed, groups closed; one sentence per setting; one Who does the work |
 
+## Plain states (28 Dec 2026)
+
+The owner read "Builder: Selective, 4 left" and "Review base paused" beside running reviews and could not tell what was on. So:
+
+- **One line per part.** Under Running now the Overview has a line for every switch, and for the parts the brain names in `parts` (merges, conflict fixing, a scanner): On, Paused, Stopped or Off, then what it does now, since when, and why.
+- **A part that is not on says what On does:** "Press On: the test copy is rebuilt for new code again." In words on the page, not only in a tooltip.
+- **A paused part names a neighbour that goes on.** "It is not rebuilt for new code. Reviews still run, with the last copy." When reviews are off too, it says that instead.
+- **On is only said when it is true.** If the brain's own setting keeps the builder off while its switch says On, the page says Not working, in red, and how to turn it back on.
+- **No reason is made up.** A pause with a saved reason (`control.<part>.why`) shows it; one without says "with its switch", so it is clear that no limit did it.
+- **Names.** The shared review copy is "Test copy". The mode is "Only my picks" on the page; "Selective" stays the word in the state, the verbs and these documents.
+- **Reviews by hand.** While reviews run only your picks, the Reviews page says "Pitwall reviews only what you start here. Nothing starts by itself." and lists "Waiting for your review": the open PRs that ask for you or are assigned to you, latest first, each with one button, Review this one now. The other open PRs are folded below. There is no Skip there, because nothing starts by itself.
+- **Old lines say so.** When the builder's last check is more than 15 minutes old, the picks say how old they are.
+- **Disk space** is a Health check and a card in Upkeep: free space, what was cleared last and how much came back, and under how many GB new jobs wait. Nothing shows when the brain does not measure it.
+
 ## Auto and Selective
 
 Reviews and the builder each run in one of two modes, beside their On, Paused, Stopped switch. The switch says whether anything may start; the mode says what may start.
 
 - **Auto** (the default, and what an older brain means): starts work on its own whenever there is room, as before.
-- **Selective**: only what the owner picks starts. Running work finishes, and a running review's approval check still runs so its approval can post. When every pick is done the part stays Selective and idles, and its line says so ("Your 3 picks are done. Nothing new starts until you pick more or switch to Auto."). That is his choice, so it never shows in the band or in Needs you.
+- **Selective**: only what the owner picks starts. Running work finishes, and a running review's approval check still runs so its approval can post. When every pick is done the part stays Selective and idles, and its line says so ("Only what you pick starts, and your 3 picks are done. Pick more, or switch to Auto."). That is his choice, so it never shows in the band or in Needs you.
 - **The builder in Selective** follows a picked issue through its PR until that PR merges (fixes, red checks, the merge). A PR can be picked on its own. Approved green PRs still merge, picked or not, in every repository the builder watches; nothing else of an unpicked PR runs except no-model upkeep that keeps merges possible (restarting stuck checks, docs pointer checks). No new docs pointer PR is opened.
 - **Picks**: in Selective the Do next buttons read Pick (waiting reviews, the Build queue, Issues), the Review next box reads Pick, and each of the builder's open PRs gets Pick. Your picks sit under the mode control above the tabs, so they show on every tab: Running, Next, Can't start (with the reason) or Done (folded, with Clear done picks). Remove takes a pick out.
 - **Switching to Selective** with items already in Up next asks once: keep them as picks, or start empty.
@@ -238,7 +253,9 @@ One word per idea, everywhere. Texts say what happened, why, and what happens ne
 | Word | Means | Not |
 |------|-------|-----|
 | On, Paused, Stopped | A part's switch. Paused finishes the running job and starts nothing new. Stopped ends it. | enabled, halted, braked |
-| Auto, Selective | A part's mode. Auto starts work on its own; Selective starts only your picks | manual mode, whitelist |
+| Auto, Only my picks | A part's mode. Auto starts work on its own; Only my picks ("Selective" in the state) starts only your picks | Selective (on the page), manual mode, whitelist |
+| Test copy | The shared copy of the app that reviews test in | review base, base |
+| Not working | The switch says On, but the brain's own setting keeps the part off | idle |
 | Pick | Something you chose for a Selective part to do | selection, allow-list |
 | Running | A job that is working now | active, in progress |
 | Up next | The order you set; Do next puts one first | priority queue |

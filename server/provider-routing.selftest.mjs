@@ -229,9 +229,9 @@ current.builderDetail.localWork.state = "running";
 inspectBuilder();
 assert.match(element("bldJob").html, /Codex is writing a patch for issue 33 on this PC; 3 earlier patch\w* saved/);
 delete current.builderDetail.localWork;
-current.control.builder = { state: "on" };
+current.control.builder = { state: "on" }; current.builder.enabled = true;
 assert.equal(inspectBuilder().length, 0);
-assert.match(element("bldHead").textContent, /Idle/);
+assert.match(element("bldHead").textContent, /Nothing running/);
 assert.equal(element("bldState").html, "");
 
 const partial = structuredClone(demo.state().providerRouting);

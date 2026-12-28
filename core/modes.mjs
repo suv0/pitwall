@@ -113,14 +113,15 @@ export function markDone(control, part, key, why, now = new Date().toISOString()
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-export function modeView(control, part, describe = () => ({})) {
+// also (optional): what the brain lets start beside the picks, { title, line, items: [{ ref, title, url, state, why }] }.
+export function modeView(control, part, describe = () => ({}), also = null) {
   if (!PARTS.includes(part)) return null;
   const mode = modeOf(control, part);
   const picks = picksOf(control, part).map((p) => {
     const d = p.doneAt ? {} : describe(p) ?? {};
     const state = p.doneAt ? "done" : ["running", "next", "held"].includes(d.state) ? d.state : "next";
     return { key: p.key, n: numberOf(p.key), repo: part === "reviews" ? p.key.split("#")[0] : undefined, title: d.title ?? "", url: d.url ?? undefined, kind: ["pr", "issue"].includes(d.kind) ? d.kind : undefined,
-      state, why: p.doneAt ? p.doneWhy ?? "Done." : d.why ?? "", at: p.at, doneAt: p.doneAt ?? null };
+      state, ...(d.label && !p.doneAt ? { label: String(d.label) } : {}), why: p.doneAt ? p.doneWhy ?? "Done." : d.why ?? "", at: p.at, doneAt: p.doneAt ?? null };
   });
   const order = { running: 0, next: 1, held: 2, done: 3 };
   picks.sort((a, b) => order[a.state] - order[b.state] || (a.state === "done" ? Date.parse(b.doneAt) - Date.parse(a.doneAt) : Date.parse(a.at) - Date.parse(b.at)));
@@ -128,10 +129,13 @@ export function modeView(control, part, describe = () => ({})) {
   const running = count("running"), next = count("next"), held = count("held"), done = count("done");
   const left = running + next + held;
   let line;
+  const lead = part === "reviews" ? "Pitwall reviews only what you start here. Nothing starts by itself." : "Only what you pick starts.";
   if (mode === "auto") line = "Auto: starts work on its own whenever there is room.";
-  else if (!left && !done) line = "Selective: nothing picked yet. Pick items below; only those start.";
-  else if (!running && !next && held) line = `Selective: ${plural(held, "pick")} can't start (see why on each). Nothing else starts.`;
-  else if (!left) line = `Selective: your ${plural(done, "pick")} ${done === 1 ? "is" : "are"} done. Nothing new starts until you pick more or switch to Auto.`;
-  else line = `Selective: ${left} of ${left + done} ${left + done === 1 ? "pick" : "picks"} left${held ? `, ${held} can't start` : ""}. Nothing else starts.`;
-  return { mode, since: control?.modes?.[part]?.since ?? null, picks, left, running, next, held, done, finished: mode === "selective" && !running && !next, line };
+  else if (!left && !done) line = part === "reviews" ? lead : `${lead} There is nothing picked yet: pick items below.`;
+  else if (!running && !next && held) line = `${lead} ${plural(held, "pick")} can't start (see why on each).`;
+  else if (!left) line = part === "reviews" ? lead : `Only what you pick starts, and your ${plural(done, "pick")} ${done === 1 ? "is" : "are"} done. Pick more, or switch to Auto.`;
+  else line = `${lead} ${left} of ${left + done} ${left + done === 1 ? "pick is" : "picks are"} still open${held ? `, ${held} can't start` : ""}.`;
+  if (mode === "selective" && also?.line) line += ` ${also.line}`;
+  return { mode, since: control?.modes?.[part]?.since ?? null, picks, left, running, next, held, done, finished: mode === "selective" && !running && !next, line,
+    ...(mode === "selective" && also?.items?.length ? { also: { title: also.title ?? "", line: also.line ?? "", items: also.items } } : {}) };
 }

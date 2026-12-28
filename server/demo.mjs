@@ -313,6 +313,9 @@ function baseState() {
     ],
     issueSync: syncView(W.sync, hhmm),
     modes: demoModes(),
+    // Free disk space and the brain's own extra parts (docs/state-schema.md: disk, parts).
+    disk: { at: iso(now - 4 * MIN), free: 62.4, limits: { on: true, low: 40, tight: 15, stop: 5 }, history: [{ at: iso(now - 5 * H), what: "Docker's unused build cache", gb: 8.6 }] },
+    parts: [{ name: "Merges", state: W.control.builder === "stopped" ? "stopped" : "on", line: W.control.builder === "stopped" ? "Nothing merges while the builder is stopped." : "Your approved PRs merge once their checks are green.", page: "builder/prs" }],
     projects: demoProjects(),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
@@ -546,7 +549,9 @@ function demoModes() {
     if (n === 1188 || n === 1196) return { kind: "pr", state: "next", title: n === 1188 ? "Invoices: show the tax line per country" : "Dashboard: weekly revenue chart", why: `PR ${n}: fixes and the merge run as they are needed.` };
     if (sk) return { state: "held", title: sk.title, why: `Can't start: ${sk.line ?? sk.reason ?? "held"}.` };
     return { state: "next", title: ISSUES[n] ?? "", why: "Starts when the builder is free." };
-  });
+  }, { title: "Your Notion requests for the next release", line: "Issues of your Notion requests start too.", items: [
+    { ref: "REQ-12", title: "Invoices show the tax per country", state: "moving", why: "PR 1188 waits for its checks." },
+    { ref: "REQ-15", title: "A weekly revenue chart", state: "waits", why: "What is left belongs to a teammate." }] });
   return { reviews, builder };
 }
 // ---- Issue analysis (2.32) in the demo: four groups, three analysed issues, Re-analyze finishes after 8 seconds.

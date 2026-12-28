@@ -55,18 +55,28 @@ ok("done picks stop counting, the line says so, and done ones can be cleared", (
   setMode(c, "reviews", "selective", { now: T });
   addPick(c, "reviews", "acme/app#1", T); addPick(c, "reviews", "acme/app#2", T);
   let v = modeView(c, "reviews", (p) => ({ state: p.key.endsWith("#1") ? "running" : "next", title: "t" }));
-  assert.equal(v.left, 2); assert.match(v.line, /2 of 2 picks left/);
+  assert.equal(v.left, 2); assert.match(v.line, /2 of 2 picks are still open/);
   markDone(c, "reviews", "acme/app#1", "Review posted.", "2026-12-21T11:00:00.000Z");
   assert.equal(mayStart(c, "reviews", "acme/app#1"), false);
   v = modeView(c, "reviews", () => ({ state: "next" }));
-  assert.match(v.line, /1 of 2 picks left/);
+  assert.match(v.line, /1 of 2 picks are still open/);
   assert.equal(v.picks.at(-1).state, "done");
   assert.equal(v.picks.at(-1).why, "Review posted.");
   markDone(c, "reviews", "acme/app#2", "Review posted.");
   v = modeView(c, "reviews");
-  assert.equal(v.finished, true); assert.match(v.line, /your 2 picks are done/);
+  assert.equal(v.finished, true); assert.equal(v.line, "Pitwall reviews only what you start here. Nothing starts by itself.");
   assert.equal(clearPicks(c, "reviews", "done"), 2);
   assert.throws(() => clearPicks(c, "reviews", "some"));
+});
+
+ok("what may start beside the picks is said and listed, only in Selective; a pick can carry its own label", () => {
+  const c = {}, also = { title: "Your requests", line: "Your requests start too.", items: [{ ref: "REQ-1", state: "moving", why: "PR 7 is in review." }] };
+  assert.equal(modeView(c, "builder", undefined, also).also, undefined);
+  setMode(c, "builder", "selective", { now: T }); addPick(c, "builder", "9", T);
+  const v = modeView(c, "builder", () => ({ state: "next", label: "Waits", why: "Waits for PR 5." }), also);
+  assert.equal(v.also.items.length, 1); assert.match(v.line, /Only what you pick starts\. 1 of 1 pick is still open\. Your requests start too\./);
+  assert.equal(v.picks[0].label, "Waits"); assert.ok(!/nothing else starts/i.test(v.line));
+  assert.equal(modeView(c, "builder").also, undefined);
 });
 
 ok("held picks: nothing else starts and the line says they can't start", () => {
