@@ -48,7 +48,7 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   assert.equal(partSay("builder", st({ builder: { enabled: false } })).word, "Not working");
   assert.equal(partSay("builder", st({ builder: {} })).word, "On", "a brain that does not send enabled is not called broken");
   const limited = st({ builder: { enabled: false } }); limited.control.builder.quotaLimited = true; assert.equal(partSay("builder", limited).word, "On");
-  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /Only what you pick starts: 1 pick open/);
+  assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [{ state: "next" }, { state: "done" }] } } })).line, /New builds start only from your picks: 1 pick open/);
   assert.match(partSay("builder", st({ modes: { builder: { mode: "selective", picks: [], also: { line: "Your requests start too." } } } })).line, /0 picks open\. Your requests start too\./);
   const meter = st(); meter.control.builder = { state: "paused", by: "meter" }; assert.equal(partSay("builder", meter).press, ""); assert.match(partSay("builder", meter).line, /no account has room/);
   assert.equal(partSay("docker", st()), null);
