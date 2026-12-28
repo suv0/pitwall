@@ -28,7 +28,7 @@ async function check(browser, width) {
   await page.goto("http://127.0.0.1:47810/#reviews");
   await page.waitForFunction(() => !!S);
   await page.evaluate(() => {
-    window.prBefore = S.prFollowUp;
+    window.prBefore = S.prFollowUp; window.myBefore = [S.myPrs, S.control.prs]; delete S.myPrs; delete S.control.prs; // an older brain: the older list
     S.prFollowUp = {available:true, rows:[{n:8,repo:"example/project",title:"Menu",state:"unknown",
       url:"https://github.com/example/project/pull/8", unknowns:["Branch protections not verified"],
       nextAction:"Working on feedback now. <img src=x>"}]};
@@ -43,6 +43,19 @@ async function check(browser, width) {
   assert.match(await row.innerText(), /Branch protections/);
   assert.equal(await row.locator("img").count(),0);
   assert.ok(await row.evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+  assert.equal(await page.evaluate(() => route().p), "prs", "the old address opens My PRs");
+  assert.equal(await page.evaluate(() => $("prsCtl").closest(".card").hidden), true, "no switch for a brain that reports none");
+  // My PRs: one status and one thing it waits for per PR, the switch, and one block per part on the Overview.
+  await page.evaluate(() => { [S.myPrs, S.control.prs] = window.myBefore; S.myPrs = { ...S.myPrs, rows: S.myPrs.rows.map((r) => r.n === 1201 ? { ...r, title: "Search <img src=x>" } : r) }; render(); });
+  const mine = await page.locator("#p-prs").innerText();
+  assert.match(mine, /PR 1179[^]*Waits for Docs PR 88 to merge\. There: [^\n]*your answer to 2 questions\. \(for 25 hours\)/);
+  assert.equal(await page.locator("#followRows img").count(), 0);
+  assert.equal(await page.locator('#p-prs [data-do="pause:prs"]').count(), 1);
+  for (const st of ["paused", "stopped", "on"]) { await page.evaluate((s) => { S.control = { ...S.control, prs: { state: s } }; render(); }, st); assert.match(await page.locator("#prsState").innerText(), new RegExp(st, "i")); }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll on My PRs");
+  await page.evaluate(() => { location.hash = "#overview"; render(); });
+  assert.deepEqual(await page.locator("#three .threeh a").allInnerTexts(), ["Reviews", "Builder", "My PRs"]);
+  assert.doesNotMatch(await page.locator("#three").innerText(), /NaN|undefined/);
   // Notion in step: the values are shown as text, each button sends its own verb, and Undo asks first.
   await page.evaluate(() => {
     const id = "0".repeat(32), row = { id, title: "Save a search <img src=x>", ref: "REQ-7", url: "https://www.notion.so/example/" + id };
@@ -425,9 +438,9 @@ async function check(browser, width) {
   assert.equal(await sel("builder"), "now", "Builder opens at Now");
   const strip = await page.evaluate(() => { const s = document.querySelector("#p-builder>.tabs"); return { role: s.getAttribute("role"), tabs: [...s.querySelectorAll(".tab")].map((b) => ({ t: b.dataset.t, role: b.getAttribute("role"), ctl: document.getElementById(b.getAttribute("aria-controls"))?.getAttribute("role"), h: b.getBoundingClientRect().height })) }; });
   assert.equal(strip.role, "tablist");
-  assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "prs", "issues", "analysis", "history", "upkeep"]);
+  assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "issues", "analysis", "history", "upkeep"]);
   for (const x of strip.tabs) { assert.equal(x.role, "tab"); assert.equal(x.ctl, "tabpanel"); assert.ok(x.h >= 44, `tab ${x.t} is ${x.h} px tall`); }
-  for (const t of ["prs", "issues", "analysis", "history", "upkeep", "now"]) {
+  for (const t of ["issues", "analysis", "history", "upkeep", "now"]) {
     await page.click(`#p-builder .tabs .tab[data-t="${t}"]`);
     assert.equal(await page.evaluate(() => location.hash), "#builder/" + t);
     assert.deepEqual(await shownPanels("builder"), [t]);
@@ -450,7 +463,7 @@ async function check(browser, width) {
   await page.waitForFunction(() => document.querySelector('#p-builder .tab[data-t="issues"]')?.getAttribute("aria-selected") === "true");
   assert.equal(await page.evaluate(() => document.getElementById("priCard").open), true, "the card opens");
   await page.evaluate(() => { location.hash = "#follow-up"; }); await page.waitForTimeout(200);
-  assert.equal(await sel("builder"), "prs");
+  assert.equal(await page.evaluate(() => route().p), "prs");
   await page.evaluate(() => { location.hash = "#settings/who"; }); await page.waitForTimeout(200);
   assert.equal(await sel("settings"), "who");
   await page.evaluate(() => { location.hash = "#help/needs-you"; }); await page.waitForTimeout(300);
@@ -472,22 +485,19 @@ async function check(browser, width) {
   assert.equal(await sel("builder"), "now");
   await page.evaluate(() => { Storage.prototype.getItem = window.__ls; });
   // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
-  await page.click('#p-builder .tabs .tab[data-t="prs"]');
+  await page.evaluate(() => { location.hash = "#prs"; }); await page.waitForTimeout(200);
   await page.evaluate(() => { const d = document.querySelector("#followRows details"); d.open = true; window.__d = d.dataset.reviewKey; });
   await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
   await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
-  assert.equal(await sel("builder"), "prs");
+  assert.equal(await page.evaluate(() => route().p), "prs");
   assert.equal(await page.evaluate(() => document.querySelector(`#followRows details[data-review-key="${CSS.escape(window.__d)}"]`)?.open), true);
   assert.deepEqual(await page.evaluate(() => [document.getElementById("scroll").scrollTop, scrollY]), await page.evaluate(() => window.__y));
-  await page.click('#p-builder .tabs .tab[data-t="now"]');
+  await page.evaluate(() => { location.hash = "#builder/now"; }); await page.waitForTimeout(200);
   await page.fill("#bldIssue", "4242"); await page.focus("#bldIssue");
   await page.evaluate(() => { S.builderDetail.queue = []; render(); render(); });
   assert.equal(await page.inputValue("#bldIssue"), "4242");
   assert.equal(await sel("builder"), "now");
   await page.fill("#bldIssue", "");
-  // A count on a tab says what waits there, in words for a screen reader.
-  const prsMark = await page.evaluate(() => { const b = document.querySelector('#p-builder .tab[data-t="prs"]'); return { n: b.querySelector(".tc").textContent, say: b.getAttribute("aria-label") ?? "" }; });
-  if (prsMark.n) assert.match(prsMark.say, /Your PRs, \d+ need you/);
   // Settings search finds settings in every tab: the strip steps aside while you search.
   await page.evaluate(() => { location.hash = "#settings/panel"; }); await page.waitForTimeout(250);
   const word = await page.evaluate(() => (S.rules?.catalog ?? []).find((r) => r.group && r.label)?.label.split(" ")[0] ?? "");
@@ -597,7 +607,7 @@ async function check(browser, width) {
     await page.fill("#setFind", "");
     await page.evaluate(() => { location.hash = "#builder"; });
     await page.waitForSelector("#p-builder.on>.tabs .tab");
-    await page.evaluate(() => { tabMark("builder", "prs", 12, "warn", "x"); tabMark("builder", "issues", 17, "warn", "x"); tabMark("builder", "upkeep", "Stopped", "bad", "x"); tabsSync("builder"); });
+    await page.evaluate(() => { tabMark("builder", "issues", 17, "warn", "x"); tabMark("builder", "upkeep", "Stopped", "bad", "x"); tabsSync("builder"); });
     const strip = await page.locator("#p-builder>.tabs").evaluate((s) => ({ over: s.scrollWidth - s.clientWidth, short: [...s.querySelectorAll(".tab")].filter((t) => t.getBoundingClientRect().height < 44).length, stopped: /Stopped/.test(s.textContent) }));
     assert.deepEqual(strip, { over: 0, short: 0, stopped: true });
   }
@@ -633,6 +643,7 @@ async function check(browser, width) {
     const n = posts.length; await page.click('[data-dopen="416"]'); await page.click('[data-dp="416"][value="1"]');
     assert.match(await page.innerText('[data-row="416"]'), /The list says 18:40\. The mail says 6:40 PM\./); await page.click('[data-dgo="416:1"]'); await sent(1, (x) => x.verb === "decide" && x.args[0] === "416");
     assert.deepEqual(posts.slice(n).filter((x) => x.verb !== "decide-list"), [{ verb: "decide", args: ["416", "1", "1002"] }]);
+    await page.evaluate(() => { location.hash = "#prs"; render(); }); await page.waitForTimeout(200);
     await page.evaluate(() => { $("pickArea").open = true; const d = document.querySelector(".pkpr"); if (!d.open) d.querySelector("summary").click(); });
     const k = posts.length, pk = page.locator(".pkcard").first(); assert.match(await pk.innerText(), /When should the shop stop trying\?[^]*A buyer gets money back/);
     reply = () => ({ json: { ok: true, output: "ok", pick: null } }); await pk.locator('input[value="1"]').check(); await page.locator('.pkcard [data-pk-act="review"]').first().click(); await sent(1, (x) => x.verb === "draft");

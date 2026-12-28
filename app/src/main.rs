@@ -58,7 +58,7 @@ fn post(verb: &str, args: &[&str]) -> String {
             Ok(v) if v["ok"] == true && !outdated(&v["state"]) && v["state"]["control"].is_object() => {
                 let expected = if verb == "pause" { "paused" } else { "on" };
                 let parts = &v["state"]["control"];
-                let mismatches = ["reviews","builder","base","docker"].iter().any(|k| parts[*k].is_object() && parts[*k]["state"] != expected);
+                let mismatches = ["reviews","builder","prs","base","docker"].iter().any(|k| parts[*k].is_object() && parts[*k]["state"] != expected);
                 if mismatches { "Some switches did not change. Check Pitwall for details.".into() }
                 else { format!("Switches confirmed: {expected}.") }
             }

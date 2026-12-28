@@ -37,6 +37,7 @@ import { settle as settleNeeds } from "../core/needs-you.mjs";
 import { makePlainCards } from "./plain-cards.mjs";
 import { ownsKey } from "./panel-settings.mjs";
 import { makeSwitches } from "./switches.mjs";
+import { SWITCHES, STOPPABLE } from "../core/lanes.mjs";
 
 const DEMO = process.argv.includes("--demo") || process.env.PITWALL_DEMO === "1";
 // The demo never touches disk: these stand-ins make every write below a no-op.
@@ -396,9 +397,9 @@ function argsFor(verb, args) {
   return argsCheck(verb, two);
 }
 function argsCheck(verb, a) {
-  if (["pause", "resume"].includes(verb)) return a.length === 1 && ["reviews", "builder", "base", "docker", "all"].includes(a[0]) ? a : null;
+  if (["pause", "resume"].includes(verb)) return a.length === 1 && [...SWITCHES, "all"].includes(a[0]) ? a : null;
   if (verb === "start-part") return a.length === 1 && /^[a-z][\w-]{0,30}$/.test(a[0]) ? a : null;
-  if (verb === "stop") return a.length === 1 && ["reviews", "builder", "base", "all"].includes(a[0]) ? a : null;
+  if (verb === "stop") return a.length === 1 && [...STOPPABLE, "all"].includes(a[0]) ? a : null;
   if (verb === "mode") return a.length === 3 && ["reviews", "builder"].includes(a[0]) && ["auto", "selective"].includes(a[1]) && ["keep", "empty"].includes(a[2]) ? a : null;
   if (verb === "pick") return a.length === 2 && a[0] === "builder" && /^[1-9]\d{0,5}$/.test(a[1]) ? a : null;
   if (verb === "unpick") return a.length === 2 && (a[0] === "builder" ? /^[1-9]\d{0,5}$/.test(a[1]) : a[0] === "reviews" && /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}#[1-9]\d{0,8}$/.test(a[1])) ? a : null;
