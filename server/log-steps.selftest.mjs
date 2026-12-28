@@ -1,6 +1,6 @@
 // node server/log-steps.selftest.mjs: checks the plain view every log window shows, on trimmed lines shaped like real
 // builder job logs (build, fix, merge, finish) and the text logs. No files, no network.
-import { builderSteps, builderStageOf, stripHeredocs, textSummary, runKind, runPlain, GAP } from "./log-steps.mjs";
+import { builderSteps, builderStageOf, stripHeredocs, textSummary, runKind, runPlain, runIsLive, GAP } from "./log-steps.mjs";
 import { cutLine } from "../core/activity-line.mjs";
 
 let bad = 0;
@@ -105,5 +105,10 @@ const cut = cutLine(long);
 eq("cut keeps the marker", [cut.length <= 260, /\[retryable: design tool not reachable: reading the frames, no try used, retry in 15 min\]$/.test(cut)], [true, true]);
 eq("short lines are kept", cutLine("fix 1 ended: fixed"), "fix 1 ended: fixed");
 
+eq("repo PR job is live even without builder activity", runIsLive("repofix-docs-12", {builderDetail:{jobs:[]},myPrs:{jobs:[{runDir:"C:/runs/repofix-docs-12"}]}}, false), true);
+eq("different id not live", runIsLive("repofix-docs-1", {myPrs:{jobs:[{runDir:"C:/runs/repofix-docs-12"}]}}, true), false);
+eq("no snapshot fallback",runIsLive("a",{},true),true);
+eq("docs readiness", builderStageOf("Bash",{command:"node docs-ready.mjs --pr 12"}),"tests");
+eq("docs precheck", builderStageOf("Bash",{command:"node precheck.mjs --pr 12"}),"check");
 if (bad) { console.error(`log-steps selftest: ${bad} failed`); process.exit(1); }
 console.log("log-steps selftest: all passed");

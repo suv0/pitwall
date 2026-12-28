@@ -51,7 +51,7 @@ function plainLine(pr, ctx, depth, path) {
     const first = lines.find((l) => l.by === "you") ?? lines.find((l) => l.by === "person") ?? lines[0];
     return s(approved ? "Approved, blocked" : "Blocked", first.text + (lines.length > 1 ? ` Also ${names(lines.filter((l) => l !== first).map((l) => l.name))}.` : ""), first.by, first.by === "you" ? "warn" : "mute", first.target);
   }
-  if (pr.draft) return s("Draft", "You to mark it ready for review.", "you");
+  if (pr.draft) return pr.autoReadyDraft && pr.stop ? s("Draft verification blocked",pr.stop,"you","warn") : pr.autoReadyDraft ? s("Draft verification", "Pitwall to complete readiness checks before marking ready.", "pitwall", "info") : s("Draft", "You to mark it ready for review.", "you");
   const ask = pr.questions > 0 ? `your answer to ${pr.questions === 1 ? "1 question" : `${pr.questions} questions`}` : "";
   if (pr.stop) return s("Needs you", `${pr.stop}${ask ? ` Also ${ask}.` : ""}`, "you", "warn");
   if (pr.mergeable === "CONFLICTING") return s(approved ? "Approved, has a conflict" : "Has a conflict", `Pitwall to take the newest version in${ask ? `, and ${ask}` : ""}.`, ask ? "you" : "pitwall", ask ? "warn" : "info");

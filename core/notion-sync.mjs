@@ -390,3 +390,20 @@ export function undone(was, changes) {
   }
   return l;
 }
+
+// Read-only badges derived from explicit, typed GitHub references. Never infer from number alone.
+export function requestTags(rows,s) {
+  const maps={issues:{},prs:{}},seen=new Map(),ambiguous=new Set();
+  for(const r of rows??[]) {
+    if(r.gone||!r.ref)continue;
+    const tag={ref:r.ref,title:r.title,status:r.status,url:r.url,mine:(r.assignees??[]).includes(s.me.notion),releaseDate:/^\d{4}-\d{2}-\d{2}$/.test(r.release??"")?r.release:""};
+    for(const ref of r.refs??[]) {
+      if(!/^[\w.-]+\/[\w.-]+#\d+$/.test(ref.key)||!["pr","issue"].includes(ref.kind))continue;
+      const bucket=ref.kind==="pr"?"prs":"issues",key=ref.key.toLowerCase(),id=bucket+":"+key;
+      if(seen.has(id)&&seen.get(id)!==r.id)ambiguous.add(id);
+      if(!ambiguous.has(id)){seen.set(id,r.id);maps[bucket][key]=tag;}
+      else delete maps[bucket][key];
+    }
+  }
+  return maps;
+}

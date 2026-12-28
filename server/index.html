@@ -1076,7 +1076,7 @@ const refLink = (kind, n, repo, url) => lk(url ?? linkTo(kind === "issue" ? UI.l
 // would set shows when it differs from the row's own ("would set ...").
 const nKey = (repo, n) => `${(repoShort(repo) || repoShort(null)).toLowerCase()}#${+n}`;
 const fullRefKey=(repo,n)=>`${String(repo??"").toLowerCase()}#${+n}`;
-const releaseTag=(type,repo,n)=>{const map=S?.releaseTags?.[type]??{},key=fullRefKey(repo,n);if(map[key])return map[key];const short=nKey(repo,n),matches=Object.entries(map).filter(([k])=>k.split("/").pop()===short);return !String(repo??"").includes("/")&&matches.length===1?matches[0][1]:null;};
+const releaseTag=(type,repo,n)=>{const map={...(S?.notionSync?.releaseTags?.[type]??{}),...(S?.releaseTags?.[type]??{})},key=fullRefKey(repo,n);if(map[key])return map[key];const short=nKey(repo,n),matches=Object.entries(map).filter(([k])=>k.split("/").pop()===short);return !String(repo??"").includes("/")&&matches.length===1?matches[0][1]:null;};
 const nItem = (repo, n) => releaseTag("issues",repo,n)??S?.notion?.issues?.[nKey(repo, n)]??null;
 const nPrItem = (repo, n) => { const direct=releaseTag("prs",repo,n);if(direct)return direct; const k = S?.notion?.prs?.[nKey(repo, n)]; return k ? S.notion.issues?.[k] ?? null : null; };
 function nChip(it) {
@@ -1806,10 +1806,16 @@ function jobRow(j) {
   const prJob=isPrWork(j)||["precheck","feedback"].includes(j.kind);
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(prJob?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(prJob?"/pull/":"/issues/")+Number(j.target))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
+  const phase=j.phase, progressJob=phase??j;
+  const phaseLabel=p=>p.kind==="precheck"?"Independent pre-check":p.kind==="feedback"?"Feedback verification":p.kind;
+  const phaseStep=p=>realStep(p.step)||"Waiting for a specific step";
+  const current=phase?phaseLabel(phase)+": "+phaseStep(phase):realStep(j.step)&&!/^(starting|starting the fix)$/i.test(j.step)?j.step:"Preparing the job; no specific action reported yet.";
+  const events=[...(j.events??[]),...(phase?.events??[]).map(e=>phaseLabel(phase)+": "+e)];
+  const other=(j.otherPhases??[]).map(p=>'<div class="sub"><b>'+esc(phaseLabel(p))+'</b> ('+esc(p.source==="external"?"other session":"separate activity")+'): '+esc(phaseStep(p))+'</div>').join("");
   const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking", precheck: "Pre-check", feedback: "Checking feedback" };
   const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
   const lane = j.mergeLane || j.key === "mergeJob" ? ' <span class="pill ok" title="An approved PR in its own slot, so it never waits behind builds">Merge lane</span>' : "";
-  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div><div class="sub"><b>${esc(jobPurpose(j))}</b></div><div class="sub"><b>Now:</b> ${esc(realStep(j.step)&&!/^(starting|starting the fix)$/i.test(j.step)?j.step:"Preparing the job; no specific action reported yet.")}</div><div class="sub">${jw ? esc(jw) : ""}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${jobMeter(j)}<div class="sub">${esc(jobEta(j))}</div>${(j.events??[]).length?`<details class="more"><summary>Activity log</summary>${j.events.map(e=>`<div class="sub">${esc(e)}</div>`).join("")}</details>`:""}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
+  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}${j.repo?nChip(prJob?nPrItem(j.repo,j.target):nItem(j.repo,j.target)):""}</div><div class="sub"><b>${esc(jobPurpose(j))}</b></div><div class="sub"><b>Now:</b> ${esc(current)}</div><div class="sub">${jw ? esc(jw) : ""}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${phase?'<div class="sub"><b>Verification phase progress</b> (not overall PR progress)</div>':""}${jobMeter(progressJob)}<div class="sub">${phase?esc(phaseLabel(phase)+": "):""}${esc(jobEta(progressJob))}</div>${other}${events.length?`<details class="more"><summary>Activity log</summary>${events.map(e=>`<div class="sub">${esc(e)}</div>`).join("")}</details>`:""}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
 function reviewCapacity() {
   const q = S.reviews?.capacity;
@@ -2153,6 +2159,8 @@ function myPrGroups(m) {
       g[r.source==="external"||/^The other session\b/i.test(r.waitsFor ?? "") ? "external" : "active"].push(r);
     } else if (r.by === "later" || r.status === "Paused") g.paused.push(r);
     else if (key === m.next && r.by === "pitwall") g.next.push(r);
+    else if (r.draft && r.by==="pitwall" && r.status==="Draft verification") g.queued.push(r);
+    else if (r.draft && r.by==="you" && r.status==="Draft verification blocked") g.you.push(r);
     else if (r.draft) g.drafts.push(r);
     else if (r.decision === "APPROVED") g.approved.push(r);
     else if (r.by === "you") g.you.push(r);
@@ -2191,7 +2199,13 @@ function prJobsFor(row,jobs) {
   return (jobs??[]).filter(j=>j.repo===row.repo&&Number(j.target)===Number(row.n));
 }
 function prLiveDetails(r) {
-  return prJobsFor(r,S.myPrs?.jobs??[]).map(j=>jobRow({...j,title:r.title,target:r.n,repo:r.repo})).join("");
+  const jobs=prJobsFor(r,S.myPrs?.jobs??[]);
+  if(!jobs.length)return "";
+  const root=jobs.find(j=>!["precheck","feedback"].includes(j.kind))??jobs[0];
+  const remaining=jobs.filter(j=>j!==root);
+  const phase=remaining.find(j=>["precheck","feedback"].includes(j.kind)&&(j.source??"pitwall")===(root.source??"pitwall"));
+  const otherPhases=remaining.filter(j=>j!==phase);
+  return jobRow({...root,title:r.title,target:r.n,repo:r.repo,phase,otherPhases});
 }
 function lastPrCheck(r){const c=r.lastCheck;if(!c)return "";const name=c.partial?"Pre-check incomplete":c.status==="clean"?"Pre-check clean":"Pre-check finished";return `<div class="sub"><b>${esc(name)}${c.currentHead===false?" (previous commit)":""}</b>${Number.isFinite(c.minutes)?` · ${esc(String(c.minutes))} min`:""}${c.findings?` · ${plural(c.findings,"point to fix or decide","points to fix or decide")}`:""}${c.partial?" · not ready on this evidence alone":""}</div>`;}
 function myPrRows() {

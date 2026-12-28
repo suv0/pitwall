@@ -27,6 +27,13 @@ export const BUILD_LABELS = {
 export const JOB_KINDS = { build: "Build", fix: "Fix", merge: "Merge", finish: "Finish", repofix: "Docs PR fix" };
 export function runKind(id) { return /^(build|fix|merge|finish|repofix)-/.exec(String(id ?? ""))?.[1] ?? null; }
 
+// A PR fix can run in a separate repository lane, outside the Builder list.
+export function runIsLive(id, data, fallback=false) {
+  const d=data?.builderDetail,m=data?.myPrs;
+  if(!d&&!m)return fallback;
+  const jobs=[...(Array.isArray(d?.jobs)?d.jobs:[]),d?.job,data?.builder?.job,...(Array.isArray(m?.jobs)?m.jobs:[])];
+  return jobs.some(j=>String(j?.runDir??"").split(/[\\/]/).pop()===id);
+}
 const RUN_DIR = /autobuild-runs|build-runs|[\\/]runs?[\\/]/;
 const DOCS = /-docs(?:-[\w.]+)?[\\/]|design\.md|[\\/]docs[\\/]|\bdocs\//;
 // A command that starts real work, so a sleep or wait in the same command does not make it a wait.
@@ -38,8 +45,8 @@ const BASH = [
   ["answer", /resolveReviewThread|addPullRequestReviewThreadReply|\/replies\b|\breplies[\\/]|\bgh pr (comment|review)\b|\bin_reply_to\b/],
   ["app", /stack\.mjs"? (up|release)|\bverify\.mjs\b|\bdocker (exec|logs|ps|compose)\b/],
   ["screens", /\bshoot\.mjs\b|\bcompare\.mjs\b|login-shoot\.mjs|pen-ready\.mjs/],
-  ["check", /codex-check|other-models\/ask\.mjs|\bcodex exec\b/],
-  ["tests", /\bvitest\b|\bjest\b|\btsc\b|typecheck|\beslint\b|\bprettier\b|\blint\b|\bpytest\b|\b(npm|pnpm|yarn) (run )?test\b|\bcargo test\b|\bgo test\b|playwright test/],
+  ["check", /\bprecheck\.mjs\b|codex-check|other-models\/ask\.mjs|\bcodex exec\b/],
+  ["tests", /\bdocs-ready\.mjs\b|\bdoccheck\b|\bvitest\b|\bjest\b|\btsc\b|typecheck|\beslint\b|\bprettier\b|\blint\b|\bpytest\b|\b(npm|pnpm|yarn) (run )?test\b|\bcargo test\b|\bgo test\b|playwright test/],
   ["setup", /\bready\.mjs\b|\bclaim\.mjs\b|\bgit (fetch|checkout|switch|worktree|reset|rebase|pull|submodule|stash)\b|\bgit merge (?!-base)|\b(pnpm|npm|yarn) (install|i)\b/],
   ["notes", /(>|\btee)\s*\S*(result\.json|decisions\.json|need\.md)\b|\blessons?[\\/]/],
   ["writing", /\bsed -i\b|\bperl -pi\b|\bgit apply\b|\bpython3? -\s*<</],
@@ -79,7 +86,7 @@ const firstSentence = (s, n = 220) => { const t = String(s ?? "").replace(/\s+/g
 // GAP joins the head and the tail of a log too big to read whole: a call opened before it whose result is not seen after
 // it is closed at the last time before the gap, so it does not run on to the job's end or take the unread middle.
 export const GAP = "\u0000gap";
-export function builderSteps(lines, { now = Date.now(), live = false, result = null, startedAt = null } = {}) {
+export function builderSteps(lines, { now = Date.now(), live = false, result = null, startedAt = null, docsJob = false } = {}) {
   const keep = [];
   let exit = null, firstT = null, lastT = null, any = false, gapAt = -1;
   const open = new Set(), seen = new Set();
@@ -105,7 +112,7 @@ export function builderSteps(lines, { now = Date.now(), live = false, result = n
     if (Number.isFinite(after) && close.length) keep.splice(gapAt, 0, JSON.stringify({ type: "user", timestamp: new Date(after).toISOString(), message: { content: close.map((id) => ({ type: "tool_result", tool_use_id: id, content: "" })) } }));
   }
   const going = live && exit === null;
-  const r = reviewSteps(keep, { now, live: going, stageOf: builderStageOf, labels: BUILD_LABELS, noUsual: new Set(Object.keys(BUILD_LABELS)) });
+  const r = reviewSteps(keep, { now, live: going, stageOf: (name,input)=>{const stage=builderStageOf(name,input); return docsJob&&stage==="reading"?"docs":stage}, labels: docsJob?{...BUILD_LABELS,docs:"Reading relevant documentation",tests:"Validating changed documentation",check:"Independent pre-check"}:BUILD_LABELS, noUsual: new Set(Object.keys(BUILD_LABELS)) });
   if (gapAt >= 0) r.note = "This log is too long to read whole, so steps from its middle are left out.";
   if (Number.isFinite(startedAt) && firstT !== null && startedAt < firstT) r.elapsedSec = Math.round((((r.finished || !going) ? lastT : now) - startedAt) / 1000);
   const outcome = result?.outcome ? String(result.outcome) : null;
@@ -161,7 +168,7 @@ export function textSummary(kind, lines, { now = Date.now() } = {}) {
 // A builder job's window from what its run folder holds: run.log lines, result.json, receipt.json, plus the build
 // queue (state buildQueue) for where a failed job stands now. The server only reads the files.
 export function runPlain(id, { lines, result = null, receipt = null, live = false, queue = [], now = Date.now() } = {}) {
-  const r = builderSteps(lines, { live, result, startedAt: Date.parse(receipt?.at ?? ""), now });
+  const r = builderSteps(lines, { live, result, startedAt: Date.parse(receipt?.at ?? ""), docsJob: runKind(id)==="repofix" && /(?:-docs-|\/docs$|[-/]docs$)/i.test(id+" "+(receipt?.repo??"")), now });
   if (!r) return null;
   const target = Number(receipt?.target ?? /^[a-z]+-(?:[\w.-]+?-)?(\d{1,6})-/.exec(id)?.[1]);
   const nums = [target, Number(result?.pr)].filter((n) => Number.isFinite(n) && n > 0);

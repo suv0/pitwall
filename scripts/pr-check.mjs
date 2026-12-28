@@ -128,11 +128,13 @@ function prepare() {
     "\n# Lines in the changed files that call something open", ...open.map((o) => `- ${o.path}:${o.line} ${o.text}`),
   ].join("\n"));
   // A short second check: what the whole check before it found, and the change since.
+  const scope = createHash("sha256").update(JSON.stringify({ base:git("rev-parse",base).trim(), references:refs, authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,context:opt("context")?readFileSync(opt("context"),"utf8"):"" })).digest("hex");
   let short = false, earlier = [];
   if (cfg.parts && headRef && opt("earlier")) try {
-    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--", ...new Set([...changed, ...(was.changed ?? [])])), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
+    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--"), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
     const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
-    short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff) });
+    let ancestor=false;try{git("merge-base","--is-ancestor",was.head,headRef);ancestor=true}catch{}
+    short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
     if (short) {
       writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
       earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
@@ -149,7 +151,7 @@ function prepare() {
     cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, scope };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -447,7 +449,7 @@ async function main() {
   }
   // No account had room: when to try again. The caller waits until then, and it is no failed try.
   const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed, scope:run.scope } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

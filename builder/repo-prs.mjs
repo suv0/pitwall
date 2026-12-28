@@ -40,7 +40,7 @@ export const itemKey=x=>x.url??(x.by+"@"+x.at);
 export function coveredBy(words,approvalsNow){
   return words.filter(x=>approvalsNow.some(a=>a.by===x.by&&(at(x)<at(a)-ROUND||at(x)<=at(a)+60000&&x.state!=="CHANGES_REQUESTED"&&smallNote(x.body))));
 }
-export const POLICY={youMerge:[],ownAutoMerge:false,precheck:false,merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3,checkTries:2,checkIgnore:[]};
+export const POLICY={youMerge:[],ownAutoMerge:false,precheck:false,merge:"auto",mergeBy:null,askFirst:[],bots:[],updatesPerDay:3,updateGapHours:1,fixesPerDay:3,ignore:[],holdPushes:false,keepCards:false,reviewCheck:false,checkRounds:3,checkTries:2,checkIgnore:[],autoReadyDrafts:[]};
 
 // Everything other people said after your last word. An approval counts only when it carries notes.
 // after: the newest word a finished job already dealt with; a thank-you must not start the same job again.
@@ -64,13 +64,19 @@ const wait=(why,on="none",extra={})=>({do:"wait",why,on,...extra});
 export function decide(pr,s={},options={}){
   const o={...POLICY,now:Date.now(),...options},within=list=>(list??[]).filter(t=>o.now-Date.parse(t)<24*HOUR);
   if((o.ignore??[]).map(Number).includes(Number(pr.n)))return wait("On the hands-off list: Pitwall never touches it","you");
-  if(pr.draft)return wait("Draft: waits for you to mark it ready","you");
+  if(pr.draft&&!(o.autoReadyDrafts??[]).map(Number).includes(Number(pr.n)))return wait("Draft: waits for you to mark it ready","you");
   if(pr.fork)return wait("Comes from a fork: not followed","you");
   if(pr.base!==o.base)return wait("Goes into "+pr.base+", not "+o.base+": not followed","you");
   const label=(pr.labels??[]).find(l=>STOP.test(l)||(o.holdLabels??[]).some(h=>String(h).toLowerCase()===String(l).toLowerCase()));
   if(label)return wait("Label "+label+": waits until it is taken off","you");
   if(pr.partial)return wait("Too long to read in full: look at it yourself","you");
   if(!["MERGEABLE","CONFLICTING"].includes(pr.mergeable))return wait("GitHub is still working out whether it merges");
+  if(pr.draft){
+    if(pr.mergeable==="CONFLICTING")return wait("Draft has a conflict; resolve it without changing business rules first","you");
+    if(holdNote(pr)||openCards(s).length||s.decisions?.length)return wait("Draft waits for a decision or hold to be resolved","you");
+    if(!o.reviewCheck||(o.checkIgnore??[]).map(Number).includes(Number(pr.n)))return wait("Draft auto-ready requires complete independent verification","you");
+    return {do:"prepareDraft",why:"Verify existing draft before marking ready",on:"pitwall"};
+  }
   const conflict=pr.mergeable==="CONFLICTING",done=s.handled??0,kept=new Set(s.kept??[]),words=newWords(pr,o,done).filter(x=>!kept.has(itemKey(x))),newest=Math.max(0,...words.map(at));
   const open=pr.threads.filter(t=>!t.resolved),left=open.filter(t=>t.comments.length&&t.comments.at(-1).by!==o.me&&at(t.comments.at(-1))>done);
   const bad=pr.checks.filter(c=>["FAILURE","ERROR","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE"].includes(c.state));
@@ -301,6 +307,25 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       }
       if(!preview){const later=settleOnApproval(pr,s,{...policy,now:now()});if(later.length){try{io.followUp?.(key,pr,later)}catch{}}}
       let d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
+      if(d.do==="prepareDraft"){
+        if(preview){say(d);continue}
+        if(!io.allowed()||!io.draftCheck||!io.readyDraft||!io.draftMechanical){say(wait("Draft verification path unavailable or paused","you"));continue}
+        // Review check is asynchronous and shared by exact content. Never treat disabled/skipped/partial as complete.
+        d=await checkFirst(row,pr,s,{do:"readyDraft",why:"Independent review complete",on:"pitwall"},{io:{...io,reviewCheck:io.draftCheck},policy:{...policy,strictDraft:true},stamp,me:io.me});
+        if(d.note&&s.toldCheck!==d.note.key){s.toldCheck=d.note.key;io.tell(key,pr,d.note.why)}
+        if(d.do==="readyDraft"){
+          if(d.unchecked||s.check?.status!=="clean"){say(wait("Draft not verified; no review requested","you"));continue}
+          if(!io.claim(key,pr)){say(wait("Another session reserved it","job"));continue}
+          try{
+            const gate=await io.draftMechanical(row,pr,policy); if(!gate?.ok){say(wait("Draft readiness: "+(gate?.why??"check failed"),"you"));continue}
+            const live=await io.read(row,pr.n,policy), latestPolicy={...await io.policy(row),me:io.me};
+            const latestKey=await io.checkKey?.(row,pr,policy)??pr.head;
+            if(!io.allowed()||!live||live.head!==pr.head||live.baseOid!==pr.baseOid||!live.draft||decide(live,s,{...latestPolicy,now:now()}).do!=="prepareDraft"||latestKey!==s.check.key){say(wait("Draft changed during verification; checking again","time"));continue}
+            await io.readyDraft(row,live,latestPolicy);say(wait("Verified draft is ready for review","person"));
+          }catch(e){say(wait("Draft readiness stopped: "+String(e.message??e).slice(0,180),"you"))}finally{io.release(key);io.save?.()}
+          continue;
+        }
+      }
       // The repository's own check before a merge (policy.precheck): run once per PR head and base tip, by the controller.
       if(policy.precheck&&!io.precheck&&d.do==="merge")d=wait("Pitwall's own check before the merge cannot run here","you");
       if(policy.precheck&&io.precheck&&(d.do==="merge"||d.ready)){
@@ -391,7 +416,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
 export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   // The key is the PR's content (io.checkKey), so a base merge or a new version number does not buy a second check.
   let ck=pr.head;if(io.checkKey)try{ck=await io.checkKey(row,pr,policy)??pr.head}catch{}
-  const same=s.check&&(s.check.key===ck||s.check.head===pr.head);
+  const same=s.check&&(policy.strictDraft?s.check.key===ck&&s.check.strictDraft===true:s.check.key===ck||s.check.head===pr.head);
   let c=same?s.check:null;
   const unchecked=x=>x?.status==="error"||x?.status==="limit";
   // A check that did not run to the end is tried again after an hour, up to policy.checkTries times in all.
@@ -400,12 +425,13 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   if(!c){
     let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",why:String(e.message).split("\n")[0].slice(0,200)}}
     if(r?.status==="running")return wait("The check before review is running","time");
-    c={head:pr.head,key:ck,tries:tries+1,final:!!r?.final,status:r?.status??"error",why:String(r?.why??"").slice(0,300),findings:(r?.findings??[]).slice(0,40),at:stamp()};
+    c={head:pr.head,key:ck,tries:tries+1,strictDraft:policy.strictDraft===true,verified:r?.verified===true,final:!!r?.final,status:r?.status??"error",why:String(r?.why??"").slice(0,300),findings:(r?.findings??[]).slice(0,40),at:stamp()};
     if(!r?.retry)s.check=c;else return wait("The check before review waits: "+c.why,"time");
   }
-  if(c.status==="clean"){delete s.checkRounds;return d}
+  if(c.status==="clean"){if(policy.strictDraft&&!c.verified)return wait("Draft lacks independent verification evidence","you");delete s.checkRounds;return d}
   // Never passed, and never held for good: after the last try the reviewers are asked, and it says the PR was not checked.
   if(unchecked(c)){
+    if(policy.strictDraft)return wait("Draft remains unverified: "+c.why,"you");
     // A cost or round limit would only be reached again, so it is not tried twice.
     if(c.final||c.status==="limit"||(c.tries??1)>=max0)return {...d,why:d.why+" (not checked before review: "+c.why+")",unchecked:true,note:{key:ck+":unchecked",why:"Reviewers are asked WITHOUT the check before review, because it did not finish: "+c.why}};
     return wait("Not checked yet, tried again in an hour: "+c.why,"time");
@@ -417,7 +443,7 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
   // Only words you wrote count: a job's reply, a posted pick or an empty review around a thread reply does not.
   const answered=me&&[...(pr.comments??[]),...(pr.reviews??[]),...(pr.threads??[]).flatMap(t=>t.comments??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&String(x.body??"").trim()&&!JOB_MARK.test(x.body)&&!MARKED.test(x.body));
-  if(c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
+  if(!policy.strictDraft&&c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
   if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
     return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false,note};
   const open=c.findings.filter(counts),stuck=note??{key:ck+":open",why:"Reviewers wait: the check before review left "+open.length+" point"+(open.length===1?"":"s")+" open. Write on the PR to ask them anyway. "+open.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)};

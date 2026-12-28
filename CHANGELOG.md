@@ -4,6 +4,8 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **One working row per PR.** A fix and its independent pre-check appear together, with verification progress and ETA explicitly scoped to that phase. The log recognizes running repository PR fixes, not just Builder jobs.
+
 - **My PRs has counted, keyboard-accessible tabs.** Working, Up next, Needs you, Waiting and All PRs are the five tabs; secondary filters distinguish Pitwall work, other sessions, paused work and drafts.  Running Pitwall jobs, work held by another session, the next PR, and waiting/paused work have separate groups. Even approved or draft PRs remain visible while being worked on. Last pre-check results, release badges and honest progress remain visible. No merge gates change.
 
 - **Pause the other PRs for now.** A brain can put the work on some open pull requests off (`myPrs.focus`). My PRs says why, lists them as Paused for now, and one button starts them again. Nothing on them changes, and one that is approved and ready still merges.

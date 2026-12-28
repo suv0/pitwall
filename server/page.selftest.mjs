@@ -354,3 +354,19 @@ console.log("page selftest ok");
   assert.ok(!/\.pr-tabs button\[aria-selected/.test(page),"one selected-tab visual rule");
   for(const t of ["--control-radius","--control-gap","--control-touch","--focus-ring","--tab-active-bg"])assert.ok(page.includes(t),t);
 }
+// One PR has one card; a verification child has its own progress, not the parent's.
+{
+  const a=page.indexOf("function prJobsFor("),b=page.indexOf("function lastPrCheck(",a);
+  const render=vm.runInNewContext(page.slice(a,b)+"\nprLiveDetails",{S:{myPrs:{jobs:[
+    {repo:"o/docs",target:12,kind:"fix",elapsed:8,runDir:"fix-12",progress:{elapsedSec:480}},
+    {repo:"o/docs",target:12,kind:"precheck",elapsed:2,step:"Reading findings",progress:{completed:1,total:3,elapsedSec:120}},
+    {repo:"o/code",target:12,kind:"fix",elapsed:9}
+  ]}},jobRow:j=>JSON.stringify(j)});
+  const row=JSON.parse(render({repo:"o/docs",n:12,title:"Docs"}));
+  assert.equal(row.kind,"fix");
+  assert.equal(row.elapsed,8);
+  assert.equal(row.phase.kind,"precheck");
+  assert.equal(row.phase.progress.completed,1);
+  assert.equal(row.runDir,"fix-12");
+  assert.equal(JSON.parse(render({repo:"o/code",n:12})).phase,undefined);
+}

@@ -184,11 +184,13 @@ console.log("content key ok");
 
 // A second check of the same pull request is short only after a whole one that was read to the end, and while little changed.
 {
-  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 100, wholeLines: 200 };
+  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 50, wholeLines: 200 };
   assert.equal(mayBeShort(was, size), true); assert.equal(mayBeShort(null, size), false); assert.equal(mayBeShort({ ...was, parts: undefined }, size), false);
   assert.equal(mayBeShort({ ...was, partial: "1 of 5 parts" }, size), false); assert.equal(mayBeShort({ ...was, status: "error" }, size), false);
-  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 290, wholeLines: 1000 }), true);
+  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 140, wholeLines: 1000 }), true);
   assert.match(partPrompt("again"), /earlier\.json[\s\S]*since\.patch/);
   const r = await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], partial: "1 of 5 parts" }) } }); assert.equal(r.partial, "1 of 5 parts");
   console.log("short second check ok");
 }
+
+{const {mayBeShort}=await import("./pr-check.mjs");const prior={parts:true,status:"clean",scope:"base+refs+context"};const delta={sinceLines:12,wholeLines:120,scope:prior.scope,ancestor:true,sinceFiles:2};assert.equal(mayBeShort(prior,delta),true);assert.equal(mayBeShort(prior,{...delta,scope:"changed"}),false);assert.equal(mayBeShort(prior,{...delta,ancestor:false}),false);assert.equal(mayBeShort(prior,{...delta,sinceFiles:21}),false);assert.equal(mayBeShort({...prior,scope:undefined},delta),false);}

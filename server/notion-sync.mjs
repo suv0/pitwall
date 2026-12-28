@@ -4,7 +4,7 @@
 // can never hold up a PR. What it knows is in notion-sync.json in the data folder, and only this module writes that file.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { settings, notMine, pageRefs, planSync, matchMerges, planMerges, onlyMerge, cardHash, mayAuto, wrote, undone, line } from "../core/notion-sync.mjs";
+import { settings, requestTags, notMine, pageRefs, planSync, matchMerges, planMerges, onlyMerge, cardHash, mayAuto, wrote, undone, line } from "../core/notion-sync.mjs";
 import { notionApi, readToken, appendLinks } from "../core/notion-api.mjs";
 import { githubFacts } from "../core/notion-sync-github.mjs";
 import { pageId } from "../core/notion.mjs";
@@ -30,6 +30,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   const ofKind = () => { if (!!store.merge !== s.merge) Object.assign(store, { merge: s.merge, items: [], at: null, error: null }); };
   const reload = () => { s = settings(CFG); ofKind(); };
   const file = join(dataDir, FILE), iso = () => new Date(now()).toISOString();
+  let tags=null, tagScope=null;
   let store = { v: VERSION, items: [], led: { rows: {}, made: {} }, cards: {}, pages: {}, log: [], fails: {}, checks: {}, broken: false, cache: { issues: {}, compare: {}, seen: {}, open: {}, prs: {} } }, busy = false, writes = 0, patches = 0;
   if (!demo) try { const kept = JSON.parse(readFileSync(file, "utf8")); if (kept.v !== VERSION) store.broken = true; else store = { ...store, ...kept }; } catch (e) { if (e.code !== "ENOENT") store.broken = true; } // the undo log is in there: never start over it in silence
   ofKind();
@@ -45,7 +46,9 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
   const table = async (A) => {
     const sent = patches, all = (await A.rows()).filter((r) => !r.gone); if (sent === patches) settle(all);
     if (all.length && !all.some((r) => r.typed)) throw new Error(`the requests table does not have "${s.fields.status}" as a status, "${s.fields.assignee}" as a person, and "${s.fields.issues}" and "${s.fields.prs}" as text`);
-    return all.filter((r) => r.typed);
+    const typed=all.filter((r) => r.typed);
+    tags=requestTags(typed,s); tagScope=JSON.stringify([s.dataSource,s.me.notion,s.fields]);
+    return typed;
   };
   // A write that could not be read back is looked at again with every later read, and never sent again for that alone. When
   // the request shows something else by then, that counts as a person's change and stays.
@@ -328,7 +331,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     if (!s.on) return null;
     const head = (x) => ({ id: x.id, title: x.title, ref: x.ref, url: x.url }), plans = open(), of = (k) => store.items.filter((x) => x.kind === k), diffs = store.items.filter((x) => x.diffs.length);
     const part = (l, f) => ({ n: l.length, list: l.slice(0, SHOWN).map(f) }), why = (x) => ({ ...head(x), why: x.why });
-    return { on: true, write: s.write, ask: s.merge ? !s.unattended || s.mergesOnly : s.ask, merge: s.merge ? { starts: s.starts, alone: s.unattended && s.mergesOnly, since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
+    return { on: true, releaseTags:tagScope===JSON.stringify([s.dataSource,s.me.notion,s.fields])?tags:null, write: s.write, ask: s.merge ? !s.unattended || s.mergesOnly : s.ask, merge: s.merge ? { starts: s.starts, alone: s.unattended && s.mergesOnly, since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
       plans: part(plans, (x) => ({ ...head(x), kind: x.kind, why: x.why, lines: x.changes.map((c) => line(c, s)) })),
       diffs: part(diffs, (x) => ({ ...head(x), byHand: x.diffs.every((d) => d.byHand), items: x.diffs.map((d) => ({ field: s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
       unsure: part(of("unsure"), why), conflicts: part(of("conflict"), why),

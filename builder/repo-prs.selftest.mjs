@@ -364,4 +364,12 @@ console.log("Repository PR lane checks passed");
   assert.ok(allowed.log.includes("fix"),"a fix with available budget still starts");
   const merged = await run(base,{fixAdmission:async()=>({hold:true,why:"cap"})},{});
   assert.ok(merged.log.includes("merge"),"unrelated deterministic merge is untouched");
+}{
+ const draft={...base,draft:true,requested:[],reviews:[]},pol={...o,autoReadyDrafts:[1],reviewCheck:true};
+ assert.equal(decide(draft,{},pol).do,"prepareDraft");assert.equal(decide({...draft,labels:["Blocked"]},{},pol).do,"wait");assert.equal(decide({...draft,fork:true},{},pol).do,"wait");assert.equal(decide(draft,{decisions:["Need a decision"]},pol).do,"wait");assert.equal(decide(draft,{}, {...pol,checkIgnore:[1]}).do,"wait");
+ for(const [answer,expect] of [[{status:"clean",verified:true},1],[{status:"clean",verified:false},0],[{status:"error",final:true},0]]){
+  let ready=0;const state={prs:{}};const io={me:"me",policy:async()=>pol,list:async()=>[draft],read:async()=>draft,allowed:()=>true,holder:()=>null,claim:()=>true,release:()=>{},draftCheck:async()=>answer,draftMechanical:async()=>({ok:true}),readyDraft:async()=>{ready++},checkKey:async()=>"proof-key",tell:()=>{}};
+  await pass({rows:[{repo:"org/docs",mode:"follow"}],state,io,now:()=>T});assert.equal(ready,expect,JSON.stringify(answer));
+ }
+ console.log("Strict draft readiness tests passed");
 }
