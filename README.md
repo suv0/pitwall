@@ -9,7 +9,7 @@
 
 Pitwall is a local dashboard and tray app for agents that review pull requests and build GitHub issues in the background. It shows what needs you first, what is running, where each pull request stands and how close each AI account is to its usage limit, from your desk or your phone. It comes with a starter issue-to-PR builder and a starter PR reviewer that run on Claude Code or Codex, or you connect your own automation. Plain Node.js, no packages to install, MIT.
 
-**[Try the demo with sample data](#quick-start-try-the-demo)** · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
+**[Try in your browser (no install)](https://suvo.me/pitwall#pitwall-demo)** · [Run the full local demo](#quick-start-try-the-demo) · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
 
 <p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a question on an issue answered by picking an option, Reviews in Selective mode with a pick, the Team tab, a running job's log as plain steps, the Builder's Issues and Analysis tabs, Accounts and limits, Activity, Settings with Who does the work, a number and Reset all, and the How it works page" width="900"></p>
 <p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
@@ -158,6 +158,8 @@ Open **http://127.0.0.1:47800**. Pitwall checks this PC (Node, Git, GitHub sign-
 Watch only starts at once. Build my issues first shows a preview of what it would build; nothing builds, posts or spends until you press **Enable builder**. If something is missing, Setup says what and the one command to run. Every other setting (label, teammates, agent, folder) is under **Every setting**.
 
 ## Quick start: try the demo
+
+Want a quick taste first? [Try the review queue in your browser](https://suvo.me/pitwall#pitwall-demo). It is a sample-data simulation, not the full dashboard, and needs no sign-in or install.
 
 No GitHub sign-in, AI account, or `npm install` needed. Node.js 20.11 or newer is enough. The steps are the same on Windows, macOS and Linux.
 
