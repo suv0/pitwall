@@ -25,14 +25,17 @@ export const DEFAULTS = {
   sources: "Sources", close: 0.5, // a topic this alike (shared words) may be the same request, so it is listed
   // The table's own names. status and assignee must be the properties that can be written.
   // owner: a property that is only read, such as a rollup of the assignee in another table. When it is named, a request is
-  // the owner's only when it holds the owner and nobody else; empty or unreadable means nothing is written.
+  // the owner's only when it holds the owner and nobody else; empty or unreadable means nothing is written. With
+  // ownerEmpty: "assignee", a request that is surely not in that other table yet is judged by the assignee property instead.
   // release: a property that is only read, the day a request ships (builder/work-source.mjs).
   fields: { owner: "", release: "", status: "Status", assignee: "Assignee", topic: "Topic", ref: "ID", type: "Type", issues: "GitHub issues", prs: "PRs" },
   values: { start: ["Untriaged"], planned: "Planned", progress: "In progress", review: "In review", done: "Done", bugType: "Existing issue", newType: "Feature request", bugLabels: ["bug"], featureLabels: ["enhancement"] },
   requestLine: "Notion request", // an issue belongs to a request when a line in it says "Notion request: <its number or link>"
   // Merge updates only: its own switch. starts: also while the work goes on, before the merge. since: nothing merged before this time is written. unattended: these updates go
-  // without a card. live: repository -> { branch }, the branch that holds what is live; none = never Done.
-  mergeUpdates: { on: false, starts: false, unattended: false, since: "", live: {} },
+  // without a card; "merges" lets only a request with a merged PR go without one. done: "live" waits for the branch in live, "merged" is
+  // Done when nothing of the request is open any more. live: repository -> { branch }, the branch that holds what is live.
+  mergeUpdates: { on: false, starts: false, unattended: false, done: "live", since: "", live: {} },
+  ownerEmpty: "skip",
   leaveAlone: [],
   holdTitles: [], // words: an issue with one in its title never gets a new request, since its title would become the topic
 };
@@ -49,7 +52,7 @@ export function settings(cfg) {
   const since = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(mu.since) ? Date.parse(mu.since) || 0 : 0, merge = mu.on === true, on = o.on === true || merge;
   const s = {
     on, write: on && o.write === true, ask: o.ask !== false,
-    merge, starts: merge && mu.starts === true, unattended: merge && mu.unattended === true, since, requestLine: str(o.requestLine, d.requestLine),
+    merge, starts: merge && mu.starts === true, unattended: merge && (mu.unattended === true || mu.unattended === "merges"), mergesOnly: mu.unattended === "merges", doneMerged: mu.done === "merged", byAssignee: o.ownerEmpty === "assignee", since, requestLine: str(o.requestLine, d.requestLine),
     live: Object.fromEntries(Object.entries(obj(mu.live)).map(([k, x]) => [lc(k), str(obj(x).branch, "")]).filter(([, b]) => /^(?!.*\.\.)[\w./-]{1,200}$/.test(b))),
     everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000), close: num("close", 0.2, 1),
     tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
@@ -124,7 +127,8 @@ export function requestLine(body, words = DEFAULTS.requestLine) {
 }
 // Whose request this is: null when it is the owner's to write, or { kind, why }.
 export function notMine(r, s, what) {
-  const me = s.me.notion, read = !!s.fields.owner, l = read ? r.owners : r.assignees;
+  const me = s.me.notion, free = s.byAssignee && r.ownerless === true, read = !!s.fields.owner && !free, l = read ? r.owners : r.assignees;
+  if (free && !!s.fields.owner && !l.length) return { kind: "unsure", why: `"${s.fields.owner}" and "${s.fields.assignee}" are both empty, so nothing is written` };
   if (read && !l?.length) return { kind: "unsure", why: `"${s.fields.owner}" is empty or could not be read, so nothing is written` };
   if (!l.some((a) => a !== me)) return null;
   return l.includes(me) ? { kind: "unsure", why: "someone else is on it in Notion too" } : { kind: "conflict", why: `your ${what}, but Notion names ${(read ? r.ownerNames : r.names) || "someone else"}` };
@@ -316,6 +320,10 @@ export function mergeStage(work, s) {
   if (back.length) return { want: null, doubt: `${[...new Set(back)].join("; ")}, so look at it yourself` };
   if (openI.length || openP.length) return { want: V.progress, why: [openI.length && `issue ${num(openI)} is open`, openP.length && `PR ${num(openP)} is not on the main branch yet`].filter(Boolean).join("; ") };
   if (!merged.length) return { want: null, why: "nothing is merged" };
+  if (s.doneMerged) {
+    if (issues.length) return { want: V.done, why: `PR ${num(merged)} is merged and issue ${num(issues)} is closed` };
+    return { want: V.review, why: `PR ${num(merged)} is merged, and no closed issue says that this was all of it` };
+  }
   const noRule = [...new Set(merged.filter((p) => p.live === null).map((p) => p.key.split("#")[0]))], wait = merged.filter((p) => p.live === false), untied = issues.filter((i) => !(i.prs ?? []).some((p) => p.state === "merged"));
   if (!noRule.length && !wait.length && !untied.length) return { want: V.done, why: `PR ${num(merged)} is live` };
   return { want: V.review, noRule, why: [`PR ${num(merged)} is merged`, wait.length && `PR ${num(wait)} is not live yet`, untied.length && `issue ${num(untied)} is closed with no PR Pitwall can tie to it`, noRule.length && `no live rule for ${noRule.join(", ")}`].filter(Boolean).join("; ") };
@@ -330,10 +338,12 @@ export function planMerges({ match, rows, work, led = {} }, s) {
   const out = [...match.listed];
   for (const r of rows) {
     const h = match.hits.get(r.id); if (!h || s.leaveAlone.includes(r.id)) continue;
-    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: [...new Set(h.issues.map((i) => i.key))], via: h.prs.map((p) => p.key), begun: h.begun, changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
+    const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: [...new Set(h.issues.map((i) => i.key))], via: h.prs.map((p) => p.key), begun: h.begun, merged: h.merged, changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
     const no = notMine(r, s, h.prs.length ? "PR" : "issue"); if (no) { out.push({ ...base, ...no }); continue; }
     const w = work.get(r.id); if (h.merged && !w) continue;
     const st = lc(cur) === lc(s.values.done) ? { want: cur, why: "Done in Notion" } : h.merged ? mergeStage(w, s) : startStage(h, cur, s);
+    const odd = r.bare ?? []; // "#12" with no repository: nobody can say whether it is closed
+    if (s.doneMerged && h.merged && odd.length && lc(st.want) === lc(s.values.done) && lc(cur) !== lc(s.values.done)) st.doubt = `it names #${odd.join(", #")} without a repository, so it is not sure that all of it is done`;
     if (st.doubt) { out.push({ ...base, kind: "unsure", why: st.doubt }); continue; }
     linkStep(base, "issues", have, links(s, h.issues), was, r.bare);
     linkStep(base, "prs", have, links(s, h.prs, true), was, r.bare);
@@ -355,11 +365,11 @@ export function line(c, s) {
 // The same change is the same card, however often GitHub says it.
 export const cardHash = (id, changes) => hash({ id, changes: changes.map(({ field, from, to }) => ({ field, from, to })) });
 // Without a card only when the owner turned asking off, and only for a request whose status Pitwall has written before. In
-// "merge updates only": when `unattended` is on, and only links and the status; `ask` has no say there, nor it here.
+// "merge updates only": when `unattended` is on ("merges": and a PR of the request is merged), and only links and the status; `ask` has no say there, nor it here.
 // What that mode wrote (byMerge) is no yes to the full comparison: the next write of that one asks first.
 const MERGE_FIELDS = ["status", "issues", "prs"];
 export const onlyMerge = (changes) => changes.every((c) => MERGE_FIELDS.includes(c.field));
-export const mayAuto = (entry, was, s) => s.merge ? s.unattended && !was?.ask && onlyMerge(entry.changes) : !s.ask && !!was?.status && !was.byMerge && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
+export const mayAuto = (entry, was, s) => s.merge ? s.unattended && (!s.mergesOnly || entry.merged === true) && !was?.ask && onlyMerge(entry.changes) : !s.ask && !!was?.status && !was.byMerge && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
 export function wrote(was, changes, merge = false) {
   const l = structuredClone(was ?? {}); delete l.take;
   if (merge) l.byMerge = true; else if (changes.some((c) => c.field === "status")) delete l.byMerge;

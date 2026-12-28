@@ -45,6 +45,8 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
     const parts = v?.type === "people" ? [v] : v?.type === "rollup" && v.rollup?.type === "array" ? v.rollup.array : null;
     return parts?.length && parts.length < 25 && parts.every((x) => x.type === "people" && x.people?.length) ? parts.flatMap((x) => x.people) : null;
   };
+  // Surely not in the other table: the rollup has no row at all. A row without a person is not that.
+  const none = (v) => v?.type === "rollup" && v.rollup?.type === "array" && v.rollup.array?.length === 0;
   const row = (p) => {
     const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
     const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));
@@ -54,7 +56,7 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
       title: plain(v[F.topic]?.title).trim(), n: u?.number ?? null, prefix: u?.prefix ?? "", ref: u?.number ? `${u.prefix ? u.prefix + "-" : ""}${u.number}` : "",
       typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
       status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
-      owners: own && ids(own.map((x) => x.id)), ownerNames: [...new Set((own ?? []).map((x) => x.name).filter(Boolean))].join(", "),
+      ownerless: !!F.owner && none(v[F.owner]), owners: own && ids(own.map((x) => x.id)), ownerNames: [...new Set((own ?? []).map((x) => x.name).filter(Boolean))].join(", "),
       rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), release: F.release ? releaseDay(v[F.release]) : "", refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
   };
   const block = (b) => {

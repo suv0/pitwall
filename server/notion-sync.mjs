@@ -17,7 +17,7 @@ const same = (a, b) => [...a].sort().join() === [...b].sort().join();
 // Everything a property's text holds, to tell whether anyone has touched it.
 const sig = (rich) => JSON.stringify((rich ?? []).map((x) => [x.type, x.text?.content ?? x.plain_text ?? "", x.text?.link?.url ?? x.href ?? "", x.mention ?? null]));
 const face = (r, v = {}) => JSON.stringify([!!r.gone, r.title, v.status ?? r.status, [...r.assignees].sort(), shape(v.issues ?? r.rich.issues), shape(v.prs ?? r.rich.prs)]);
-const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), sig(r.rich.issues), sig(r.rich.prs), [...(r.owners ?? [])].sort()]);
+const seen = (r) => JSON.stringify([r.title, r.status, [...r.assignees].sort(), sig(r.rich.issues), sig(r.rich.prs), [...(r.owners ?? [])].sort(), ...(r.ownerless ? ["no owner"] : [])]);
 // The same text, links, mentions and equations, however Notion cuts the text into pieces. A mention counts by what it
 // points at and an equation by its formula, since Notion adds shown text and an address to both.
 const shape = (rich) => { const out = []; for (const x of rich ?? []) { const m = x.mention?.[x.mention?.type], c = x.type === "mention" ? ["mention", x.mention?.type, m?.id ? pageId(m.id) || m.id : JSON.stringify([m?.start ?? null, m?.end ?? null, m?.time_zone ?? null])] : x.type === "equation" ? ["equation", x.equation?.expression ?? ""] : [x.type, x.text?.content ?? x.plain_text ?? "", x.text?.link?.url ?? x.href ?? ""], p = out.at(-1); if (c[0] === "text" && !c[1]) continue; if (p && p[0] === "text" && c[0] === "text" && p[2] === c[2]) p[1] += c[1]; else out.push(c); } return JSON.stringify(out); };
@@ -266,7 +266,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     const g = gate(); if (g) return no(g);
     const e = store.log.find((x) => x.n === n); if (!e || !canUndo(e)) return no("There is nothing to undo here.");
     try {
-      writes++; delete store.checks[e.id];
+      writes++; delete store.checks[e.id]; store.led.rows[e.page] = { ...store.led.rows[e.page], ask: true }; // it asks from now on, also when this Undo fails or puts nothing back
       const A = api(), r = await A.page(e.page), back = [], left = [], values = {};
       const create = e.ops.find((o) => o.field === "create")?.to;
       if (create) {
@@ -328,7 +328,7 @@ export function makeNotionSync({ cfg: CFG, dataDir, demo = null, gh = demo?.gh ?
     if (!s.on) return null;
     const head = (x) => ({ id: x.id, title: x.title, ref: x.ref, url: x.url }), plans = open(), of = (k) => store.items.filter((x) => x.kind === k), diffs = store.items.filter((x) => x.diffs.length);
     const part = (l, f) => ({ n: l.length, list: l.slice(0, SHOWN).map(f) }), why = (x) => ({ ...head(x), why: x.why });
-    return { on: true, write: s.write, ask: s.merge ? !s.unattended : s.ask, merge: s.merge ? { starts: s.starts, since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
+    return { on: true, write: s.write, ask: s.merge ? !s.unattended || s.mergesOnly : s.ask, merge: s.merge ? { starts: s.starts, alone: s.unattended && s.mergesOnly, since: new Date(s.since).toISOString(), halted: store.halted?.at ?? null } : null, stopped: store.paused ?? null, at: store.at ?? null, error: store.paused ? null : stopped() ?? halted() ?? store.error ?? failing(), unread: (store.unread ?? 0) + (store.later ?? 0), issues: store.total ?? 0, same: of("same").length,
       plans: part(plans, (x) => ({ ...head(x), kind: x.kind, why: x.why, lines: x.changes.map((c) => line(c, s)) })),
       diffs: part(diffs, (x) => ({ ...head(x), byHand: x.diffs.every((d) => d.byHand), items: x.diffs.map((d) => ({ field: s.fields[d.field], has: d.has, says: d.says, why: d.why })) })),
       unsure: part(of("unsure"), why), conflicts: part(of("conflict"), why),
