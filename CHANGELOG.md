@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Fixed: a pull request with more than 12 open questions showed only 12.** The rest were left out without a word, and the counts on My PRs disagreed. Every open question shows now; answered ones are still kept short.
 - **Reviews, Builder and My PRs are three parts, each with its own switch.** My PRs takes your open pull requests to the merge and goes on when Reviews or Builder is off. The Overview starts with one block per part: on or off, what it does now, what is next. For a brain that reports `control.prs`; the starter builder still has one switch for builds and PRs.
 - **My PRs is a page of its own.** Every open PR has one status and the one thing it waits for. A PR that waits for another one shows the end of that chain ("Docs PR 88 to merge. There: your answer to 2 questions"). It replaces the Your PRs tab, Latest PR work and the PR line on the Overview, and the Pick button on PRs. Old links open it.
 - **An approved PR that sits still is noticed** (`core/pr-line.mjs`): after 30 minutes with no job a check should start, after 2 hours it is a card with the reason.
