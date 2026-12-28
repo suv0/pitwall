@@ -4,6 +4,8 @@
 // "Depends on https://github.com/acme/docs/pull/12". Only dependency wording counts, so a docs PR cited as background
 // holds nothing. Pure functions; the GitHub read is passed in. Off when docsFirst.repo is empty.
 
+import { blockersIn } from "./refs.mjs";
+
 export const DOCS_FIRST_DEFAULTS = { repo: "", base: "main" };
 
 export function docsFirstConfig(raw) {
@@ -12,16 +14,13 @@ export function docsFirstConfig(raw) {
   return { repo: /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : "", base: String(c.base || "main") };
 }
 
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// The docs PR numbers a PR body depends on. "Docs PR <n>" always means the configured docs repository.
+// The docs PR numbers a PR body depends on. "Docs PR <n>", "Docs <n>" and "Docs #<n>" always mean the configured docs
+// repository; a docs issue is no PR and holds nothing here.
+const DEPENDS = /\b(?:wait(?:s|ing)?|depend(?:s|ing)?|block(?:ed|s)?)\b/gi;
 export function declaredDocsPrs(text, docsRepo) {
   if (!docsRepo) return [];
-  const link = `(?:https?://github\\.com/|(?<![\\w./-]))${esc(docsRepo)}/pull/`;
-  const re = new RegExp(`\\b(?:wait(?:s|ing)?|depend(?:s|ing)?|block(?:ed|s)?)\\b[^\\n]{0,80}?(?:\\bdocs PR #?|${link})(\\d+)`, "gi");
-  const out = new Set();
-  for (const m of String(text ?? "").matchAll(re)) out.add(Number(m[1]));
-  return [...out];
+  const own = (r) => r.repo?.toLowerCase() === docsRepo.toLowerCase() && r.kind !== "issue";
+  return [...new Set(blockersIn(text, { names: { docs: docsRepo, documentation: docsRepo } }, { lead: DEPENDS, reach: 80, only: own }).map((r) => r.n))];
 }
 
 // One docs PR as GitHub's REST answer: "merged" (into the docs base), "closed" (shut, or merged elsewhere), "open",

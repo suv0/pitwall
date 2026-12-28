@@ -22,6 +22,9 @@ ok("only dependency wording counts", () => {
   assert.deepEqual(declaredDocsPrs("See Docs PR 12 for the background", D), [], "a cited docs PR holds nothing");
   assert.deepEqual(declaredDocsPrs("Waits for https://github.com/other/docs/pull/9", D), [], "another repository's PR is not the docs repository");
   assert.deepEqual(declaredDocsPrs("Waits for Docs PR 12", ""), [], "off");
+  assert.deepEqual(declaredDocsPrs("Waits for Docs 12\nBlocked on Docs #13\nwaits for acme/docs#14", D), [12, 13, 14], "the short forms mean the docs repository too");
+  assert.deepEqual(declaredDocsPrs("Waits for PR 3 and Docs PRs 4 and 5", D), [4, 5], "a code PR on the same line is not a docs PR");
+  assert.deepEqual(declaredDocsPrs("Waits for Docs issue 6", D), [], "an issue is no PR");
 });
 
 ok("a docs PR is merged only into the docs base", () => {
