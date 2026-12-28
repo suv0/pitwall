@@ -16,7 +16,7 @@ export const DEFAULTS = {
   version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
   finders: 2,                // how many readers, each a different model
   maxRounds: 3,
-  maxUsd: 8,
+  maxUsd: null,              // no cost cap: a check reads everything. A number stops the readers at that cost, and such a check never counts as clean
   writer: null,              // the model that wrote the PR: it never checks its own work
 };
 export const settings = (raw = {}) => ({ ...DEFAULTS, ...Object.fromEntries(Object.entries(raw ?? {}).filter(([, v]) => v !== undefined && v !== null)) });
@@ -275,7 +275,7 @@ export function ownerCall(v, proof, kind = "docs") {
 
 export function canRun(state, cfg) {
   if (state.rounds >= cfg.maxRounds) return { ok: false, why: `the limit of ${cfg.maxRounds} rounds is reached` };
-  if (state.usd >= cfg.maxUsd) return { ok: false, why: `the limit of $${cfg.maxUsd} is reached` };
+  if (cfg.maxUsd != null && state.usd >= cfg.maxUsd) return { ok: false, why: `the limit of $${cfg.maxUsd} is reached` };
   return { ok: true };
 }
 

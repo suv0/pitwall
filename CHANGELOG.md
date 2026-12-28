@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **The check before review has no cost cap any more.** It could stop a reader at a few dollars, before everything was read. Now it reads everything by default; `maxUsd` in its config still sets a cap for who wants one, and a check that did not read everything never counts as clean.
 - **Choose where new builds come from.** Settings, Priorities and deadlines, has "Where new builds come from". "Any issue assigned to me" stays the default. With "My Notion requests", a new build starts only for an issue of your Notion requests, the coming release first, or one you put first with Do next. Fixes and merges of open PRs always go on.
 - **Fixed: unfinished work was lost in large repositories.** When a job stopped early, saving its work made git read every file again, ran out of time and kept nothing. The save now starts from what git already knows, so the next try can continue.
 - **Notion: one pull request for several requests.** When every request links the pull request, or the request line of its issue names them all, each of them gets its links and status. Before, all of them were only listed. When a link and a request line disagree, nothing is written, as before.
