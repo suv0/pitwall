@@ -4,6 +4,7 @@ What changed in each release. Installers for every version are on the [Releases]
 
 ## Unreleased
 
+- **Fixed: a docs number is looked up in the docs repository.** With `docsFirst.repo` set, "Waits for Docs 12", "Docs #12" and "Docs PRs 12 and 13" now hold a PR like "Docs PR 12" does; before, they were missed. A shared reader (`core/refs.mjs`) says which repository a written PR or issue number belongs to, and gives none when the words don't make it clear.
 - **The check before review has no cost cap any more.** It could stop a reader at a few dollars, before everything was read. Now it reads everything by default; `maxUsd` in its config still sets a cap for who wants one, and a check that did not read everything never counts as clean.
 - **The panel says what is on in plain words.** The Overview has one line per part under Running now: on, paused or off, since when, why, and what turning it on does. "Selective" reads "Only my picks", and says which picks are open and what each waits for. "Review base" is now "Test copy", and while it is paused it says that reviews still run.
 - **Reviews by hand.** With "Only my picks" on, the Reviews page lists the PRs waiting for your review, latest first, each with "Review this one now". The other open PRs are folded below (`reviewCatalog.open`).
