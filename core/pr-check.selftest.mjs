@@ -209,3 +209,12 @@ console.log("content key ok");
  assert.equal(reads,2);
  assert.equal(r.full,false,"an incomplete first read plus an empty second read is not enough");
 }
+{
+ const {mayBeShort}=await import("./pr-check.mjs");
+ const prior={parts:true,coverageComplete:false,status:"clean",scope:"same"};
+ assert.equal(mayBeShort(prior,{sinceLines:3,wholeLines:100,scope:"same"}),false,"explicitly incomplete parts cannot seed incremental checks");
+}
+{
+ const {reviewPartMark}=await import("./pr-check.mjs"); const x={patch:"whole diff",context:"c",earlier:[],scope:"one",find:"f",header:"h",short:false};
+ assert.equal(reviewPartMark(x),reviewPartMark({...x}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,scope:"two"}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,patch:"whole diff and omitted lines"}));
+}

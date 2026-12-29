@@ -373,3 +373,12 @@ console.log("Repository PR lane checks passed");
  }
  console.log("Strict draft readiness tests passed");
 }
+{
+ const draft={...base,draft:true,mergeable:"CONFLICTING",state:"DIRTY",reviews:[]},pol={...o,autoReadyDrafts:[1],reviewCheck:true};
+ assert.equal(decide(draft,{},pol).do,"update","auto-ready draft must try mechanical base update");
+ assert.equal(decide(draft,{hard:H},pol).do,"fix","hard draft conflict gets a bounded merge-only job");
+ assert.equal(decide(draft,{hard:H},pol).mergeOnly,true);
+ assert.equal(decide(draft,{hard:H,baseTried:H},pol).do,"wait");
+ assert.equal(decide(draft,{decisions:["Business decision pending"]},pol).do,"wait");
+ assert.equal(decide(draft,{}, {...pol,autoReadyDrafts:[]}).do,"wait");
+}

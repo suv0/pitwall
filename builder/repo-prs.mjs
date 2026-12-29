@@ -72,8 +72,14 @@ export function decide(pr,s={},options={}){
   if(pr.partial)return wait("Too long to read in full: look at it yourself","you");
   if(!["MERGEABLE","CONFLICTING"].includes(pr.mergeable))return wait("GitHub is still working out whether it merges");
   if(pr.draft){
-    if(pr.mergeable==="CONFLICTING")return wait("Draft has a conflict; resolve it without changing business rules first","you");
     if(holdNote(pr)||openCards(s).length||s.decisions?.length)return wait("Draft waits for a decision or hold to be resolved","you");
+    if(pr.mergeable==="CONFLICTING"){
+      if(s.hard===pr.head)return s.baseTried===pr.head?wait("Draft conflict needs a decision after one bounded merge-only attempt","you"):{do:"fix",why:"Draft conflict: take "+o.base+" in without changing business rules",key:"draft-base:"+pr.head,conflict:true,mergeOnly:true,baseOnly:true,spoken:0,onlyRed:false};
+      const recent=within(s.updates),last=recent.at(-1);
+      if(recent.length>=o.updatesPerDay||last&&o.now-Date.parse(last)<o.updateGapHours*HOUR)return wait("Draft conflict update is rate-limited","time");
+      return {do:"update",why:"Draft conflicts with "+o.base+": take it in without changing business rules"};
+    }
+
     if(!o.reviewCheck||(o.checkIgnore??[]).map(Number).includes(Number(pr.n)))return wait("Draft auto-ready requires complete independent verification","you");
     return {do:"prepareDraft",why:"Verify existing draft before marking ready",on:"pitwall"};
   }
@@ -317,7 +323,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
           if(d.unchecked||s.check?.status!=="clean"){say(wait("Draft not verified; no review requested","you"));continue}
           if(!io.claim(key,pr)){say(wait("Another session reserved it","job"));continue}
           try{
-            const gate=await io.draftMechanical(row,pr,policy); if(!gate?.ok){say(wait("Draft readiness: "+(gate?.why??"check failed"),"you"));continue}
+            const gate=await io.draftMechanical(row,pr,policy); if(!gate?.ok){say(wait("Draft readiness: "+(gate?.why??"check failed"),gate?.retry?"time":"you"));continue}
             const live=await io.read(row,pr.n,policy), latestPolicy={...await io.policy(row),me:io.me};
             const latestKey=await io.checkKey?.(row,pr,policy)??pr.head;
             if(!io.allowed()||!live||live.head!==pr.head||live.baseOid!==pr.baseOid||!live.draft||decide(live,s,{...latestPolicy,now:now()}).do!=="prepareDraft"||latestKey!==s.check.key){say(wait("Draft changed during verification; checking again","time"));continue}

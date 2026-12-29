@@ -11,7 +11,7 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, applyVerify, inTurn, mayBeShort, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, applyVerify, inTurn, mayBeShort, reviewPartMark, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,28 +44,30 @@ function writeHead(tree, { from = repo, ref = headRef, paths = [] } = {}) {
   const at_ = (...a) => execFileSync("git", ["-C", from, ...a], { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
   const entries = at_("ls-tree", "-r", "-z", "--full-tree", ref, "--", ...paths).split("\0").filter(Boolean).map((l) => l.match(/^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/))
     .filter((m) => m && m[2] === "blob" && m[1] !== "120000");
-  if (!entries.length) return 0;
+  if (!entries.length) return { count: 0, manifest: null };
   const all = execFileSync("git", ["-C", from, "cat-file", "--batch"], { input: entries.map((m) => m[3]).join("\n") + "\n", maxBuffer: 1 << 30, windowsHide: true });
-  let at = 0;
+  let at = 0; const written = [];
   for (const m of entries) {
     const end = all.indexOf(10, at), size = Number(all.subarray(at, end).toString().split(" ")[2]);
     const full = resolve(tree, m[4]);
-    if (!outside(tree, full) && !/(^|\/)\.git(\/|$)/i.test(m[4])) { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, all.subarray(end + 1, end + 1 + size)); }
+    if (!outside(tree, full) && !/(^|\/)\.git(\/|$)/i.test(m[4])) { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, all.subarray(end + 1, end + 1 + size)); written.push([m[4], m[3]]); }
     at = end + 2 + size;
   }
-  return entries.length;
+  return { count: written.length, manifest: createHash("sha256").update(JSON.stringify(written)).digest("hex") };
 }
 
 // Documents the change is held against but does not live in (a docs repository, a specification). Read only: they are
 // no part of the change. A reference that cannot be read fails the check, so it never passes without them.
 function writeReferences(tree) {
   rmSync(join(tree, "_ref"), { recursive: true, force: true });
+  const aliases = new Set();
   return (cfg.references ?? []).map((r) => {
     const as = String(r.as ?? "docs").replace(/[^\w-]/g, "") || "docs", from = resolve(r.repo), ref = r.ref ?? "HEAD";
     const sha = execFileSync("git", ["-C", from, "rev-parse", "--verify", ref + "^{commit}"], { encoding: "utf8", windowsHide: true }).trim();
-    const files = writeHead(join(tree, "_ref", as), { from, ref: sha, paths: r.paths ?? [] });
+    if (aliases.has(as)) throw new Error(`duplicate reference alias "${as}"`); aliases.add(as);
+    const { count: files, manifest } = writeHead(join(tree, "_ref", as), { from, ref: sha, paths: r.paths ?? [] });
     if (!files) throw new Error(`the reference documents "${as}" hold no file`);
-    return { as, sha, files };
+    return { as, sha, files, manifest };
   });
 }
 
@@ -351,7 +353,7 @@ async function main() {
   const left = () => (cfg.maxUsd == null ? Infinity : cfg.maxUsd - spent);
   // The check in parts: each answer is written down with the change it belongs to, so a stop loses only what was running.
   async function inParts(n) {
-    const mark = createHash("sha256").update(["diff.patch", "context.md"].map((f) => readFileSync(join(run.tree, "_check", f), "utf8")).join("\0") + JSON.stringify(run.earlier)).update(find + run.header + run.short).digest("hex").slice(0, 16);
+    const mark = reviewPartMark({patch:run.patch,context:readFileSync(join(run.tree,"_check","context.md"),"utf8"),earlier:run.earlier,scope:run.scope,find,header:run.header,short:run.short});
     const file = (part) => join(out, `part-${n}-${part}.json`);
     const ask = (part) => `${find}\n---\n\n${run.header}${partPrompt(part)}`;
     const read = (r) => { const p = r.failed ? null : parseJson(r.text); return { findings: r.failed ? null : findingsOf(p), earlier: Array.isArray(p?.earlier) ? p.earlier : [], full: p?.complete === true && !r.capped, failed: r.failed ?? null, usd: r.usd ?? 0 }; };

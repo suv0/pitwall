@@ -323,7 +323,7 @@ details.skips{margin-top:12px;border-top:1px solid var(--line2);padding-top:6px}
 .sy-comment{margin:6px 0 2px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);font-size:13.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .sy-ok{color:var(--ok)}.sy-warn{color:var(--warn)}.sy-bad{color:var(--bad)}
 .unrow .qn{min-width:20px;padding-top:2px}.unrow:first-child{border-top:0}
-.nchip{display:inline-block;max-width:100%;font-size:12.5px;padding:0 7px;margin:0 0 0 7px;border:1px solid var(--line2);border-radius:9px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:-3px;text-decoration:none}.nchip b{font-weight:600;color:var(--fg)}.nchip .nwould{color:var(--warn)}a.nchip:hover{border-color:var(--info)}@media (max-width:600px){.nchip{white-space:normal;overflow:visible;margin:2px 0 0}}.need ul.will{margin:6px 0 2px;padding-left:18px;font-size:13.5px}.need ul.will li{overflow-wrap:anywhere}.nrow{padding:8px 0;border-top:1px solid var(--line)}.nrow:first-child{border-top:0}.nrow .nt{overflow-wrap:anywhere}
+.notion-badge-line{margin:5px 0;min-width:0}.nchip.nlinked{border-color:var(--info);color:var(--fg);padding:2px 8px;font-weight:500}.nchip .nrelease{color:var(--ok);font-weight:650}.nchip .nmine{color:var(--info)}.notion-badge-line .nchip{white-space:normal;overflow:visible;margin:0;overflow-wrap:anywhere}.nchip{display:inline-block;max-width:100%;font-size:12.5px;padding:0 7px;margin:0 0 0 7px;border:1px solid var(--line2);border-radius:9px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:-3px;text-decoration:none}.nchip b{font-weight:600;color:var(--fg)}.nchip .nwould{color:var(--warn)}a.nchip:hover{border-color:var(--info)}@media (max-width:600px){.nchip{white-space:normal;overflow:visible;margin:2px 0 0}}.need ul.will{margin:6px 0 2px;padding-left:18px;font-size:13.5px}.need ul.will li{overflow-wrap:anywhere}.nrow{padding:8px 0;border-top:1px solid var(--line)}.nrow:first-child{border-top:0}.nrow .nt{overflow-wrap:anywhere}
 .bqtag{font-size:12.5px;padding:1px 7px;border-radius:9px;margin:0 7px 0 0;vertical-align:1px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}.bqtag.you{color:var(--info);border-color:var(--info)}.bqwhen{font-weight:600}.bqrun .qn{color:var(--ok)}
 .unrow{flex-wrap:nowrap}.unrow .skmain{flex:1 1 0}.unrow .skact{flex:none;flex-wrap:nowrap;align-items:center}
 .unrow[draggable=true]{cursor:grab}.unrow.dragging{opacity:.45}.unrow.drop-before{box-shadow:inset 0 2px 0 var(--info)}.unrow.drop-after{box-shadow:inset 0 -2px 0 var(--info)}
@@ -1070,7 +1070,7 @@ const repoShort = (r) => String(repoOf(r) ?? "").split("/").pop();
 const otherRepo = (r) => !!r && repoShort(r) !== repoShort(null);
 const refText = (kind, n, repo) => `${otherRepo(repo) ? repoShort(repo) + " " : ""}${kind === "issue" ? "Issue" : "PR"} ${+n}`;
 // The link goes to url when the row has one (a full GitHub address), else to the configured template.
-const refLink = (kind, n, repo, url) => lk(url ?? linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo))) + nChip(kind === "issue" ? nItem(repo, n) : nPrItem(repo,n));
+const refLink = (kind, n, repo, url, badge=true) => lk(url ?? linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo))) + (badge?nChip(kind === "issue" ? nItem(repo, n) : nPrItem(repo,n)):"");
 // Notion beside GitHub (server/notion.mjs): the request or Release plan row linked to an issue, as one small chip after
 // the issue's link wherever an issue is listed. A PR shows the chip of the issue it names. The tag the release rule
 // would set shows when it differs from the row's own ("would set ...").
@@ -1079,12 +1079,20 @@ const fullRefKey=(repo,n)=>`${String(repo??"").toLowerCase()}#${+n}`;
 const releaseTag=(type,repo,n)=>{const map={...(S?.notionSync?.releaseTags?.[type]??{}),...(S?.releaseTags?.[type]??{})},key=fullRefKey(repo,n);if(map[key])return map[key];const short=nKey(repo,n),matches=Object.entries(map).filter(([k])=>k.split("/").pop()===short);return !String(repo??"").includes("/")&&matches.length===1?matches[0][1]:null;};
 const nItem = (repo, n) => releaseTag("issues",repo,n)??S?.notion?.issues?.[nKey(repo, n)]??null;
 const nPrItem = (repo, n) => { const direct=releaseTag("prs",repo,n);if(direct)return direct; const k = S?.notion?.prs?.[nKey(repo, n)]; return k ? S.notion.issues?.[k] ?? null : null; };
+function releaseDateLabel(value) {
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value??""));
+  if(!m)return value||"Release TBD";
+  const k=new Date(value+"T00:00:00Z");
+  if(!Number.isFinite(k.getTime())||k.toISOString().slice(0,10)!==value)return value;
+  return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(k);
+}
+function nBadgeLine(it){return it?'<div class="notion-badge-line">'+nChip(it)+'</div>':"";}
 function nChip(it) {
   if (!it) return "";
-  const rel = it.releaseDate || it.release || "Release TBD", would = it.would?.name && it.would.name !== it.release ? it.would.name : "";
+  const rel = releaseDateLabel(it.releaseDate || it.release || "Release TBD"), would = it.would?.name && it.would.name !== it.release ? it.would.name : "";
   const tip = `Notion ${it.kind === "plan" ? "Release plan" : "request"}${it.ref ? " " + it.ref : ""}: ${it.title} · ${it.status || "no status"} · ${rel}${would ? " · the release rule says " + would : ""}${it.would?.why ? ". " + it.would.why : ""}`;
-  const body = it.ref||it.request?.ref?`Notion · <b>${esc(it.ref??it.request.ref)}</b>${it.mine?" · Assigned to you":""} · ${esc(rel)}`:`Notion · <b>${esc(clipText(it.title, 32).cut)}</b> · ${esc(it.status || "no status")} · ${esc(rel)}${would ? ` <span class="nwould">· ${it.would.writes ? "would set" : "rule says"} ${esc(would)}</span>` : ""}`;
-  return safeUrl(it.url) ? `<a class="nchip" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener" title="${esc(tip)}">${body}</a>` : `<span class="nchip" title="${esc(tip)}">${body}</span>`;
+  const body = it.ref||it.request?.ref?`Notion · <b>${esc(it.ref??it.request.ref)}</b>${it.mine?' <span class="nmine">· Assigned to you</span>':""} <span class="nrelease">· ${esc(rel)}</span>`:`Notion · <b>${esc(clipText(it.title, 32).cut)}</b> · ${esc(it.status || "no status")} · ${esc(rel)}${would ? ` <span class="nwould">· ${it.would.writes ? "would set" : "rule says"} ${esc(would)}</span>` : ""}`;
+  return safeUrl(it.url) ? `<a class="nchip${it.ref?" nlinked":""}" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener" title="${esc(tip)}">${body}</a>` : `<span class="nchip${it.ref?" nlinked":""}" title="${esc(tip)}">${body}</span>`;
 }
 function nLine() {
   const el = $("nLine"), N = S?.notion; if (!el) return;
@@ -1281,27 +1289,31 @@ function modeBlock(part) {
   const ro = !!S.monitoring;
   const opt = (mode, label) => `<button class="${m.mode === mode ? "sel on" : ""}" role="radio" aria-checked="${m.mode === mode}" data-mode="${part}:${mode}" title="${esc(MODE_HELP[mode])}"${ro ? " disabled" : ""}>${label}</button>`;
   const line = `<div class="row modeRow"><span class="seg sw" role="radiogroup" aria-label="${PART[part] ?? part} mode">${opt("auto", "Auto")}${opt("selective", "Only my picks")}</span><span class="swhelp">${S.control?.[part]?.state !== "on" || (part === "builder" && builderDead(S)) ? "When it is on: " : ""}${esc(m.line ?? MODE_HELP[m.mode])}</span></div>`;
-  if (m.mode !== "selective") return line;
+  const rOnly=part==="builder"?S.rules?.catalog?.find(r=>r.key==="builder.releaseOnly"):null;
+  const only=!!S.rules?.values?.["builder.releaseOnly"], date=S.rules?.values?.["builder.releaseDate"]||m.also?.releaseDate||"selected release";
+  const releaseLine=rOnly?`<div class="row modeRow"><button class="tsw" role="switch" aria-checked="${only}" aria-label="Only my ${esc(date)} Notion release tasks" data-set2="rule.builder.releaseOnly:${!only}"${ro?" disabled":""}><span class="knob"></span></button><span><b>Only my ${esc(date)} Notion tasks</b><br><span class="swhelp">${only?"New builds are restricted to this release. Other picks wait.":"Off: the normal Builder scope applies."}</span></span></div>`:"";
+  if(part==="builder" && only && rOnly) return releaseLine+alsoStarts(m.also);
+  if (m.mode !== "selective") return line+releaseLine+(part==="builder"?alsoStarts(m.also):"");
   const picks = Array.isArray(m.picks) ? m.picks : [], open = picks.filter((p) => p.state !== "done"), done = picks.filter((p) => p.state === "done");
   const empty = part === "reviews" ? "Nothing picked. Press Review this one now on a PR below, or type a PR number." : "Nothing picked. Press Pick on an issue in the Build queue or Issues,.";
   // A builder that does not run cannot see a merge or a finished check: say how old these lines are.
   const old = part === "builder" && open.length && S.builder?.checkedMin > 15 ? `<div class="skline dim">From the builder's last check, ${ago(S.builder.checkedMin)}. What changed since then does not show here yet.</div>` : "";
   const doneFold = done.length ? `<details class="more" data-review-key="picks-done:${part}"><summary>${plural(done.length, "done pick")}</summary>${done.map((p) => pickRow(part, p)).join("")}${ro ? "" : `<div class="row" style="margin-top:6px"><button class="small ghost" data-pick="picks-clear:${part}:done">Clear done picks</button></div>`}</details>` : "";
   if (part === "reviews" && !open.length) return line + (doneFold ? `<div class="picks">${doneFold}</div>` : ""); // the list to start from is right below
-  return line + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
+  return line + releaseLine + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
 }
 // What the brain lets start beside the picks (modes.builder.also: title, line, items with ref, title, url, state, why).
 function alsoStarts(a) {
   const items = (Array.isArray(a?.items) ? a.items : []).filter((i) => i?.ref); if (!items.length) return "";
   const WORD = { moving: ["info", "Moving"], waits: ["mute", "Waits"], parked: ["mute", "Parked"], stuck: ["warn", "Stuck"], done: ["ok", "Done"] }, rank = Object.keys(WORD), at = (i) => rank.indexOf(i.state) + 1 || 9, n = {};
   for (const i of items) { const w = (WORD[i.state] ?? WORD.waits)[1].toLowerCase().replace("waits", "waiting"); n[w] = (n[w] ?? 0) + 1; }
-  return `<details class="more" data-review-key="also-starts"><summary>${esc(a.title || "Also allowed to start")}: ${Object.entries(n).map(([w, c]) => `${c} ${w}`).join(", ")}</summary>${[...items].sort((x, y) => at(x) - at(y)).map((i) => { const [tone, w] = WORD[i.state] ?? WORD.waits, u = safeUrl(i.url);
+  return `<details class="more" data-review-key="also-starts"${S.rules?.values?.["builder.releaseOnly"]?" open":""}><summary>${esc(a.title || "Also allowed to start")}: ${Object.entries(n).map(([w, c]) => `${c} ${w}`).join(", ")}</summary>${[...items].sort((x, y) => at(x) - at(y)).map((i) => { const [tone, w] = WORD[i.state] ?? WORD.waits, u = safeUrl(i.url);
     return `<div class="skrow pickrow"><span class="pill ${tone}">${w}</span><div class="skmain"><div class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.ref)}</a>` : esc(i.ref)}${i.title ? " · " + esc(i.title) : ""}</div>${i.why ? `<div class="skline dim">${refsL(upFirst(tidy(i.why)))}</div>` : ""}</div></div>`; }).join("")}</details>`;
 }
 function modePills() {
   return ["reviews", "builder"].filter((p) => isSel(p) && S.control?.[p]?.state === "on" && !(p === "builder" && builderDead(S))).map((part) => {
     if (part === "reviews" && !openPicksOf(S, part).length) return `<a class="pill info" href="#reviews" title="${esc(modeOf(part).line ?? "")}">Reviews: only what you start</a> `;
-    const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} open` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
+    if(part==="builder" && S.rules?.values?.["builder.releaseOnly"]) return `<a class="pill info" href="#builder">Builder: ${esc(S.rules?.values?.["builder.releaseDate"]||"selected release")} only</a> `; const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} open` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
     return `<a class="pill info" href="#${part}" title="${esc(m.line ?? "")}">${PART[part] ?? part}: only your picks, ${word}</a> `;
   }).join("");
 }
@@ -1773,10 +1785,10 @@ function reviewRow(p) {
     const details='<details class="more" data-review-key="'+esc(p.target)+'"><summary data-review-summary="'+esc(p.target)+'">Details</summary>'+info.map(t=>'<div class="sub">'+esc(t)+'</div>').join("")+'</details>';
     const prioritize=active||p.priority||(isSel("reviews")&&pickedNow("reviews",p.repo+"#"+p.n))?'':'<button class="small go" data-do="review:'+esc(p.target)+'">'+dnLabel("reviews")+'</button>';
     const hd=!active&&tr?.state!=="paused"&&holdFor(p);
-    const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
-    if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
+    const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n,false), badge=nBadgeLine(nPrItem(p.repo,p.n)), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
+    if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">Held</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+badge+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
     const why=p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':tidy(p.why);
-    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+(active&&!p.verifying&&GENERIC_WHY.test(String(p.why??"").trim())||!why?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
+    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere"><div class="title2">'+link+reviewMeta(p)+' '+esc(p.title)+'</div>'+badge+(active&&!p.verifying&&GENERIC_WHY.test(String(p.why??"").trim())||!why?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused", hd = !act && !paused && holdFor(p);
@@ -1804,7 +1816,7 @@ function jobEta(j) {
 }
 function jobRow(j) {
   const prJob=isPrWork(j)||["precheck","feedback"].includes(j.kind);
-  const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(prJob?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(prJob?"/pull/":"/issues/")+Number(j.target))+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
+  const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(prJob?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(prJob?"/pull/":"/issues/")+Number(j.target),false)+(j.author?" · by "+esc(j.author):"") : ["fix", "merge", "finish", "held"].includes(j.kind) ? prL(j.target) : isL(j.target);
   const jw = runBy(j.model ?? j.receipt?.model, j.account);
   const phase=j.phase, progressJob=phase??j;
   const phaseLabel=p=>p.kind==="precheck"?"Independent pre-check":p.kind==="feedback"?"Feedback verification":p.kind;
@@ -1815,7 +1827,7 @@ function jobRow(j) {
   const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking", precheck: "Pre-check", feedback: "Checking feedback" };
   const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
   const lane = j.mergeLane || j.key === "mergeJob" ? ' <span class="pill ok" title="An approved PR in its own slot, so it never waits behind builds">Merge lane</span>' : "";
-  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}${j.repo?nChip(prJob?nPrItem(j.repo,j.target):nItem(j.repo,j.target)):""}</div><div class="sub"><b>${esc(jobPurpose(j))}</b></div><div class="sub"><b>Now:</b> ${esc(current)}</div><div class="sub">${jw ? esc(jw) : ""}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${phase?'<div class="sub"><b>Verification phase progress</b> (not overall PR progress)</div>':""}${jobMeter(progressJob)}<div class="sub">${phase?esc(phaseLabel(phase)+": "):""}${esc(jobEta(progressJob))}</div>${other}${events.length?`<details class="more"><summary>Activity log</summary>${events.map(e=>`<div class="sub">${esc(e)}</div>`).join("")}</details>`:""}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
+  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}</span><div><div class="title2" title="${esc(j.title ?? "")}">${target} ${esc(j.title ?? "")}</div>${j.repo?nBadgeLine(prJob?nPrItem(j.repo,j.target):nItem(j.repo,j.target)):""}<div class="sub"><b>${esc(jobPurpose(j))}</b></div><div class="sub"><b>Now:</b> ${esc(current)}</div><div class="sub">${jw ? esc(jw) : ""}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${phase?'<div class="sub"><b>Verification phase progress</b> (not overall PR progress)</div>':""}${jobMeter(progressJob)}<div class="sub">${phase?esc(phaseLabel(phase)+": "):""}${esc(jobEta(progressJob))}</div>${other}${events.length?`<details class="more"><summary>Activity log</summary>${events.map(e=>`<div class="sub">${esc(e)}</div>`).join("")}</details>`:""}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
 }
 function reviewCapacity() {
   const q = S.reviews?.capacity;
@@ -2160,7 +2172,7 @@ function myPrGroups(m) {
     } else if (r.by === "later" || r.status === "Paused") g.paused.push(r);
     else if (key === m.next && r.by === "pitwall") g.next.push(r);
     else if (r.draft && r.by==="pitwall" && r.status==="Draft verification") g.queued.push(r);
-    else if (r.draft && r.by==="you" && r.status==="Draft verification blocked") g.you.push(r);
+    else if (r.draft && r.by==="you" && r.status && r.status!=="Draft") g.you.push(r);
     else if (r.draft) g.drafts.push(r);
     else if (r.decision === "APPROVED") g.approved.push(r);
     else if (r.by === "you") g.you.push(r);
@@ -2203,7 +2215,7 @@ function lastPrCheck(r){const c=r.lastCheck;if(!c)return "";const name=c.partial
 function myPrRows() {
   const m = S.myPrs, rows = m.rows, key = (r) => `${r.repo}#${r.n}`, still = (r) => r.stillMin >= 60 ? ` (for ${r.stillMin >= 2880 ? plural(Math.floor(r.stillMin / 1440), "day") : plural(Math.floor(r.stillMin / 60), "hour")})` : "";
   const g = myPrGroups(m), { active, external, next, approved, you, queued, waiting, paused, drafts } = g;
-  const TONES = ["ok", "warn", "bad", "info"], row = (r, kind = "") => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(kind === "external" ? "Other session" : r.status)}</span><div><div class="title2 one">${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(r.title ?? "")}${nChip(nPrItem(r.repo, r.n))}</div><div class="prnext"><span class="sub"><b>${kind === "active" ? "Doing" : "Waits for"}</b> ${esc(kind === "active" ? r.waitsFor || r.status : r.waitsFor)}${esc(still(r))}</span>${lastPrCheck(r)}${kind === "active" ? '<div class="sub">Live progress unavailable; last reported PR status shown above.</div>' : ""}${r.note && r.note !== r.waitsFor && kind !== "active" ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
+  const TONES = ["ok", "warn", "bad", "info"], row = (r, kind = "") => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(kind === "external" ? "Other session" : r.status)}</span><div><div class="title2 one">${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(r.title ?? "")}</div>${nBadgeLine(nPrItem(r.repo, r.n))}<div class="prnext"><span class="sub"><b>${kind === "active" ? "Doing" : "Waits for"}</b> ${esc(kind === "active" ? r.waitsFor || r.status : r.waitsFor)}${esc(still(r))}</span>${lastPrCheck(r)}${kind === "active" ? '<div class="sub">Live progress unavailable; last reported PR status shown above.</div>' : ""}${r.note && r.note !== r.waitsFor && kind !== "active" ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
   const group = (t, l, kind = "", empty = "") => l.length || empty ? `<div class="skwho">${t}<span class="dim"> · ${l.length}</span></div>${l.length ? l.map(r => ["active","external"].includes(kind) ? prLiveDetails(r) || row(r,kind) : row(r,kind)).join("") : `<div class="sub">${esc(empty)}</div>`}` : "";
   const fold = (t, l, id) => l.length ? `<details class="more" data-review-key="prs:${id}"><summary>${id === "later" ? l.length + " paused for now" : plural(l.length, t)}</summary>${l.map(r => row(r)).join("")}</details>` : "";
   const age = Math.max(0, Math.round((Date.now() - Date.parse(m.at)) / 60000)), off = m.off ?? [];
@@ -2260,7 +2272,7 @@ function followUp() {
     const more = [...(st.label === "Held" && st.note ? [`<div class="sub">${refsL(tidy(st.note))}</div>`] : []),
       ...(unique.length ? [`<div class="sub">Blocking: ${esc(unique.join(" · "))}</div>`] : []), ...(p.base ? [`<div class="sub">Merges into ${esc(p.base)}</div>`] : []),
       ...(st.note && st.label !== "Held" ? [`<div class="sub">Builder's note: ${refsL(tidy(st.note))}</div>`] : []), progressNote(p), `<div class="sub dim">${esc(checkedAgo(p))}</div>`].filter(Boolean);
-    return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + nChip(nPrItem(repoOfRow(p), p.n)) + '</div>'
+    return '<div class="item prrow"><span class="pill ' + st.tone + '">' + esc(st.label) + '</span><div><div class="title2 one">' + link(p) + esc(title) + '</div>' + nBadgeLine(nPrItem(repoOfRow(p), p.n))
       + '<div class="prnext"><span class="sub">' + esc(next) + '</span>' + '<details class="more" data-review-key="pr:' + esc(repoOfRow(p)) + '#' + (+p.n) + '"><summary>Details</summary>' + more.join("") + '</details></div></div></div>';
   };
   // What waits on someone else is not yours to act on: it folds to one line.
@@ -3721,7 +3733,7 @@ function buildQueueView() {
     const sel = isSel("builder"), movable = !sel && i >= 0 && r.status !== "running";
     const grp = r.status === "running" ? "" : stuck ? "stuck" : i >= 0 && !sel ? "yours" : "auto", gh = grp && grp !== groupAt ? (groupAt = grp, bqGroupHead(grp, sel)) : "";
     const btns = r.status === "running" || n == null ? "" : bqActions({ kind: "build", n, i, last, sel, auto: r.kind === "build" });
-    return gh + head + bqRow({ movable, drag: `build:${n}`, pos: r.pos, run: r.status === "running", main: `<div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>`
+    return gh + head + bqRow({ movable, drag: `build:${n}`, pos: r.pos, run: r.status === "running", main: `<div class="t" title="${esc(r.title ?? "")}">${tag}${what}${n != null && r.kind === "build" ? priLabel(r.repo, n, r) : ""}${r.title ? " · " + esc(r.title) : ""}</div>${nBadgeLine(nItem(r.repo??S.issuePriority?.repo,n))}`
       + (r.hold ? holdBlock(r.hold, { kind: "build", n }) : grouped ? "" : `<div class="skline"${stuck ? ' style="color:var(--warn)"' : ""}>${stuck ? "" : `<span class="bqwhen">${refsL(r.when, r.repo)}</span> `}${refsL(r.what, r.repo)}</div>`) + why,
       act: btns, more: n != null && r.kind === "build" ? priMenu(r.repo, n, r, isGh(r.repo, n)) : "" });
   });

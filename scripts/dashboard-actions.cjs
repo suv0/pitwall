@@ -346,13 +346,13 @@ async function check(browser, width) {
       oldWhy:reviewRow({...pr,why:"Review in progress with gpt-6.1-sol.",progress}),peer:reviewRow({...pr,provider:"codex",model:"gpt-6.1-sol",progress})};
   });
   // One line per running review: what, who, model and time; the step only when it is a real step.
-  assert.match(cases.active,/>Review · 2 of ~8 min</);
-  assert.match(cases.named,/>Review · Claude review · opus · 2 of ~8 min</);
+  assert.match(cases.active,/>Review someone else&#39;s PR · 2 of ~8 min</);
+  assert.match(cases.named,/>Review someone else&#39;s PR · Claude review · opus · 2 of ~8 min</);
   assert.doesNotMatch(cases.generic,/Tool activity/);
-  assert.match(cases.oldWhy,/>Review · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
+  assert.match(cases.oldWhy,/>Review someone else&#39;s PR · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
   assert.doesNotMatch(cases.oldWhy,/Review in progress/);
   assert.match(cases.active,/>Reviewing</, "a reason that says more than the line stays");
-  assert.match(cases.peer,/>Review · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
+  assert.match(cases.peer,/>Review someone else&#39;s PR · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
   assert.match(cases.active,/Tests &lt;private&gt;/);
   assert.match(cases.active,/median of 10/);
   assert.match(cases.active,/25% of usual time/);
@@ -362,7 +362,7 @@ async function check(browser, width) {
   assert.match(cases.late,/150% of usual time/);
   assert.doesNotMatch(cases.late,/steps done/);
   assert.doesNotMatch(cases.unknown + cases.quiet + cases.offline + cases.queued,/workMeter/);
-  assert.match(cases.unknown,/Review · under 1 min/);
+  assert.match(cases.unknown,/Review someone else&#39;s PR · under 1 min/);
   assert.match(cases.quiet,/10 of ~8 min, longer than usual/);
   assert.match(cases.quiet,/No output for 5 min/);
   assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
@@ -491,7 +491,7 @@ async function check(browser, width) {
   // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
   await page.evaluate(() => { location.hash = "#prs"; }); await page.waitForTimeout(200);
   await page.click("#my-pr-tab-all");
-  await page.evaluate(() => { const d = document.querySelector("#followRows details[data-review-key]"); d.open = true; window.__d = d.dataset.reviewKey; });
+  await page.evaluate(() => { S.myPrs.rows = S.myPrs.rows.map(r=>r.n===1179?{...r,note:"A different note for the refresh test"}:r); render(); const d = document.querySelector("#followRows details[data-review-key]"); if(!d)throw Error("Expected a waiting PR details card"); d.open = true; window.__d = d.dataset.reviewKey; });
   await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
   await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
   assert.equal(await page.evaluate(() => route().p), "prs");
