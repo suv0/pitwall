@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedLines, ownChange } from "../core/pr-since.mjs";
+import { ownChange } from "../core/pr-since.mjs";
 const dir = mkdtempSync(join(tmpdir(), "pw-keeps-test-")), repo = join(dir, "repo"), fake = join(dir, "fake.mjs"), config = join(dir, "config.json"), calls = join(dir, "calls.txt"), script = fileURLToPath(new URL("./pr-check.mjs", import.meta.url));
 const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...a], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
 const put = (f, text) => { writeFileSync(join(repo, f), text); git("add", f); git("commit", "-q", "-m", "change " + f); };
@@ -48,7 +48,8 @@ console.log(JSON.stringify({result:JSON.stringify(v?{verdicts:J("_check/findings
 
   // Only a changed line counts, and a change of spaces alone is seen.
   const was = g("rev-parse", "HEAD").trim(); put("list.md", "- a\n- b2\n- c\n"); assert.equal(ownChange(g, was, "HEAD", was).lines, 1, "unchanged list items are no change");
-  const was2 = g("rev-parse", "HEAD").trim(); put("conf.yml", "a:\n  b: 1\n  c: 2\n"); const indent = ownChange(g, was2, "HEAD", was2); assert.ok(indent.lines > 0); assert.match(indent.words, /^\+ {2}c: 2$/m); assert.equal(changedLines(""), 0);
+  const was2 = g("rev-parse", "HEAD").trim(); put("conf.yml", "a:\n  b: 1\n  c: 2\n"); const indent = ownChange(g, was2, "HEAD", was2); assert.ok(indent.lines > 0); assert.match(indent.words, /^\+ {2}c: 2$/m);
+  const was3 = g("rev-parse", "HEAD").trim(); put("conf.yml", "a:\n  b: 7 # [-x]\nc: 2\n"); const both = ownChange(g, was3, "HEAD", was3); assert.match(both.words, /^\+c: 2$/m, "also beside another change in the same file"); assert.equal(both.lines, 2);
 
   // The version note is looked at by this script itself, also when somebody else read the rest.
   put("doc.md", "**Version:** 1.2\n**Status:** At 1.1, new.\n"); writeFileSync(config, JSON.stringify({ ...cfg, version: { line: "^\\*\\*Version:\\*\\* *([0-9.]+[0-9])", noteLine: "^\\*\\*Status:\\*\\*", noteNumber: "(?<=\\bAt )[0-9]+\\.[0-9]+" } }));
@@ -59,6 +60,7 @@ console.log(JSON.stringify({result:JSON.stringify(v?{verdicts:J("_check/findings
   // A builder job runs the same command again after its fixes: --remember makes that a short read, per branch, over job folders.
   const mem = ["--remember", join(dir, "mem")]; assert.deepEqual(check({ FIND: "wrong again", VERIFY: "real" }, mem).calls, ["full", "verify"]);
   put("new.txt", lines(60, "mine").replace("mine 2\n", "mine two\n")); assert.ok(!check({ HALF: "1" }, mem).calls.includes("full")); const last = check({ SAID: "open" }, mem); assert.ok(!last.calls.includes("full")); assert.ok(problems(last).includes("wrong again"));
+  writeFileSync(config, JSON.stringify({ ...cfg, incremental: false })); assert.ok(check({}, mem).calls.includes("full")); assert.deepEqual(problems(check({ SAID: "open", VERIFY: "real" }, mem)), [], "what a whole clean read closed does not come back"); writeFileSync(config, JSON.stringify(cfg));
   git("checkout", "-q", "-b", "elsewhere"); assert.ok(check({}, mem).calls.includes("full"), "another branch starts with a full read");
   console.log("nothing lost between reads: new base, two minds, half read, new full read, clash, decisions, lists, indents, version note, builder reruns ok");
 } finally { rmSync(dir, { recursive: true, force: true }); }

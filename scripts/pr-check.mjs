@@ -96,7 +96,7 @@ function exportTree() {
   const range = [from, ...(headRef ? [headRef] : [])];
   const messages = git("log", "--no-merges", "--format=- %s%n%b", `${from}..${headRef ?? "HEAD"}`).slice(0, 4000);
   const baseText = (p) => { try { return execFileSync("git", ["-C", repo, "show", `${from}:${p}`], { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
-  return { tree, messages, baseText, patch: git(...DIFF, ...range) + added, wordDiff: wordDiffOf(git, ...range) + added };
+  return { tree, messages, baseText, patch: git(...DIFF, ...range) + added, wholeLines: changedLines(git, ...range), wordDiff: wordDiffOf(git, ...range) + added };
 }
 
 // Earlier reads of the same pull request: --earlier names the last whole one, --also (as often as needed) newer ones that
@@ -114,7 +114,7 @@ function rememberIt() {
   mkdirSync(to, { recursive: true }); writeFileSync(join(to, "result.json"), JSON.stringify(r)); writeFileSync(join(to, "context.md"), opt("context") ? readFileSync(opt("context"), "utf8") : "");
 }
 function prepare() {
-  const { tree, patch, wordDiff, messages, baseText: inRepo } = exportTree();
+  const { tree, patch, wordDiff, wholeLines, messages, baseText: inRepo } = exportTree();
   const refs = writeReferences(tree);
   const files = diffLines(patch), changed = [...files.keys()];
   if (!changed.length) throw new Error("there is no change to check: the head holds nothing the base does not");
@@ -173,7 +173,7 @@ function prepare() {
     let sameLine = false; try { git("merge-base", "--is-ancestor", was.mergeBase, from); sameLine = !!was.mergeBase; } catch {}
     const unread = changed.filter((f) => !(was.changed ?? []).includes(f) && !since.files.includes(f));
     clashed = since.clashed;
-    short = sameLine && !unread.length && mayBeShort(was, { ownLines: total.lines, wholeLines: changedLines(wordDiff), rules });
+    short = sameLine && !unread.length && mayBeShort(was, { ownLines: total.lines, wholeLines, rules });
     if (flag("bounded-base-delta")) short = mayBoundedBaseDelta({ short, sinceLines: since.lines, sinceFiles: since.files.length, compactChars: compactDiff(since.words).length });
     if (!short) whyFull = !was.coverageComplete ? "the read before did not finish" : was.rules !== rules ? "that read was told to look for other things, or is from before this rule" : !sameLine ? "the pull request has another base now" : unread.length ? `${unread.length} changed file(s) were never read` : `${total.lines} lines changed since the last full read`;
     else {
@@ -551,7 +551,7 @@ async function main() {
   }
   // No account had room: when to try again. The caller waits until then, and it is no failed try.
   const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...((cfg.parts || cfg.incremental) ? receipt(run, result) : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...receipt(run, result), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   rememberIt();
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);

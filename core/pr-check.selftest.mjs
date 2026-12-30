@@ -205,6 +205,7 @@ console.log("content key ok");
   const got = dropFixed(applyVerify(list, { verdicts: [{ id: 0, verdict: "not" }, { id: 1, verdict: "real" }, { id: 3, verdict: "not" }] }, () => null));
   assert.deepEqual(got.unsure.map((f) => f.problem), ["two", "three", "four"], "called real, left out by the second read, never called fixed: all stay"); assert.deepEqual(got.dropped.map((f) => f.problem), ["one"]);
   assert.equal(mergeFindings([p("the same words here", { saidFixed: true }), p("the same words here")])[0].saidFixed, undefined, "one of two twins still open: open");
+  assert.equal(mergeFindings([p("the same words here", { severity: "optional" }), p("the same words here", { severity: "optional", risk: true })])[0].risk, true, "a risk stays one");
   console.log("earlier points ok");
 }
 // A read by a fresh reader outside the script counts only when it is whole.

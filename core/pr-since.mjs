@@ -2,23 +2,14 @@
 // changed, not the ones that came in from the base. git is a function (args...) -> text, run inside the repository.
 const DIFF = ["-c", "core.quotepath=off", "-c", "diff.noprefix=false", "-c", "diff.mnemonicprefix=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv"];
 const names = (git, ...range) => git(...DIFF, "--name-only", "--no-renames", "-z", ...range).split("\0").filter(Boolean);
-const marked = /\[-|\{\+/;
-// In a word diff only a marked line changed: an unchanged list item starts with "-" too. The plain part (see wordDiff) counts its + and - lines.
-export function changedLines(text) {
-  let n = 0;
-  for (const part of String(text ?? "").split(/^(?=diff --git )/m)) {
-    const lines = part.split("\n"), words = lines.filter((l) => marked.test(l)).length;
-    n += words || lines.filter((l) => /^[+-](?!\+\+ |-- )/.test(l)).length;
-  }
-  return n;
-}
-// A word diff shows nothing for a change of spaces alone (an indent in YAML or Python), so such a file is shown line by line.
+// git's own count of changed lines per file: { file: lines }. A binary file counts as one.
+const counts = (git, ...range) => new Map(git(...DIFF, "--numstat", "--no-renames", "-z", ...range).split("\0").filter(Boolean).map((l) => { const [a, d, f] = l.split("\t"); return [f, a === "-" ? 1 : Math.max(Number(a), Number(d))]; }));
+export const changedLines = (git, ...range) => [...counts(git, ...range).values()].reduce((a, n) => a + n, 0);
+// A word diff hides a change of spaces (an indent in YAML or Python). A file that has one is shown line by line as well.
 export function wordDiff(git, ...range) {
-  const at = range.indexOf("--"), refs = at < 0 ? range : range.slice(0, at);
-  return git(...DIFF, "--word-diff=plain", ...range).split(/^(?=diff --git )/m).map((part) => {
-    const file = part.match(/^diff --git .* b\/(.+)$/m)?.[1]?.trim();
-    return !file || marked.test(part) || /^Binary files |^GIT binary/m.test(part) || !/^@@/m.test(part) ? part : git(...DIFF, ...refs, "--", file);
-  }).join("");
+  const at = range.indexOf("--"), refs = at < 0 ? range : range.slice(0, at), all = counts(git, ...range), words = counts(git, "-w", ...range);
+  const spaces = [...all].filter(([f, n]) => words.get(f) !== n).map(([f]) => f);
+  return git(...DIFF, "--word-diff=plain", ...range) + (spaces.length ? git(...DIFF, ...refs, "--", ...spaces) : "");
 }
 
 // The older head put on the base that the new head stands on, as a tree, and the files where the two clash. In a clash the
@@ -37,7 +28,7 @@ export function carriedTree(git, was, from) {
 // from: where the new head leaves its base (git merge-base).
 export function ownChange(git, was, head, from) {
   const { tree, clashed } = carriedTree(git, was, from), words = wordDiff(git, tree, head, "--");
-  return { words, lines: changedLines(words), files: names(git, tree, head, "--"), clashed };
+  return { words, lines: changedLines(git, tree, head, "--"), files: names(git, tree, head, "--"), clashed };
 }
 // The other half: what the base brought into the files this pull request touches (and into the files that record
 // decisions, also), and the names of everything else it changed.
