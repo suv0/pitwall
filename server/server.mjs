@@ -421,6 +421,8 @@ function argsCheck(verb, a) {
   // on the commit the card was raised for, and its tick re-checks approval, green checks and open threads first.
   // Options for a jammed PR: the PR number and which option. The brain refuses one that is no longer on the card.
   if (verb === "jam-pick") return a.length === 2 && /^\d{1,6}$/.test(a[0]) && /^[0-3]$/.test(a[1]) ? a : null;
+  // Press to merge: the repository, the pull request and the exact commit the card showed (builder/press-merge.mjs).
+  if (verb === "press-merge") return a.length === 1 && /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}#[1-9]\d{0,8}@[a-f0-9]{40}$/.test(a[0]) ? a : null;
   if (["hold-merge", "hold-keep"].includes(verb)) return a.length === 1 && /^\d{1,6}$/.test(a[0]) ? a : null;
   // Next in line (2026-12-07): okay takes Needs review off an issue, hide/unhide edit the builder's skip list,
   // tell saves an instruction for an issue's next build, close closes it with a one-line comment. The brain
