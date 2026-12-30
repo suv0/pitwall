@@ -569,3 +569,20 @@ assert.ok(page.includes("if(e.actualReview){t+="));
  assert.deepEqual(JSON.parse(JSON.stringify(builderJobs({},jobs))),jobs);
  assert.equal(isPrWork({kind:"precheck"}),true);
 }
+
+// Overview prioritizes actual job feedback instead of a long decision card; the
+// decision titles still render and desktop keeps its first decision open.
+{
+ const work=page.indexOf('id="overviewRunning"'), summary=page.indexOf('id="threeCard"'), needs=page.indexOf('<h2>Needs you</h2>'), controls=page.indexOf('id="overviewControls"');
+ assert.ok(work >= 0 && work < summary && summary < needs && needs < controls);
+ assert.match(page,/QOPEN\.set\(key, innerWidth > 600\)/);
+ assert.match(page,/if \(innerWidth <= 600\) \$\("overviewControls"\)\.open = false/);
+ assert.match(page,/\$\("overviewControls"\)\.hidden = !rows/);
+}
+// Test copy is an independent control, even while auto reviews are on.
+{
+ const notice=vm.runInNewContext(between("function basePauseNotice(","function overview(")+"\nbasePauseNotice",{});
+ assert.equal(notice({control:{base:{state:"on"},reviews:{state:"on"}}}),"");
+ assert.match(notice({control:{base:{state:"paused"},reviews:{state:"on"}}}),/Test copy paused.*Reviews remain enabled.*separate switches/);
+ assert.doesNotMatch(notice({control:{base:{state:"stopped"},reviews:{state:"paused"}}}),/Reviews remain enabled/);
+}

@@ -1,6 +1,6 @@
 {
   "name": "pitwall-build",
-  "version": "2.34.0",
+  "version": "2.34.1",
   "private": true,
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

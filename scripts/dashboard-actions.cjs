@@ -60,6 +60,23 @@ async function check(browser, width) {
   await page.evaluate(() => { location.hash = "#overview"; render(); });
   assert.deepEqual(await page.locator("#three .threeh a").allInnerTexts(), ["Reviews", "Builder", "My PRs"]);
   assert.doesNotMatch(await page.locator("#three").innerText(), /NaN|undefined/);
+  // Running progress belongs above decisions on a phone, and a paused test
+  // copy must not imply that independent review/build/PR switches are off.
+  const work = await page.evaluate(() => {
+    const before = [S.control, S.watcher.prs];
+    S.control = { ...S.control, base: { state:"paused" }, reviews: { state:"on" }, builder: { state:"on" }, prs: { state:"on" } };
+    S.watcher.prs = S.watcher.prs.map(p => p.status === "active" ? { ...p, progress:{ elapsedSec:120, typicalMin:8, samples:10, completed:2, total:10, lastStep:"Checking authorization" } } : p);
+    render();
+    const card = document.querySelector("#overviewRunning"), meter = document.querySelector("#running [role=progressbar]"), note = document.querySelector("#overviewBaseNote");
+    const result = { top:card.getBoundingClientRect().top, bottom:meter?.getBoundingClientRect().bottom, meter:meter?.getAttribute("aria-valuenow"),
+      note:note.textContent, action:document.querySelector("#bResumeAll").dataset.do, folded:!document.querySelector("#overviewControls").open };
+    [S.control, S.watcher.prs]=before; render(); return result;
+  });
+  assert.ok(work.top < 200 && work.bottom < 900, "measured progress fits in the initial viewport");
+  assert.equal(work.meter, "20");
+  assert.match(work.note,/Test copy paused.*Reviews remain enabled.*separate switches/);
+  assert.equal(work.action,"resume:base");
+  assert.equal(work.folded,width<=600);
   // Notion in step: the values are shown as text, each button sends its own verb, and Undo asks first.
   await page.evaluate(() => {
     const id = "0".repeat(32), row = { id, title: "Save a search <img src=x>", ref: "REQ-7", url: "https://www.notion.so/example/" + id };
@@ -632,6 +649,7 @@ async function check(browser, width) {
     await page.evaluate(([needs, skipped, projects]) => { S.needsYou = needs; S.builderDetail.skipped = skipped; S.projects = projects; location.hash = "#overview"; render(); }, [plain.needsYou, issues, moves]);
     reply = () => ({ json: { ok: true, output: "ok" } });
     const box = (q) => page.locator("#needs .need", { hasText: q }), a = box("Should the address stay on the box label?"), old = box("Should the weekly revenue chart"), from = posts.length;
+    assert.equal(await a.locator(".qcard").evaluate(e=>e.open),width>600,"decision details do not expand automatically on phones");
     if (!(await a.locator(".qcard").evaluate((e) => e.open))) await a.locator(".qcard > summary").click(); // the first card starts open
     assert.match(await a.innerText(), /The label on each box is too full\.[^]*For example:[^]*Today[^]*After the best answer[^]*Take the address off[^]*Best[^]*But: A lost box[^]*Pitwall picks this\.[^]*Not checked:[^]*how often a box gets lost/);
     assert.equal(await a.locator(".pqgo .primary").innerText(), "Take the address off");
