@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # Job: approved on an older commit: check what came after, then merge
 
 Outcomes for result.json: `merged`, `held`, `failed`.

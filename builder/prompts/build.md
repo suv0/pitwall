@@ -1,3 +1,7 @@
+# Rule 1 (the number one rule, above every other rule)
+
+Never invent, presume or assume anything. Say or write a line only after confirming it from the proper data. If it is not 100% confirmed, don't state it, or say what percent sure you are and what was not checked.
+
 # Job: build an issue
 
 Outcomes for result.json: `pr` (opened a pull request), `answered` (the issue cannot be built as written; you commented with the question or the reason), `skipped` (already done or not needed; say why in the note), `failed`.
