@@ -15,7 +15,7 @@ export const DEFAULTS = {
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
   version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
   finders: 2,                // how many readers, each a different model
-  incremental: false,        // true: one full read per pull request, then only what changed since and what it touches
+  incremental: true,         // true: one full read per pull request, then only what changed since and what it touches
   parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
   readersAtOnce: 3,          // how many of those run together
   lowPriority: false,        // true: runs below other programs, so builds and your own work go first
@@ -38,7 +38,7 @@ export const PARTS = {
 const AGAIN = "The whole pull request was read before, at an older commit, to the end. These files say what is new since then:\n\n"
   + "- `_check/earlier.json`: the points that read left, and the ones somebody kept with a proof (`kept`).\n"
   + "- `_check/since.patch`: what the author changed since, without what a merge of the base brought in.\n"
-  + "- `_check/base-since.patch`: what the base brought into the files of this pull request.\n"
+  + "- `_check/base-since.patch`: what the base brought into the files of this pull request and into the files that record decisions, and the names of the other files it changed. Open those that are about this pull request's subject.\n"
   + "- `_check/context-since.md`: new or changed words in the title, the issue, the description and the comments.\n"
   + "- `_check/ref-<name>-since.patch`, when there are reference documents: what changed in them. It can be long: search it for this pull request's subject.\n\n"
   + "Do four jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that is kept is reported only when its proof is wrong. "
@@ -64,6 +64,8 @@ export function mayBoundedBaseDelta({ short, sinceLines, sinceFiles, compactChar
   return short === true && Number.isFinite(sinceLines) && sinceLines <= 100 && sinceFiles <= 10 && compactChars <= 96000;
 }
 export function reviewPartMark({ patch,context,earlier,scope,find,header,short }) { return createHash("sha256").update(JSON.stringify({patch,context,earlier,scope,find,header,short})).digest("hex").slice(0,16); }
+// A new full read still answers for what an earlier read left open.
+export const EARLIER = "`_check/earlier.json` holds points an earlier read left open, and some that somebody kept with a proof (`kept`). For each one without `kept`: is it really fixed, in every place where the same mistake stands? Answer all of them in the JSON block: `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`. One that is kept is reported only when its proof is wrong.";
 export const partPrompt = (part) => part === "again" ? `\n\n## Your part\n\n${AGAIN}\n` : `\n\n## Your part\n\nFive readers share this check and each does one job to its end. Yours is ${PARTS[part]}. Read the whole diff first. Then do only this job, for every changed rule in the diff, not a sample. Before the JSON write one line per changed rule or place you handled, so that a gap shows. "complete" is about your job only.\n`;
 // The answer of a reader outside the script. It counts only when it says it read everything, names every file it had to
 // read, and answers every earlier point. Nothing here is a second opinion, so each point stands until it is fixed or kept.
@@ -74,10 +76,9 @@ export function handRead(text, run) {
   if (p.complete !== true) return { why: "the reader says it did not read everything" };
   const read = new Set((Array.isArray(p.files) ? p.files : []).map((f) => String(f).replaceAll("\\", "/").replace(/^\.\//, ""))), left = (run.mustRead ?? run.changed).filter((f) => !read.has(f));
   if (left.length) return { why: `not named as read: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ` and ${left.length - 5} more` : ""}` };
-  if (!run.short) return { real: mergeFindings(list) };
-  const said = new Set((Array.isArray(p.earlier) ? p.earlier : []).filter((a) => ["fixed", "open"].includes(a?.state) && String(a.why ?? "").trim().length >= 10).map((a) => a.i)), silent = run.earlier.map((f, i) => (f.kept || said.has(i) ? null : i)).filter((i) => i != null);
+  const said = new Set((Array.isArray(p.earlier) ? p.earlier : []).filter((a) => ["fixed", "open"].includes(a?.state) && String(a.why ?? "").trim().length >= 10).map((a) => a.i)), silent = (run.earlier ?? []).map((f, i) => (f.kept || said.has(i) ? null : i)).filter((i) => i != null);
   if (silent.length) return { why: `no answer, or no line that shows it, for earlier point ${silent.join(", ")}` };
-  return { real: mergeFindings([...list, ...stillOpen(run.earlier, p.earlier)]) };
+  return { real: mergeFindings([...list, ...stillOpen(run.earlier ?? [], p.earlier)]) };
 }
 // Runs jobs a few at a time and keeps their order.
 export async function inTurn(list, width, run) {
@@ -106,7 +107,8 @@ export async function readPart(part, io) {
 // A short check never loses an earlier point: each one that nobody kept with a proof goes to the second read again. One the
 // reader called fixed is marked, so it stays only when the second read says it is still real.
 export function carryOver(earlier, answers) {
-  const said = new Map((answers ?? []).filter((a) => a && Number.isInteger(a.i)).map((a) => [a.i, a.state]));
+  // Two readers can answer: one "open" is enough to keep it, "fixed" needs all who answered.
+  const said = new Map(); for (const a of answers ?? []) if (a && Number.isInteger(a.i)) said.set(a.i, said.has(a.i) && said.get(a.i) !== a.state ? "open" : a.state);
   return earlier.map((p, i) => ({ p, i })).filter(({ p }) => !p.kept).map(({ p: { kept, ...p }, i }) => ({ ...p, kind: p.kind ?? "other", quote: p.quote ?? "", ...(said.get(i) === "fixed" ? { saidFixed: true } : { stillOpen: true }) }));
 }
 export const stillOpen = (earlier, answers) => carryOver(earlier, answers).filter((p) => !p.saidFixed);
@@ -333,6 +335,8 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
       || alike(o.problem, f.problem) >= same));
     if (!twin) { out.push({ ...f }); continue; }
     if (f.severity === "must") twin.severity = "must";
+    if (f.risk) twin.risk = true;
+    if (f.owner) twin.owner = true;
     if (!f.saidFixed) delete twin.saidFixed;
   }
   return out;
@@ -460,11 +464,11 @@ export function pushNeeded({ approved, conflict = false, mustBeCurrent = false, 
 }
 
 // What a build or fix job is told when the builder has the check turned on.
-export function preCheckSection(pre, { script, base, runDir, writer }) {
-  const cmd = `node "${script}" --repo . --base origin/${base ?? "HEAD"} --head HEAD${pre.config ? ` --config "${pre.config}"` : ""}${writer ? ` --writer ${writer}` : ""} --out "${join(runDir, "pr-check")}"`;
+export function preCheckSection(pre, { script, base, runDir, writer, remember = null }) {
+  const cmd = `node "${script}" --repo . --base origin/${base ?? "HEAD"} --head HEAD${pre.config ? ` --config "${pre.config}"` : ""}${writer ? ` --writer ${writer}` : ""} --out "${join(runDir, "pr-check")}"${remember ? ` --remember "${remember}"` : ""}`;
   return `\n## Check the whole PR before asking for review\n\nAfter your last commit, and again after you handle review points, run:\n\n    ${cmd}\n\n`
     + "Read `report.md` in that folder. Check each real point at its source, fix it everywhere it stands, commit, and run it again. Points marked \"your call\" go to the owner, extra scope stays out. "
-    + `Stop after ${pre.maxRounds ?? DEFAULTS.maxRounds} runs: if points are left, say so plainly in your result and do not ask for review. A clean result is not an approval.\n`;
+    + `A later run reads only your fixes and what they touch, so run it as often as the limit allows. Stop after ${pre.maxRounds ?? DEFAULTS.maxRounds} runs: if points are left, say so plainly in your result and do not ask for review. A clean result is not an approval.\n`;
 }
 
 export function report(result, { title = "Pre-review check", showDropped = false } = {}) {

@@ -49,7 +49,7 @@ console.log(JSON.stringify({result:JSON.stringify(a),is_error:false,total_cost_u
   assert.ok(!second.calls.includes("full")); assert.equal(second.result.status, "clean"); assert.equal(second.result.fullHead, first.result.head);
   const since = seen(first.out, "since.patch"); assert.match(since, /\{\+five\+\}/); assert.doesNotMatch(since, /moved|base seven/, "what the base brought in is not the author's change");
   assert.match(seen(first.out, "context-since.md"), /Comment two asks for tax/); assert.doesNotMatch(seen(first.out, "context-since.md"), /Comment one/);
-  assert.match(seen(first.out, "ref-docs-since.patch"), /fee is/); assert.match(seen(first.out, "base-since.patch"), /brought nothing/, "the base changed no file of this pull request");
+  assert.match(seen(first.out, "ref-docs-since.patch"), /fee is/); assert.match(seen(first.out, "base-since.patch"), /^\s*Other files the base changed \(2\):\napp\.txt\nfar\.txt/, "none of this pull request's own files, so only the names");
 
   // An earlier point both reads do not call done holds; one that was kept with a proof does not come back.
   assert.equal(check(first.out, { SAID: "open", VERIFY: "real" }).result.status, "findings");
