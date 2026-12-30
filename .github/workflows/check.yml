@@ -25,7 +25,7 @@ jobs:
       - name: Needs you holds only the owner's items, one card per item
         run: node core/needs-you.selftest.mjs
       - name: Saved recovery, exact review requests, and clean-check policy
-        run: node builder/checkout-refspecs.selftest.mjs && node builder/draft-version-repair.selftest.mjs && node builder/paused-snapshot.selftest.mjs && node builder/review-request-refresh.selftest.mjs && node builder/saved-recovery.selftest.mjs && node builder/strict-review-release.selftest.mjs && node core/base-drift.selftest.mjs && node core/release-scope-notion.selftest.mjs
+        run: node builder/checkout-refspecs.selftest.mjs && node builder/draft-version-repair.selftest.mjs && node builder/paused-snapshot.selftest.mjs && node builder/review-request-refresh.selftest.mjs && node builder/saved-recovery.selftest.mjs && node builder/strict-review-release.selftest.mjs && node core/release-scope-notion.selftest.mjs
       - name: The parts and their switches, one line per pull request
         run: node core/lanes.selftest.mjs && node core/pr-line.selftest.mjs
       - name: Plain questions (the check, old cards, the rewrite and its cache) and the rules in every prompt
@@ -35,7 +35,7 @@ jobs:
       - name: Issue analysis screen, records and checks
         run: node core/issue-analysis.selftest.mjs
       - name: Pre-review check
-        run: node core/pr-check.selftest.mjs && node scripts/pr-check-completion.selftest.mjs && node scripts/pr-check-limit.selftest.mjs
+        run: node core/pr-check.selftest.mjs && node scripts/pr-check-completion.selftest.mjs && node scripts/pr-check-once.selftest.mjs && node scripts/pr-check-keeps.selftest.mjs && node scripts/pr-check-limit.selftest.mjs
       - name: Saved-patch repair loop and resume from saved work
         run: node core/prepared-flow.selftest.mjs && node core/resume.selftest.mjs
       - name: Other paths when one is blocked, fresh sources, standing rules

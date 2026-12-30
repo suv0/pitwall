@@ -182,24 +182,43 @@ console.log("content key ok");
   console.log("check in parts ok");
 }
 
-// A second check of the same pull request is short only after a whole one that was read to the end, and while little changed.
+// One full read per pull request: the next one is short while the author changed little since that full read.
 {
-  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 50, wholeLines: 200 };
-  assert.equal(mayBeShort(was, size), true); assert.equal(mayBeShort(null, size), false); assert.equal(mayBeShort({ ...was, parts: undefined }, size), false);
+  const { mayBeShort, mayBoundedBaseDelta, partPrompt } = await import("./pr-check.mjs"), was = { coverageComplete: true, partial: null, status: "findings", rules: "r1" }, size = { ownLines: 50, wholeLines: 200, rules: "r1" };
+  assert.equal(mayBeShort(was, size), true); assert.equal(mayBeShort({ ...was, status: "clean" }, size), true); assert.equal(mayBeShort(null, size), false);
+  assert.equal(mayBeShort({ ...was, coverageComplete: undefined }, size), false); assert.equal(mayBeShort({ ...was, coverageComplete: false, parts: true }, size), false);
   assert.equal(mayBeShort({ ...was, partial: "1 of 5 parts" }, size), false); assert.equal(mayBeShort({ ...was, status: "error" }, size), false);
-  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 140, wholeLines: 1000 }), true);
-  assert.match(partPrompt("again"), /earlier\.json[\s\S]*since\.patch/);
+  assert.equal(mayBeShort(was, { ...size, rules: "r2" }), false, "the reader is told to look for other things now"); assert.equal(mayBeShort({ ...was, rules: undefined }, { ...size, rules: undefined }), false);
+  assert.equal(mayBeShort(was, { ...size, ownLines: 400, wholeLines: 1000 }), false, "really big"); assert.equal(mayBeShort(was, { ...size, ownLines: 290, wholeLines: 1000 }), true);
+  assert.equal(mayBeShort(was, { ...size, ownLines: 40, wholeLines: 20 }), true, "a small pull request too"); assert.equal(mayBeShort(was, { ...size, ownLines: NaN }), false);
+  const x = { short: true, sinceLines: 67, sinceFiles: 7, compactChars: 86301 }; assert.equal(mayBoundedBaseDelta(x), true);
+  for (const v of [{ short: false }, { sinceLines: 101 }, { sinceFiles: 11 }, { compactChars: 96001 }]) assert.equal(mayBoundedBaseDelta({ ...x, ...v }), false);
+  assert.match(partPrompt("again"), /earlier\.json[\s\S]*since\.patch[\s\S]*base-since\.patch[\s\S]*context-since\.md/);
   const r = await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], partial: "1 of 5 parts" }) } }); assert.equal(r.partial, "1 of 5 parts");
-  console.log("short second check ok");
+  console.log("one full read, then short ones ok");
 }
-
-{const {mayBeShort}=await import("./pr-check.mjs");const prior={parts:true,status:"clean",scope:"base+refs+context"};const delta={sinceLines:12,wholeLines:120,scope:prior.scope,ancestor:true,sinceFiles:2};assert.equal(mayBeShort(prior,delta),true);assert.equal(mayBeShort(prior,{...delta,scope:"changed"}),false);assert.equal(mayBeShort(prior,{...delta,ancestor:false}),false);assert.equal(mayBeShort(prior,{...delta,sinceFiles:21}),false);assert.equal(mayBeShort({...prior,scope:undefined},delta),false);}
+// An earlier point leaves only when both reads say so, or when somebody kept it with a proof.
 {
- const {mayBeShort}=await import("./pr-check.mjs");
- const prior={coverageComplete:true,status:"findings",scope:"stable",partial:null};
- assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"stable"}),true);
- assert.equal(mayBeShort({...prior,partial:"missing walk"},{sinceLines:12,wholeLines:100,scope:"stable"}),false);
- assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"changed"}),false);
+  const { carryOver, dropFixed, applyVerify, mergeFindings } = await import("./pr-check.mjs"), p = (problem, more = {}) => ({ severity: "must", file: "a.md", line: 1, problem, ...more });
+  const list = carryOver([p("one"), p("two"), p("three"), p("four"), p("kept", { kept: "proof" })], [0, 1, 2].map((i) => ({ i, state: "fixed" })));
+  assert.deepEqual(list.map((f) => [f.problem, !!f.saidFixed, !!f.stillOpen]), [["one", true, false], ["two", true, false], ["three", true, false], ["four", false, true]]);
+  const got = dropFixed(applyVerify(list, { verdicts: [{ id: 0, verdict: "not" }, { id: 1, verdict: "real" }, { id: 3, verdict: "not" }] }, () => null));
+  assert.deepEqual(got.unsure.map((f) => f.problem), ["two", "three", "four"], "called real, left out by the second read, never called fixed: all stay"); assert.deepEqual(got.dropped.map((f) => f.problem), ["one"]);
+  assert.equal(mergeFindings([p("the same words here", { saidFixed: true }), p("the same words here")])[0].saidFixed, undefined, "one of two twins still open: open");
+  assert.equal(mergeFindings([p("the same words here", { severity: "optional" }), p("the same words here", { severity: "optional", risk: true })])[0].risk, true, "a risk stays one");
+  console.log("earlier points ok");
+}
+// A read by a fresh reader outside the script counts only when it is whole.
+{
+  const { handRead } = await import("./pr-check.mjs"), say = (o) => "Text first.\n\`\`\`json\n" + JSON.stringify(o) + "\n\`\`\`", full = { changed: ["a.md", "b.md"], short: false, earlier: [] }, ok = { complete: true, findings: [], files: ["a.md", "./b.md"] };
+  assert.deepEqual(handRead(say(ok), full).real, []);
+  for (const [bad, why] of [[{ ...ok, complete: false }, /did not read everything/], [{ findings: [], files: ok.files }, /did not read everything/], [{ ...ok, files: ["a.md"] }, /not named as read: b\.md/], [{ ...ok, files: undefined }, /not named/], [{ complete: true, files: ok.files }, /no JSON block/], [{ ...ok, findings: [{ file: "a.md" }] }, /no problem/]]) assert.match(handRead(say(bad), full).why, why);
+  assert.match(handRead("All good, I read everything.", full).why, /no JSON block/);
+  assert.equal(handRead(say({ ...ok, findings: [{ file: "a.md", line: 2, problem: "wrong day" }] }), full).real[0].severity, "must", "a point without a weight holds");
+  const again = { changed: ["a.md", "b.md"], mustRead: ["a.md"], short: true, earlier: [{ problem: "x", severity: "must" }, { problem: "y", severity: "must" }, { problem: "z", kept: "proof" }] };
+  assert.match(handRead(say({ ...ok, files: ["a.md"], earlier: [{ i: 0, state: "fixed", why: "a.md:4 says it now" }] }), again).why, /earlier point 1/);
+  assert.deepEqual(handRead(say({ ...ok, files: ["a.md"], earlier: [{ i: 0, state: "fixed", why: "a.md:4 says it now" }, { i: 1, state: "open", why: "b.md:9 still old" }] }), again).real.map((f) => f.problem), ["y"]);
+  console.log("a read from outside ok");
 }
 
 {
@@ -208,11 +227,6 @@ console.log("content key ok");
  const r=await readPart("again",{bounded:true,first:async()=>{reads++;return {findings:[],full:false}},other:async()=>{reads++;return {findings:[],full:true}}});
  assert.equal(reads,2);
  assert.equal(r.full,false,"an incomplete first read plus an empty second read is not enough");
-}
-{
- const {mayBeShort}=await import("./pr-check.mjs");
- const prior={parts:true,coverageComplete:false,status:"clean",scope:"same"};
- assert.equal(mayBeShort(prior,{sinceLines:3,wholeLines:100,scope:"same"}),false,"explicitly incomplete parts cannot seed incremental checks");
 }
 {
  const {reviewPartMark}=await import("./pr-check.mjs"); const x={patch:"whole diff",context:"c",earlier:[],scope:"one",find:"f",header:"h",short:false};

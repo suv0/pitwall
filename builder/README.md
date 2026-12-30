@@ -435,9 +435,10 @@ The config file (every field optional):
 | `reader` | none | `{provider: "codex", command, model, effort, clears}`: Codex takes over when no Claude account has room. `clears: true` lets its reading alone clear a change |
 | `writer` | none | the model that wrote the change: it never checks it |
 | `finders` | 2 | how many readers |
+| `incremental` | `true` | one full read per pull request, then only what the author changed since and what it touches. `false` reads everything each time |
 | `maxRounds`, `maxUsd` | 3, 8 | the limits of one run: a builder job that runs it 3 times can spend 3 times `maxUsd` |
 | `minutes` | 20 | the longest one reader may run |
 | `claudeCommand`, `routeConfig` | `claude`, Pitwall's | the CLI to start and the router's config file |
 
-In the builder, `preCheck: { "enabled": true, "config": "<file>", "base": "main" }` tells build, fix and finish jobs to run it before asking for review (`base` is the branch PRs go into). In the repository lane, `reviewCheck: true` in a repository's policy holds the review request until the controller's `io.reviewCheck(row, pr, policy)` answers `{status: "clean"}`. The other answers are `findings` (each with `severity`, `owner`, `risk`), `limit` and `error` (with `retry: true` while it cannot run yet).
+In the builder, `preCheck: { "enabled": true, "config": "<file>", "base": "main" }` tells build, fix and finish jobs to run it before asking for review, with `--remember` so that a rerun after a fix is a short read, also in a later job on the same branch (`base` is the branch PRs go into). In the repository lane, `reviewCheck: true` in a repository's policy holds the review request until the controller's `io.reviewCheck(row, pr, policy)` answers `{status: "clean"}`. The other answers are `findings` (each with `severity`, `owner`, `risk`), `limit` and `error` (with `retry: true` while it cannot run yet).
 
