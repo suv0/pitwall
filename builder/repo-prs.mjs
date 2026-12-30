@@ -51,6 +51,11 @@ export function newWords(pr,o,after=0){
   return said.filter(x=>!mine(x)&&!bot(x)&&at(x)>last&&x.state!=="DISMISSED"&&
     (x.state==="CHANGES_REQUESTED"||String(x.body??"").trim()&&(x.state!=="APPROVED"||NOTES.test(x.body)||asksSomething(x.body))));
 }
+// Track requests per person and head: the first affected reviewer must not suppress the others.
+export function pendingReviewRequests(pr,s,desired){
+ const already=new Set([...(pr.requested??[]),...(s.requested===pr.head?s.requestedWho??[]:[])].map(x=>String(x).toLowerCase()));
+ return [...new Set(desired??[])].filter(x=>x&&!already.has(x.toLowerCase()));
+}
 export function standing(pr,me){
   const by=new Map();
   for(const r of [...pr.reviews].sort((a,b)=>at(a)-at(b)))
@@ -60,7 +65,28 @@ export function standing(pr,me){
 const names=list=>[...new Set(list.map(x=>x.by))].join(", ");
 const wait=(why,on="none",extra={})=>({do:"wait",why,on,...extra});
 
+// Recovery can resume a verified saved commit once; never override a human hold.
+export function savedRecoveryDecision(pr,s={},o={},evidence=null){
+ if(!evidence||evidence.head!==pr.head||!/^([a-f0-9]{40})$/.test(evidence.pending??"")||!/^([a-f0-9]{40})$/.test(evidence.proof??""))return null;
+ if(pr.author!==o.me||pr.fork||pr.partial||pr.draft||pr.base!==o.base||!["MERGEABLE","CONFLICTING"].includes(pr.mergeable))return null;
+ if((o.ignore??[]).map(Number).includes(Number(pr.n))||(pr.labels??[]).some(l=>STOP.test(l)||(o.holdLabels??[]).some(h=>String(h).toLowerCase()===String(l).toLowerCase())))return null;
+ if(holdNote(pr)||openCards(s).length||s.decisions?.length||!standing(pr,o.me).approvals.length)return null;
+ const last=s.recoveryAttempt,now=o.now??Date.now();
+ if(evidence.baseDelta){
+  if(!last||last.baseDelta||last.head!==pr.head||last.pending!==evidence.priorPending||!/master moved|base moved|main docs.*moved|checks already ran|pre-push check refused|check before the push has used up/i.test(s.note??""))return null;
+ }else{
+  if(!/check before the push has used up|checks already ran|pre-push check refused|limit of \d+ is used up/i.test(s.note??""))return null;
+  if(last&&(last.pending===evidence.pending||now-Date.parse(last.at)<24*HOUR))return null;
+ }
+ return {do:"fix",why:"Recover saved verified fixes; reconcile current base and verify only what is necessary (one bounded recovery)",key:"saved-recovery:"+pr.head+":"+evidence.pending,conflict:pr.mergeable==="CONFLICTING",mergeOnly:false,spoken:Math.max(0,...pr.reviews.map(at),...pr.comments.map(at),...pr.threads.flatMap(t=>t.comments).map(at)),onlyRed:false,recovery:evidence};
+}
 // s: what this lane remembers about the PR. Returns {do:"wait"|"update"|"fix"|"merge"|"ask",why,on}.
+export function draftVersionRepair(pr,s,gate){
+ if(!pr.draft||pr.mergeable!=="MERGEABLE"||!gate||gate.ok||gate.retry||s.check?.head!==pr.head||s.check.status!=="clean"||s.check.verified!==true||s.check.strictDraft!==true||openCards(s).length||s.decisions?.length)return false;
+ if(s.draftVersionAttempt?.head===pr.head||s.draftVersionAttempt?.base===pr.baseOid)return false;
+ const allowed=/^(?:[^:]+\.md: (?:[0-9.]+ (?:is below [0-9.]+, which open PR \d+ holds; take a number above every open PR|is also held by open PR \d+|is not above master's [0-9.]+)|the version line still reads [0-9.]+; a changed file takes the next free number)|the title (?:names [0-9.]+, which no changed version line reads \(the diff has [^)]*\)|does not name [0-9.]+, which the diff sets))$/;
+ return Array.isArray(gate.diagnostics)&&gate.diagnostics.length>0&&gate.diagnostics.every(x=>allowed.test(x));
+}
 export function decide(pr,s={},options={}){
   const o={...POLICY,now:Date.now(),...options},within=list=>(list??[]).filter(t=>o.now-Date.parse(t)<24*HOUR);
   if((o.ignore??[]).map(Number).includes(Number(pr.n)))return wait("On the hands-off list: Pitwall never touches it","you");
@@ -142,15 +168,16 @@ export function decide(pr,s={},options={}){
     }
   }else if(s.decisions?.length&&!(approved&&standingNow.some(a=>at(a)>Date.parse(s.decisionsAt)))&&![...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments)].some(x=>x.by===o.me&&at(x)>Date.parse(s.decisionsAt)))
     return wait("Your decision"+(s.decisions.length>1?"s ("+s.decisions.length+")":"")+": "+s.decisions.join(" | "),"you");
+  const stale=approvals.filter(a=>a.commit!==pr.head).map(a=>a.by);
+  const freshReview=approvals.some(a=>a.commit===pr.head);
   if(asked.length)return wait("Answered; waits for "+names(asked)+" to look again","person",
-    {request:asked.map(x=>x.by).filter(x=>!(pr.requested??[]).includes(x))});
+    {request:pendingReviewRequests(pr,s,[...asked.map(x=>x.by),...(!freshReview?stale:[])])});
   if(open.length)return wait(open.length+" answered thread"+(open.length>1?"s":"")+" not resolved yet","person");
   const need=Math.max(1,pr.rules?.approvals??1),seen=approvals.some(r=>r.commit===pr.head||s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
-  if(approvals.length<need)return wait("Waits for "+(need-approvals.length)+" more approval"+(need-approvals.length>1?"s":"")+" ("+approvals.length+" of "+need+")","person");
+  if(approvals.length<need)return wait("Waits for "+(need-approvals.length)+" more approval"+(need-approvals.length>1?"s":"")+" ("+approvals.length+" of "+need+")","person",{request:pendingReviewRequests(pr,s,stale)});
   const fresh=approvals.some(r=>r.commit===pr.head);
   if(pr.rules?.lastPush?!fresh:!seen){
-    const who=[...approvals].sort((a,b)=>at(b)-at(a))[0].by;
-    return wait("Approved, but the newest commit needs a fresh approval","person",{request:(pr.requested??[]).length?[]:[who]});
+    return wait("Approved, but the newest commit needs a fresh approval","person",{request:pendingReviewRequests(pr,s,stale)});
   }
   const held=pr.comments.find(c=>at(c)>Math.max(...approvals.map(at))&&HOLD.test(c.body??""));
   if(held)return wait(held.by+" asked to hold it","person");
@@ -240,7 +267,7 @@ export const ownWords=text=>String(text??"").replace(/```[\s\S]*?(```|$)/g," ").
   .replace(/"[^"\n]*"/g," ").replace(/\u201c[^\u201d\n]*\u201d/g," ");
 export function holdNote(pr){
   const said=[...pr.comments,...pr.reviews,...pr.threads.flatMap(t=>t.comments),...(pr.holdNotes??[])].filter(x=>!x.bot);
-  const note=said.filter(x=>STRONG.test(ownWords(x.body))&&!said.some(y=>y.by&&y.by===x.by&&at(y)>at(x)&&(y.state==="APPROVED"||LIFT.test(y.body??"")))).sort((a,b)=>at(b)-at(a))[0];
+  const note=said.filter(x=>STRONG.test(ownWords(x.body))&&!said.some(y=>y.by&&y.by===x.by&&at(y)>at(x)&&(!STRONG.test(ownWords(y.body))&&(y.state==="APPROVED"||LIFT.test(ownWords(y.body))&&!/\b(?:not|never|cannot|can.t)\b[^.!?\n]{0,30}\b(?:okay|ok|good|fine|free|go ahead|merge)\b/i.test(ownWords(y.body)))))).sort((a,b)=>at(b)-at(a))[0];
   if(!note)return null;
   const words=ownWords(note.body).match(new RegExp(".{0,40}"+STRONG.source+".{0,40}","i"))?.[0]??"";
   return wait((note.by??"Someone")+" wrote a hold note"+(note.where?" in "+note.where:"")+": \""+words.replace(/\s+/g," ").trim()+"\"","person");
@@ -278,6 +305,17 @@ export function samePatch(before,after,skip=[]){
   return a.size===b.size&&[...a].every(([k,n])=>b.get(k)===n);
 }
 
+// Exact branch refresh; version allocation separately fetches the current open PR heads.
+export function checkoutRefspecs(base,branch){
+ const refs=[...new Set([base,branch])];
+ for(const ref of refs)if(typeof ref!=="string"||!ref||ref==="@"||ref.startsWith("-")||ref.endsWith(".")||ref.includes("..")||ref.includes("@{")||/[\x00-\x20\x7f~^:?*\[\\]/.test(ref)||ref.split("/").some(x=>!x||x.startsWith(".")||x.endsWith(".lock")))throw Error("Invalid branch ref");
+ return refs.map(ref=>"+refs/heads/"+ref+":refs/remotes/origin/"+ref);
+}
+// Open-number inventory is authoritative; paused PRs need no full diff to remain visible.
+export function pausedPrSnapshot(n,previous={},policy={},paused=false){
+ if(!paused&&!(policy.ignore??[]).map(Number).includes(Number(n)))return null;
+ return {n:Number(n),title:previous?.title??"PR "+n,head:previous?.head??null,snapshotOnly:true};
+}
 // One pass over every followed repository. Writes happen only through io, only while io.allowed() stays true, and only
 // with the PR's claim in hand; the PR is read again right before each write.
 export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
@@ -297,6 +335,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       if(state.job?.key===key){say(wait("A fix job is running","job"));continue}
       const holder=io.holder(key);
       if(holder){say(wait("Someone is working on it ("+holder+")","job"));continue}
+      if(pr.snapshotOnly){say(wait("Scope changed while listing; read full PR next pass","time"));continue}
       if(policy.keepCards===true)s.keep=true;else delete s.keep;
       if(policy.cards===true){
         cardsFromStrings(s,now(),pr,io.me);
@@ -313,6 +352,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       }
       if(!preview){const later=settleOnApproval(pr,s,{...policy,now:now()});if(later.length){try{io.followUp?.(key,pr,later)}catch{}}}
       let d=decide(pr,s,{...policy,now:now(),picks:io.picks?.(key)});
+      if(d.do==="wait"&&io.savedRecovery){const evidence=await io.savedRecovery(row,pr,s,policy);d=savedRecoveryDecision(pr,s,{...policy,now:now()},evidence)??d;}
       if(d.do==="prepareDraft"){
         if(preview){say(d);continue}
         if(!io.allowed()||!io.draftCheck||!io.readyDraft||!io.draftMechanical){say(wait("Draft verification path unavailable or paused","you"));continue}
@@ -322,13 +362,29 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
         if(d.do==="readyDraft"){
           if(d.unchecked||s.check?.status!=="clean"){say(wait("Draft not verified; no review requested","you"));continue}
           if(!io.claim(key,pr)){say(wait("Another session reserved it","job"));continue}
+          let draftKeep=false;
           try{
-            const gate=await io.draftMechanical(row,pr,policy); if(!gate?.ok){say(wait("Draft readiness: "+(gate?.why??"check failed"),gate?.retry?"time":"you"));continue}
+            const gate=await io.draftMechanical(row,pr,policy);
+            if(!gate?.ok){
+              if(draftVersionRepair(pr,s,gate)&&io.fix&&!state.job&&io.allowed()){
+                const live=await io.read(row,pr.n,policy),latest={...await io.policy(row),me:io.me};
+                if(live&&live.head===pr.head&&live.baseOid===pr.baseOid&&decide(live,s,{...latest,now:now()}).do==="prepareDraft"){
+                  const why="Draft version-only readiness recovery: exact mechanical version/title refresh, reuse clean receipt";
+                  const job=await io.fix(row,live,{do:"fix",why,key:"draft-version:"+pr.head,mergeOnly:true,draftVersion:true,conflict:false,spoken:0,onlyRed:false},latest);
+                  if(job){
+                    draftKeep=true;s.draftVersionAttempt={head:pr.head,base:pr.baseOid,at:stamp()};
+                    state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:"draft-version:"+pr.head,spoken:0,mergeOnly:true,startedAt:stamp()};
+                    say(wait("Fixing only draft version numbers with saved clean evidence","job"));continue;
+                  }
+                }
+              }
+              say(wait("Draft readiness: "+(gate?.why??"check failed"),gate?.retry?"time":"you"));continue;
+            }
             const live=await io.read(row,pr.n,policy), latestPolicy={...await io.policy(row),me:io.me};
             const latestKey=await io.checkKey?.(row,pr,policy)??pr.head;
             if(!io.allowed()||!live||live.head!==pr.head||live.baseOid!==pr.baseOid||!live.draft||decide(live,s,{...latestPolicy,now:now()}).do!=="prepareDraft"||latestKey!==s.check.key){say(wait("Draft changed during verification; checking again","time"));continue}
             await io.readyDraft(row,live,latestPolicy);say(wait("Verified draft is ready for review","person"));
-          }catch(e){say(wait("Draft readiness stopped: "+String(e.message??e).slice(0,180),"you"))}finally{io.release(key);io.save?.()}
+          }catch(e){say(wait("Draft readiness stopped: "+String(e.message??e).slice(0,180),"you"))}finally{if(!draftKeep)io.release(key);io.save?.()}
           continue;
         }
       }
@@ -344,7 +400,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       }
       // policy.reviewCheck: nobody is asked to look until the whole PR was checked on this head (scripts/pr-check.mjs,
       // run by io.reviewCheck). Findings the check may fix start one fix job; the rounds are limited.
-      const checkHere=policy.reviewCheck&&d.request?.length&&s.requested!==pr.head&&!(policy.checkIgnore??[]).map(Number).includes(Number(pr.n));
+      const checkHere=policy.reviewCheck&&d.request?.length&&!(policy.checkIgnore??[]).map(Number).includes(Number(pr.n));
       if(preview&&checkHere)d={...d,why:d.why+" (the whole-PR check would run before asking "+d.request.join(", ")+")"};
       if(!preview&&checkHere){
         if(!io.reviewCheck)d=wait("Not asked for review: the check is on, but this controller cannot run it","you");
@@ -359,9 +415,9 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
         }
       }
       if(preview||!["update","fix","merge"].includes(d.do)){
-        if(!preview&&d.request?.length&&s.requested!==pr.head&&io.allowed()){
-          s.requested=pr.head;
-          try{await io.request(row,pr,d.request)}catch{s.requested=null}
+        if(!preview&&d.request?.length&&io.allowed()){
+          const who=pendingReviewRequests(pr,s,d.request);
+          if(who.length)try{await io.request(row,pr,who);s.requestedWho=[...new Set([...(s.requested===pr.head?s.requestedWho??[]:[]),...who])];s.requested=pr.head}catch{}
         }
         if(!preview&&d.do==="ask"&&s.told!==d.key){s.told=d.key;io.tell(key,pr,d.why)}
         say(d);continue;
@@ -376,8 +432,8 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       if(!io.claim(key,pr)){say(wait("Someone else just took it","job"));continue}
       let keep=false;
       try{
-        const live=await io.read(row,pr.n,policy),again=live&&decide(live,s,{...policy,now:now(),picks:io.picks?.(key)});
-        if(!live||live.head!==pr.head||!d.check&&again.do!==d.do){say(wait("Changed a moment ago: looked at again next time"));continue}
+        const live=await io.read(row,pr.n,policy); let again=live&&decide(live,s,{...policy,now:now(),picks:io.picks?.(key)}); if(live&&d.recovery&&io.savedRecovery){const proof=await io.savedRecovery(row,live,s,policy);again=savedRecoveryDecision(live,s,{...policy,now:now()},proof)??again;}
+        if(!live||live.head!==pr.head||!d.check&&again.do!==d.do||d.recovery&&again?.key!==d.key){say(wait("Changed a moment ago: looked at again next time"));continue}
         if(d.do==="update"){
           const r=await io.update(row,live,policy);
           if(r.pushed){
@@ -408,7 +464,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
           }
           if(d.check){s.checkRounds=(s.checkRounds??0)+1;if(s.check)s.check.fixTried=true}
           keep=true;state.job={...job,key,repo:row.repo,n:pr.n,head:pr.head,try:d.key,spoken:d.mergeOnly?0:d.spoken,...(d.mergeOnly?{mergeOnly:true}:{}),...(d.check?{check:true}:{}),startedAt:stamp()};s.redRuns=d.onlyRed?(s.redRuns??0)+1:0;
-          s.tried={[d.key]:(s.tried?.[d.key]??0)+1};s.fixes=[...(s.fixes??[]),stamp()].slice(-10);
+          if(d.recovery)s.recoveryAttempt={...d.recovery,at:stamp()};s.tried={[d.key]:(s.tried?.[d.key]??0)+1};s.fixes=[...(s.fixes??[]),stamp()].slice(-10);
           say(wait("Fix job started: "+d.why,"job"));
         }
       }catch(e){say(wait("Stopped: "+String(e?.message??e).split("\n")[0].slice(0,160),"time"))}
@@ -420,6 +476,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
 // The decision to ask for review, held back until the check of this head is clean. status: clean | findings | limit |
 // error. A check that could not run (retry) is not kept. It never says the PR will be approved.
 export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
+  if(s.budgetWait?.head===pr.head)return wait("PR check budget full. Automatic retry after "+s.budgetWait.until+"; saved work retained.","time");
   // The key is the PR's content (io.checkKey), so a base merge or a new version number does not buy a second check.
   let ck=pr.head;if(io.checkKey)try{ck=await io.checkKey(row,pr,policy)??pr.head}catch{}
   const same=s.check&&(policy.strictDraft?s.check.key===ck&&s.check.strictDraft===true:s.check.key===ck||s.check.head===pr.head);
@@ -427,6 +484,13 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   const unchecked=x=>x?.status==="error"||x?.status==="limit";
   // A check that did not run to the end is tried again after an hour, up to policy.checkTries times in all.
   const tries=same?s.check.tries??1:0,max0=policy.checkTries??2;
+  if(unchecked(c)&&io.reviewEvidence&&s.evidenceRefresh!==pr.head+":"+c.at){
+    s.evidenceRefresh=pr.head+":"+c.at;
+    try {
+      const r=await io.reviewEvidence(row,pr,policy);
+      if(r?.status==="clean"&&r.verified===true){c={head:pr.head,key:ck,tries,strictDraft:policy.strictDraft===true,verified:true,final:false,status:"clean",why:r.why,findings:[],at:stamp()};s.check=c}
+    }catch{}
+  }
   if(unchecked(c)&&tries<max0&&Date.parse(stamp())-Date.parse(c.at)>=HOUR)c=null;
   if(!c){
     let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",why:String(e.message).split("\n")[0].slice(0,200)}}
@@ -438,22 +502,29 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   // Never passed, and never held for good: after the last try the reviewers are asked, and it says the PR was not checked.
   if(unchecked(c)){
     if(policy.strictDraft)return wait("Draft remains unverified: "+c.why,"you");
+    if(policy.requireCleanReview&&(c.final||c.status==="limit"||(c.tries??1)>=max0))return {...wait("Review not requested: required verification did not complete. "+c.why,"you"),note:{key:ck+":unchecked",why:"Fix the verification blocker or explicitly waive the check before requesting review: "+c.why}};
     // A cost or round limit would only be reached again, so it is not tried twice.
     if(c.final||c.status==="limit"||(c.tries??1)>=max0)return {...d,why:d.why+" (not checked before review: "+c.why+")",unchecked:true,note:{key:ck+":unchecked",why:"Reviewers are asked WITHOUT the check before review, because it did not finish: "+c.why}};
     return wait("Not checked yet, tried again in an hour: "+c.why,"time");
   }
-  const counts=f=>f.severity==="must"||f.risk,fixable=c.findings.filter(f=>!f.owner&&counts(f)),used=s.checkRounds??0,max=policy.checkRounds??3;
+  // An owner label is a model conclusion, not permission to skip source verification.
+// Logical-policy repair may investigate a concrete cited source once; the repair prompt still forbids
+// inventing business terms or applying an unresolved owner decision. Existing per-content/round guards remain.
+const counts=f=>f.severity==="must"||f.risk,ownerEvidence=f=>policy.points==="logical"&&f.owner&&typeof f.proof?.path==="string"&&f.proof.path.trim()&&typeof f.proof?.quote==="string"&&f.proof.quote.trim(),
+    fixable=c.findings.filter(f=>counts(f)&&(!f.owner||ownerEvidence(f))),used=s.checkRounds??0,max=policy.checkRounds??3;
   const yours=c.findings.filter(f=>f.owner&&counts(f));
-  const note=yours.length?{key:ck+":yours",why:"The check before review left "+yours.length+" point"+(yours.length>1?"s":"")+" for you to decide: "+yours.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)}:undefined;
+  const ownerNote=points=>points.length?{key:ck+":yours",why:"The check before review left "+points.length+" point"+(points.length>1?"s":"")+" for you to decide: "+points.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)}:undefined;
+  const note=ownerNote(yours);
   const business=(policy.askFirst??[]).some(a=>[pr.title,...(pr.labels??[])].some(t=>String(t??"").toLowerCase().includes(a.toLowerCase())));
   // Points that were the owner's: once you have written on the PR after the check, they are answered and do not hold it.
   // Only words you wrote count: a job's reply, a posted pick or an empty review around a thread reply does not.
   const answered=me&&[...(pr.comments??[]),...(pr.reviews??[]),...(pr.threads??[]).flatMap(t=>t.comments??[])].some(x=>x.by===me&&at(x)>Date.parse(c.at)&&String(x.body??"").trim()&&!JOB_MARK.test(x.body)&&!MARKED.test(x.body));
-  if(!policy.strictDraft&&c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
+  if(!policy.strictDraft&&!policy.requireCleanReview&&c.status==="findings"&&answered&&(!fixable.length||business||c.fixTried))return d;
   if(c.status==="findings"&&fixable.length&&used<max&&!business&&!c.fixTried)
-    return {do:"fix",why:"The check before review found "+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false,note};
-  const open=c.findings.filter(counts),stuck=note??{key:ck+":open",why:"Reviewers wait: the check before review left "+open.length+" point"+(open.length===1?"":"s")+" open. Write on the PR to ask them anyway. "+open.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)};
-  return {...wait("Not asked for review yet: "+(used>=max?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check left points open")+". Write on the PR to ask anyway","you"),note:stuck};
+    return {do:"fix",why:(fixable.some(f=>f.owner)?"Verify evidence-backed findings before asking for a decision: ":"The check before review found ")+fixable.length+" point"+(fixable.length>1?"s":""),key:"check:"+pr.head,check:fixable,spoken:0,mergeOnly:false,onlyRed:false,note:ownerNote(yours.filter(f=>!fixable.includes(f)))};
+  const holdInstruction=policy.requireCleanReview?"Resolve the findings or explicitly waive the check.":"Write on the PR to ask them anyway.";
+  const open=c.findings.filter(counts),stuck=note??{key:ck+":open",why:"Reviewers wait: the check before review left "+open.length+" point"+(open.length===1?"":"s")+" open. "+holdInstruction+" "+open.map(f=>(f.file??"?")+(f.line?":"+f.line:"")+" "+f.problem).join(" | ").slice(0,900)};
+  return {...wait("Not asked for review yet: "+(used>=max?"the limit of "+max+" check rounds is reached with points still open":c.why||"the check left points open")+". "+holdInstruction,"you"),note:stuck};
 }
 // Ends a fix job that is over. result: what it wrote, or null when it died.
 export function finish(state,result,now=Date.now(),{cards=false,keep=false}={}){

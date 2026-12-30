@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import * as lane from "./repo-prs.mjs";
+const now=Date.parse("2026-12-29T10:00:00Z"), head="a".repeat(40), pending="b".repeat(40), proof="c".repeat(40);
+assert.equal(typeof lane.savedRecoveryDecision,"function","recovery must have an explicit admission");
+const pr={n:123,head,author:"me",base:"master",mergeable:"CONFLICTING",draft:false,fork:false,labels:[],threads:[],comments:[],reviews:[{by:"other",state:"APPROVED",commit:head,at:new Date(now).toISOString()}],checks:[]};
+const st={note:"The points are fixed in saved commits, but nothing was pushed: the check before the push has used up its runs on this PR and refuses to read it again.",decisions:[],cards:[]};
+const o={me:"me",base:"master",now,ignore:[],holdLabels:[]}, evidence={pending,proof,head};
+const d=lane.savedRecoveryDecision(pr,st,o,evidence);
+assert.equal(d.do,"fix");assert.equal(d.recovery.pending,pending);assert.equal(d.conflict,true);
+assert.equal(lane.savedRecoveryDecision(pr,st,o,null),null,"no evidence, no recovery");
+assert.equal(lane.savedRecoveryDecision(pr,{...st,decisions:["business decision"]},o,evidence),null);
+assert.equal(lane.savedRecoveryDecision(pr,st,{...o,ignore:[123]},evidence),null);
+assert.equal(lane.savedRecoveryDecision({...pr,labels:["Blocked"]},st,o,evidence),null);
+assert.equal(lane.savedRecoveryDecision(pr,{...st,recoveryAttempt:{at:new Date(now-1000).toISOString(),pending,head}},o,evidence),null,"do not buy a repeated recovery");
+assert.equal(lane.savedRecoveryDecision(pr,{...st,note:"A real business blocker"},o,evidence),null);
+console.log("saved recovery admission passed");
+
+const delta={...evidence,pending:"d".repeat(40),baseDelta:true,priorPending:pending};
+const after={...st,note:"The one allowed check came back clean, then master moved during it, so that result no longer counts for the final commit.",recoveryAttempt:{pending,head,at:new Date(now-1000).toISOString()}};
+assert.equal(lane.savedRecoveryDecision(pr,after,o,delta)?.do,"fix");
+assert.equal(lane.savedRecoveryDecision(pr,{...after,recoveryAttempt:{...after.recoveryAttempt,baseDelta:true}},o,delta),null);
+assert.equal(lane.savedRecoveryDecision(pr,{...after,decisions:["business decision"]},o,delta),null);
+assert.equal(lane.savedRecoveryDecision(pr,after,o,{...delta,priorPending:"e".repeat(40)}),null);

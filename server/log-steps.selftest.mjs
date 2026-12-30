@@ -110,5 +110,7 @@ eq("different id not live", runIsLive("repofix-docs-1", {myPrs:{jobs:[{runDir:"C
 eq("no snapshot fallback",runIsLive("a",{},true),true);
 eq("docs readiness", builderStageOf("Bash",{command:"node docs-ready.mjs --pr 12"}),"tests");
 eq("docs precheck", builderStageOf("Bash",{command:"node precheck.mjs --pr 12"}),"check");
+const collision=builderSteps([note(0,"PR 1660 opened in the meantime and took the same numbers. I'll move to the next free pair, repeat the pre-push checks, and look at the held numbers again right before pushing.")],{live:true,now:Date.parse(T(1)),docsJob:true});
+eq("plain version collision",collision.now,"PR #1660 used the same document version numbers. Choosing unused numbers, then checking them again before pushing.");
 if (bad) { console.error(`log-steps selftest: ${bad} failed`); process.exit(1); }
 console.log("log-steps selftest: all passed");

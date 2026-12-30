@@ -428,6 +428,7 @@ cp.spawn=(file,args,opts)=>{ if(file!=='pitwall-fake-claude') return spawn(file,
   check("none of the log's own text is in it", !/private|secret|vitest|gh pr|design\.md/.test(words()), words());
   check("between two tools the last step is the current one", compose([{ key: "pr", state: "done", sec: 60, lastSec: 0 }, { key: "reading", state: "done", sec: 20, lastSec: 90 }]).endsWith("- Now: going through the code"), null);
   check("every step of the Review log has its words, a free step has none", Object.keys(LABELS).filter((k) => k !== "start").every((k) => WORDS[k]?.length === 2) && compose([{ key: "m:private", state: "running" }]) === "", null);
+  check("draft and actual posting have distinct plain progress words", compose([{key:"draft",state:"running"}]).endsWith("- Now: writing up my comments") && compose([{key:"draft",state:"done",sec:60},{key:"post",state:"running"}]).endsWith("- Wrote up my comments (1 min)\n- Now: posting my comments"), null);
   check("no dash and no code in the words", [OPENING, PAUSED, CLOSED, ...Object.values(WORDS).flat()].every((s) => !/[\u2013\u2014`/\\]/.test(s)), null);
   const STEPS = ["one", "two", "three", "four"];
   let t = 1_000_000, calls = [], state = "open", fail = null, there = "", isPosted = false, next = 55, onGitHub = null;

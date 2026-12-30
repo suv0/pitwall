@@ -11,7 +11,7 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, applyVerify, inTurn, mayBeShort, reviewPartMark, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, permissionGrantProblems, applyVerify, inTurn, mayBeShort, baseDriftScopeMatch, mayBoundedBaseDelta, reviewPartMark, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -120,6 +120,7 @@ function prepare() {
   const family = familyHits(changedFacts(patch), searchable, read, { changed: files });
   const open = openLines(files, read, cfg.openWords);
   const landing = landingList(changed, cfg.landing);
+  const preflight = permissionGrantProblems(changed, read, baseText, cfg.permissionGrant);
   // Whatever the PR keeps under that name goes first.
   rmSync(join(tree, "_check"), { recursive: true, force: true });
   mkdirSync(join(tree, "_check"), { recursive: true });
@@ -130,13 +131,21 @@ function prepare() {
     "\n# Lines in the changed files that call something open", ...open.map((o) => `- ${o.path}:${o.line} ${o.text}`),
   ].join("\n"));
   // A short second check: what the whole check before it found, and the change since.
-  const scope = createHash("sha256").update(JSON.stringify({ base:git("rev-parse",base).trim(), references:refs, kind:cfg.kind,authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,version:cfg.version,openWords:cfg.openWords,context:opt("context")?readFileSync(opt("context"),"utf8"):"" })).digest("hex");
+  const scopeFields = { base:git("rev-parse",base).trim(), references:refs, kind:cfg.kind,authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,permissionGrant:cfg.permissionGrant,version:cfg.version,openWords:cfg.openWords,context:opt("context")?readFileSync(opt("context"),"utf8"):"" };
+  const scope = createHash("sha256").update(JSON.stringify(scopeFields)).digest("hex");
   let short = false, earlier = [];
   if ((cfg.parts || cfg.incremental) && headRef && opt("earlier")) try {
     const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--"), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
     const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
     let ancestor=false;try{git("merge-base","--is-ancestor",was.head,headRef);ancestor=true}catch{}
-    short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
+    let compareScope=scope;
+    if(flag("bounded-base-delta")){
+      const oldBase=git("merge-base",was.head,scopeFields.base).trim();
+      if(!baseDriftScopeMatch(was,scopeFields,oldBase)||git("merge-base",headRef,scopeFields.base).trim()!==scopeFields.base)throw new Error("old scope or current base not verified");
+      // The old-to-new source diff contains the incoming base changes as well as our edits.
+      compareScope=was.scope;
+    }
+    short = flag("bounded-base-delta")?mayBoundedBaseDelta({scopeVerified:compareScope===was.scope,ancestor,sinceLines:count(since),sinceFiles:(since.match(/^diff --git /gm)??[]).length,compactChars:compactDiff(since).length}):mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope:compareScope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
     if (short) {
       writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
       earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, owner:f.owner, risk:f.risk, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
@@ -153,7 +162,7 @@ function prepare() {
     cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, scope };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, scope, preflight };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -330,12 +339,26 @@ function dropSession(seat, cwd) {
 
 async function main() {
   let run = prepare();
+  if(flag("bounded-base-delta")&&!run.short){
+    rmSync(run.tree,{recursive:true,force:true});
+    console.error("Bounded base delta not eligible; no model called.");
+    process.exit(3);
+  }
   if (flag("dry")) {
     writeFileSync(join(out, "header.md"), run.header);
+    writeFileSync(join(out,"preflight.json"),JSON.stringify(run.preflight,null,2));
     cpSync(join(run.tree, "_check"), join(out, "_check"), { recursive: true });
     rmSync(run.tree, { recursive: true, force: true });
     console.log(JSON.stringify({ changed: run.changed.length, family: run.family.length, open: run.open.length, landing: run.landing.length, out }));
     return 0;
+  }
+  // Basic structural omissions are cheaper and safer to report before opening any model session.
+  if (run.preflight.length) {
+    const result={status:"findings",partial:"Structural preflight stopped before full model coverage",why:`${run.preflight.length} basic permission-grant gap(s); fix before model review.`,rounds:0,usd:0,log:[],real:run.preflight,unsure:[],dropped:[],extra:[],notes:["No model started; passing structural checks alone cannot approve a PR."],head:git("rev-parse",headRef??"HEAD").trim(),references:run.refs,scope:run.scope,coverageComplete:false,changed:run.changed,usage:[]};
+    writeFileSync(join(out,"result.json"),JSON.stringify(result,null,1));
+    writeFileSync(join(out,"report.md"),report(result));
+    rmSync(run.tree,{recursive:true,force:true});
+    console.log(result.why+" $0. "+join(out,"report.md"));return 1;
   }
   const list = await ladder();
   const finders = seats(list, cfg.writer, cfg.finders);
@@ -382,7 +405,7 @@ async function main() {
   const io = {
     async find(n) {
       round = n;
-      if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); }
+      if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); if(flag("bounded-base-delta")&&!run.short)throw new Error("Bounded base delta no longer eligible"); }
       if (cfg.parts || run.short) return inParts(n);
       const results = [];
       for (const [i, seat] of finders.entries()) {

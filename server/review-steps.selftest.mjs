@@ -32,7 +32,7 @@ eq("elapsed", live.elapsedSec, 600);
 
 const waiting = reviewSteps([...base, tool(7, "w", "node wait.mjs codex.log")], { live: true, now: Date.parse(T(9)) });
 eq("waiting names what it waits for", waiting.now, "Waiting for: codex drafting the review.");
-const after = reviewSteps([...base, tool(7, "w", "node wait.mjs codex.log"), done(20, "w"), res(20, "w"), tool(21, "p", "node post.mjs 7"), res(22, "p"), result(23)], { live: false, now: Date.parse(T(30)) });
+const after = reviewSteps([...base, tool(7, "w", "node wait.mjs codex.log"), done(20, "w"), res(20, "w"), tool(21, "p", "node post.mjs 7 --post"), res(22, "p"), result(23)], { live: false, now: Date.parse(T(30)) });
 eq("a wait ends the background step; finished", [after.steps.find((s) => s.key === "models").sec, after.steps.at(-1).label, after.finished, after.failed, after.now], [960, "Posting the review", true, false, "Finished."]);
 
 const marker = reviewSteps([note(0, "step: Checking the refund rules"), tool(1, "x", "grep -n refund src/a.ts"), res(3, "x")], { live: true, now: Date.parse(T(4)) });
@@ -48,9 +48,9 @@ const ended = reviewSteps([...base, result(8, false)], { live: false });
 eq("result error", [ended.failed, ended.now], [true, 'Ended without finishing during "Reading the code changes": ran out of turns.']);
 eq("background command never seen to end", ended.steps.find((s) => s.key === "models").sec, null);
 
-const bgRun = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7"), res(2, "p")], { live: true, now: Date.parse(T(5)) });
+const bgRun = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7 --post"), res(2, "p")], { live: true, now: Date.parse(T(5)) });
 eq("run_in_background is background, not running", [bgRun.steps[0].state, bgRun.now], ["background", "Thinking about what it read."]);
-const bgEnd = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7"), res(2, "p"), result(3)], { live: false });
+const bgEnd = reviewSteps([tool(0, "v", "pnpm vitest run", { run_in_background: true }), res(0, "v"), tool(1, "p", "node post.mjs 7 --post"), res(2, "p"), result(3)], { live: false });
 eq("finished review: an unseen background end is not a stop", [bgEnd.steps.map((s) => s.state), bgEnd.failed], [["done", "done"], false]);
 const noTime = reviewSteps([JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "q", name: "Bash", input: { command: "gh pr view 1" } }] } })], { live: false });
 eq("a call with no time is skipped", noTime.steps, []);
@@ -73,5 +73,15 @@ eq("watchdog actions", [
   watchdogAction({ ...run("screens", 5000), state: "background" }, 0), watchdogAction(run("models", 5000, null), 0),
 ], ["none", "heal", "none", "requeue", "skip", "none", "requeue", "none", "none"]);
 
+
+const mixed123 = "cd C:/Users/example/work/autoreview-runs/example-platform-123; O=C:/Users/example/AppData/Local/Temp/claude/tasks/sample.output\nnode C:/Users/example/.claude/pr-autoreview/post.mjs 123 2>&1 | tail -40\nfor i in $(seq 1 110); do [ $(grep -c \"sample\" $O) -ge 2 ] && break; sleep 2; done; cat $O; tail -2 stack-up3.log | cut -c1-200\nls shots/intro-visitor-1440.png && python sheet.py sheet-intro.png 1800 shots/intro-visitor-1440.png shots/intro-visitor-768.png shots/intro-visitor-390.png";
+eq("actual #123 dry post then screenshot poll",stageOf("Bash",{command:mixed123}),"screens");
+eq("dry validation is draft, not posting",stageOf("Bash",{command:"node ~/.claude/pr-autoreview/post.mjs 123 | tail -4"}),"draft");
+eq("a real post stays post",stageOf("Bash",{command:"node ~/.claude/pr-autoreview/post.mjs 123 --post | tail -4"}),"post");
+eq("reading post implementation does not mean posting",stageOf("Bash",{command:"sed -n '1,15p' ~/.claude/pr-autoreview/post.mjs"}),null);
+const multiple = reviewSteps([tool(0,"p1","node post.mjs 7 --post"),res(8,"p1"),tool(8,"p2","node post.mjs 7 --post")],{live:true,now:Date.parse(T(10)),usual:{post:1}});
+const active = multiple.steps.find(x=>x.key==="post");
+eq("aggregate time is not active command time",[active.sec,active.activeSec,active.activeId],[600,120,"p2"]);
+eq("a brief current command doesn't get killed because earlier work was long",watchdogAction(active),"none");
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("review-steps selftest: all passed");

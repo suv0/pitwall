@@ -113,6 +113,9 @@ export function builderSteps(lines, { now = Date.now(), live = false, result = n
   }
   const going = live && exit === null;
   const r = reviewSteps(keep, { now, live: going, stageOf: (name,input)=>{const stage=builderStageOf(name,input); return docsJob&&stage==="reading"?"docs":stage}, labels: docsJob?{...BUILD_LABELS,docs:"Reading relevant documentation",tests:"Validating changed documentation",check:"Independent pre-check"}:BUILD_LABELS, noUsual: new Set(Object.keys(BUILD_LABELS)) });
+  // Make the reported version collision understandable, without inventing a completed step.
+  const collision=docsJob&&/\bPR\s+#?(\d+)\s+opened in the meantime and took the same numbers\b/i.exec(r.now??"");
+  if(collision&&going&&!r.finished)r.now="PR #"+collision[1]+" used the same document version numbers. Choosing unused numbers, then checking them again before pushing.";
   if (gapAt >= 0) r.note = "This log is too long to read whole, so steps from its middle are left out.";
   if (Number.isFinite(startedAt) && firstT !== null && startedAt < firstT) r.elapsedSec = Math.round((((r.finished || !going) ? lastT : now) - startedAt) / 1000);
   const outcome = result?.outcome ? String(result.outcome) : null;

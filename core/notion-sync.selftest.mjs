@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { settings, requestTags, ghRef, pageRefs, requestRefs, prNames, isPart, stageOf, statusOf, planSync, topicOf, DEFAULTS } from "./notion-sync.mjs";
+import { settings, requestTags, tagNamedPRs, ghRef, pageRefs, requestRefs, prNames, isPart, stageOf, statusOf, planSync, topicOf, DEFAULTS } from "./notion-sync.mjs";
 import { notionApi, readToken, appendLinks } from "./notion-api.mjs";
 import { githubFacts } from "./notion-sync-github.mjs";
 import { makeNotionSync, makeQueue, FILE } from "../server/notion-sync.mjs";
@@ -272,4 +272,13 @@ test("release badges use exact repo and kind; ambiguous requests are not guessed
   assert.equal(tags.prs[REPO+"#12"].mine,false);
   assert.equal(tags.prs[DOCS+"#12"].releaseDate,"2027-01-01");
   assert.equal(requestTags([a,{...b,refs:a.refs}],S).issues[REPO+"#12"],undefined);
+});
+
+test("open PR titles and bodies explicitly name a verified Notion request",()=>{
+  const r=row(1,{assignees:[ME_ID],release:"2027-01-01",refs:[]});
+  const tags=requestTags([r],S);
+  tagNamedPRs(tags,[{repo:REPO,number:12,title:"Finish REQ-1",body:""},{repo:DOCS,number:12,title:"Docs",body:"Notion request: REQ-1"},{repo:DOCS,number:13,title:"Unrelated REQ-123",body:""}]);
+  assert.equal(tags.prs[REPO+"#12"].ref,"REQ-1");
+  assert.equal(tags.prs[DOCS+"#12"].ref,"REQ-1");
+  assert.equal(tags.prs[DOCS+"#13"],undefined);
 });

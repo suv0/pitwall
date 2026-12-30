@@ -738,3 +738,12 @@ Optional `myPrs.rows[].lastCheck` is a summarized historical pre-check result (`
 
 ### Notion release tags
 When the optional Notion sync reads its configured requests table, `notionSync.releaseTags` contains read-only maps `issues` and `prs` keyed by lowercase full `owner/repo#number`. Only explicit typed references are included; ambiguous references are omitted. Each value has `ref`, `title`, `status`, `url`, `mine` and `releaseDate` (ISO date or empty). No token or page content is exposed. A brain-provided `releaseTags` may supplement these maps.
+
+### Verified review requests and account availability
+Repository policy can set `requireCleanReview: true` alongside `reviewCheck`. This is opt-in. A final verification error or unresolved finding holds a review request instead of relying on an arbitrary comment. An explicit configured check exclusion is still honored. Time-based retry budgets remain authoritative; a completed saved repair remains available for the next check.
+
+A steering plan row may contain `available: false` and an optional `unavailableReason`. This describes current assignment eligibility, not historical utilization; a historical usage estimate must not imply that an unavailable provider can run a job. Older brains may omit these fields.
+
+- `capacity-reset` is an optional exact-commit forecast wait: use `why` for the measured reason, `until` for the next read, and no `run-anyway` pace action. The page labels this separately from a failure or daily allowance and ignores expired holds. The row's target identifies its repository and commit.
+- A plan account may supply `available:false` and `unavailableReason` to mark capacity unverified or unavailable. Historical estimates are not evidence of present capacity. Such accounts are excluded from capacity forecasts until verified; expired five-hour/week meter readings remain historical until replaced by a fresh reading.
+- Review `progress.stage` (`boot`, `work`, `post`, `finish`) and ISO `lastProgressAt` are optional measured tracker fields; the page shows current stage or a specific log step and the last measured progress without equating time to completion.

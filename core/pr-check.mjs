@@ -37,6 +37,14 @@ export const PARTS = {
 // The second and later checks of the same pull request: one reader looks at the earlier points and at what changed since.
 const AGAIN = "The whole pull request was read before, at an older commit, with complete coverage. `_check/earlier.json` holds what they found, `_check/since.patch` what changed in its files since then (a merge of the base may stand in it too). Do two jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that somebody kept with a proof is reported only when the proof is wrong. Second: do all steps above for the lines in `_check/since.patch`: what did the fixes break, contradict, leave out or leave untested? Do not start over on the parts that did not change. In the JSON block add `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`, one entry for every point of earlier.json by its number `i`.";
 // May this check be a short one? Only after a whole check in parts that was read to the end, and while little changed since.
+// Reconstruct the exact old scope; only a changed base is allowed, never changed policy or reviewer input.
+export function baseDriftScopeMatch(earlier, current, oldBase) {
+  return earlier?.status==="clean" && earlier.coverageComplete===true && !earlier.partial && current?.kind==="docs" && !!oldBase && oldBase!==current.base && earlier.scope===createHash("sha256").update(JSON.stringify({...current,base:oldBase})).digest("hex");
+}
+// Small absolute source delta can be proportionally large for a tiny PR.
+export function mayBoundedBaseDelta({scopeVerified,ancestor,sinceLines,sinceFiles,compactChars}) {
+  return scopeVerified===true && ancestor===true && Number.isFinite(sinceLines) && sinceLines<=100 && sinceLines>=0 && sinceFiles>=1 && sinceFiles<=10 && compactChars>0 && compactChars<=96000;
+}
 export function mayBeShort(earlier, { sinceLines, wholeLines, scope, ancestor = true, sinceFiles = 0 }) {
   return !!earlier && earlier.coverageComplete !== false && (earlier.parts === true || earlier.coverageComplete === true) && !earlier.partial && ["clean", "findings"].includes(earlier.status) && ancestor && (scope == null || earlier.scope === scope) && sinceFiles <= 20 && sinceLines <= Math.min(150, Math.max(10, wholeLines * 0.3));
 }
@@ -197,6 +205,47 @@ export function versionProblems(changed, read, cfg) {
     if (version && note && note !== version)
       out.push({ kind: "version", severity: "must", file: path, line: at + 1, quote: lines[at].match(new RegExp(cfg.noteNumber))[0],
         problem: `The note opens with ${note} but the version line reads ${version}.`, fix: `Make the note open with ${version}.`, sure: true });
+  }
+  return out;
+}
+
+// Configured repository-specific document schema. A matching seed row is only a candidate;
+// the regular reviewer still checks grants, routes, inheritance and tests end to end.
+export function permissionGrantProblems(changed, read, baseText, cfg) {
+  if (cfg == null) return [];
+  if (!["documentPattern","migrationFile","migrationHeading"].every(k=>typeof cfg[k]==="string"&&cfg[k].trim())) throw new Error("Permission grant policy is incomplete");
+  const pathPattern=new RegExp(cfg.documentPattern), clean=s=>s.trim().replace(/^`|`$/g,"");
+  const rows=text=>{
+    const out=[]; let holder=-1, permission=-1;
+    for(const [i,line] of String(text??"").split(/\r?\n/).entries()){
+      if(!/^\s*\|/.test(line)){holder=permission=-1;continue;}
+      const cells=line.trim().split("|").slice(1,-1).map(clean);
+      if(cells.some(c=>/^permission$/i.test(c))&&cells.some(c=>/^its starting holders?$/i.test(c))){
+        permission=cells.findIndex(c=>/^permission$/i.test(c)); holder=cells.findIndex(c=>/^its starting holders?$/i.test(c));continue;
+      }
+      if(holder<0||permission<0)continue;
+      const name=cells[permission], roles=(cells[holder]??"").match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g)??[];
+      if(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,}$/.test(name??"")&&roles.length)out.push({name,roles,line:i+1,quote:line.trim()});
+    }
+    return out;
+  };
+  const lines=String(read(cfg.migrationFile)??"").split(/\r?\n/), start=lines.findIndex(l=>l.trim().startsWith(cfg.migrationHeading));
+  const rank=cfg.migrationHeading.match(/^#+/)?.[0].length??4;
+  const rest=start<0?[]:lines.slice(start+1), end=rest.findIndex(l=>{const h=l.match(/^#{1,6}\s/);return h&&h[0].trim().length<=rank;}); const section=end<0?rest:rest.slice(0,end);
+  const seeds=section.filter(l=>/^\s*\|\s*\d+\s*\|\s*`?seed[-_]/i.test(l));
+  const token=(s,x)=>new RegExp("(?<![\\w.])"+x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![\\w.])").test(s);
+  const out=[];
+  for(const file of changed.filter(p=>pathPattern.test(p))){
+    const prior=new Map(rows(baseText(file)).map(r=>[r.name,new Set(r.roles)]));
+    for(const row of rows(read(file))){
+      const added=row.roles.filter(r=>!prior.get(row.name)?.has(r));
+      if(!added.length)continue;
+      const missing=added.filter(role=>!seeds.some(s=>token(s,row.name)&&token(s,role)));
+      if(missing.length)out.push({kind:"landing",severity:"must",risk:true,sure:true,file,line:row.line,quote:row.quote,
+        problem:`No forward seed migration row in ${cfg.migrationFile} (${cfg.migrationHeading}) names new permission ${row.name} and its starting holder(s) ${missing.join(", ")}. A declared permission alone does not give deployed accounts the grant.`,
+        fix:`Add the forward seed migration for ${row.name} and the intended role(s), reference it from the implementation plan, and test the existing production role on each new route (including a denied role).`,
+        proof:{path:file,quote:row.quote}});
+    }
   }
   return out;
 }

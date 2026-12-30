@@ -34,7 +34,7 @@ export const DEFAULTS = {
   // Merge updates only: its own switch. starts: also while the work goes on, before the merge. since: nothing merged before this time is written. unattended: these updates go
   // without a card; "merges" lets only a request with a merged PR go without one. done: "live" waits for the branch in live, "merged" is
   // Done when nothing of the request is open any more. live: repository -> { branch }, the branch that holds what is live.
-  mergeUpdates: { on: false, starts: false, unattended: false, done: "live", since: "", live: {} },
+  mergeUpdates: { on: false, starts: false, unattended: false, done: "live", since: "", live: {}, writeReleaseDate: "" },
   ownerEmpty: "skip",
   leaveAlone: [],
   holdTitles: [], // words: an issue with one in its title never gets a new request, since its title would become the topic
@@ -52,7 +52,7 @@ export function settings(cfg) {
   const since = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(mu.since) ? Date.parse(mu.since) || 0 : 0, merge = mu.on === true, on = o.on === true || merge;
   const s = {
     on, write: on && o.write === true, ask: o.ask !== false,
-    merge, starts: merge && mu.starts === true, unattended: merge && (mu.unattended === true || mu.unattended === "merges"), mergesOnly: mu.unattended === "merges", doneMerged: mu.done === "merged", byAssignee: o.ownerEmpty === "assignee", since, requestLine: str(o.requestLine, d.requestLine),
+    merge, starts: merge && mu.starts === true, unattended: merge && (mu.unattended === true || mu.unattended === "merges"), mergesOnly: mu.unattended === "merges", doneMerged: mu.done === "merged", writeReleaseDate: /^\d{4}-\d{2}-\d{2}$/.test(mu.writeReleaseDate??"") ? mu.writeReleaseDate : "", byAssignee: o.ownerEmpty === "assignee", since, requestLine: str(o.requestLine, d.requestLine),
     live: Object.fromEntries(Object.entries(obj(mu.live)).map(([k, x]) => [lc(k), str(obj(x).branch, "")]).filter(([, b]) => /^(?!.*\.\.)[\w./-]{1,200}$/.test(b))),
     everyMin: num("everyMin", 5, 1440), maxPages: num("maxPages", 1, 200), lookbackDays: num("lookbackDays", 7, 365), maxCalls: num("maxCalls", 20, 2000), leaveCalls: num("leaveCalls", 0, 5000), close: num("close", 0.2, 1),
     tokenFile: str(o.tokenFile, ""), tokenEnv: str(o.tokenEnv, d.tokenEnv), dataSource: pageId(o.dataSource),
@@ -61,9 +61,10 @@ export function settings(cfg) {
     linkNames: Object.fromEntries(Object.entries(obj(o.linkNames)).map(([k, x]) => [lc(k), String(x).replace(/[[\]]/g, "")])), trunk: list(o.trunk),
     sources: str(o.sources, d.sources), holdTitles: list(o.holdTitles).map(lc), leaveAlone: list(o.leaveAlone ?? n.leaveAlone).map(pageId).filter(Boolean),
     fields: Object.fromEntries(Object.entries(d.fields).map(([k, x]) => [k, str(f[k], x)])),
+    requireStableFields:o.requireStableFields===true, fieldBindings: Object.hasOwn(o,"fieldBindings") ? o.fieldBindings : null, fieldBindingFingerprint: String(o.fieldBindingFingerprint??""),
     values: Object.fromEntries(Object.entries(d.values).map(([k, x]) => [k, Array.isArray(x) ? (list(v[k]).length ? list(v[k]) : x) : str(v[k], x)])),
   };
-  s.missing = [!s.dataSource && "dataSource", !s.me.notion && "owner.notionUser", !s.me.github && "owner.github", !s.repos.length && "repos", merge && !since && "mergeUpdates.since"].filter(Boolean);
+  s.missing = [!s.dataSource && "dataSource", !s.me.notion && "owner.notionUser", !s.me.github && "owner.github", !s.repos.length && "repos", merge && !since && "mergeUpdates.since", mu.writeReleaseDate && (!s.writeReleaseDate || !merge || !s.fields.owner || !s.fields.release) && "mergeUpdates.writeReleaseDate, fields.owner and fields.release"].filter(Boolean);
   return s;
 }
 
@@ -124,6 +125,17 @@ export function requestLine(body, words = DEFAULTS.requestLine) {
     for (const u of t.matchAll(/(?<![\w-])[A-Z][A-Z0-9-]*-\d{1,7}(?![\w-])/gi)) refs.add(lc(u[0]));
   }
   return refs.size || pages.size ? { refs: [...refs], pages: [...pages] } : null;
+}
+// An explicitly scoped release only permits the current rollup's sole verified owner, never an old assignee.
+export function withinWriteScope(r,s){
+ return !s.writeReleaseDate || !!r && r.release===s.writeReleaseDate && Array.isArray(r.owners) && r.owners.length===1 && r.owners[0]===s.me.notion;
+}
+// Exact request declarations can be used for links; a mention elsewhere in free-form text is not a write tie.
+export function prRequestBinding(pr,s){
+ const a=requestLine(pr.body,s.requestLine);
+ const m=String(pr.title??"").match(/(?:\(|\[)([A-Z][A-Z0-9-]*-\d{1,7})(?:\)|\])\s*$/i);
+ if(!a&&!m)return null;
+ return {pages:[...(a?.pages??[])],refs:[...new Set([...(a?.refs??[]),...(m?[lc(m[1])]:[])])]};
 }
 // Whose request this is: null when it is the owner's to write, or { kind, why }.
 export function notMine(r, s, what) {
@@ -291,7 +303,7 @@ export function matchMerges(prs, rows, s, begun = []) {
   const hit = (r) => { if (!hits.has(r.id)) hits.set(r.id, { prs: [], issues: [], also: [], begun: [], going: [], merged: false }); return hits.get(r.id); };
   for (const p of [...prs].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }))) {
     if (!p.mine || !(p.open ? s.starts : s.since && Date.parse(p.mergedAt) >= s.since)) continue;
-    const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = asked(own), all = [...new Set([...by, ...more])], r = all[0];
+    const own = p.issues.filter((i) => i.mine), by = linked([p, ...p.issues]), more = [...new Set([...asked(own), ...rows.filter(r=>said(r,p))])], all = [...new Set([...by, ...more])], r = all[0];
     // One PR for several requests is no doubt when all of them say so in the same way: each links this very PR, or the request line
     // of an issue it is for names them all. When a link and a line disagree, or only an issue ties them, it is listed.
     // An issue of the owner's that the PR is for and none of them names: no link of it is written, but its state counts (also).
@@ -321,8 +333,9 @@ export function mergeStage(work, s) {
   if (openI.length || openP.length) return { want: V.progress, why: [openI.length && `issue ${num(openI)} is open`, openP.length && `PR ${num(openP)} is not on the main branch yet`].filter(Boolean).join("; ") };
   if (!merged.length) return { want: null, why: "nothing is merged" };
   if (s.doneMerged) {
-    if (issues.length) return { want: V.done, why: `PR ${num(merged)} is merged and issue ${num(issues)} is closed` };
-    return { want: V.review, why: `PR ${num(merged)} is merged, and no closed issue says that this was all of it` };
+    const unproved=issues.filter(i=>i.state!=="closed"||i.reason!=="completed"||!(i.prs??[]).some(p=>p.state==="merged"&&!p.parked&&!p.side&&!p.part));
+    if (issues.length&&!unproved.length) return { want: V.done, why: `PR ${num(merged)} is merged and issue ${num(issues)} is closed` };
+    return { want: V.review, why: `PR ${num(merged)} is merged, but ${unproved.length?"issue "+num(unproved)+" lacks completed, landed implementation evidence":"no closed issue says that this was all of it"}` };
   }
   const noRule = [...new Set(merged.filter((p) => p.live === null).map((p) => p.key.split("#")[0]))], wait = merged.filter((p) => p.live === false), untied = issues.filter((i) => !(i.prs ?? []).some((p) => p.state === "merged"));
   if (!noRule.length && !wait.length && !untied.length) return { want: V.done, why: `PR ${num(merged)} is live` };
@@ -337,7 +350,7 @@ function startStage(h, cur, s) {
 export function planMerges({ match, rows, work, led = {} }, s) {
   const out = [...match.listed];
   for (const r of rows) {
-    const h = match.hits.get(r.id); if (!h || s.leaveAlone.includes(r.id)) continue;
+    const h = match.hits.get(r.id); if (!h || s.leaveAlone.includes(r.id) || !withinWriteScope(r,s)) continue;
     const base = { id: r.id, title: r.title || "(no topic)", url: r.url, ref: r.ref, issues: [...new Set(h.issues.map((i) => i.key))], via: h.prs.map((p) => p.key), begun: h.begun, merged: h.merged, changes: [], diffs: [] }, was = led.rows?.[r.id] ?? {}, have = r.said ?? [...r.issueKeys, ...r.prKeys], cur = r.status ?? "";
     const no = notMine(r, s, h.prs.length ? "PR" : "issue"); if (no) { out.push({ ...base, ...no }); continue; }
     const w = work.get(r.id); if (h.merged && !w) continue;
@@ -369,7 +382,7 @@ export const cardHash = (id, changes) => hash({ id, changes: changes.map(({ fiel
 // What that mode wrote (byMerge) is no yes to the full comparison: the next write of that one asks first.
 const MERGE_FIELDS = ["status", "issues", "prs"];
 export const onlyMerge = (changes) => changes.every((c) => MERGE_FIELDS.includes(c.field));
-export const mayAuto = (entry, was, s) => s.merge ? s.unattended && (!s.mergesOnly || entry.merged === true) && !was?.ask && onlyMerge(entry.changes) : !s.ask && !!was?.status && !was.byMerge && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
+export const mayAuto = (entry, was, s) => s.merge ? s.unattended && (!s.mergesOnly || entry.merged === true) && !was?.ask && onlyMerge(entry.changes) && !(s.writeReleaseDate&&entry.changes.some(c=>c.field==="status"&&lc(c.to)===lc(s.values.done))) : !s.ask && !!was?.status && !was.byMerge && !was.ask && !entry.changes.some((c) => c.field === "create" || c.field === "assignee");
 export function wrote(was, changes, merge = false) {
   const l = structuredClone(was ?? {}); delete l.take;
   if (merge) l.byMerge = true; else if (changes.some((c) => c.field === "status")) delete l.byMerge;
@@ -393,10 +406,13 @@ export function undone(was, changes) {
 
 // Read-only badges derived from explicit, typed GitHub references. Never infer from number alone.
 export function requestTags(rows,s) {
-  const maps={issues:{},prs:{}},seen=new Map(),ambiguous=new Set();
+  const maps={issues:{},prs:{},byRef:{}},seen=new Map(),ambiguous=new Set(),refIds=new Map();
   for(const r of rows??[]) {
     if(r.gone||!r.ref)continue;
-    const tag={ref:r.ref,title:r.title,status:r.status,url:r.url,mine:(r.assignees??[]).includes(s.me.notion),releaseDate:/^\d{4}-\d{2}-\d{2}$/.test(r.release??"")?r.release:""};
+    const tag={ref:r.ref,title:r.title,status:r.status,url:r.url,mine:s.fields.owner ? !notMine(r,s,"request") : (r.assignees??[]).includes(s.me.notion),releaseDate:/^\d{4}-\d{2}-\d{2}$/.test(r.release??"")?r.release:""};
+    const id=r.ref.toUpperCase();
+    if(refIds.has(id)&&refIds.get(id)!==r.id){delete maps.byRef[id];refIds.set(id,null)}
+    else if(!refIds.has(id)){refIds.set(id,r.id);maps.byRef[id]=tag;}
     for(const ref of r.refs??[]) {
       if(!/^[\w.-]+\/[\w.-]+#\d+$/.test(ref.key)||!["pr","issue"].includes(ref.kind))continue;
       const bucket=ref.kind==="pr"?"prs":"issues",key=ref.key.toLowerCase(),id=bucket+":"+key;
@@ -406,4 +422,18 @@ export function requestTags(rows,s) {
     }
   }
   return maps;
+}
+
+// A PR can name a Notion request before the request links back. Only exact, unique
+// known request IDs count, never similar titles or bare numbers.
+export function tagNamedPRs(tags,prs) {
+  for(const p of prs??[]) {
+    if(!/^[\w.-]+\/[\w.-]+$/.test(p.repo??"")||!Number.isSafeInteger(p.number))continue;
+    const k=p.repo.toLowerCase()+"#"+p.number;
+    if(tags.prs[k])continue;
+    const txt=String(p.title??"")+"\n"+String(p.body??"");
+    const refs=[...new Set([...txt.matchAll(/(?<![\w-])[A-Z][A-Z0-9-]*-\d+(?![\w-])/gi)].map(m=>m[0].toUpperCase()).filter(m=>tags.byRef[m]))];
+    if(refs.length===1)tags.prs[k]=tags.byRef[refs[0]];
+  }
+  return tags;
 }

@@ -137,3 +137,11 @@ for (const bad of [{ closeBand: 'x' }, { closeBand: -1 }, { ownUse: { one: 5 } }
 }
 assert.equal(route({ kind: 'build', size: 'light' }, { usage: u, config: { ...config, steer: { closeBand: 0.5, ownUse: { one: 0.01 } } }, now: NOW, history: [] }).provider, 'two');
 console.log('steer selftest: refusals ok');
+const unavailable=steerPlan([acct("third",.1,100,{off:true,unavailableReason:"No fresh verified provider quota"}),acct("working",.2,100)],{now:NOW});
+const row=unavailable.find(x=>x.id==="third");
+assert.equal(row.available,false);
+assert.equal(row.rank,null);
+assert.match(row.next,/No fresh verified provider quota/);
+assert.equal(row.unavailableReason,"No fresh verified provider quota");
+assert.equal(unavailable.find(x=>x.id==="working").available,true);
+console.log("Unavailable provider cannot appear as an eligible forecast candidate");

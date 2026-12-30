@@ -60,3 +60,5 @@ console.log("pr-line: ok");
 assert.equal(lineOf(pr(6,{claimedBy:"external"}),ctx()).status,"Reserved by other session");
 assert.equal(lineOf(pr(6,{claimedBy:"external",claimActive:true}),ctx()).status,"Being fixed now");
 assert.equal(lineOf(pr(6,{claimedBy:"external",draft:true,ownerHold:"Owner paused it"}),ctx()).status,"Draft, paused");
+
+{const q=lineOf({repo:'o/docs',n:12,draft:true,autoReadyDraft:true,stop:'Draft readiness: the check waits: A fix job still uses this clone (o/docs#15)'},{on:true});if(q.by!=='pitwall'||!q.waitsFor.includes('#15'))throw Error('Busy clone never needs a human');}

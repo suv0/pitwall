@@ -20,6 +20,7 @@ export const LABELS = {
   tests: "Running the tests and typecheck",
   app: "Starting the app for this PR",
   screens: "Taking screenshots and comparing them with the designs",
+  draft: "Writing up the review comments",
   post: "Posting the review",
 };
 
@@ -34,7 +35,7 @@ const STAGES = [
   ["app", /stack\.mjs"? (up|release)/],
   ["screens", /\bshoot\.mjs\b|\bcompare\.mjs\b|login-shoot\.mjs/],
   ["tests", /\bvitest\b|\bjest\b|\btsc\b|typecheck/],
-  ["post", /\bpost\.mjs\b|\brecord\.mjs\b|\bheld\.mjs\b/],
+
   ["pr", /\bgh (pr|issue|api|search)\b/],
   ["docs", /-docs(?:-[\w.]+)?[\\/]|(?:\bcd|-C)\s+\S*-docs\b|design\.md|\bdocs\//],
   ["reading", /\bgit (diff|show|log)\b/],
@@ -43,12 +44,23 @@ const STAGES = [
 export function stageOf(name, input) {
   if (name === "Agent" || name === "Task") return "agents";
   if (String(name).startsWith("mcp__pencil")) return "screens";
+  if (["Write","Edit"].includes(name)&&/(?:^|[\\/])review-\d+\.json$/i.test(String(input?.file_path??input?.path??"")))return "draft";
   if (["Read", "Grep", "Glob"].includes(name)) return /-docs(?:-[\w.]+)?[\\/]|design\.md|[\\/]docs[\\/]/.test(String(input?.file_path ?? input?.path ?? "")) ? "docs" : "reading";
   if (name !== "Bash") return null;
   const cmd = String(input?.command ?? "");
+  // post.mjs without --post is a read-only payload check, not publication.
+  // A review bundled that check with an explicit screenshot poll: the screenshot
+  // wait must not inherit the short posting watchdog.
+  const postCalls=[...cmd.matchAll(/\bnode(?:\.exe)?\s+["']?[^\s"';&|\n]*\bpost\.mjs["']?[^;|&\n]*/gi)].map(m=>m[0]);
+  const publishing=postCalls.some(x=>/(?:^|\s)--post(?:\s|$)/.test(x))||/\bnode(?:\.exe)?\s+["']?[^\s"';&|\n]*\b(?:record|held)\.mjs\b/i.test(cmd);
+  const screenPoll=postCalls.length&&!publishing&&/\bsleep\b/i.test(cmd)&&/(?:\bshots[/\\]|screenshot|screenshot\.mjs|\bsheet\.py\b)/i.test(cmd);
+  if(screenPoll)return "screens";
+  if(!/\bpost\.mjs\b/.test(cmd)&&/(?:>|tee\s+)[^\n;|&]*review-\d+\.json\b/i.test(cmd))return "draft";
   const stage = STAGES.find(([key, re]) => key !== "wait" && re.test(cmd))?.[0] ?? null;
   // a wait names the logs it waits on (tsc.log, codex.log): it is a wait unless the same command also starts real work
   if (STAGES[0][1].test(cmd) && !STARTS.test(cmd)) return "wait";
+  if(publishing&&(!stage||stage==="pr"||stage==="docs"||stage==="reading"))return "post";
+  if(postCalls.length&&!publishing&&(!stage||stage==="pr"||stage==="docs"||stage==="reading"))return "draft";
   return stage;
 }
 
@@ -104,7 +116,7 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {},
       if (key === "wait") { calls.set(c.id, { start: t ?? lastT, waitOnly: true }); waiting = { t: t ?? lastT }; continue; }
       const k = key ?? current;
       if (key && !background) current = key;
-      const call = { start: t ?? lastT, end: null, failed: false, background, detached: c.name === "Bash" && /(^|[^&])&\s*$/m.test(String(c.input?.command ?? "")) };
+      const call = { id:c.id,start: t ?? lastT, end: null, failed: false, background, detached: c.name === "Bash" && /(^|[^&])&\s*$/m.test(String(c.input?.command ?? "")) };
       step(k, null, t ?? lastT).calls.push(call);
       if (call.detached) detached.push(call);
       calls.set(c.id, call);
@@ -120,13 +132,15 @@ export function reviewSteps(lines, { now = Date.now(), live = false, usual = {},
       continue;
     }
     const fg = s.calls.filter((c) => !c.detached && !c.background), bg = s.calls.filter((c) => c.detached || c.background);
-    const fgOpen = fg.some((c) => c.end === null), bgOpen = bg.filter((c) => c.end === null);
+    const active=fg.filter(c=>c.end===null).sort((a,b)=>b.start-a.start)[0];
+    const fgOpen = !!active, bgOpen = bg.filter((c) => c.end === null);
     const going = live && !finished;
     let ms = fg.reduce((a, c) => a + Math.max(0, end(c) - c.start), 0) + bg.filter((c) => c.end !== null).reduce((a, c) => a + Math.max(0, c.end - c.start), 0);
     if (going && bgOpen.length) ms += Math.max(0, now - Math.min(...bgOpen.map((c) => c.start)));
     const known = fg.length > 0 || bgOpen.length < bg.length || going;
     out.push({ key: s.key, label: s.label,
       state: fgOpen && going ? "running" : bgOpen.length && going ? "background" : fgOpen && !finished ? "stopped" : "done",
+      activeId:going?active?.id??null:null,activeSec:going&&active?Math.max(0,Math.round((now-active.start)/1000)):null,
       someFailed: s.calls.some((c) => c.failed), endUnseen: going && !fgOpen && bgOpen.length > 0 && bgOpen.every((c) => c.detached), sinceSec: bgOpen.length ? Math.max(0, Math.round((now - Math.min(...bgOpen.map((c) => c.start))) / 1000)) : null, sec: known ? Math.round(ms / 1000) : null,
       startedSec: s.firstAt && t0 ? Math.round((s.firstAt - t0) / 1000) : 0, lastSec: t0 && s.calls.length ? Math.round((Math.max(...s.calls.map((c) => c.start)) - t0) / 1000) : 0,
       // timings.jsonl counts foreground tool time only, so a step with background work has no fair usual time
@@ -178,10 +192,11 @@ export function stepLimitSec(usualSec, { factor = 3, plusMin = 8 } = {}) {
   return Math.max(usualSec * factor, usualSec + plusMin * 60);
 }
 export function watchdogAction(step, level = 0, opts = {}) {
-  if (!step || step.state !== "running" || !Number.isFinite(step.usualSec) || !Number.isFinite(step.sec)) return "none";
+  const elapsed=step?.activeSec??step?.sec;
+  if (!step || step.state !== "running" || !Number.isFinite(step.usualSec) || !Number.isFinite(elapsed)) return "none";
   const lim = stepLimitSec(step.usualSec, opts);
-  if (level === 0) return step.sec > lim ? "heal" : "none";
-  if (level === 1 && step.sec > lim * 2) return step.key === "tests" ? "skip" : "requeue";
-  if (level >= 2 && step.sec > lim * 3) return "requeue";
+  if (level === 0) return elapsed > lim ? "heal" : "none";
+  if (level === 1 && elapsed > lim * 2) return step.key === "tests" ? "skip" : "requeue";
+  if (level >= 2 && elapsed > lim * 3) return "requeue";
   return "none";
 }

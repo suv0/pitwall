@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, patchKey, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
+import { permissionGrantProblems, applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, patchKey, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
 import { decide, finish, mergeCards, checkFirst, pass } from "../builder/repo-prs.mjs";
 
 // off unless a repository turns it on
@@ -218,3 +218,17 @@ console.log("content key ok");
  const {reviewPartMark}=await import("./pr-check.mjs"); const x={patch:"whole diff",context:"c",earlier:[],scope:"one",find:"f",header:"h",short:false};
  assert.equal(reviewPartMark(x),reviewPartMark({...x}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,scope:"two"}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,patch:"whole diff and omitted lines"}));
 }
+
+const permCfg={documentPattern:"^architecture/implementation-.*\\.md$",migrationFile:"architecture/accounts.md",migrationHeading:"#### 1.28 The migrations"};
+const permPath="architecture/implementation-billing.md", migration=permCfg.migrationFile;
+const oldTable="| Permission | What it guards | Its starting holder | Its refusal code | May the roles page move it |\n| --- | --- | --- | --- | --- |";
+const newTable=oldTable+"\n| billing.lowest_level.change | routes F8 and F9 | operator_superadmin | invalid | No |";
+const migrations="#### 1.28 The migrations\n| 117 | seed-other | grants another.name to operator_superadmin |\n#### 1.29 Other\n";
+const checkGrant=(decl,seed,base=oldTable)=>permissionGrantProblems([permPath],p=>p===permPath?decl:p===migration?seed:null,p=>p===permPath?base:null,permCfg);
+assert.equal(checkGrant(newTable,migrations).length,1,"missing permission migration");
+assert.equal(checkGrant(newTable,migrations.replace("#### 1.29","| 118 | seed-new-permission | gives billing.lowest_level.change to operator_superadmin |\n#### 1.29")).length,0,"exact grant in migration section");
+assert.equal(checkGrant(newTable,migrations+"| 118 | seed-new-permission | gives billing.lowest_level.change to operator_superadmin |").length,1,"outside migration section is not proof");
+assert.equal(checkGrant(newTable,migrations.replace("#### 1.29","| 118 | seed-new-permission | gives billing.lowest_level.change to operator_admin |\n#### 1.29")).length,1,"wrong starting role");
+assert.equal(checkGrant(newTable,migrations,newTable).length,0,"unrelated pre-existing permission not reported");
+assert.throws(()=>permissionGrantProblems([],()=>null,()=>null,{}),/permission grant policy/i,"configured malformed grant check cannot silently return clean");
+assert.deepEqual(permissionGrantProblems([],()=>null,()=>null,undefined),[],"unconfigured repos retain existing behavior");
