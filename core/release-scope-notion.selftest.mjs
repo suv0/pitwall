@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { notionApi, fieldBindingFingerprint } from "./notion-api.mjs";
+import { settings } from "./notion-sync.mjs";
+import { ME, TABLE, syncConfig } from "../server/notion-sync-demo.mjs";
+const fields={status:"Task status",assignee:"Previous assignee",owner:"Assignee",release:"Release date",issues:"GitHub issues",prs:"PRs",topic:"Topic",ref:"ID",type:"Type"};
+const types={status:"status",assignee:"people",owner:"rollup",release:"formula",issues:"rich_text",prs:"rich_text",topic:"title",ref:"unique_id",type:"select"};
+const binds=Object.fromEntries(Object.keys(fields).map(k=>[k,{id:"id-"+k,type:types[k]}]));
+const s=settings(syncConfig({fields,fieldBindings:binds,fieldBindingFingerprint:fieldBindingFingerprint(TABLE,binds),requireStableFields:true}));
+const schema={id:TABLE,properties:Object.fromEntries(Object.keys(fields).map(k=>["Renamed "+fields[k],binds[k]]))};
+let queries=[];
+const A=notionApi(s,{token:"test",fetch:async(url,o)=>{
+ const j=url.endsWith("/query")?{results:[],has_more:false}:schema;
+ if(url.endsWith("/query"))queries.push(JSON.parse(o.body));
+ return {ok:true,status:200,json:async()=>j};
+}});
+await A.rows({owner:ME});
+assert.deepEqual(queries[0].filter,{property:"id-owner",rollup:{any:{people:{contains:ME}}}},"release scope must filter by stable bound id rather than old display name");
+await A.rows();assert.equal(queries[1].filter,undefined,"ordinary sync still reads all rows");
+await assert.rejects(A.rows({owner:"wrong person"}),/owner/i);
+console.log("release-scope Notion owner filter passes");

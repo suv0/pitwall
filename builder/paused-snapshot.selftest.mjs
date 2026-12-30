@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import * as lane from "./repo-prs.mjs";
+assert.equal(typeof lane.pausedPrSnapshot,"function");
+const state={n:123,title:"old title",head:"a".repeat(40)};
+const pre=lane.pausedPrSnapshot(123,state,{ignore:[]},true);
+assert.equal(pre.n,123);assert.equal(pre.snapshotOnly,true);assert.equal(pre.head,state.head);
+assert.equal(lane.pausedPrSnapshot(123,state,{ignore:[]},false),null);
+assert.equal(lane.pausedPrSnapshot(123,state,{ignore:[123]},false).snapshotOnly,true);
+let fixed=0;
+const report=await lane.pass({rows:[{repo:"a/b",mode:"follow"}],state:{prs:{}},io:{policy:()=>({base:"master"}),me:"me",list:()=>[pre],holder:()=>null,allowed:()=>true,fix:()=>{fixed++;throw Error("not allowed")}}});
+assert.equal(fixed,0);assert.match(report[0].why,/scope changed/i);
+console.log("paused scope early-skip tests pass");

@@ -492,3 +492,124 @@ test("Undo that Notion refuses still makes the request ask", async () => {
   await w.P.refresh(); assert.equal(w.N.writes().length, 1); down = true;
   assert.equal((await w.P.act("notion-sync-undo", ["1"])).body.ok, false); assert.equal(w.P.store().led.rows[pid(1)].ask, true);
 });
+
+test("scoped Jan1 sync requires sole current rollup owner and never previous assignee fallback",async()=>{
+ const {withinWriteScope}=await import("./notion-sync.mjs");
+ const s=settings(syncConfig(mode({writeReleaseDate:"2027-01-01"},{fields:{owner:"Assignee",release:"Release date"},ownerEmpty:"assignee"})));
+ const row={release:"2027-01-01",owners:[s.me.notion],assignees:[s.me.notion]};
+ assert.equal(withinWriteScope(row,s),true);
+ assert.equal(withinWriteScope({...row,release:"2027-01-15"},s),false);
+ assert.equal(withinWriteScope({...row,owners:[s.me.notion,"someone-else"]},s),false);
+ assert.equal(withinWriteScope({...row,owners:null,ownerless:true},s),false);
+ assert.equal(withinWriteScope({...row,owners:[]},s),false);
+});
+test("merged mode cannot mark a request Done with a closed issue lacking its own landed proof",()=>{
+ const s=settings(syncConfig(mode({done:"merged"}))), p={key:REPO+"#21",state:"merged",parked:false};
+ const i={key:REPO+"#11",state:"closed",reason:"completed",prs:[p]};
+ assert.equal(mergeStage({issues:[i],prs:[p]},s).want,"Done");
+ assert.equal(mergeStage({issues:[i,{...i,key:REPO+"#12",prs:[]}],prs:[p]},s).want,"In review");
+ assert.equal(mergeStage({issues:[{...i,prs:[{...p,side:true}]}],prs:[p]},s).want,"In review");
+ assert.equal(mergeStage({issues:[{...i,reason:null}],prs:[p]},s).want,"In review");
+});
+test("owned direct PR request reference adds links without inventing status or assignment",async()=>{
+ const {matchMerges,planMerges,prRequestBinding}=await import("./notion-sync.mjs");
+ const s=settings(syncConfig(mode({starts:true,writeReleaseDate:"2027-01-01"},{fields:{owner:"Assignee",release:"Release date"}})));
+ const row={id:pid(1),ref:"AC-REQ-278",title:"Dealer level",status:"Planned",release:"2027-01-01",owners:[s.me.notion],assignees:[],issueKeys:[],prKeys:[],bare:[]};
+ const p={key:REPO+"#21",title:"Dealer level (AC-REQ-278)",url:prUrl(21),mine:true,open:true,issues:[]};
+ p.asks=prRequestBinding(p,s);
+ const match=matchMerges([p],[row],s);
+ const plan=planMerges({match,rows:[row],work:new Map()},s);
+ assert.equal(plan[0].changes.some(c=>c.field==="prs"),true);
+ assert.equal(plan[0].changes.some(c=>c.field==="assignee"),false);
+ assert.equal(plan[0].changes.find(c=>c.field==="status").to,"In progress");
+ assert.equal(prRequestBinding({title:"related to AC-REQ-278 but not this task"},s),null);
+});
+
+test("scoped unattended automation writes verified open links and progress, but never auto-confirms Done",()=>{
+ const s=settings(syncConfig(mode({unattended:true,writeReleaseDate:"2027-01-01"},{fields:{owner:"Assignee",release:"Release date"}})));
+ assert.equal(mayAuto({merged:false,changes:[{field:"prs",to:[]},{field:"status",to:"In progress"}]},null,s),true);
+ assert.equal(mayAuto({merged:true,changes:[{field:"status",to:"Done"}]},null,s),false);
+ assert.equal(mayAuto({merged:false,changes:[{field:"assignee",to:[]}]},null,s),false);
+});
+test("scoped Notion API refuses changed release/owner and cannot edit ownership or delete",async()=>{
+ const s=settings(syncConfig(mode({writeReleaseDate:"2027-01-01"},{fields:{owner:"Assignee",release:"Release date"}})));
+ let calls=0;const A=notionApi(s,{token:"fake",fetch:async()=>{calls++;throw Error("unexpected network")}});
+ const row={id:pid(1),table:s.dataSource,release:"2027-01-01",owners:[s.me.notion],gone:false};
+ await assert.rejects(A.setProps({...row,release:"2027-01-15"},{status:"Done"}),/outside the selected release/);
+ await assert.rejects(A.setProps({...row,owners:["someone else"]},{status:"In progress"}),/outside the selected release/);
+ await assert.rejects(A.setProps(row,{assignees:[]}),/never set a name/);
+ await assert.rejects(A.trash(row),/never deletes/);
+ assert.equal(calls,0);
+});
+
+test("stable Notion IDs survive renamed properties; type/identity drift and human edits fail closed",async()=>{
+ const {fieldBindingFingerprint}=await import("./notion-api.mjs");
+ const fields={status:"Task status",assignee:"Previous assignee",owner:"Assignee",release:"Release date",issues:"GitHub issues",prs:"PRs",topic:"Topic",ref:"ID",type:"Type"};
+ const types={status:"status",assignee:"people",owner:"rollup",release:"formula",issues:"rich_text",prs:"rich_text",topic:"title",ref:"unique_id",type:"select"};
+ const binds=Object.fromEntries(Object.keys(fields).map(k=>[k,{id:"id-"+k,type:types[k]}]));
+ const s=settings(syncConfig(mode({writeReleaseDate:"2027-01-01"},{fields,fieldBindings:binds,fieldBindingFingerprint:fieldBindingFingerprint(TABLE,binds)})));
+ let owner=s.me.notion,day="2027-01-01",human=false,wrong=null,patches=[],currentStatus="In progress";
+ const txt=(url)=>({type:"text",text:{content:url,link:{url}},href:url,plain_text:url});
+ let currentPrs=[txt("https://github.com/"+REPO+"/pull/60")],currentIssues=[txt(issueUrl(11))];
+ const vals=()=>({status:{status:{name:currentStatus}},assignee:{people:[]},owner:{rollup:{type:"array",array:[{type:"people",people:[{id:owner}]}]}},release:{formula:{type:"string",string:day}},issues:{rich_text:currentIssues},prs:{rich_text:[...currentPrs,...human?[txt(prUrl(99))]:[]]},topic:{title:[{plain_text:"Request"}]},ref:{unique_id:{prefix:"REQ",number:1}},type:{select:{name:"Existing issue"}}});
+ const schema=()=>({id:TABLE,properties:Object.fromEntries(Object.keys(fields).map(k=>["Renamed "+fields[k],{id:binds[k].id,type:wrong===k?"number":types[k],...(k==="status"?{status:{options:[{name:"In progress"},{name:"In review"}]}}:{})}]))});
+ const page=()=>({object:"page",id:pid(1),parent:{data_source_id:TABLE},properties:Object.fromEntries(Object.entries(vals()).map(([k,v])=>["Renamed "+fields[k],{id:binds[k].id,type:types[k],...v}]))});
+ const ok=j=>({ok:true,status:200,headers:{get:()=>null},json:async()=>j});
+ const fetch=async(url,o)=>{if(url.includes("/data_sources/"))return ok(url.endsWith("/query")?{results:[page()],has_more:false}:schema());if(o.method==="PATCH"){patches.push(JSON.parse(o.body).properties);const last=patches.at(-1);if(last["id-prs"])currentPrs=last["id-prs"].rich_text;if(last["id-issues"])currentIssues=last["id-issues"].rich_text;if(last["id-status"])currentStatus=last["id-status"].status.name;return ok(page())}return ok(page())};
+ const A=notionApi(s,{token:"fake",fetch,sleep:async()=>{}});
+ const [r]=await A.rows();assert.equal(r.status,"In progress");assert.equal(r.release,day);assert.deepEqual(r.owners,[owner]);
+ await A.setProps(r,{status:"In review",issues:[...r.rich.issues,txt(issueUrl(12))],prs:[...r.rich.prs,txt(prUrl(61))]});assert.deepEqual(Object.keys(patches[0]),["id-status","id-issues","id-prs"]);
+ const fresh=await A.page(r.id);assert.equal(fresh.status,"In review");assert.equal(fresh.issueKeys.length,2);assert.equal(fresh.prKeys.length,2);human=true;
+ await assert.rejects(A.setProps(fresh,{prs:[...fresh.rich.prs,txt(prUrl(62))]}),/changed in Notion/);assert.equal(patches.length,1);
+ human=false;day="2027-01-15";await assert.rejects(A.setProps(fresh,{prs:[]}),/changed in Notion|outside the selected release/);
+ day="2027-01-01";owner="someone-else";await assert.rejects(A.setProps(fresh,{prs:[]}),/changed in Notion|outside the selected release/);
+ owner=s.me.notion;wrong="status";await assert.rejects(A.setProps(fresh,{prs:[]}),/type/);assert.equal(patches.length,1);
+ const broken={...s,fieldBindings:{...binds,prs:{...binds.issues}}};await assert.rejects(notionApi(broken,{token:"fake",fetch}).rows(),/binding|fingerprint/i);
+ await assert.rejects(notionApi({...s,requireStableFields:true,fieldBindings:null,fieldBindingFingerprint:""},{token:"fake",fetch}).rows(),/binding/i);
+});
+
+test("Jan 1 production-shaped sync: renamed Task status and links only, exact verification and restart, no handoff writes",async()=>{
+ const {fieldBindingFingerprint}=await import("./notion-api.mjs");
+ const fields={status:"Task status",assignee:"Previous assignee",owner:"Assignee",release:"Release date",issues:"GitHub issues",prs:"PRs",topic:"Topic",ref:"ID",type:"Type"};
+ const types={status:"status",assignee:"people",owner:"rollup",release:"formula",issues:"rich_text",prs:"rich_text",topic:"title",ref:"unique_id",type:"select"};
+ const binds=Object.fromEntries(Object.keys(fields).map(k=>[k,{id:"stable-"+k,type:types[k]}]));
+ const cfg=syncConfig(mode({starts:true,done:"merged",writeReleaseDate:"2027-01-01"},{fields,fieldBindings:binds,fieldBindingFingerprint:fieldBindingFingerprint(TABLE,binds),requireStableFields:true}));
+ const row=(n,owner,day,status="Planned")=>({n,owner,day,status,prs:[],issues:[issueUrl(n+10)],releaseStatus:"CTO owned"});
+ const records=[row(1,ME,"2027-01-01"),row(2,MATE,"2027-01-01"),row(3,ME,"2027-01-15"),row(4,ME,"2027-01-01","In progress")];
+ const txt=url=>({type:"text",text:{content:url,link:{url}},href:url,plain_text:url});
+ const makePage=r=>{
+   const v={status:{status:{name:r.status}},assignee:{people:[]},owner:{rollup:{type:"array",array:[{type:"people",people:[{id:r.owner}]}]}},release:{formula:{type:"string",string:r.day}},issues:{rich_text:r.issueRich??r.issues.map(txt)},prs:{rich_text:r.prRich??r.prs.map(txt)},topic:{title:[{plain_text:"Request "+r.n}]},ref:{unique_id:{prefix:"REQ",number:r.n}},type:{select:{name:"Existing issue"}}};
+   return {object:"page",id:pid(r.n),url:"https://example.invalid/"+r.n,parent:{data_source_id:TABLE},last_edited_time:"2026-12-20T10:00:00Z",properties:{...Object.fromEntries(Object.entries(v).map(([k,x])=>["Renamed "+fields[k],{id:binds[k].id,type:types[k],...x}])),Status:{id:"cto-status",type:"status",status:{name:r.releaseStatus}}}};
+ };
+ const schema={id:TABLE,properties:Object.fromEntries(Object.keys(fields).map(k=>["Renamed "+fields[k],{...binds[k],...(k==="status"?{status:{options:["Planned","In progress","In review","Done"].map(name=>({name}))}}:{})}]))};
+ const G=fakeGitHub({issues:[{n:11,title:"One"},{n:12,title:"Handoff"},{n:13,title:"Other release"},closed(14)],prs:[{n:21,issue:11,title:"Work (#11)"},{n:22,issue:12,title:"Work (#12)"},{n:23,issue:13,title:"Work (#13)"},merged(24,14)]});
+ let patches=[],calls=[];
+ const ok=j=>({ok:true,status:200,headers:{get:()=>null},json:async()=>j});
+ const fetch=async(url,o)=>{const path=url.split("/v1/")[1];calls.push([o.method,path]);
+   if(path.startsWith("data_sources/"))return ok(path.endsWith("/query")?{results:records.map(makePage),has_more:false}:schema);
+   if(path.startsWith("pages/")){
+     const r=records.find(r=>path.endsWith(pid(r.n)));assert.ok(r);
+     if(o.method==="PATCH"){
+       const prop=JSON.parse(o.body).properties;patches.push({n:r.n,prop});
+       if(prop["stable-status"])r.status=prop["stable-status"].status.name;
+       if(prop["stable-prs"]){r.prRich=prop["stable-prs"].rich_text;r.prs=r.prRich.filter(x=>x.text?.link?.url).map(x=>x.text.link.url);}
+       if(prop["stable-issues"]){r.issueRich=prop["stable-issues"].rich_text;r.issues=r.issueRich.filter(x=>x.text?.link?.url).map(x=>x.text.link.url);}
+     }
+     return ok(makePage(r));
+   }
+   throw Error("unexpected path "+path);
+ };
+ const dir=mkdtempSync(join(tmpdir(),"pw-scope-e2e-"));
+ try{
+   const again=()=>makeNotionSync({cfg,dataDir:dir,gh:G.gh,fetch,sleep:async()=>{},env:{PITWALL_NOTION_TOKEN:"fixture-token"},now:()=>Date.parse("2026-12-30T12:00:00Z")});
+   const sync=again();await sync.refresh();assert.equal(sync.view().error,null);
+   assert.equal(patches.length,1,"one unattended eligible progress write");
+   assert.equal(patches[0].n,1);assert.deepEqual(Object.keys(patches[0].prop).sort(),["stable-prs","stable-status"]);
+   assert.equal(records[0].status,"In progress");assert.deepEqual(records[0].prs,[prUrl(21)]);
+   for(const r of records)assert.equal(r.releaseStatus,"CTO owned");
+   assert.equal(records[1].status,"Planned");assert.equal(records[2].status,"Planned");assert.equal(records[3].status,"In progress");
+   assert.equal(sync.view().log[0].state,"written");assert.ok(calls.findLastIndex(([m,path])=>m==="GET"&&path.endsWith(pid(1)))>calls.findIndex(([m])=>m==="PATCH"));
+   assert.ok(sync.view().plans.list.some(p=>p.lines.some(l=>l.includes("Done"))),"fully landed work still needs confirmation for Done");
+   await again().refresh();assert.equal(patches.length,1,"restart and same GitHub evidence cannot duplicate a write");
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

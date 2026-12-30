@@ -132,10 +132,14 @@ export function ghSetupTransport({ repo, number, gh }) {
 export const repoLabels = (repo, gh) => JSON.parse(gh(["label", "list", "-R", repo, "--limit", "500", "--json", "name"])).map((l) => l.name);
 
 // One call for one PR: read it, plan, and (unless dry) apply. Returns { plan, result? }.
+// An installation may provide a verified, repository-specific collaborator roster.
+export function settingsForRepo(settings,repo){
+  return typeof settings.reviewersForRepo==="function"?{...settings,reviewers:[...new Set(settings.reviewersForRepo(repo)??[])]}:settings;
+}
 export function ensurePrSetup({ repo, number, settings, gh, labels, dry = false }) {
   const t = ghSetupTransport({ repo, number, gh });
   const pr = t.read();
-  const plan = planSetup(pr, settings, labels ?? repoLabels(repo, gh));
+  const plan = planSetup(pr, settingsForRepo(settings,repo), labels ?? repoLabels(repo, gh));
   if (dry || plan.skip || emptyPlan(plan)) return { plan, pr };
   return { plan, pr, result: applySetup(plan, t) };
 }
@@ -154,7 +158,8 @@ export function setupOpenPrs({ prs, store, repo, settings, gh, dry = false, log 
   if (!settings.on) return [];
   const open = new Set(prs.map((p) => String(p.number)));
   for (const k of Object.keys(store)) if (!open.has(k)) delete store[k];
-  const due = prs.filter((pr) => setupDue(store[pr.number], pr)).slice(0, max);
+  const roster=settingsForRepo(settings,repo), fingerprint=JSON.stringify(roster.reviewers.map(lc).sort());
+  const due = prs.filter(pr=>setupDue(store[pr.number],pr)||(!pr.isDraft&&typeof settings.reviewersForRepo==="function"&&store[pr.number]?.roster!==fingerprint&&!(Date.parse(store[pr.number]?.nextTry??"")>Date.now()))).slice(0,max);
   if (!due.length) return [];
   let labels;
   try { labels = repoLabels(repo, gh); } catch (e) { if (rethrow(e)) throw e; log(`PR setup: could not read the repository's labels: ${short(e)}`); return []; }
@@ -162,11 +167,12 @@ export function setupOpenPrs({ prs, store, repo, settings, gh, dry = false, log 
   for (const pr of due) {
     const rec = (store[pr.number] ??= {});
     try {
-      const { plan, result } = ensurePrSetup({ repo, number: pr.number, settings, gh, labels, dry });
+      const { plan, result } = ensurePrSetup({ repo, number: pr.number, settings:roster, gh, labels, dry });
       const notes = plan.notes.length ? ` (${plan.notes.join("; ")})` : "";
       if (dry) { log(`PR ${pr.number}: setup would add ${describePlan(plan)}${notes}`); done.push({ number: pr.number, plan }); continue; }
       if (result && !result.ok) throw new Error([...result.failed, ...result.missing.map((m) => `${m} did not stick`)].join("; ") || "read-back did not match");
       // Held reviewers: this PR stays due, and is looked at again in a few minutes.
+      if (!plan.held) rec.roster=fingerprint;
       if (plan.held) rec.nextTry = new Date(Date.now() + 5 * 60_000).toISOString(); else { rec[plan.phase] = new Date().toISOString(); delete rec.nextTry; }
       delete rec.fails; delete rec.lastError;
       if (result) log(`PR ${pr.number}: setup added ${describePlan(plan)}${notes}`);

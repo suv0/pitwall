@@ -22,7 +22,7 @@ import { projectFollowUp } from "./follow-up.mjs";
 import { parseBuildLine, FAILED, NOT_RESULT } from "./buildlog.mjs";
 import { cutLine } from "../core/activity-line.mjs";
 import { reviewSteps, usualMinutes } from "./review-steps.mjs";
-import { builderSteps, textSummary, runPlain, GAP } from "./log-steps.mjs";
+import { builderSteps, textSummary, runPlain, runIsLive, GAP } from "./log-steps.mjs";
 import { loadRouteConfig } from "../core/config.mjs";
 import { providersFor } from "../core/providers.mjs";
 import { saveReading, savePrice } from "../core/seat-credits.mjs";
@@ -536,10 +536,10 @@ function reviewStepsFor(f) {
 function runStepsFor(f, id) {
   try {
     const dir = dirname(f);
-    const jobs = (() => { const d = cache.data?.builderDetail; if (!d) return null; return [...(Array.isArray(d.jobs) ? d.jobs : []), d.job, cache.data?.builder?.job].filter((j) => j && typeof j === "object"); })();
-    const live = jobs ? jobs.some((j) => String(j.runDir ?? "").split(/[\\/]/).pop() === id) : Date.now() - statSync(f).mtimeMs < 120_000;
     const json = (n) => { try { return JSON.parse(readFileSync(join(dir, n), "utf8")); } catch { return null; } };
-    const r = runPlain(id, { lines: streamLines(f), result: json("result.json"), receipt: json("receipt.json"), live, queue: cache.data?.buildQueue });
+    const result=json("result.json");
+    const live = !result && runIsLive(id, cache.data, Date.now() - statSync(f).mtimeMs < 120_000);
+    const r = runPlain(id, { lines: streamLines(f), result, receipt: json("receipt.json"), live, queue: cache.data?.buildQueue });
     return r ? { live: live && r.finished !== true, plain: r } : { live };
   } catch { return {}; }
 }

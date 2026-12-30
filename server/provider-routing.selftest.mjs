@@ -51,6 +51,7 @@ for (const [key, value] of [
 ]) assert.equal(argsFor("set", [key, value]), null, `server refuses ${key}=${value}`);
 
 const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const sharedToggle = page.slice(page.indexOf("function sharedSwitch("), page.indexOf("function modeBlock("));
 const fragment = page.slice(page.indexOf("// Provider routing:"), page.indexOf("function settings()"));
 assert.ok(fragment.startsWith("// Provider routing:"), "page has provider routing renderer");
 const nodes = new Map();
@@ -63,7 +64,7 @@ const ctx = {
   when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
   plural: (n, w, ws) => `${n} ${n === 1 ? w : ws ?? w + "s"}`,
 };
-const [render, peerControl, hidesLimits] = runInNewContext(`${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
+const [render, peerControl, hidesLimits] = runInNewContext(`${sharedToggle}\n${fragment}\n[providerRoutingView, peerControl, hidesLimits]`, ctx);
 render();
 assert.match(element("whoSum").textContent, /Builder: .*Reviewer: /, "Who does the work says each role's pick on its closed line");
 assert.match(element("providerSettings").html, /provider-reviewer.*data-set="review\.slots"/s, "the reviewer's pick and how many at once sit together");
@@ -140,7 +141,8 @@ demo.act("set", ["route.roles.builder.fallbackToAuto", "off"]);
 demo.act("set", ["route.roles.builder.pick", "auto"]);
 assert.equal(demo.act("set", ["route.roles.builder.fallbackToAuto", "on"]).ok, false, "fallback requires a fixed choice");
 // Control acknowledgements reflect the post-action read, not a phone clock or an optimistic switch.
-const controls = page.slice(page.indexOf("const PART ="), page.indexOf("const css ="));
+const jobKinds = page.slice(page.indexOf("const isPrWork ="), page.indexOf("// ---- Held work"));
+const controls = jobKinds + page.slice(page.indexOf("const PART ="), page.indexOf("const css ="));
 const actions = page.slice(page.indexOf("let queue = Promise.resolve()"), page.indexOf("// ---- Up next and Do next"));
 const accept = page.slice(page.indexOf("function accept(next)"), page.indexOf("// First load:"));
 const messages = [];
@@ -201,7 +203,7 @@ ui.UI = { tzLabel: "UTC" };
 ui.jobRow = j => "job " + j.target;
 ui.plural = (n, noun) => n + " " + noun + "s";
 const meters = page.slice(page.indexOf("function workMeter("),page.indexOf("function reviewTiming("));
-const header = meters + page.slice(page.indexOf("const isPrWork ="), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function progressNote("),page.indexOf("function followUp()")) + page.slice(page.indexOf("function projectInfo("), page.indexOf('V("bldQueue").html'));
+const header = meters + page.slice(page.indexOf("// ---- Held work"), page.indexOf("function followStatus(")) + page.slice(page.indexOf("function progressNote("),page.indexOf("function followUp()")) + page.slice(page.indexOf("function projectInfo("), page.indexOf('V("bldQueue").html'));
 const inspectBuilder = runInNewContext(controls + header + '\n}\n(() => {builder({}); return runningNow("builder")})', { ...ui, sent: new Map(), picksView: () => {} });
 const running = inspectBuilder();
 assert.equal(running.length, 1, "job and localWork refer to one running job");
@@ -385,9 +387,9 @@ console.log("run anyway: server gate and demo ok");
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, ""), ago: (m) => `${m} min ago`, providerName: (id) => id, paceHeld: () => [], paceWhy: (w) => String(w ?? ""), notLive: () => false, S: { reviews: { checkedMin: 2 } }, Date: class extends Date { static now() { return NOW; } } };
   const H = runInNewContext(`${code}\n({ holdBlock, holdReason })`, env);
   const h = { reason: "pace", until: "2026-12-14T07:44:00Z", picked: true, actions: ["run-anyway"], roomFor: [{ id: "primary", label: "Primary" }], brakes: [{ provider: "primary", label: "Primary", state: "runsOut", runsOutAt: Date.parse("2026-12-15T06:47:00Z") }] };
-  assert.equal(H.holdReason(h), "Primary would run out tomorrow around 12:47 BD, before its weekly reset");
+  assert.equal(H.holdReason(h), "Primary would run out tomorrow around 12:47 PM BD, before its weekly reset");
   const html = H.holdBlock(h, { kind: "review", target: "a/b#1@x", n: 1 });
-  assert.match(html, /Next check 13:44 BD\. Nothing failed; you asked for it/);
+  assert.match(html, /Next check 1:44 PM BD\. Nothing failed; you asked for it/);
   assert.match(html, /data-ra="run\|review\|a\/b#1@x\|">Run anyway/);
   assert.doesNotMatch(html, /Run on /, "one provider with room: no per-provider buttons");
   assert.match(H.holdBlock({ ...h, roomFor: [{ id: "primary" }, { id: "review" }] }, { target: "t" }), /Run on review/);
@@ -397,8 +399,8 @@ console.log("run anyway: server gate and demo ok");
   assert.match(set, /Run anyway is set on primary:.*Cancel Run anyway/);
   assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Codex", state: "fast" }] }, "build"), "Codex is spending faster than its weekly budget");
   const next = Date.parse("2026-12-14T18:00:00Z"); // midnight in Dhaka
-  assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Primary", state: "allowance", nextAt: next }] }), "Today's allowance on Primary is used; it starts tomorrow at 00:00 BD, when the next share opens");
-  assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Primary", state: "allowance", forBuilds: true, nextAt: next }] }), "Primary keeps the rest of today's allowance for builds; it starts tomorrow at 00:00 BD, when the next share opens");
+  assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Primary", state: "allowance", nextAt: next }] }), "Today's allowance on Primary is used; it starts tomorrow at 12:00 AM BD, when the next share opens");
+  assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Primary", state: "allowance", forBuilds: true, nextAt: next }] }), "Primary keeps the rest of today's allowance for builds; it starts tomorrow at 12:00 AM BD, when the next share opens");
   assert.equal(H.holdReason({ reason: "pace", brakes: [{ label: "Primary", state: "reserve" }] }), "Primary is down to the part of its week kept for your own chats");
   assert.equal(H.holdReason({ reason: "capacity", text: "no account has room" }), "no account has room");
 }

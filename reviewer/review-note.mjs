@@ -18,7 +18,8 @@ export const WORDS = {
   tests: ["Ran the tests and the typecheck", "Running the tests and the typecheck"],
   app: ["Got the app up for this PR", "Getting the app up for this PR"],
   screens: ["Compared the screens with the design", "Comparing the screens with the design"],
-  post: ["Wrote up my comments", "Writing up my comments"],
+  draft: ["Wrote up my comments", "Writing up my comments"],
+  post: ["Posted my comments", "Posting my comments"],
 };
 export const PAUSED = "I had to stop partway through this PR, so my review isn't done yet.";
 export const CLOSED = "This one got closed before I finished, so I stopped here.";

@@ -47,6 +47,10 @@ async function check(browser, width) {
   assert.equal(await page.evaluate(() => $("prsCtl").closest(".card").hidden), true, "no switch for a brain that reports none");
   // My PRs: one status and one thing it waits for per PR, the switch, and one block per part on the Overview.
   await page.evaluate(() => { [S.myPrs, S.control.prs] = window.myBefore; S.myPrs = { ...S.myPrs, rows: S.myPrs.rows.map((r) => r.n === 1201 ? { ...r, title: "Search <img src=x>" } : r) }; render(); });
+  await page.click("#my-pr-tab-working");
+  assert.equal(await page.locator("#followRows .item").count(),1,"fix and pre-check share one PR row");
+  assert.match(await page.locator("#followRows").innerText(),/Verification phase progress/);
+  await page.click("#my-pr-tab-waiting");
   const mine = await page.locator("#p-prs").innerText();
   assert.match(mine, /PR 1179[^]*Waits for Docs PR 88 to merge\. There: [^\n]*your answer to 2 questions\. \(for 25 hours\)/);
   assert.equal(await page.locator("#followRows img").count(), 0);
@@ -342,23 +346,28 @@ async function check(browser, width) {
       oldWhy:reviewRow({...pr,why:"Review in progress with gpt-6.1-sol.",progress}),peer:reviewRow({...pr,provider:"codex",model:"gpt-6.1-sol",progress})};
   });
   // One line per running review: what, who, model and time; the step only when it is a real step.
-  assert.match(cases.active,/>Review · 2 of ~8 min</);
-  assert.match(cases.named,/>Review · Claude review · opus · 2 of ~8 min</);
+  assert.match(cases.active,/>Review someone else&#39;s PR · 2 of ~8 min</);
+  assert.match(cases.named,/>Review someone else&#39;s PR · Claude review · opus · 2 of ~8 min</);
   assert.doesNotMatch(cases.generic,/Tool activity/);
-  assert.match(cases.oldWhy,/>Review · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
+  assert.match(cases.oldWhy,/>Review someone else&#39;s PR · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
   assert.doesNotMatch(cases.oldWhy,/Review in progress/);
   assert.match(cases.active,/>Reviewing</, "a reason that says more than the line stays");
-  assert.match(cases.peer,/>Review · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
+  assert.match(cases.peer,/>Review someone else&#39;s PR · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
   assert.match(cases.active,/Tests &lt;private&gt;/);
   assert.match(cases.active,/median of 10/);
-  assert.match(cases.active,/25% of usual time/);
-  assert.match(cases.steps,/70% of steps done/);
+  assert.match(cases.active,/Elapsed time \(not completion\): 2 min.*usual ~8 min/);
+  assert.match(cases.active,/role="meter"[^>]*aria-valuenow="25"/);
+  assert.doesNotMatch(cases.active,/role="progressbar"/);
+  assert.match(cases.steps,/7 of 10 steps done \(70%\)/);
+  assert.match(cases.steps,/role="progressbar"/);
   assert.match(cases.steps,/aria-valuenow="70"/);
-  assert.match(cases.build,/70% of usual time/);
-  assert.match(cases.late,/150% of usual time/);
+  assert.match(cases.build,/Elapsed time \(not completion\): 7 min.*usual ~10 min/);
+  assert.match(cases.build,/role="meter"[^>]*aria-valuenow="70"/);
+  assert.match(cases.late,/Elapsed time \(not completion\): 15 min.*remaining time unknown/);
+  assert.match(cases.late,/role="meter"[^>]*aria-valuenow="100"/);
   assert.doesNotMatch(cases.late,/steps done/);
   assert.doesNotMatch(cases.unknown + cases.quiet + cases.offline + cases.queued,/workMeter/);
-  assert.match(cases.unknown,/Review · under 1 min/);
+  assert.match(cases.unknown,/Review someone else&#39;s PR · under 1 min/);
   assert.match(cases.quiet,/10 of ~8 min, longer than usual/);
   assert.match(cases.quiet,/No output for 5 min/);
   assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
@@ -486,7 +495,8 @@ async function check(browser, width) {
   await page.evaluate(() => { Storage.prototype.getItem = window.__ls; });
   // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
   await page.evaluate(() => { location.hash = "#prs"; }); await page.waitForTimeout(200);
-  await page.evaluate(() => { const d = document.querySelector("#followRows details"); d.open = true; window.__d = d.dataset.reviewKey; });
+  await page.click("#my-pr-tab-all");
+  await page.evaluate(() => { S.myPrs.rows = S.myPrs.rows.map(r=>r.n===1179?{...r,note:"A different note for the refresh test"}:r); render(); const d = document.querySelector("#followRows details[data-review-key]"); if(!d)throw Error("Expected a waiting PR details card"); d.open = true; window.__d = d.dataset.reviewKey; });
   await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
   await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
   assert.equal(await page.evaluate(() => route().p), "prs");

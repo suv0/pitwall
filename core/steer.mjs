@@ -179,7 +179,7 @@ export function steerPlan(accounts, { now = Date.now(), settings = {}, timeZone,
     const l = landing(a, now), j = order.find((x) => x.id === a.id) ?? judge(a, probe, accounts, now, s), rank = order.filter((x) => !x.no).findIndex((x) => x.id === a.id);
     const kept = reserveOf(a, now, s);
     let next;
-    if (a.off) next = 'Switched off for jobs.';
+    if (a.off) next = a.unavailableReason ? a.unavailableReason + '.' : 'Switched off for jobs.';
     else if (j.no && (a.onlyLowRisk || /low-risk/.test(j.no))) next =l.leaves > 0.05 ? `Takes low-risk reviews first: about ${pc(l.leaves)} of its credits would be left at the reset.` : 'Takes low-risk reviews while it keeps pace with its credits.';
     else if (j.no && Array.isArray(a.kinds) && !a.kinds.includes(probe.kind)) next = `Takes only ${a.kinds.join(', ')} jobs${l.leaves > 0.05 ? `: about ${pc(l.leaves)} would be left at the reset at this pace` : ''}.`;
     else if (l.used != null && l.used >= (a.week?.cap ?? 1) - 0.005) next = `Used up${l.resetsAt ? `. Takes work again after its reset, ${day(l.resetsAt, timeZone)}` : ''}.`;
@@ -190,6 +190,6 @@ export function steerPlan(accounts, { now = Date.now(), settings = {}, timeZone,
     else next = 'On track to use its week by the reset.';
     if (kept > 0.005 && !a.off) next += ` Keeps ${pc(kept)} for your own chats.`;
     const partial = Boolean(a.onlyLowRisk || a.kinds || a.narrow || (a.models && !(a.tools ?? []).length && a.narrow !== false)); // takes only some kinds of work
-    return { id: a.id, label: a.label ?? a.id, ...(partial ? { partial: true } : {}), used: l.used, resetsAt: l.resetsAt, landsAt: l.landsAt, leaves: l.leaves, runsOutAt: l.runsOutAt, keptForChats: +kept.toFixed(3), need: j.need ?? null, rank: rank >= 0 ? rank + 1 : null, next };
+    return { id: a.id, label: a.label ?? a.id, available:!a.off, ...(a.off&&a.unavailableReason?{unavailableReason:a.unavailableReason}:{}), ...(partial ? { partial: true } : {}), used: l.used, resetsAt: l.resetsAt, landsAt: l.landsAt, leaves: l.leaves, runsOutAt: l.runsOutAt, keptForChats: +kept.toFixed(3), need: j.need ?? null, rank: rank >= 0 ? rank + 1 : null, next };
   });
 }

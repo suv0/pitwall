@@ -4,8 +4,9 @@
 // request leaves the PC. The token comes from a file or an environment variable named in the local config; never logged.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { createHash } from "node:crypto";
 import { pageId, ids } from "./notion.mjs";
-import { keysOf, fieldRefs } from "./notion-sync.mjs";
+import { keysOf, fieldRefs, withinWriteScope } from "./notion-sync.mjs";
 import { releaseDay } from "./work-source.mjs";
 
 export const VERSION = "2025-09-03", HOST = "https://api.notion.com/v1/";
@@ -18,6 +19,35 @@ export function readToken(s, env = process.env, read = (f) => readFileSync(f, "u
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const plain = (rt) => (Array.isArray(rt) ? rt.map((x) => x.plain_text ?? x.text?.content ?? "").join("") : "");
 
+// Notion returns URL-safe IDs that remain stable when display names change.
+// A configured binding is all-or-nothing: never silently switch to another property with the same name.
+const FIELD_TYPES={status:["status"],assignee:["people"],owner:["people","rollup"],release:["date","formula","rollup"],topic:["title"],ref:["unique_id"],type:["select"],issues:["rich_text"],prs:["rich_text"]};
+export function fieldBindingFingerprint(source,bindings){
+ const canonical=Object.keys(bindings??{}).sort().map(k=>[k,bindings[k]?.id,bindings[k]?.type]);
+ return createHash("sha256").update(JSON.stringify([pageId(source),canonical])).digest("hex");
+}
+export function resolveFieldBindings(s,schema){
+ const b=s.fieldBindings;
+ if(!b||typeof b!=="object"||Array.isArray(b)||!schema?.properties)throw Error("Notion field binding or schema missing");
+ if(s.fieldBindingFingerprint!==fieldBindingFingerprint(s.dataSource,b))throw Error("Notion field binding fingerprint mismatch");
+ const names=Object.entries(schema.properties);
+ if(schema.id&&pageId(schema.id)!==s.dataSource)throw Error("Notion field binding data source mismatch");
+ const active=Object.keys(s.fields).filter(k=>s.fields[k]),used=new Set(),out={};
+ if(Object.keys(b).some(k=>!active.includes(k)))throw Error("Notion field binding contains an unknown field");
+ for(const k of active){
+  const x=b[k];
+  if(!x||typeof x.id!=="string"||!x.id.trim()||used.has(x.id)||!FIELD_TYPES[k]?.includes(x.type))throw Error("Notion field binding id/type invalid: "+k);
+  used.add(x.id);
+  const matches=names.filter(([,p])=>p?.id===x.id);
+  if(matches.length!==1||matches[0][1].type!==x.type)throw Error("Notion property id or type changed: "+k);
+  // If the remembered name now points at some other property, stop for a real schema decision.
+  const byName=schema.properties[s.fields[k]];
+  if(byName&&byName.id!==x.id)throw Error("Notion field binding name/id conflict: "+k);
+  out[k]={id:x.id,type:x.type,name:matches[0][0],schema:matches[0][1]};
+ }
+ return out;
+}
+const writeSnapshot=r=>JSON.stringify([r.id,r.gone,r.table,r.title,r.status,r.release,r.assignees,r.owners,r.ownerless,r.rich]);
 export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait } = {}) {
   async function call(method, path, body) {
     const reads = method === "GET" || path.endsWith("/query");
@@ -39,6 +69,23 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
     }
   }
   const id = (x) => { const p = pageId(x); if (!p) throw new Error("not a Notion id"); return p; };
+  // Legacy unbound configurations retain their original name-based behavior. Once IDs are configured,
+  // even an unavailable/malformed schema stops the pass; a stale display name never authorizes a write.
+  const bound=s.requireStableFields===true||s.fieldBindings!==null&&s.fieldBindings!==undefined||!!s.fieldBindingFingerprint;
+  let binding=null;
+  async function schema(fresh=false){
+    if(!bound)return null;
+    if(!binding||fresh)binding=resolveFieldBindings(s,await call("GET",`data_sources/${s.dataSource}`));
+    return binding;
+  }
+  const property=(v,k)=>{
+    if(!bound)return v[s.fields[k]];
+    const b=binding?.[k]; if(!b)return undefined;
+    const matches=Object.values(v).filter(p=>p?.id===b.id);
+    if(matches.length>1||matches.length===1&&matches[0].type!==b.type)throw Error("Notion row property id/type conflict: "+k);
+    return matches[0]; // omitted/unknown properties never fall back to a name
+  };
+  const writeKey=k=>bound?binding?.[k]?.id:s.fields[k];
   // The people in the property the owner is read from: a person property, or a rollup of one. null when any part of it is
   // empty or is not people, or when it is so long that Notion may have cut it.
   const people = (v) => {
@@ -48,25 +95,33 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
   // Surely not in the other table: the rollup has no row at all. A row without a person is not that.
   const none = (v) => v?.type === "rollup" && v.rollup?.type === "array" && v.rollup.array?.length === 0;
   const row = (p) => {
-    const v = p.properties ?? {}, F = s.fields, u = v[F.ref]?.unique_id;
-    const rich = (name) => (v[name]?.type === "rich_text" ? v[name].rich_text : []), keys = (name) => keysOf(rich(name).map((x) => x.href ?? x.text?.link?.url));
-    const own = F.owner ? people(v[F.owner]) : null;
-    const said = fieldRefs([...rich(F.issues), { type: "text", text: { content: "\n" } }, ...rich(F.prs)], s);
-    return { id: pageId(p.id), url: p.url ?? "", gone: !!(p.in_trash ?? p.archived), table: pageId(p.parent?.data_source_id), edited: p.last_edited_time ?? "",
-      title: plain(v[F.topic]?.title).trim(), n: u?.number ?? null, prefix: u?.prefix ?? "", ref: u?.number ? `${u.prefix ? u.prefix + "-" : ""}${u.number}` : "",
-      typed: v[F.status]?.type === "status" && v[F.assignee]?.type === "people" && v[F.issues]?.type === "rich_text" && v[F.prs]?.type === "rich_text",
-      status: v[F.status]?.status?.name ?? "", assignees: ids((v[F.assignee]?.people ?? []).map((x) => x.id)), names: (v[F.assignee]?.people ?? []).map((x) => x.name).filter(Boolean).join(", "),
-      ownerless: !!F.owner && none(v[F.owner]), owners: own && ids(own.map((x) => x.id)), ownerNames: [...new Set((own ?? []).map((x) => x.name).filter(Boolean))].join(", "),
-      rich: { issues: rich(F.issues), prs: rich(F.prs) }, issueKeys: keys(F.issues), prKeys: keys(F.prs), release: F.release ? releaseDay(v[F.release]) : "", refs: said.refs, said: said.refs.map((x) => x.key), bare: said.bare };
+    const v = p.properties ?? {}, F = s.fields, at=k=>property(v,k), u = at("ref")?.unique_id;
+    const rich = k => at(k)?.type==="rich_text"?at(k).rich_text:[], keys=k=>keysOf(rich(k).map(x=>x.href??x.text?.link?.url));
+    const own = F.owner ? people(at("owner")) : null;
+    const said = fieldRefs([...rich("issues"),{type:"text",text:{content:"\n"}},...rich("prs")],s);
+    return { id:pageId(p.id),url:p.url??"",gone:!!(p.in_trash??p.archived),table:pageId(p.parent?.data_source_id),edited:p.last_edited_time??"",
+      title:plain(at("topic")?.title).trim(),n:u?.number??null,prefix:u?.prefix??"",ref:u?.number?`${u.prefix?u.prefix+"-":""}${u.number}`:"",
+      typed: at("status")?.type==="status"&&at("assignee")?.type==="people"&&at("issues")?.type==="rich_text"&&at("prs")?.type==="rich_text",
+      status:at("status")?.status?.name??"",assignees:ids((at("assignee")?.people??[]).map(x=>x.id)),names:(at("assignee")?.people??[]).map(x=>x.name).filter(Boolean).join(", "),
+      ownerless:!!F.owner&&none(at("owner")),owners:own&&ids(own.map(x=>x.id)),ownerNames:[...new Set((own??[]).map(x=>x.name).filter(Boolean))].join(", "),
+      rich:{issues:rich("issues"),prs:rich("prs")},issueKeys:keys("issues"),prKeys:keys("prs"),release:F.release?releaseDay(at("release")):"",refs:said.refs,said:said.refs.map(x=>x.key),bare:said.bare };
   };
   const block = (b) => {
     const c = b[b.type] ?? {}, rt = [...(c.rich_text ?? []), ...(c.caption ?? []), ...(c.cells ?? []).flat()];
     return { id: pageId(b.id), type: b.type, text: plain(rt), links: [...rt.map((x) => x.href ?? x.text?.link?.url), c.url].filter(Boolean), kids: !!b.has_children && !/^child_/.test(b.type) };
   };
-  async function rows() {
+  async function rows({owner=null}={}) {
+    await schema();
+    // Release reader uses exactly the same stable property binding as the writer.
+    // The ordinary sync still reads the full table. No owner other than the configured one is permitted.
+    let filter; if(owner!==null){
+      const id_=ids(owner)[0]; if(!s.fields.owner||id_!==s.me.notion||!/^[0-9a-f]{32}$/.test(id_??""))throw Error("Notion release owner is not the configured owner");
+      const person=id_.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"), property=bound?binding.owner.id:s.fields.owner;
+      filter={property,...(binding?.owner?.type==="people"?{people:{contains:person}}:{rollup:{any:{people:{contains:person}}}})};
+    }
     const out = []; let cur = null;
     do {
-      const j = await call("POST", `data_sources/${s.dataSource}/query`, { page_size: 100, ...(cur ? { start_cursor: cur } : {}) });
+      const j = await call("POST", `data_sources/${s.dataSource}/query`, { page_size: 100, ...(filter ? {filter} : {}), ...(cur ? { start_cursor: cur } : {}) });
       out.push(...j.results.filter((x) => x.object === "page").map(row)); cur = j.has_more ? j.next_cursor : null;
     } while (cur);
     return out;
@@ -80,32 +135,42 @@ export function notionApi(s, { token, fetch: go = globalThis.fetch, sleep = wait
     } while (cur);
     return out;
   }
-  const page = async (pid) => row(await call("GET", `pages/${id(pid)}`));
+  const page = async (pid) => {await schema();return row(await call("GET", `pages/${id(pid)}`));};
 
   // Every write is for the requests table, with writing on in the local config.
   const on = () => { if (!s.on || !s.write) throw new Error("Writing to Notion is off in the local config."); };
-  const guard = (r) => { on(); if (!r?.id || r.gone || !s.dataSource || r.table !== s.dataSource) throw new Error("This page is not a row of the requests table."); };
+  const guard = (r) => { on(); if (!r?.id || r.gone || !s.dataSource || r.table !== s.dataSource) throw new Error("This page is not a row of the requests table."); if(!withinWriteScope(r,s))throw new Error("Request is outside the selected release or no longer solely assigned to you."); };
   const props = ({ status, assignees, issues, prs }) => {
     const out = {}, F = s.fields;
-    if (status !== undefined) out[F.status] = { status: status ? { name: status } : null };
+    if (status !== undefined) out[writeKey("status")] = { status: status ? { name: status } : null };
     if (assignees !== undefined) {
-      if (s.merge && assignees.length) throw new Error("Merge updates never set a name.");
+      if (s.merge && (assignees.length||s.writeReleaseDate)) throw new Error("Merge updates never set a name.");
       if (assignees.some((a) => a !== s.me.notion)) throw new Error("Pitwall sets nobody's name but yours.");
-      out[F.assignee] = { people: assignees.map((a) => ({ object: "user", id: a })) };
+      out[writeKey("assignee")] = { people: assignees.map((a) => ({ object: "user", id: a })) };
     }
-    if (issues !== undefined) out[F.issues] = { rich_text: issues };
-    if (prs !== undefined) out[F.prs] = { rich_text: prs };
+    if (issues !== undefined) out[writeKey("issues")] = { rich_text: issues };
+    if (prs !== undefined) out[writeKey("prs")] = { rich_text: prs };
     return out;
   };
-  async function setProps(r, values) { guard(r); return row(await call("PATCH", `pages/${r.id}`, { properties: props(values) })); }
+  async function setProps(r,values){
+    guard(r);
+    if(bound){
+      await schema(true);
+      const fresh=await page(r.id);guard(fresh);
+      if(!fresh.typed||writeSnapshot(fresh)!==writeSnapshot(r))throw Error("The request changed in Notion just before writing; read it again");
+      if(values.status&&!binding.status.schema.status?.options?.some(x=>x.name===values.status))throw Error("Notion status option changed");
+    }
+    return row(await call("PATCH",`pages/${r.id}`,{properties:props(values)}));
+  }
   async function create({ topic, type, status, assignees, issues, prs }) {
     on(); if (s.merge) throw new Error("Merge updates never create a request."); if (!s.dataSource) throw new Error("No requests table is set.");
     const has = (await call("GET", `data_sources/${s.dataSource}`)).properties ?? {};
-    for (const [name, kind, value] of [[s.fields.status, "status", status], [s.fields.type, "select", type]]) if (!has[name]?.[kind]?.options?.some((o) => o.name === value)) throw new Error(`"${name}" has no option "${value}"`);
-    const properties = { ...props({ status, assignees, issues, prs }), [s.fields.topic]: { title: [{ type: "text", text: { content: topic.slice(0, 2000) } }] }, [s.fields.type]: { select: { name: type } } };
+    if(bound)await schema(true);
+    for (const [name, kind, value] of [[s.fields.status, "status", status], [s.fields.type, "select", type]]) if (!(bound?binding[name===s.fields.status?"status":"type"]?.schema:has[name])?.[kind]?.options?.some((o) => o.name === value)) throw new Error(`"${name}" has no option "${value}"`);
+    const properties = { ...props({ status, assignees, issues, prs }), [writeKey("topic")]: { title: [{ type: "text", text: { content: topic.slice(0, 2000) } }] }, [writeKey("type")]: { select: { name: type } } };
     return row(await call("POST", "pages", { parent: { type: "data_source_id", data_source_id: s.dataSource }, properties }));
   }
-  async function trash(r) { guard(r); return row(await call("PATCH", `pages/${r.id}`, { in_trash: true })); }
+  async function trash(r) { guard(r); if(s.writeReleaseDate)throw new Error("Scoped release sync never deletes a request."); return row(await call("PATCH", `pages/${r.id}`, { in_trash: true })); }
   return { rows, page, blocks, setProps, create, trash };
 }
 

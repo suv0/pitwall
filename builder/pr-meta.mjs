@@ -5,7 +5,7 @@
 //
 // It covers PRs in every repository the builder writes to (the main repository and, e.g., the docs repository named in
 // docsFirst.repo), which the tick's open-PR setup (setupOpenPrs) does not: that one looks at the main repository only.
-import { applySetup, describePlan, emptyPlan, ghSetupTransport, planSetup, PR_FIELDS } from "./pr-setup.mjs";
+import { applySetup, describePlan, emptyPlan, ghSetupTransport, planSetup, settingsForRepo, PR_FIELDS } from "./pr-setup.mjs";
 
 const lc = (x) => String(x ?? "").toLowerCase();
 const short = (e) => String(e?.stderr || e?.message || e).split(/\r?\n/).find((l) => l.trim())?.slice(0, 160) ?? "failed";
@@ -41,7 +41,7 @@ export function auditJobPrs({ refs, settings, gh, dry = false, log = () => {}, n
       if (movedFrom && pr.headRefOid === movedFrom) { done.push({ ...entry, skip: "the job pushed nothing" }); continue; }
       if (pr.isDraft) { done.push({ ...entry, skip: "draft" }); continue; }
       if (s.assignee && lc(pr.author?.login) !== lc(s.assignee)) { done.push({ ...entry, skip: "not the owner's PR" }); continue; }
-      const plan = planSetup(pr, s, []);
+      const plan = planSetup(pr, settingsForRepo(s,repo), []);
       if (plan.skip) { done.push({ ...entry, skip: plan.skip }); continue; }
       entry.plan = plan;
       if (!(pr.labels ?? []).length) {

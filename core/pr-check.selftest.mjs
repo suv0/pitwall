@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, patchKey, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
+import { permissionGrantProblems, applyVerify, changedFacts, compactDiff, diffLines, family, familyHits, findingsOf, landingList, mergeFindings, openLines, ownerCall, parseJson, patchKey, preCheckSection, pushNeeded, quoted, report, runCheck, settings, versionProblems } from "./pr-check.mjs";
 import { decide, finish, mergeCards, checkFirst, pass } from "../builder/repo-prs.mjs";
 
 // off unless a repository turns it on
@@ -184,11 +184,51 @@ console.log("content key ok");
 
 // A second check of the same pull request is short only after a whole one that was read to the end, and while little changed.
 {
-  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 100, wholeLines: 200 };
+  const { mayBeShort, partPrompt } = await import("./pr-check.mjs"), was = { parts: true, partial: null, status: "findings" }, size = { sinceLines: 50, wholeLines: 200 };
   assert.equal(mayBeShort(was, size), true); assert.equal(mayBeShort(null, size), false); assert.equal(mayBeShort({ ...was, parts: undefined }, size), false);
   assert.equal(mayBeShort({ ...was, partial: "1 of 5 parts" }, size), false); assert.equal(mayBeShort({ ...was, status: "error" }, size), false);
-  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 290, wholeLines: 1000 }), true);
+  assert.equal(mayBeShort(was, { sinceLines: 400, wholeLines: 1000 }), false); assert.equal(mayBeShort(was, { sinceLines: 140, wholeLines: 1000 }), true);
   assert.match(partPrompt("again"), /earlier\.json[\s\S]*since\.patch/);
   const r = await runCheck({ cfg: settings({}), io: { find: async () => ({ findings: [], partial: "1 of 5 parts" }) } }); assert.equal(r.partial, "1 of 5 parts");
   console.log("short second check ok");
 }
+
+{const {mayBeShort}=await import("./pr-check.mjs");const prior={parts:true,status:"clean",scope:"base+refs+context"};const delta={sinceLines:12,wholeLines:120,scope:prior.scope,ancestor:true,sinceFiles:2};assert.equal(mayBeShort(prior,delta),true);assert.equal(mayBeShort(prior,{...delta,scope:"changed"}),false);assert.equal(mayBeShort(prior,{...delta,ancestor:false}),false);assert.equal(mayBeShort(prior,{...delta,sinceFiles:21}),false);assert.equal(mayBeShort({...prior,scope:undefined},delta),false);}
+{
+ const {mayBeShort}=await import("./pr-check.mjs");
+ const prior={coverageComplete:true,status:"findings",scope:"stable",partial:null};
+ assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"stable"}),true);
+ assert.equal(mayBeShort({...prior,partial:"missing walk"},{sinceLines:12,wholeLines:100,scope:"stable"}),false);
+ assert.equal(mayBeShort(prior,{sinceLines:12,wholeLines:100,scope:"changed"}),false);
+}
+
+{
+ const {readPart}=await import("./pr-check.mjs");
+ let reads=0;
+ const r=await readPart("again",{bounded:true,first:async()=>{reads++;return {findings:[],full:false}},other:async()=>{reads++;return {findings:[],full:true}}});
+ assert.equal(reads,2);
+ assert.equal(r.full,false,"an incomplete first read plus an empty second read is not enough");
+}
+{
+ const {mayBeShort}=await import("./pr-check.mjs");
+ const prior={parts:true,coverageComplete:false,status:"clean",scope:"same"};
+ assert.equal(mayBeShort(prior,{sinceLines:3,wholeLines:100,scope:"same"}),false,"explicitly incomplete parts cannot seed incremental checks");
+}
+{
+ const {reviewPartMark}=await import("./pr-check.mjs"); const x={patch:"whole diff",context:"c",earlier:[],scope:"one",find:"f",header:"h",short:false};
+ assert.equal(reviewPartMark(x),reviewPartMark({...x}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,scope:"two"}));assert.notEqual(reviewPartMark(x),reviewPartMark({...x,patch:"whole diff and omitted lines"}));
+}
+
+const permCfg={documentPattern:"^architecture/implementation-.*\\.md$",migrationFile:"architecture/accounts.md",migrationHeading:"#### 1.28 The migrations"};
+const permPath="architecture/implementation-billing.md", migration=permCfg.migrationFile;
+const oldTable="| Permission | What it guards | Its starting holder | Its refusal code | May the roles page move it |\n| --- | --- | --- | --- | --- |";
+const newTable=oldTable+"\n| billing.lowest_level.change | routes F8 and F9 | operator_superadmin | invalid | No |";
+const migrations="#### 1.28 The migrations\n| 117 | seed-other | grants another.name to operator_superadmin |\n#### 1.29 Other\n";
+const checkGrant=(decl,seed,base=oldTable)=>permissionGrantProblems([permPath],p=>p===permPath?decl:p===migration?seed:null,p=>p===permPath?base:null,permCfg);
+assert.equal(checkGrant(newTable,migrations).length,1,"missing permission migration");
+assert.equal(checkGrant(newTable,migrations.replace("#### 1.29","| 118 | seed-new-permission | gives billing.lowest_level.change to operator_superadmin |\n#### 1.29")).length,0,"exact grant in migration section");
+assert.equal(checkGrant(newTable,migrations+"| 118 | seed-new-permission | gives billing.lowest_level.change to operator_superadmin |").length,1,"outside migration section is not proof");
+assert.equal(checkGrant(newTable,migrations.replace("#### 1.29","| 118 | seed-new-permission | gives billing.lowest_level.change to operator_admin |\n#### 1.29")).length,1,"wrong starting role");
+assert.equal(checkGrant(newTable,migrations,newTable).length,0,"unrelated pre-existing permission not reported");
+assert.throws(()=>permissionGrantProblems([],()=>null,()=>null,{}),/permission grant policy/i,"configured malformed grant check cannot silently return clean");
+assert.deepEqual(permissionGrantProblems([],()=>null,()=>null,undefined),[],"unconfigured repos retain existing behavior");

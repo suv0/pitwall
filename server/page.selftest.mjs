@@ -55,8 +55,9 @@ for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span cl
   // Reviews by hand: who asks you first, latest first; running, picked and handled PRs are told apart; without open the waiting list is used.
   const o = (n, x) => ({ repo: "a/b", n, createdAt: `2026-12-${10 + n}T00:00:00Z`, requested: false, ...x });
   const hs = st({ modes: { reviews: { mode: "selective", picks: [{ n: 6, repo: "a/b", state: "next" }, { n: 2, repo: "a/b", state: "done" }] } }, watcher: { prs: [{ repo: "a/b", n: 5, status: "active" }] }, reviewCatalog: { open: [o(1, { requested: true }), o(2, { assigned: true }), o(3), o(4, { requested: true, handled: true }), o(5, { requested: true }), o(6, { requested: true })] } });
-  assert.equal(byHand(hs).asked.map((p) => p.n).join(), "4,2,1"); assert.equal(byHand(hs).other.map((p) => p.n).join(), "3");
-  assert.equal(partSay("reviews", hs).line, "1 running. Only what you start by hand is reviewed. 3 PRs ask for your review.");
+  assert.equal(byHand(hs).asked.map((p) => p.n).join(), "4,1"); assert.equal(byHand(hs).other.map((p) => p.n).join(), "3,2");
+  assert.equal(partSay("reviews", hs).line, "1 running. Only what you start by hand is reviewed. 2 PRs ask for your review.");
+  assert.equal(partSay("reviews", hs).word,"Manual","manual selection is not automatic On"); assert.equal(partSay("builder", st({modes:{builder:{mode:"selective",picks:[]}}})).word,"Manual");
   assert.equal(byHand(st({ watcher: { prs: [{ n: 8, status: "active" }, { n: 9, status: "waiting" }] } })).asked.map((p) => p.n).join(), "9");
   assert.ok(page.includes("Waiting for your review") && page.includes("Review this one now"), "the list and its one button");
   // Disk: nothing without the field; what came back; when new jobs wait.
@@ -249,7 +250,7 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   const pk = page.slice(page.indexOf("// Docs PR decision cards"), page.indexOf("// Your open PRs in an added repository"));
   assert.ok(!page.includes("(my pick)") && !page.includes("Options read from the job"), "the bot's pick is Suggested, never 'my pick'");
   assert.ok(pk.includes("Suggested") && pk.includes("Step 1 of 2") && pk.includes("Step 2 of 2") && pk.includes("Review reply →") && pk.includes(">Post reply<") && pk.includes("Write my own answer"), "the two steps");
-  assert.ok(/id="p-prs"[^]*?id="pickArea"[^]*?id="prsCard"/.test(page), "the questions sit on My PRs, above the list");
+  assert.ok(/id="p-prs"[^]*?id="prsCard"[^]*?id="pickArea"/.test(page), "the questions stay on My PRs, below the working view, not above the list");
   assert.ok(!/pickCards\(/.test(page), "no decision card inside Upkeep");
   assert.ok(/textarea,input:not\(\[type=radio\]\)"\) && a\.closest\("#pickRows"\)\) return/.test(pk), "no redraw under a typing cursor");
   assert.ok(/PKD\.set\(slot, \{ pick: j\.pick/.test(pk), "the drafted words show from the draft answer, before the next refresh");
@@ -265,3 +266,306 @@ assert.ok(page.includes("const allJobs = ()") && !/S\.builderDetail\?\.job \?\? 
   for (const f of ["./server.mjs", "./demo.mjs"]) if (/"reviews", "builder", "base"/.test(readFileSync(new URL(f, import.meta.url), "utf8"))) throw new Error(f + " writes the parts out again");
   if (/#builder\/prs"/.test(page.replace(/^\s*\/\/.*$/gm, ""))) throw new Error("a link still opens the old Your PRs tab"); }
 console.log("page selftest ok");
+
+// My PRs: live work is separated from queued and externally claimed PRs.
+{
+  const start = page.indexOf("function myPrGroups("), end = page.indexOf("function myPrTabs(", start);
+  assert.ok(start >= 0 && end > start, "My PRs has a separate, testable grouping function");
+  const groups = vm.runInNewContext(page.slice(start, end) + "\nmyPrGroups");
+  const rows = [
+    {repo:"o/code", n:1, decision:"APPROVED", by:"pitwall"},
+    {repo:"o/docs", n:1, draft:true, by:"pitwall", waitsFor:"The other session that works on it (sample-session)."},
+    {repo:"o/code", n:2, by:"pitwall"},
+    {repo:"o/code", n:3, by:"later", decision:"APPROVED"},
+    {repo:"o/docs", n:2, draft:true, by:"you"},
+    {repo:"o/code", n:4, by:"github"},
+    {repo:"o/code", n:5, by:"pitwall", decision:"APPROVED"},
+    {repo:"o/code", n:6, by:"you"},
+    {repo:"o/docs", n:3, draft:true, by:"pitwall"},
+  ];
+  const g = groups({rows, now:["o/code#1","o/docs#1","o/docs#3"], next:"o/code#2"});
+  const keys = list => list.map(r => r.repo+"#"+r.n).join(",");
+  assert.equal(keys(g.active),"o/code#1,o/docs#3","approved and draft running jobs are still active");
+  assert.equal(keys(g.external),"o/docs#1","an externally held PR is not a Pitwall job");
+  assert.equal(keys(g.next),"o/code#2");
+  assert.equal(keys(g.paused),"o/code#3");
+  assert.equal(keys(g.drafts),"o/docs#2");
+  assert.equal(keys(g.approved),"o/code#5");
+  assert.equal(keys(g.you),"o/code#6");
+  assert.equal(keys(g.waiting),"o/code#4");
+  assert.equal(Object.values(g).flat().length,rows.length,"each PR appears once");
+  const no = groups({rows, now:[], next:"o/code#3"});
+  assert.equal(no.active.length,0); assert.equal(no.next.length,0,"paused PR does not become up next");
+  assert.equal(groups({rows, now:["missing#9"]}).active.length,0,"unknown ref is not a job");
+  const ui = page.slice(page.indexOf("function myPrRows()", end), page.indexOf("function followUp()", end));
+  assert.ok(ui.indexOf("Working now") < ui.indexOf("Up next") && ui.includes("Other session") && ui.includes("No Pitwall PR work running"),"current work clearly first, including idle state");
+}
+// My PR tabs partition the same list, without hiding active work or inflating counts.
+{
+  const start=page.indexOf("function myPrTabs("),end=page.indexOf("let myPrTab",start);
+  assert.ok(start>=0&&end>start,"testable tab model");
+  const tabs=vm.runInNewContext(page.slice(start,end)+"\nmyPrTabs");
+  const g={active:[1],external:[2],next:[3],approved:[4],you:[5],queued:[6],waiting:[7],paused:[8],drafts:[9]};
+  const t=tabs(g);
+  assert.equal(t.map(x=>x.id+"="+x.count).join(","),"working=2,next=2,you=1,waiting=2,all=9");
+  assert.equal(t.slice(0,-1).reduce((n,x)=>n+x.count,0)+g.paused.length+g.drafts.length,9);
+  assert.ok(page.includes("myPrWorkingFilter")&&page.includes("myPrAllFilter"),"secondary filters retain external, paused and draft PRs");
+  assert.ok(/role="tablist"/.test(page)&&/aria-selected/.test(page)&&/aria-controls/.test(page),"keyboard-accessible tabs");
+  assert.ok(page.includes("data-prs-tab")&&page.includes('"ArrowRight"')&&page.includes('"ArrowLeft"'),"tab navigation");
+}
+// Live PR job details must be matched by repository AND number.
+{
+  const a=page.indexOf("function prJobsFor("),b=page.indexOf("function prLiveDetails(",a);
+  assert.ok(a>=0&&b>a,"PR job matcher");
+  const fn=vm.runInNewContext(page.slice(a,b)+"\nprJobsFor");
+  const jobs=[{repo:"o/code",target:12,kind:"fix"},{repo:"o/docs",target:12,kind:"fix"},{repo:"o/docs",target:12,kind:"precheck"}];
+  assert.equal(fn({repo:"o/docs",n:12},jobs).length,2);
+  assert.equal(fn({repo:"o/other",n:12},jobs).length,0);
+  assert.ok(page.includes("Estimated remaining")&&page.includes("Live progress unavailable")&&page.includes("jobMeter(j)"),"progress and ETA use honest values");
+}
+// Working now reuses Builder's job row, not a nested custom card.
+{
+  const a=page.indexOf("function prLiveDetails("),b=page.indexOf("function myPrRows()",a);
+  const block=page.slice(a,b);
+  assert.ok(block.includes("jobRow(")&&!block.includes("pr-live-job"),"one common running-job component");
+  assert.ok(!page.includes('class="card pr-live-job"'),"no card inside a PR row");
+}
+// A running job always explains the user's outcome before the model or activity.
+{
+  const a=page.indexOf("function jobPurpose("),b=page.indexOf("function jobEta(",a);
+  assert.ok(a>=0&&b>a,"shared job purpose");
+  const fn=vm.runInNewContext(page.slice(a,b)+"\njobPurpose");
+  assert.equal(fn({kind:"fix",why:"merge lane: review notes before merge"}),"Fix existing PR: address review feedback");
+  assert.equal(fn({kind:"fix",why:"conflict with master"}),"Fix existing PR: resolve merge conflict");
+  assert.equal(fn({kind:"build"}),"Build issue and open a PR");
+  assert.equal(fn({kind:"finish"}),"Complete existing draft PR");
+  assert.equal(fn({kind:"merge"}),"Merge existing approved PR");
+  assert.equal(fn({kind:"precheck"}),"Verify existing PR before review");
+  assert.equal(fn({kind:"feedback"}),"Verify only new review feedback");
+  assert.equal(fn({kind:"review"}),"Review someone else's PR");
+}
+// Every tablist uses the same button renderer and semantic style tokens.
+{
+  assert.ok(page.includes("function sharedTabButton("));
+  const a=page.indexOf("function tabsSync("),b=page.indexOf("function tabCut(",a);
+  assert.ok(page.slice(a,b).includes("sharedTabButton("));
+  const c=page.indexOf("function myPrRows()"),d=page.indexOf("function followUp()",c);
+  assert.ok(page.slice(c,d).includes("sharedTabButton("));
+  assert.ok(!/\.pr-tabs button\[aria-selected/.test(page),"one selected-tab visual rule");
+  for(const t of ["--control-radius","--control-gap","--control-touch","--focus-ring","--tab-active-bg"])assert.ok(page.includes(t),t);
+}
+// One PR has one card; a verification child has its own progress, not the parent's.
+{
+  const a=page.indexOf("function prJobsFor("),b=page.indexOf("function lastPrCheck(",a);
+  const render=vm.runInNewContext(page.slice(a,b)+"\nprLiveDetails",{S:{myPrs:{jobs:[
+    {repo:"o/docs",target:12,kind:"fix",elapsed:8,runDir:"fix-12",progress:{elapsedSec:480}},
+    {repo:"o/docs",target:12,kind:"precheck",elapsed:2,step:"Reading findings",progress:{completed:1,total:3,elapsedSec:120}},
+    {repo:"o/code",target:12,kind:"fix",elapsed:9}
+  ]}},jobRow:j=>JSON.stringify(j)});
+  const row=JSON.parse(render({repo:"o/docs",n:12,title:"Docs"}));
+  assert.equal(row.kind,"fix");
+  assert.equal(row.elapsed,8);
+  assert.equal(row.phase.kind,"precheck");
+  assert.equal(row.phase.progress.completed,1);
+  assert.equal(row.runDir,"fix-12");
+  assert.equal(JSON.parse(render({repo:"o/code",n:12})).phase,undefined);
+}
+
+{
+ const a=page.indexOf("function releaseDateLabel("),b=page.indexOf("function nChip(",a);
+ assert.ok(a>=0&&b>a,"shared release-date formatter");
+ const f=vm.runInNewContext(page.slice(a,b)+"\nreleaseDateLabel");
+ assert.equal(f("2027-01-01"),"1 Jan 2027");
+ assert.equal(f("2026-12-29"),"29 Dec 2026");
+ assert.equal(f("Release TBD"),"Release TBD");
+}
+
+// Economy scope on both Auto and Manual; the nested release switch is disabled outside economy.
+{
+ const src=between("function sharedSwitch(", "// What the brain lets start");
+ const render=(economy,release,mode)=>vm.runInNewContext(src+"\nmodeBlock('reviews')",{S:{rules:{values:{"review.economyRequested":economy,"review.releaseOnly":release,"builder.releaseDate":"2027-01-01"}},control:{reviews:{state:"on"}}},PART:{reviews:"Reviews"},MODE_HELP:{auto:"Auto",selective:"Manual"},modeOf:()=>({mode,picks:[]}),esc:String,plural:(n,x)=>n+" "+x,alsoStarts:()=>""});
+ for(const mode of ["auto","selective"]){const x=render(true,true,mode);assert.match(x,/aria-checked="true" aria-label="Economy review"/);assert.match(x,/aria-checked="true" aria-label="Only selected Notion release"/);assert.match(x,/2027-01-01/);}
+ assert.match(render(false,true,"selective"),/aria-label="Only selected Notion release"[^>]+ disabled/);
+ assert.match(render(true,false,"auto"),/aria-checked="false" aria-label="Only selected Notion release"/);
+}
+
+// Notion renderer resolves the same request to one component across pages and supports multiple links.
+{
+ const src=between("const nKey =", "function nLine()");
+ const state={releaseTags:{prs:{"example/shop-platform#1":{ref:"REQ-1",url:"https://notion.example/1",releaseDate:"2027-01-01",mine:true}}},reviewCatalog:{open:[{repo:"example/shop-platform",n:1,releaseRefs:["REQ-1","REQ-2"],releaseDate:"2027-01-01"},{repo:"example/shop-docs",n:1,releaseRefs:["REQ-3"],releaseDate:"2027-01-01"}],releaseRequests:{"REQ-2":{url:"https://notion.example/2"}}}};
+ const body=vm.runInNewContext(src+"\nnBadgeLine(nPrItem('example/shop-platform',1))",{S:state,repoShort:r=>String(r??"allchrono-monorepo").split("/").pop(),esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
+ assert.equal((body.match(/class="nchip nlinked"/g)||[]).length,2);assert.equal((body.match(/<b>REQ-1<\/b>/g)||[]).length,1);assert.match(body,/<b>REQ-2<\/b>/);assert.doesNotMatch(body,/<b>REQ-3<\/b>/);assert.match(body,/Assigned to you/);
+}
+
+// Activity uses receipts and live rows, not saved/unverified drafts or duplicate log text.
+{
+ const fmt=vm.runInNewContext(between("const pad =", "function dayName")+"\n({hm,when})",{UI:{tzOffsetHours:6}});
+ assert.equal(fmt.hm("2026-12-29T09:13:22Z"),"3:13 PM");assert.equal(fmt.hm("2026-12-29T18:00:00Z"),"12:00 AM");assert.equal(fmt.hm("2026-12-29T06:00:00Z"),"12:00 PM");
+ const fn=vm.runInNewContext(between("function reviewActivityFeed(","function reviewActivityRows(")+"\nreviewActivityFeed",{safeUrl:x=>x});
+ const r=fn({verdicts:[{posted:false,url:"saved",t:"2026-12-29T09:15:00Z"},{posted:true,url:"r1",t:"2026-12-29T09:13:00Z"},{posted:true,url:"r2",t:"2026-12-29T09:14:00Z"},{posted:true,url:"r2",t:"2026-12-29T09:14:00Z"}]},{watcher:{prs:[{status:"active",n:1},{status:"waiting",n:2}]}});
+ assert.equal(r.active.length,1);assert.equal(r.posted.map(x=>x.url).join(","),"r2,r1");
+}
+
+// No second Activity list: receipt/live events are integrated into the existing table.
+assert.equal(page.includes('id="actReviewFeed"'),false);
+assert.ok(page.includes("...structured].sort((a,b)=>Date.parse(b.t)-Date.parse(a.t))"));
+assert.ok(page.includes("if(e.actualReview){t+="));
+
+{
+ const fixture={ref:"REQ-27",url:"https://notion.example/27",releaseDate:"2027-01-01"},calls=[];
+ const render=vm.runInNewContext(between("function workHeading(", "function nLine(")+"\nworkHeading",{nItem:(repo,n)=>(calls.push(["issue",repo,n]),fixture),nPrItem:(repo,n)=>(calls.push(["pr",repo,n]),[fixture,{ref:"REQ-8",url:"https://notion.example/8"}]),nBadgeLine:it=>'<div class="notion-badge-line">'+it.map(x=>'<a class="nchip">'+x.ref+'</a>').join("")+'</div>',esc:String});
+ const html=render({titleHtml:'<a href="https://github.example/pull/125">docs PR 125</a> Membership tier',refs:[{kind:"pr",repo:"example/shop-docs",n:125},{kind:"issue",repo:"example/shop-platform",n:346}],headingClass:"t"});
+ assert.equal((html.match(/notion-badge-line/g)||[]).length,1);assert.equal((html.match(/REQ-27/g)||[]).length,1);assert.match(html,/REQ-8/);assert.match(html,/work-heading/);
+ assert.deepEqual(calls,[["pr","example/shop-docs",125],["issue","example/shop-platform",346]]);
+ for(const [a,b] of [["function pickRow(","function sharedSwitch("],["function handRow(","function reviewRow("],["function reviewRow(","function jobPurpose("],["function jobRow(","function reviewCapacity("],["const draftRow = (p)","// What waits on someone else"],["function buildQueueView(","function upNext("]])assert.match(between(a,b),/workHeading\(/,a);
+}
+
+{
+ const infra="example/shop-infra",docs="example/shop-docs",state={releaseTags:{prs:{[docs+"#470"]:{ref:"REQ-8",url:"https://notion.example/8",releaseDate:"2027-01-01"},[infra+"#470"]:{ref:"REQ-470",url:"https://notion.example/470",releaseDate:"2027-01-01"}}},reviewCatalog:{open:[{repo:docs,n:470,releaseRefs:["REQ-8"],releaseDate:"2027-01-01"},{repo:infra,n:470,manualPriority:true,releaseRefs:["REQ-470"],releaseDate:"2027-01-01"}],releaseRequests:{"REQ-8":{ref:"REQ-8",url:"https://notion.example/8"},"REQ-470":{ref:"REQ-470",url:"https://notion.example/470"}}}};
+ const h=vm.runInNewContext(between("const refLink =","function nLine(")+"\n({workHeading,refLink})",{S:state,UI:{links:{}},repoShort:r=>String(r??"allchrono-monorepo").split("/").pop(),refText:(k,n,r)=>r.split("/").pop()+" PR "+n,lk:(url,text)=>'<a href="'+url+'">'+text+'</a>',linkTo:()=>null,esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
+ for(const [repo,own,other] of [[infra,"REQ-470","REQ-8"],[docs,"REQ-8","REQ-470"]]){
+  const url="https://github.com/"+repo+"/pull/470",html=h.workHeading({titleHtml:h.refLink("pr",470,repo,url,false)+" Draft",refs:[{kind:"pr",repo,n:470},{kind:"pr",repo,n:470}]});
+  assert.equal((html.match(/class="nchip nlinked"/g)||[]).length,1,"duplicate direct + review evidence deduplicated");
+  assert.match(html,new RegExp(own));assert.doesNotMatch(html,new RegExp(other+"(?![0-9])"));assert.ok(html.includes('href="'+url+'"'),"exact PR href in correct repository");
+ }
+}
+
+// A quota-ranked review must show the actual candidate and independent verifier in every live view.
+{
+ const render=vm.runInNewContext(between("function reviewRouteLabel(","function reviewTiming(")+"\nreviewRouteLabel",{});
+ const candidate={reviewCandidate:{model:"gpt-6.2-sol",effort:"medium"},reviewAccount:"review",reviewModel:"opus"};
+ assert.match(render(candidate),/Codex.*gpt-6\.2-sol.*medium.*Claude.*opus.*verif/i);
+ assert.match(render({reviewAccount:"review",reviewModel:"opus"}),/Claude.*opus/i);
+ assert.doesNotMatch(render({reviewAccount:"review",reviewModel:"opus"}),/Codex/);
+ assert.doesNotMatch(page,/Personal Claude and Codex excluded from autonomous Reviews/);
+ assert.match(between("function reviewRow(","function jobPurpose("),/reviewRouteLabel\(p\)/);
+ assert.match(between("function activityReviewCell(","function activity("),/reviewRouteLabel\(p\)/);
+ assert.match(between("function reviewTiming(","function reviewMeta("),/reviewRouteLabel\(p\)/);
+ console.log("Actual review route UI reflection passed");
+}
+// Initial load / resize can run usage rendering before the state fetch completes.
+{
+ const startup=vm.runInNewContext(between("function weekList(","function weekHeadline(")+"\nweekList",{S:null});
+ assert.deepEqual(Array.from(startup({})),[],"no usage rows are invented before state loads");
+}
+{
+ const f=vm.runInNewContext(between("function lastPrCheck(","function myPrRows(")+"\nlastPrCheck",{esc:String,plural:(n,o,m)=>String(n)+" "+(n===1?o:m)});
+ assert.match(f({lastCheck:{status:"findings",findings:2,currentHead:true}}),/Pre-check findings/);
+ assert.match(f({lastCheck:{status:"clean",currentHead:false}}),/Pre-check clean \(previous commit\)/);
+ assert.match(f({lastCheck:{status:"limit",currentHead:true}}),/Pre-check not completed/);
+}
+{
+ const f=vm.runInNewContext(between("function jobRow(","function reviewCapacity(")+"\njobRow",{isPrWork:()=>true,refLink:()=>"<a>PR</a>",prac:()=>"",runBy:()=>"Claude Opus",realStep:s=>s,workHeading:x=>x.titleHtml,esc:String,jobPurpose:()=>"Fix existing PR",jobMeter:()=>"",jobEta:()=>"Estimate"});
+ const out=f({repo:"example/shop-docs",target:125,kind:"fix",step:"Reading the source and feedback",reason:"Verify evidence-backed findings before asking for a decision: 2 points"});
+ assert.match(out,/Verify evidence-backed findings before asking for a decision: 2 points/);
+ assert.match(out,/Now:<\/b> Reading the source and feedback/);
+}
+{
+ const state={watcher:{prs:[
+   {repo:"o/code",n:4004,status:"active",reviewCandidate:{model:"gpt-6.2-sol",effort:"medium"},reviewAccount:"review",reviewModel:"opus"},
+   {repo:"o/code",n:4006,status:"active",reviewAccount:"review",reviewModel:"opus"},
+   {repo:"o/code",n:1,status:"waiting",scopeEligible:false},
+   {repo:"o/code",n:2,status:"waiting",scopeEligible:true,blocked:true},
+   {repo:"o/code",n:3,status:"waiting",scopeEligible:true,blocked:false}
+ ]},myPrs:{jobs:[{repo:"o/docs",target:125,kind:"fix",account:"review"}]},control:{reviews:{state:"on"},builder:{state:"on"}},rules:{values:{"builder.releaseOnly":true,"builder.releaseDate":"2027-01-01"}},builder:{eligible:0}};
+ const doing=vm.runInNewContext(between("function doingOf(","// The brain's plan")+"\ndoingOf",{S:state,refText:(k,n,r)=>r+" PR "+n,allJobs:()=>[],isPrWork:j=>j.kind==="fix"});
+ assert.match(doing("codex").join(" "),/4004.*candidate/i);
+ assert.match(doing("review").join(" "),/4004.*verif/i);
+ assert.match(doing("review").join(" "),/125/);
+ assert.doesNotMatch(doing("codex").join(" "),/4006/);
+ const three=vm.runInNewContext(between("function threeSay(","function three(")+"\nthreeSay",{S:state,prL:n=>"PR "+n,openPicksOf:()=>[],isSel:()=>false,reviewRouteLabel:p=>p.reviewCandidate?"Codex Sol candidate → Claude verification":"Claude",esc:String,plural:(n,s)=>n+" "+s+(n===1?"":"s"),allJobs:()=>[],builderJobs:(_,jobs)=>jobs,isPrWork:()=>false});
+ const r=three("reviews");
+ assert.match(r.now,/4004.*Codex Sol candidate/);
+ assert.match(r.next,/1 eligible.*waiting/);
+ assert.doesNotMatch(r.next,/PR 1|PR 2/);
+ assert.match(three("builder").next,/2027-01-01/);
+}
+{
+ const f=vm.runInNewContext(between("function reviewRouteLabel(","function reviewTiming(")+"\nreviewRouteLabel",{});
+ const p={reviewCandidate:{model:"gpt-6.2-sol",effort:"medium",status:"completed"},reviewAccount:"review",reviewModel:"opus"};
+ assert.match(f(p),/candidate completed.*Claude.*verification/i);
+ assert.match(f({...p,reviewCandidate:{...p.reviewCandidate,status:"failed"}}),/candidate failed.*Claude.*verification/i);
+ const doing=vm.runInNewContext(between("function doingOf(","// The brain's plan")+"\ndoingOf",{S:{watcher:{prs:[{...p,n:4004,repo:"o/code",status:"active"}]}},refText:(_,n)=>"PR "+n,allJobs:()=>[],isPrWork:()=>true});
+ assert.equal(doing("codex").length,0,"completed model run not counted as ongoing work");
+}
+
+{
+ const scoped={rules:{values:{"builder.releaseOnly":true,"builder.releaseDate":"2027-01-01"}},builderChecks:[{n:3239,state:"checked"}],builderDetail:{jobs:[]}};
+ const render=vm.runInNewContext(between("function savedPatches(","// ---- My PRs")+"\n savedPatches",{S:scoped,patchOld:()=>false,checkRow:()=>"<div>patch</div>",plural:(n,o,m)=>n+" "+(n===1?o:(m??o+"s"))});
+ assert.match(render(),/saved patch.*awaiting/i);
+ assert.match(render(),/release scope/i);
+ assert.doesNotMatch(render(),/Each one becomes a PR/);
+ const empty=vm.runInNewContext(between("function buildQueueEmpty(","function buildQueueView(")+"\nbuildQueueEmpty",{esc:String});
+ assert.match(empty(scoped),/2027-01-01.*eligible/i);
+ assert.doesNotMatch(empty(scoped),/any issue/);
+}
+
+{
+ const fn=vm.runInNewContext(between("function workMeter(","function jobMeter(")+"\nworkMeter",{notLive:()=>false});
+ const elapsed=fn({},1200,600,true);
+ assert.match(elapsed,/Elapsed time.*not completion/i,"a time bar must identify itself even when compact");
+ assert.match(elapsed,/remaining time unknown/i,"over usual time is not done");
+ assert.match(fn({completed:1,total:3},60,600,true),/1 of 3.*steps/i);
+ assert.doesNotMatch(fn({},120,600,true),/steps done/i);
+}
+
+{
+ const f=vm.runInNewContext(between("function jobRow(","function reviewCapacity(")+"\njobRow",{isPrWork:()=>true,refLink:()=>"<a>PR</a>",runBy:()=>"Claude Opus",realStep:s=>s,workHeading:x=>x.titleHtml,esc:String,jobPurpose:()=>"Fix existing PR",jobMeter:()=>"",jobEta:()=>"Estimate"});
+ const j={repo:"example/shop-docs",target:123,kind:"fix",step:"Drafting exact-head patch with Codex",writerCandidate:{model:"gpt-6.2-sol",effort:"high",state:"running"}};
+ assert.match(f(j),/Codex gpt-6\.2-sol.*drafting.*Claude Opus.*verification/i);
+ assert.match(f({...j,writerCandidate:{...j.writerCandidate,state:"drafted"}}),/draft saved.*Claude Opus.*verification/i);
+}
+
+{
+ const f=vm.runInNewContext(between("function budgetWaitLabel(","function myPrRows(")+"\nbudgetWaitLabel",{when:()=>"Dec 31, 4:36 AM BD",esc:String});
+ assert.match(f({budgetUntil:"2026-12-30T22:36:20.149Z"}),/Automatic retry.*4:36 AM BD/);
+ assert.equal(f({}),"");
+}
+
+{
+ const render=vm.runInNewContext(between("function alsoStarts(","function modePills(")+"\nalsoStarts",{S:{rules:{values:{"builder.releaseOnly":true}}},esc:String,safeUrl:x=>x,refsL:String,upFirst:String,tidy:String});
+ const html=render({title:"Your Notion requests",items:[{ref:"REQ-67",title:"sample task",state:"done",taskStatus:"Done",why:"Your engineering task is marked Done in Notion."},{ref:"REQ-27",state:"moving",title:"membership tier",outOfScope:[{key:"example/shop-platform#368",reason:"import out of scope"}]}]});
+ assert.match(html,/Task done/i);
+ assert.match(html,/368.*import out of scope/i);
+}
+
+// A forecast hold on one exact PR head is quota-related, not a daily allowance or failed review.
+{
+  const {holdFor,holdBlock}=vm.runInNewContext(between("const anywayLocal = new Map()","// After a click (Review, Do next")+ "\n({holdFor,holdBlock})",{S:{watcher:{prs:[]},reviews:{}},paceHeld:()=>[],repoOf:r=>r,esc:String,Date,hm:()=>"11:01 AM",when:()=>"today 11:01 AM",UI:{tzLabel:"BDT"},notLive:()=>false});
+  const h={reason:"capacity-reset",why:"Measured 4% room; work needs ~4.7%. Retry after reset.",until:new Date(Date.now()+60000).toISOString(),actions:[]};
+  const html=holdBlock(h,{kind:"review",target:"example-org/example-docs#42@abc",n:42});
+  assert.match(html,/Waiting for quota reset/);
+  assert.match(html,/11:01 AM BDT/);
+  assert.match(html,/Nothing failed/);
+  assert.doesNotMatch(html,/today's allowance|Run anyway/);
+  const stale={...h,until:new Date(Date.now()-1000).toISOString()};
+  assert.equal(holdFor({hold:stale}),null,"expired capacity wait must not survive a refresh");
+}
+
+// A historical seat estimate never proves capacity; an expired window must show the last reading, not an invented zero.
+{
+ const now=Date.now(),{rowState,weekHeadline,weekRow}=vm.runInNewContext(between("const toMs =","function weekView(")+"\n({rowState,weekHeadline,weekRow})",{
+   Date,Number,Math,when:t=>"at "+t,pc:n=>Math.round(n*100)+"%",aroundWhen:t=>String(t),spanText:()=>"1 hour",inText:()=>"in 1 hour",esc:String,acctBody:()=>"",hidesLimits:()=>false
+ });
+ const unknown={id:"seat",name:"Example seat",used:.71,resets:now+864e5*5,plan:{partial:true,available:false,unavailableReason:"No fresh verified headroom",atReset:.8}};
+ const rest={id:"partial",name:"Example CLI",used:.01,resets:now+864e5*5,plan:{partial:true,atReset:.01}};
+ const full={id:"full",name:"Example full",used:.45,resets:now+864e5*5,plan:{atReset:1,runsOutAt:now+864e5}};
+ assert.match(rowState(unknown)[1],/No fresh verified headroom/);
+ assert.doesNotMatch(weekHeadline([unknown,rest,full],now)[0],/only Example seat|and Example seat can take jobs/);
+ const expired={id:"full",name:"Example full",used:.45,resets:now+864e5*5,five:.97,fiveResets:now-1000,plan:{atReset:1}};
+ const html=weekRow(expired,true);
+ assert.match(html,/last read|last reading/i);
+ assert.match(html,/97%/);
+ assert.doesNotMatch(html,/5 hour limit: 0%|0%<\/b> now|starts with the next job/);
+ const cap={...full,used:.71,cap:70};
+ assert.match(rowState(cap)[1],/weekly cap/i);
+}
+
+// Dedicated PR control gives each job one home and preserves the old shared Builder lane.
+{
+ const {builderJobs,isPrWork}=vm.runInNewContext(between("const isPrWork =","// ---- Held work:")+"\n({builderJobs,isPrWork})",{});
+ const jobs=[{kind:"build",target:34},{kind:"fix",target:42},{kind:"precheck",target:42},{kind:"feedback",target:42}];
+ assert.deepEqual(JSON.parse(JSON.stringify(builderJobs({control:{prs:{state:"on"}}},jobs))),[jobs[0]]);
+ assert.deepEqual(JSON.parse(JSON.stringify(builderJobs({},jobs))),jobs);
+ assert.equal(isPrWork({kind:"precheck"}),true);
+}

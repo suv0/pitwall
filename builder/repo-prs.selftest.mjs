@@ -29,7 +29,8 @@ const older={reviews:[{...base.reviews[0],commit:OLD}]},carried={carried:{to:H,f
 assert.equal(go(older,carried).do,"merge");
 const last=go({...older,rules:{approvals:1,lastPush:true}},carried);
 assert.equal(last.do,"wait");assert.deepEqual(last.request,["ann"]);
-assert.deepEqual(go({...older,requested:["bob"],rules:{approvals:1,lastPush:true}},carried).request,[]);
+// An existing request to Bob must not suppress Ann's stale review.
+assert.deepEqual(go({...older,requested:["bob"],rules:{approvals:1,lastPush:true}},carried).request,["ann"]);
 // Review points: one fix per new word, then it waits for the person.
 const asks={by:"bob",state:"CHANGES_REQUESTED",at:ago(2),commit:H,body:"Please rename it"};
 const f=go({reviews:[asks]});assert.equal(f.do,"fix");
@@ -282,6 +283,8 @@ assert.match(go({holdNotes:[{by:"cto",at:ago(5),body:"Don't merge before Monday"
 for(const body of ["Now: ``We wait for a video to read `ready`.``","```mermaid\nP[\"a payout holding it\"]\n```","> holding until the dispute ends","The doc says \"do not merge the two rows\"","A payout built from this row would wait for the wrong signal."])
   assert.equal(go({comments:[{by:"bob",at:ago(3),body}]},HS,{strictHolds:true}).do,"merge",body);
 assert.match(go({comments:[{by:"bob",at:ago(3),body:"Holding this until the CTO answers"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/);
+assert.match(go({comments:[holdC,{by:"bob",at:ago(2),body:"> okay to merge"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/,"quoted lift cannot clear hold");
+assert.match(go({comments:[holdC,{by:"bob",at:ago(2),body:"I am not okay to merge"}]},HS,{strictHolds:true}).why,/bob wrote a hold note/,"negated lift cannot clear hold");
 // Owners: the author's own files need nothing more; others need their owner's approval, a secondary only while the
 // primary is away, or the CTO's; an unowned file waits for the named person's merge; an unreadable list never merges.
 const own=(groups,unowned=[])=>({owners:{groups,unowned},author:"me"});
@@ -351,3 +354,67 @@ assert.equal(rp.do,"wait");assert.equal(rp.ready,true);assert.equal(rp.why,"Read
   console.log("check before review ok");
 }
 console.log("Repository PR lane checks passed");
+
+// A known verification-cap hold never spends another fix worker.
+{
+  const pr = {...base,reviews:[],comments:[{by:"ann",at:ago(0.1),body:"Please fix the typo"}]};
+  const state = {};
+  const r = await run(pr,{fixAdmission:async()=>({hold:true,why:"The pre-check budget is exhausted; saved work stays put."})},state);
+  assert.deepEqual(r.log,[],"a blocked fix does not even claim a PR");
+  assert.match(r.report[0].why,/pre-check budget is exhausted/);
+  assert.equal(state.job,undefined);
+  const allowed = await run(pr,{fixAdmission:async()=>({hold:false})},{});
+  assert.ok(allowed.log.includes("fix"),"a fix with available budget still starts");
+  const merged = await run(base,{fixAdmission:async()=>({hold:true,why:"cap"})},{});
+  assert.ok(merged.log.includes("merge"),"unrelated deterministic merge is untouched");
+}{
+ const draft={...base,draft:true,requested:[],reviews:[]},pol={...o,autoReadyDrafts:[1],reviewCheck:true};
+ assert.equal(decide(draft,{},pol).do,"prepareDraft");assert.equal(decide({...draft,labels:["Blocked"]},{},pol).do,"wait");assert.equal(decide({...draft,fork:true},{},pol).do,"wait");assert.equal(decide(draft,{decisions:["Need a decision"]},pol).do,"wait");assert.equal(decide(draft,{}, {...pol,checkIgnore:[1]}).do,"wait");
+ for(const [answer,expect] of [[{status:"clean",verified:true},1],[{status:"clean",verified:false},0],[{status:"error",final:true},0]]){
+  let ready=0;const state={prs:{}};const io={me:"me",policy:async()=>pol,list:async()=>[draft],read:async()=>draft,allowed:()=>true,holder:()=>null,claim:()=>true,release:()=>{},draftCheck:async()=>answer,draftMechanical:async()=>({ok:true}),readyDraft:async()=>{ready++},checkKey:async()=>"proof-key",tell:()=>{}};
+  await pass({rows:[{repo:"org/docs",mode:"follow"}],state,io,now:()=>T});assert.equal(ready,expect,JSON.stringify(answer));
+ }
+ console.log("Strict draft readiness tests passed");
+}
+{
+ const draft={...base,draft:true,mergeable:"CONFLICTING",state:"DIRTY",reviews:[]},pol={...o,autoReadyDrafts:[1],reviewCheck:true};
+ assert.equal(decide(draft,{},pol).do,"update","auto-ready draft must try mechanical base update");
+ assert.equal(decide(draft,{hard:H},pol).do,"fix","hard draft conflict gets a bounded merge-only job");
+ assert.equal(decide(draft,{hard:H},pol).mergeOnly,true);
+ assert.equal(decide(draft,{hard:H,baseTried:H},pol).do,"wait");
+ assert.equal(decide(draft,{decisions:["Business decision pending"]},pol).do,"wait");
+ assert.equal(decide(draft,{}, {...pol,autoReadyDrafts:[]}).do,"wait");
+}
+
+// A logical-policy PR must investigate evidence-backed owner flags once, without treating them as approved.
+{
+  const check = {status:"findings",why:"2 to fix or decide",findings:[
+    {severity:"must",risk:true,owner:true,file:"billing.md",problem:"notification history can be lost",proof:{path:"billing.md",quote:"one goes when level_after differs from told_level"}},
+    {severity:"optional",risk:true,owner:true,file:"confirmations.md",problem:"source quote not checked",proof:{path:"plan.md",quote:"Slack source link"}}
+  ]};
+  const pr={head:"current-head",title:"Dealer level",labels:[],comments:[],reviews:[],threads:[]},s={};
+  const opts={io:{reviewCheck:async()=>check},policy:{points:"logical",checkRounds:3},stamp:()=>new Date("2026-12-30T00:00:00Z").toISOString(),me:"sample-owner"};
+  const ask={do:"wait",request:["reviewer"],why:"last review passed"};
+  const d=await checkFirst({},pr,s,ask,opts);
+  assert.equal(d.do,"fix","logical lane must verify evidence before escalating owner flags");
+  assert.equal(d.request,undefined,"never ask reviewers with unresolved findings");
+  assert.equal(d.check.length,2);
+  assert.equal(d.note,undefined,"do not tell the owner to decide while evidence verification is queued");
+  s.check.fixTried=true;
+  const retry=await checkFirst({},pr,s,ask,opts);
+  assert.equal(retry.on,"you","a still unresolved owner point after the bounded attempt requires you");
+  assert.equal(retry.request,undefined);
+  const unknown={...check,findings:[{severity:"must",owner:true,problem:"new commercial rate with no source"}]};
+  const held=await checkFirst({},pr,{},ask,{...opts,io:{reviewCheck:async()=>unknown}});
+  assert.equal(held.on,"you","a genuinely undecided business rule is not automatically fixed");
+  console.log("Evidence-backed owner review findings test passed");
+}
+{
+ const head="current-head",pr={head,title:"Dealer level",comments:[],reviews:[],threads:[]};
+ const s={head,note:"PR check budget full. Automatic retry after 2027-01-01T00:00:00Z",budgetWait:{head,until:"2027-01-01T00:00:00Z"},check:{head,status:"findings",fixTried:true,findings:[{severity:"must",owner:true,proof:{path:"p.md",quote:"proof"}}]}};
+ const d=await checkFirst({},pr,s,{do:"wait",request:["reviewer"]},{io:{reviewCheck:async()=>{throw Error("must not spend")}},policy:{points:"logical"},stamp:()=>"2026-12-30T00:00:00Z"});
+ assert.equal(d.on,"time");
+ assert.match(d.why,/budget.*automatic retry/i);
+ assert.doesNotMatch(d.why,/ask anyway/i);
+ assert.equal(d.request,undefined);
+}

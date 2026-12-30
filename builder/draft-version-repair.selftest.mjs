@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import * as m from "./repo-prs.mjs";
+const head="a".repeat(40),pr={head,draft:true,mergeable:"MERGEABLE",baseOid:"b".repeat(40)},s={check:{head,status:"clean",verified:true,strictDraft:true}},gate={ok:false,diagnostics:["INDEX.md: 2.37 is below 2.39, which open PR 123 holds; take a number above every open PR","the title names 2.25, which no changed version line reads (the diff has 2.37)","the title does not name 2.37, which the diff sets"]};
+assert.equal(typeof m.draftVersionRepair,"function");
+assert.equal(m.draftVersionRepair(pr,s,gate),true);
+for(const x of [{...gate,diagnostics:[...gate.diagnostics,"doccheck: new findings"]},{...gate,diagnostics:[]},{...gate,ok:true},{...gate,retry:true}])assert.equal(m.draftVersionRepair(pr,s,x),false);
+assert.equal(m.draftVersionRepair(pr,{...s,draftVersionAttempt:{head,base:pr.baseOid}},gate),false);
+assert.equal(m.draftVersionRepair(pr,{check:{...s.check,status:"error"}},gate),false);
+assert.equal(m.draftVersionRepair({...pr,mergeable:"CONFLICTING"},s,gate),false);
+console.log("verified draft version-only recovery; no unrelated error or repeated attempt");

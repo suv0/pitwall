@@ -2,7 +2,20 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 2.34.0
+
+- **Accurate waiting and account capacity.** A predicted quota-reset hold retains the exact PR commit, reason and next capacity check in Reviews and Team. Unavailable providers are omitted from capacity forecasts; an expired usage window shows its last reading until a fresh measurement arrives. Builder and My PRs give each running job one home, with an explicit source, and Reviews shows measured progress when available.
+
+- **Optional clean verification before re-requesting review.** Repository policy `requireCleanReview: true` retains a verification blocker instead of asking reviewers without a completed check; an unrelated comment cannot clear unresolved findings. Explicitly waived checks continue to work.
+- **Resume bounded work and request the right reviewers once.** Saved repair state and version-only evidence are retained, and an exact-head ledger tracks individual reviewer requests without hiding other reviewers.
+- **Stable Notion property bindings.** Read release ownership through the bound property even after a label changes; only the intended task status and references are written.
+- **Account availability and retry explanations.** Provider plans can show an unavailable reason without implying historical estimates are available for today's jobs; review waits and exact retry times are distinct from failures.
+
+- **Optional focused follow-up review.** `incremental: true` keeps a completed first review's coverage proof. A small descendant diff with unchanged base, references and requirements can use a focused read and independent verification of all earlier findings. Incomplete evidence, a changed scope or larger diff still needs a full check; a short check never waives a reviewer or decision.
+
+- **One working row per PR.** A fix and its independent pre-check appear together, with verification progress and ETA explicitly scoped to that phase. The log recognizes running repository PR fixes, not just Builder jobs.
+
+- **My PRs has counted, keyboard-accessible tabs.** Working, Up next, Needs you, Waiting and All PRs are the five tabs; secondary filters distinguish Pitwall work, other sessions, paused work and drafts.  Running Pitwall jobs, work held by another session, the next PR, and waiting/paused work have separate groups. Even approved or draft PRs remain visible while being worked on. Last pre-check results, release badges and honest progress remain visible. No merge gates change.
 
 - **Pause the other PRs for now.** A brain can put the work on some open pull requests off (`myPrs.focus`). My PRs says why, lists them as Paused for now, and one button starts them again. Nothing on them changes, and one that is approved and ready still merges.
 - **The check before review can read in five parts (optional, off by default).** With `parts: true` in its config, five readers share a pull request, one job each: old facts elsewhere, values, recorded decisions, landing, and walking every branch. Each answer is saved, so a stop loses only what was running. A part that was not read to the end is read again, and a part where nothing was found is confirmed by a second model. `reader` lets Codex do the reading while your Claude model confirms every point. After one whole check, the next one of the same pull request reads only the earlier points and what changed since. Points the second read turned down stay in the report with their proof. `lowPriority` runs a check below your other programs.

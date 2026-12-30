@@ -29,9 +29,11 @@ Seven pages and help. The three parts that work on their own have a page each: R
 | Overview | The three parts, one block each: its state, what it does now, what is next | Needs you, Running now, This week, Health (one line when fine), Open the apps (one row per group), Done in 7 days | Per-day charts; cards that fix themselves or wait; urgent issues with other people; apps not running |
 | Reviews | The switch with its one-line state, then the mode and (Selective) Your picks | Tabs: Now (running, your picks, the first 6 waiting, with the add box), Team (a top line that says whether anything waits on you, then one line per person; each PR names who acts next), History (8 PRs, one row each) | Older waiting PRs, earlier rounds of a PR, older PRs, Reviewer scorecard |
 $1Issues (one repository at a time, what needs you first), Analysis (the issues that matter to you, grouped, each with why it is shown), History (6 recent jobs), Upkeep | Each PR's decisions (open its line), PRs past the first three, queue jobs past the first 6, jobs started and not finished, PRs waiting on others, drafts, each PR's Details, priority and date in each row's More menu, Priorities and deadlines, Additional repositories, Issue sync |
-| My PRs | The switch with its one-line state | Every open PR of yours: one status and the one thing it waits for, in groups (approved and not merged, needs you, Pitwall's move, waits for someone else) | Drafts, each row's Details |$1 | Weekly usage | Each row's controls and sign-in, Usage by task, AI efficiency |
+| My PRs | Live PR work and counted tabs | Working, Up next, Needs you, Waiting, All PRs; secondary filters for sessions, paused and drafts | Detailed controls and answers; each row shows its purpose, state, next action and last check |
 | Activity | What went wrong today, then what got done | Older days on request | Routine lines (one line per day with counts), technical lines, Who got each job |
 | Settings | A search box, then You changed | Tabs: You changed, Who does the work, one per group, This panel | Each setting's Details, More settings |
+
+See [UI system](ui-system.md) for the component/token architecture and migration rules.
 
 ## Sections inside a page (tabs)
 

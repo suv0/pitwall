@@ -11,7 +11,7 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, applyVerify, inTurn, mayBeShort, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, permissionGrantProblems, applyVerify, inTurn, mayBeShort, baseDriftScopeMatch, mayBoundedBaseDelta, reviewPartMark, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -44,28 +44,30 @@ function writeHead(tree, { from = repo, ref = headRef, paths = [] } = {}) {
   const at_ = (...a) => execFileSync("git", ["-C", from, ...a], { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true });
   const entries = at_("ls-tree", "-r", "-z", "--full-tree", ref, "--", ...paths).split("\0").filter(Boolean).map((l) => l.match(/^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/))
     .filter((m) => m && m[2] === "blob" && m[1] !== "120000");
-  if (!entries.length) return 0;
+  if (!entries.length) return { count: 0, manifest: null };
   const all = execFileSync("git", ["-C", from, "cat-file", "--batch"], { input: entries.map((m) => m[3]).join("\n") + "\n", maxBuffer: 1 << 30, windowsHide: true });
-  let at = 0;
+  let at = 0; const written = [];
   for (const m of entries) {
     const end = all.indexOf(10, at), size = Number(all.subarray(at, end).toString().split(" ")[2]);
     const full = resolve(tree, m[4]);
-    if (!outside(tree, full) && !/(^|\/)\.git(\/|$)/i.test(m[4])) { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, all.subarray(end + 1, end + 1 + size)); }
+    if (!outside(tree, full) && !/(^|\/)\.git(\/|$)/i.test(m[4])) { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, all.subarray(end + 1, end + 1 + size)); written.push([m[4], m[3]]); }
     at = end + 2 + size;
   }
-  return entries.length;
+  return { count: written.length, manifest: createHash("sha256").update(JSON.stringify(written)).digest("hex") };
 }
 
 // Documents the change is held against but does not live in (a docs repository, a specification). Read only: they are
 // no part of the change. A reference that cannot be read fails the check, so it never passes without them.
 function writeReferences(tree) {
   rmSync(join(tree, "_ref"), { recursive: true, force: true });
+  const aliases = new Set();
   return (cfg.references ?? []).map((r) => {
     const as = String(r.as ?? "docs").replace(/[^\w-]/g, "") || "docs", from = resolve(r.repo), ref = r.ref ?? "HEAD";
     const sha = execFileSync("git", ["-C", from, "rev-parse", "--verify", ref + "^{commit}"], { encoding: "utf8", windowsHide: true }).trim();
-    const files = writeHead(join(tree, "_ref", as), { from, ref: sha, paths: r.paths ?? [] });
+    if (aliases.has(as)) throw new Error(`duplicate reference alias "${as}"`); aliases.add(as);
+    const { count: files, manifest } = writeHead(join(tree, "_ref", as), { from, ref: sha, paths: r.paths ?? [] });
     if (!files) throw new Error(`the reference documents "${as}" hold no file`);
-    return { as, sha, files };
+    return { as, sha, files, manifest };
   });
 }
 
@@ -118,6 +120,7 @@ function prepare() {
   const family = familyHits(changedFacts(patch), searchable, read, { changed: files });
   const open = openLines(files, read, cfg.openWords);
   const landing = landingList(changed, cfg.landing);
+  const preflight = permissionGrantProblems(changed, read, baseText, cfg.permissionGrant);
   // Whatever the PR keeps under that name goes first.
   rmSync(join(tree, "_check"), { recursive: true, force: true });
   mkdirSync(join(tree, "_check"), { recursive: true });
@@ -128,14 +131,24 @@ function prepare() {
     "\n# Lines in the changed files that call something open", ...open.map((o) => `- ${o.path}:${o.line} ${o.text}`),
   ].join("\n"));
   // A short second check: what the whole check before it found, and the change since.
+  const scopeFields = { base:git("rev-parse",base).trim(), references:refs, kind:cfg.kind,authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,permissionGrant:cfg.permissionGrant,version:cfg.version,openWords:cfg.openWords,context:opt("context")?readFileSync(opt("context"),"utf8"):"" };
+  const scope = createHash("sha256").update(JSON.stringify(scopeFields)).digest("hex");
   let short = false, earlier = [];
-  if (cfg.parts && headRef && opt("earlier")) try {
-    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--", ...new Set([...changed, ...(was.changed ?? [])])), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
+  if ((cfg.parts || cfg.incremental) && headRef && opt("earlier")) try {
+    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--"), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
     const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
-    short = mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff) });
+    let ancestor=false;try{git("merge-base","--is-ancestor",was.head,headRef);ancestor=true}catch{}
+    let compareScope=scope;
+    if(flag("bounded-base-delta")){
+      const oldBase=git("merge-base",was.head,scopeFields.base).trim();
+      if(!baseDriftScopeMatch(was,scopeFields,oldBase)||git("merge-base",headRef,scopeFields.base).trim()!==scopeFields.base)throw new Error("old scope or current base not verified");
+      // The old-to-new source diff contains the incoming base changes as well as our edits.
+      compareScope=was.scope;
+    }
+    short = flag("bounded-base-delta")?mayBoundedBaseDelta({scopeVerified:compareScope===was.scope,ancestor,sinceLines:count(since),sinceFiles:(since.match(/^diff --git /gm)??[]).length,compactChars:compactDiff(since).length}):mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope:compareScope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
     if (short) {
       writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
-      earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
+      earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, owner:f.owner, risk:f.risk, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
       writeFileSync(join(tree, "_check", "earlier.json"), JSON.stringify(earlier.map((f, i) => ({ i, ...f })), null, 1));
     }
   } catch { short = false; earlier = []; }
@@ -149,7 +162,7 @@ function prepare() {
     cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, scope, preflight };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -326,12 +339,26 @@ function dropSession(seat, cwd) {
 
 async function main() {
   let run = prepare();
+  if(flag("bounded-base-delta")&&!run.short){
+    rmSync(run.tree,{recursive:true,force:true});
+    console.error("Bounded base delta not eligible; no model called.");
+    process.exit(3);
+  }
   if (flag("dry")) {
     writeFileSync(join(out, "header.md"), run.header);
+    writeFileSync(join(out,"preflight.json"),JSON.stringify(run.preflight,null,2));
     cpSync(join(run.tree, "_check"), join(out, "_check"), { recursive: true });
     rmSync(run.tree, { recursive: true, force: true });
     console.log(JSON.stringify({ changed: run.changed.length, family: run.family.length, open: run.open.length, landing: run.landing.length, out }));
     return 0;
+  }
+  // Basic structural omissions are cheaper and safer to report before opening any model session.
+  if (run.preflight.length) {
+    const result={status:"findings",partial:"Structural preflight stopped before full model coverage",why:`${run.preflight.length} basic permission-grant gap(s); fix before model review.`,rounds:0,usd:0,log:[],real:run.preflight,unsure:[],dropped:[],extra:[],notes:["No model started; passing structural checks alone cannot approve a PR."],head:git("rev-parse",headRef??"HEAD").trim(),references:run.refs,scope:run.scope,coverageComplete:false,changed:run.changed,usage:[]};
+    writeFileSync(join(out,"result.json"),JSON.stringify(result,null,1));
+    writeFileSync(join(out,"report.md"),report(result));
+    rmSync(run.tree,{recursive:true,force:true});
+    console.log(result.why+" $0. "+join(out,"report.md"));return 1;
   }
   const list = await ladder();
   const finders = seats(list, cfg.writer, cfg.finders);
@@ -349,17 +376,18 @@ async function main() {
   const left = () => (cfg.maxUsd == null ? Infinity : cfg.maxUsd - spent);
   // The check in parts: each answer is written down with the change it belongs to, so a stop loses only what was running.
   async function inParts(n) {
-    const mark = createHash("sha256").update(["diff.patch", "context.md"].map((f) => readFileSync(join(run.tree, "_check", f), "utf8")).join("\0") + JSON.stringify(run.earlier)).update(find + run.header + run.short).digest("hex").slice(0, 16);
+    const mark = reviewPartMark({patch:run.patch,context:readFileSync(join(run.tree,"_check","context.md"),"utf8"),earlier:run.earlier,scope:run.scope,find,header:run.header,short:run.short});
     const file = (part) => join(out, `part-${n}-${part}.json`);
     const ask = (part) => `${find}\n---\n\n${run.header}${partPrompt(part)}`;
     const read = (r) => { const p = r.failed ? null : parseJson(r.text); return { findings: r.failed ? null : findingsOf(p), earlier: Array.isArray(p?.earlier) ? p.earlier : [], full: p?.complete === true && !r.capped, failed: r.failed ?? null, usd: r.usd ?? 0 }; };
     const by = async (part, name, go) => { const r = await go(); spent += r.usd ?? 0; if (r.usage) usage.push({ step: "find", part, ...r.usage }); return read(r); };
     // With a cost cap, readers side by side share what is left of it.
-    const share = () => left() / (run.short ? 1 : Math.max(1, cfg.readersAtOnce));
+    const share = () => left() * (run.short ? 0.7 : 1) / (run.short ? 1 : Math.max(1, cfg.readersAtOnce));
     const viaClaude = (seat, part, tag) => by(part, tag, async () => share() <= 0.05 ? { failed: "the cost limit is reached", usd: 0 } : reader(seat, ask(part), run.tree, { tools: "Read,Grep,Glob", usd: share(), log: `find-${n}-${part}-${tag}-${Date.now()}.json` }, { alone: false, codex: !codex })); // Codex never confirms its own reading
     const codex = cfg.reader?.provider === "codex";
     const lists = await inTurn(run.short ? ["again"] : Object.keys(PARTS), cfg.readersAtOnce, async (part) => {
       const r = await readPart(part, {
+        bounded:run.short,
         saved: () => { try { const s = JSON.parse(readFileSync(file(part), "utf8")); return s.mark === mark ? s : null; } catch { return null; } },
         first: () => codex ? by(part, "codex", () => codexReader(cfg.reader, withRules(ask(part) + PLACES), run.tree, { log: `find-${n}-${part}-codex-${Date.now()}.json` })) : viaClaude(finders[0], part, "first"),
         other: () => viaClaude(verifier, part, "other"),
@@ -370,15 +398,15 @@ async function main() {
     for (const seat of [finders[0], verifier, ...(home ? [{ configDir: home.dir }] : []), ...closed.map((c) => ({ configDir: c.dir }))]) dropSession(seat, run.tree);
     const open = lists.filter((l) => !l.full), usd = lists.reduce((a, l) => a + (l.usd ?? 0), 0);
     if (lists.every((l) => l.failed)) return { findings: [], usd, failed: lists[0].failed };
-    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? stillOpen(run.earlier, lists.flatMap((l) => l.earlier ?? [])) : [])];
+    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? run.earlier.map(({kept,...f})=>({...f,stillOpen:true})) : [])];
     return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd,
       partial: open.length ? `${open.length} of ${lists.length} parts were not read to the end (${open.map((l) => l.part).join(", ")})` : null, capped: false };
   }
   const io = {
     async find(n) {
       round = n;
-      if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); }
-      if (cfg.parts) return inParts(n);
+      if (n > 1) { rmSync(run.tree, { recursive: true, force: true }); run = prepare(); if(flag("bounded-base-delta")&&!run.short)throw new Error("Bounded base delta no longer eligible"); }
+      if (cfg.parts || run.short) return inParts(n);
       const results = [];
       for (const [i, seat] of finders.entries()) {
         const share = left() * 0.7 / (finders.length - i);
@@ -447,7 +475,7 @@ async function main() {
   }
   // No account had room: when to try again. The caller waits until then, and it is no failed try.
   const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...(cfg.parts ? { parts: true, short: run.short, changed: run.changed } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: cfg.parts ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...((cfg.parts || cfg.incremental) ? { parts:cfg.parts, short:run.short, changed:run.changed, scope:run.scope, coverageComplete:!result.partial&&["clean","findings"].includes(result.status)&&!(skipped>0) } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

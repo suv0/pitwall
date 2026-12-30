@@ -19,4 +19,16 @@ try{
     if(expected==="error")assert.match(result.why,/Not a full check/,mode);
   }
   console.log("whole-check completion: five cases passed");
+  const cfg=JSON.parse(readFileSync(config,"utf8"));cfg.incremental=true;writeFileSync(config,JSON.stringify(cfg));
+  const testRun=(name,extra=[])=>{const out=join(dir,name);const r=spawnSync(process.execPath,[script,"--repo",repo,"--base",base,"--head","HEAD","--config",config,"--out",out,...extra],{env:{...process.env,PW_COMPLETION_MODE:"complete"},encoding:"utf8",windowsHide:true});assert.equal(r.status,0,r.stderr);return {out,result:JSON.parse(readFileSync(join(out,"result.json"),"utf8"))};};
+  const first=testRun("baseline");assert.equal(first.result.coverageComplete,true);assert.equal(first.result.short,false);
+  writeFileSync(join(repo,"example.mjs"),"export const value = 2;\n");git("add","example.mjs");git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-q","-m","followup");
+  const next=testRun("delta",["--earlier",first.out]);assert.equal(next.result.short,true);assert.equal(next.result.coverageComplete,true);
+  cfg.brief=["New requirement"];writeFileSync(config,JSON.stringify(cfg));assert.equal(testRun("changed-scope",["--earlier",first.out]).result.short,false);
+  writeFileSync(join(repo,"other.md"),"Other authoritative document.\n");git("add","other.md");git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-q","-m","other reference");
+  const pin=git("rev-parse","HEAD").trim();cfg.references=[{as:"docs",repo,ref:pin,paths:["example.mjs"]}];writeFileSync(config,JSON.stringify(cfg));
+  const refFirst=testRun("reference-one");assert.equal(testRun("reference-same",["--earlier",refFirst.out]).result.short,true);
+  cfg.references[0].paths=["other.md"];writeFileSync(config,JSON.stringify(cfg));const refSwap=testRun("reference-swap",["--earlier",refFirst.out]);
+  assert.notEqual(refSwap.result.scope,refFirst.result.scope,"same count but different selected reference file");assert.equal(refSwap.result.short,false);
+  console.log("incremental follow-up: complete proof reused; changed scope falls back");
 }finally{rmSync(dir,{recursive:true,force:true})}

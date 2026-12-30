@@ -34,7 +34,8 @@ function plainLine(pr, ctx, depth, path) {
   if (pr.other) return s("Assigned to you", "You to say that Pitwall may take it over. It never changes or merges a teammate's PR by itself.", "you");
   if (pr.handsOff) return s("Left alone", "You to take it off the hands-off list.", "you");
   if (ctx.on === false) return s("Paused", "You to switch My PRs on.", "you", "warn");
-  if (pr.claimedBy) return s("Being fixed now", `The other session that works on it (${pr.claimedBy}).`, "pitwall", "info");
+  if (pr.ownerHold) return s(pr.draft ? "Draft, paused" : "Paused for now", pr.ownerHold, "later");
+  if (pr.claimedBy) return pr.claimActive ? s("Being fixed now", `The other session that works on it (${pr.claimedBy}).`, "person", "info") : s("Reserved by other session", `Reserved by ${pr.claimedBy}; active work is not confirmed.`, "person");
   const label = (pr.labels ?? []).find((l) => HOLD.test(l));
   if (label) {
     const open = blockersIn(pr.body, pr.repo, ctx.docsRepo).filter((b) => !ctx.closed?.has(`${b.repo}#${b.n}`));
@@ -50,7 +51,11 @@ function plainLine(pr, ctx, depth, path) {
     const first = lines.find((l) => l.by === "you") ?? lines.find((l) => l.by === "person") ?? lines[0];
     return s(approved ? "Approved, blocked" : "Blocked", first.text + (lines.length > 1 ? ` Also ${names(lines.filter((l) => l !== first).map((l) => l.name))}.` : ""), first.by, first.by === "you" ? "warn" : "mute", first.target);
   }
-  if (pr.draft) return s("Draft", "You to mark it ready for review.", "you");
+  if(pr.draft&&pr.autoReadyDraft&&/^Draft readiness: the check waits: A fix job still uses this clone \(([^)]+)#(\d+)\)/i.test(pr.stop??"")){
+    const m=/A fix job still uses this clone \(([^)]+)#(\d+)\)/i.exec(pr.stop);
+    return s("Draft verification", "Pitwall is finishing PR #"+m[2]+". This PR will be checked automatically next; nothing for you to do.", "pitwall", "info");
+  }
+  if (pr.draft) return pr.autoReadyDraft && pr.stop ? s("Draft verification blocked",pr.stop,"you","warn") : pr.autoReadyDraft ? s("Draft verification", "Pitwall to complete readiness checks before marking ready.", "pitwall", "info") : s("Draft", "You to mark it ready for review.", "you");
   const ask = pr.questions > 0 ? `your answer to ${pr.questions === 1 ? "1 question" : `${pr.questions} questions`}` : "";
   if (pr.stop) return s("Needs you", `${pr.stop}${ask ? ` Also ${ask}.` : ""}`, "you", "warn");
   if (pr.mergeable === "CONFLICTING") return s(approved ? "Approved, has a conflict" : "Has a conflict", `Pitwall to take the newest version in${ask ? `, and ${ask}` : ""}.`, ask ? "you" : "pitwall", ask ? "warn" : "info");

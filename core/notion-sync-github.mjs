@@ -1,7 +1,7 @@
 // What GitHub says about the issues and PRs a request names (23 Dec 2026). GET requests through `gh` only: nothing here
 // can comment, edit, label or merge. A read that fails throws, so a request is left as it is instead of being judged on
 // half the facts.
-import { prNames, isPart, prReverts, ghRef, namedIssues, partOf, requestLine } from "./notion-sync.mjs";
+import { prNames, isPart, prReverts, ghRef, namedIssues, partOf, requestLine, prRequestBinding } from "./notion-sync.mjs";
 
 export const getArgs = (path) => ["api", "--method", "GET", path];
 // cache: kept between passes by the caller ({ issues, compare, seen }). Without it every fact is read fresh, which is what
@@ -54,7 +54,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
     for (const e of t) {
       const x = e.event === "cross-referenced" ? e.source?.issue : null, r = x?.pull_request ? ghRef(x.html_url) : null; if (!r) continue;
       const from = r.key.split("#")[0]; if (x.pull_request.merged_at && prReverts({ repo: from, title: x.title, body: x.body }, repo, n)) revertedBy = r.key;
-      if (ALL.includes(from) && prNames({ repo: from, title: x.title, body: x.body }, repo, n)) prs.add(r.key);
+      if (ALL.includes(from) && (prNames({ repo: from, title: x.title, body: x.body }, repo, n)||partOf({repo:from,body:x.body},ALL).includes(`${repo}#${n}`))) prs.add(r.key);
     }
     const back = t.filter((e) => e.event === "reopened").map((e) => e.created_at).sort().pop() ?? null, who = i.assignees ?? [];
     return { key: `${repo}#${n}`, kind: "issue", revertedBy, updated, state: i.state, reason: i.state_reason, reopenedAt: i.state === "open" ? back : null, mine: who.some(isMe), assigned: who.length > 0, assignees: who.map((u) => lc(u.login)), labels: (i.labels ?? []).map((l) => l.name ?? l),
@@ -95,7 +95,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   }
   // ---- merge updates only: the owner's PRs merged since the start time, and how far a request's work is.
   const isMine = (p) => ((p.assignees ?? []).length ? p.assignees.some(isMe) : isMe(p.user));
-  const mergedOne = (repo, x) => (x.merged_at && isMine(x) && Date.parse(x.merged_at) >= s.since ? { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, mergedAt: x.merged_at, names: namedIssues({ repo, title: x.title, body: x.body }, ALL) } : null);
+  const mergedOne = (repo, x) => (x.merged_at && isMine(x) && Date.parse(x.merged_at) >= s.since ? { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, asks:prRequestBinding(x,s), mergedAt: x.merged_at, names: namedIssues({ repo, title: x.title, body: x.body }, ALL) } : null);
   // "(#3498)" in a documents PR often means an issue of another repository. A number higher than the newest one of its own
   // repository is no issue there, so it is left out instead of failing the whole PR.
   const newest = async (repo) => Math.max(0, ...(await get(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=1`)).map((i) => i.number));
@@ -126,7 +126,7 @@ export function githubFacts(s, gh, { working = () => false, cache = null, paused
   const openOne = (repo, x) => {
     if (!s.starts || x.state !== "open" || !isMine(x)) return null;
     const names = namedIssues({ repo, title: x.title, body: x.body }, ALL), part = !names.length;
-    return { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, open: true, part, names: part ? partOf({ repo, body: x.body }, ALL) : names };
+    return { key: `${repo}#${x.number}`, url: x.html_url, title: x.title, mine: true, asks:prRequestBinding(x,s), open: true, part, names: part ? partOf({ repo, body: x.body }, ALL) : names };
   };
   const begunOne = (repo, i) => (i.state === "open" && !i.pull_request && (i.assignees ?? []).some(isMe) ? { key: `${repo}#${i.number}`, url: i.html_url, title: i.title, mine: true, asks: requestLine(i.body, s.requestLine), working: working(repo, i.number) } : null);
   async function going() {
