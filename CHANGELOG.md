@@ -2,6 +2,12 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **One full read per pull request in the check before review.** With `incremental: true` a merge of the base, a new comment, a changed description or a newer reference document no longer buys a second full read. The follow-up gets what the author changed since the last read (what a base merge brought in is taken out), what the base changed in the same files, the new words and the changed reference documents, and looks at everything these touch. A full read comes again when the author changed more than 150 lines and more than 30% of the pull request since the last full one; when the reader's rules in the config changed; or when the read before was not finished. This needs git 2.38 or newer; with an older git every read is a full one.
+- **Earlier points end properly.** A point leaves the check when the reader calls it fixed and the second read agrees, and a point kept with a proof stays kept in later reads. Before, each one came back in every follow-up.
+- **A fresh reader outside the script counts.** `pr-check.mjs --prepare` writes down what to read for one commit and runs no model. `--answer file.md --by name` takes the reader's answer when it says it is complete, names every changed file and answers every earlier point.
+
 ## 2.34.1
 
 - **Running work is visible immediately on phones.** Overview shows active work and measured progress first, then the three work lanes and every decision title. Decision details and background controls start folded on small screens and remain available; desktop retains the open details. A paused test-copy rebuild is explicitly separate from review, Builder and My PRs switches.

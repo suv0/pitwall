@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Check a whole pull request before asking for review. One command, for a hand session, a build job or the PR lane.
 //   node scripts/pr-check.mjs --repo <checkout> --base <ref> [--head <ref>] [--config file.json] [--context file.md]
-//                             [--writer provider-model] [--out folder] [--fix] [--dry]
+//                             [--writer provider-model] [--out folder] [--fix] [--dry] [--earlier folder]
+//   A fresh reader outside this script: --prepare (runs no model, writes read-this.md), then --answer file.md --by name, both with the same --out.
 // Without --head it checks the checkout as it is now, uncommitted changes to tracked files included (new files with --untracked).
 // The readers only get Read, Grep and Glob inside an exported copy with no git history. --fix lets a fixer edit the
 // checkout (never commit or push). Exit 0 clean, 1 findings left, 2 a limit was hit, 3 it could not run.
@@ -11,7 +12,8 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { constants, homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PARTS, permissionGrantProblems, applyVerify, inTurn, mayBeShort, baseDriftScopeMatch, mayBoundedBaseDelta, reviewPartMark, stillOpen, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { PARTS, permissionGrantProblems, applyVerify, inTurn, mayBeShort, mayBoundedBaseDelta, reviewPartMark, carryOver, dropFixed, handRead, rulesOf, partPrompt, readPart, changedFacts, compactDiff, family, diffLines, familyHits, findingsOf, landingList, mergeFindings, openLines, parseJson, quoted, refusal, report, runCheck, settings, versionProblems } from "../core/pr-check.mjs";
+import { baseChange, changedFiles, changedLines, ownChange } from "../core/pr-since.mjs";
 import { withRules } from "../core/standing-rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -97,6 +99,7 @@ function exportTree() {
   return { tree, messages, baseText, patch: git(...DIFF, ...range) + added, wordDiff: git(...DIFF, "--word-diff=plain", ...range) + added };
 }
 
+const changedFilesOf = (run) => changedFiles(readFileSync(join(run.tree, "_check", "since.patch"), "utf8"));
 function prepare() {
   const { tree, patch, wordDiff, messages, baseText: inRepo } = exportTree();
   const refs = writeReferences(tree);
@@ -133,25 +136,39 @@ function prepare() {
   // A short second check: what the whole check before it found, and the change since.
   const scopeFields = { base:git("rev-parse",base).trim(), references:refs, kind:cfg.kind,authority:cfg.authority,rules:cfg.rules,brief:cfg.brief,landing:cfg.landing,permissionGrant:cfg.permissionGrant,version:cfg.version,openWords:cfg.openWords,context:opt("context")?readFileSync(opt("context"),"utf8"):"" };
   const scope = createHash("sha256").update(JSON.stringify(scopeFields)).digest("hex");
-  let short = false, earlier = [];
+  // What the reader is told to look for. When that changes, an earlier read did not look for it. Base, documents and
+  // comments may move: a short read gets what changed in them.
+  const rules = rulesOf(cfg);
+  const head = git("rev-parse", headRef ?? "HEAD").trim();
+  let short = false, earlier = [], kept = [], fullHead = head, whyFull = null;
   if ((cfg.parts || cfg.incremental) && headRef && opt("earlier")) try {
-    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), since = git(...DIFF, "--word-diff=plain", was.head, headRef, "--"), count = (t) => t.split("\n").filter((l) => /\[-|\{\+|^[+-](?![+-])/.test(l)).length;
-    const keptFile = join(opt("earlier"), "kept.json"); let kept = []; try { kept = JSON.parse(readFileSync(keptFile, "utf8")); } catch {}
-    let ancestor=false;try{git("merge-base","--is-ancestor",was.head,headRef);ancestor=true}catch{}
-    let compareScope=scope;
-    if(flag("bounded-base-delta")){
-      const oldBase=git("merge-base",was.head,scopeFields.base).trim();
-      if(!baseDriftScopeMatch(was,scopeFields,oldBase)||git("merge-base",headRef,scopeFields.base).trim()!==scopeFields.base)throw new Error("old scope or current base not verified");
-      // The old-to-new source diff contains the incoming base changes as well as our edits.
-      compareScope=was.scope;
-    }
-    short = flag("bounded-base-delta")?mayBoundedBaseDelta({scopeVerified:compareScope===was.scope,ancestor,sinceLines:count(since),sinceFiles:(since.match(/^diff --git /gm)??[]).length,compactChars:compactDiff(since).length}):mayBeShort(was, { sinceLines: count(since), wholeLines: count(wordDiff), scope:compareScope, ancestor, sinceFiles:(since.match(/^diff --git /gm)??[]).length });
-    if (short) {
-      writeFileSync(join(tree, "_check", "since.patch"), compactDiff(since) || "Nothing changed in these files.\n");
-      earlier = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, owner:f.owner, risk:f.risk, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: kept.find((k) => k.i === i + 1)?.proof }));
+    const was = JSON.parse(readFileSync(join(opt("earlier"), "result.json"), "utf8")), from = git("merge-base", headRef, base).trim();
+    let proofs = []; try { proofs = JSON.parse(readFileSync(join(opt("earlier"), "kept.json"), "utf8")); } catch {}
+    const points = [...(was.real ?? []), ...(was.unsure ?? [])].map((f, i) => ({ kind: f.kind, severity: f.severity, owner: f.owner, risk: f.risk, file: f.file, line: f.line, quote: f.quote, problem: f.problem, fix: f.fix, kept: proofs.find((k) => k.i === i + 1)?.proof }));
+    // A point kept with a proof stays kept over every later read of this pull request.
+    kept = [...(was.kept ?? []), ...points.filter((p) => p.kept)];
+    const wasFull = was.fullHead ?? was.head, since = ownChange(git, was.head, head, from), total = wasFull === was.head ? since : ownChange(git, wasFull, head, from);
+    short = mayBeShort(was, { ownLines: total.lines, wholeLines: changedLines(wordDiff), rules });
+    if (flag("bounded-base-delta")) short = mayBoundedBaseDelta({ short, sinceLines: since.lines, sinceFiles: since.files.length, compactChars: compactDiff(since.words).length });
+    if (!short) whyFull = `${total.lines} lines changed since the last full read, or that read does not count for today's rules`;
+    else {
+      const put = (name, text, none) => writeFileSync(join(tree, "_check", name), text || none + "\n"), lines = (t) => new Set(t.split("\n").map((l) => l.trim()).filter(Boolean));
+      const refDiffs = refs.map((r, i) => {
+        const old = (was.references ?? []).find((x) => x.as === r.as); if (!old?.sha) throw new Error("the read before names no version of " + r.as);
+        return [r.as, old.sha === r.sha ? "" : execFileSync("git", ["-C", resolve(cfg.references[i].repo), ...DIFF, "--word-diff=plain", old.sha, r.sha, "--", ...(cfg.references[i].paths ?? [])], { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] })];
+      });
+      put("since.patch", compactDiff(since.words), "The author changed nothing since.");
+      put("base-since.patch", compactDiff(baseChange(git, was.head, from, [...new Set([...changed, ...(was.changed ?? [])])])), "The base brought nothing into these files.");
+      for (const [as, text] of refDiffs) put(`ref-${as}-since.patch`, compactDiff(text), "Nothing changed in these documents.");
+      const now = opt("context") ? readFileSync(opt("context"), "utf8") : ""; let before = null; try { before = readFileSync(join(opt("earlier"), "context.md"), "utf8"); } catch {}
+      const had = lines(before ?? ""), has = lines(now), fresh = [...has].filter((l) => !had.has(l)), gone = [...had].filter((l) => !has.has(l));
+      put("context-since.md", before == null ? "The words of the read before were not kept: read all of _check/context.md.\n" : (fresh.length ? "# New\n\n" + fresh.join("\n") + "\n" : "") + (gone.length ? "\n# No longer there\n\n" + gone.join("\n") + "\n" : ""), "Nothing new.");
+      earlier = [...points.filter((p) => !p.kept), ...kept];
       writeFileSync(join(tree, "_check", "earlier.json"), JSON.stringify(earlier.map((f, i) => ({ i, ...f })), null, 1));
+      fullHead = wasFull;
     }
-  } catch { short = false; earlier = []; }
+  } catch (e) { short = false; earlier = []; fullHead = head; whyFull = "what changed since could not be worked out: " + String(e.message).split("\n")[0].slice(0, 160); }
+  if (!short && kept.length) writeFileSync(join(tree, "_check", "kept.json"), JSON.stringify(kept, null, 1));
   const header = [
     "## This run", "", `Kind: ${cfg.kind}. Changed files: ${changed.slice(0, 60).join(", ")}${changed.length > 60 ? ` and ${changed.length - 60} more` : ""}.`,
     "Read `_check/diff.patch`, `_check/context.md` and `_check/leads.md`.",
@@ -160,9 +177,10 @@ function prepare() {
     refs.length ? "Reference documents kept outside this repository, read only and no part of the change: " + refs.map((r) => `_ref/${r.as}/`).join(", ") + ". Hold the change against them." : "",
     cfg.kind === "code" ? "Before the JSON block, write one line for each value that the changed code, or anything it calls, keeps after reading it (a module variable, a cached promise, a ref, state filled once): its name and file, how long it lives, and what must make it read again. Then judge each line: a value that outlives what the documents or the user expect is a finding." : "",
     cfg.brief.length ? "Your reviewers also check:\n" + cfg.brief.map((b) => "- " + b).join("\n") : "",
+    !short && kept.length ? "`_check/kept.json` holds points an earlier read raised and somebody kept with a proof. Report one of those only when its proof is wrong." : "",
     landing.length ? "Places that must carry this change:\n" + landing.map((l) => `- ${l.needs}: ${l.what} (because of ${l.because.join(", ")}; ${l.changedToo ? "changed here, check the row itself" : "NOT changed by this PR"})`).join("\n") : "",
   ].filter(Boolean).join("\n");
-  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, scope, preflight };
+  return { tree, patch, files, changed, read, baseText, header, family, open, landing, refs, short, earlier, kept, fullHead, whyFull, rules, head, scope, preflight };
 }
 
 // ---- models: the router picks, a config list is the fallback, and the writer never checks itself
@@ -337,24 +355,55 @@ function dropSession(seat, cwd) {
   rmSync(join(dirOf(seat.configDir), "projects", name), { recursive: true, force: true });
 }
 
+// What every saved result says about the read itself, so the next one can lean on it.
+const receipt = (run, result) => ({ parts: cfg.parts, short: run.short, changed: run.changed, scope: run.scope, rules: run.rules, fullHead: run.fullHead, kept: run.kept, coverageComplete: !result.partial && ["clean", "findings"].includes(result.status) && !(skipped > 0) });
+
+// A read by a fresh reader outside this script (a session of its own, a person) counts like one of ours, for the commit it
+// was prepared for. --prepare lays out what to read and pays for nothing; --answer takes the reader's answer. The commit,
+// the rules and the documents come from the prepared run, never from the one who hands in the answer.
+function takeAnswer() {
+  let run; try { run = JSON.parse(readFileSync(join(out, "prepared.json"), "utf8")); } catch { throw new Error("nothing was prepared for this commit: run --prepare first"); }
+  const by = String(opt("by") ?? "").trim(); if (by.length < 3) throw new Error("say who read it: --by <name>");
+  if (headRef && git("rev-parse", headRef).trim() !== run.head) throw new Error("the read was prepared for another commit");
+  const got = handRead(readFileSync(opt("answer"), "utf8"), run);
+  if (got.why) throw new Error("not taken: " + got.why);
+  const holds = got.real.filter((f) => f.severity === "must" || f.risk);
+  const result = { status: holds.length ? "findings" : "clean", partial: null, why: holds.length ? `${holds.length} to fix or decide.` : "No real finding left that must be fixed. A reviewer still decides.", rounds: 1, usd: 0, log: [], real: got.real, unsure: [], dropped: [], extra: [], notes: [`Read by ${by}, not by this script.`], by };
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...receipt(run, result), head: run.head, references: run.refs, usage: [] }, null, 1));
+  writeFileSync(join(out, "report.md"), report(result));
+  if (/[\\/]pwcheck-[^\\/]+$/.test(run.tree)) rmSync(run.tree, { recursive: true, force: true });
+  console.log(`${result.status}: ${result.why} ${join(out, "report.md")}`);
+  return holds.length ? 1 : 0;
+}
+
 async function main() {
+  if (opt("answer")) return takeAnswer();
   let run = prepare();
   if(flag("bounded-base-delta")&&!run.short){
     rmSync(run.tree,{recursive:true,force:true});
     console.error("Bounded base delta not eligible; no model called.");
     process.exit(3);
   }
+  if (flag("prepare")) {
+    if (!headRef) throw new Error("--prepare needs --head: a read counts for one commit");
+    if (run.preflight.length) throw new Error("fix this first: " + run.preflight.map((f) => f.problem).join(" | "));
+    const prompt = readFileSync(join(HERE, "..", "builder", "prompts", "precheck-find.md"), "utf8");
+    writeFileSync(join(out, "prepared.json"), JSON.stringify({ head: run.head, tree: run.tree, short: run.short, earlier: run.earlier, kept: run.kept, fullHead: run.fullHead, rules: run.rules, scope: run.scope, refs: run.refs, changed: run.changed, mustRead: run.short ? changedFilesOf(run) : run.changed, at: new Date().toISOString() }, null, 1));
+    writeFileSync(join(out, "read-this.md"), `${prompt}\n---\n\nThe working folder is ${run.tree}. Paths below are inside it.\n\n${run.header}${run.short ? partPrompt("again") : ""}\n\nAlso add \`"files": ["path"]\` to the JSON block: every file of the change that you read to the end${run.short ? " in `_check/since.patch`" : ""}. An answer that leaves one out does not count.\n`);
+    console.log(JSON.stringify({ short: run.short, whyFull: run.whyFull, read: join(out, "read-this.md"), tree: run.tree }));
+    return 0;
+  }
   if (flag("dry")) {
     writeFileSync(join(out, "header.md"), run.header);
     writeFileSync(join(out,"preflight.json"),JSON.stringify(run.preflight,null,2));
     cpSync(join(run.tree, "_check"), join(out, "_check"), { recursive: true });
     rmSync(run.tree, { recursive: true, force: true });
-    console.log(JSON.stringify({ changed: run.changed.length, family: run.family.length, open: run.open.length, landing: run.landing.length, out }));
+    console.log(JSON.stringify({ short: run.short, whyFull: run.whyFull, changed: run.changed.length, family: run.family.length, open: run.open.length, landing: run.landing.length, out }));
     return 0;
   }
   // Basic structural omissions are cheaper and safer to report before opening any model session.
   if (run.preflight.length) {
-    const result={status:"findings",partial:"Structural preflight stopped before full model coverage",why:`${run.preflight.length} basic permission-grant gap(s); fix before model review.`,rounds:0,usd:0,log:[],real:run.preflight,unsure:[],dropped:[],extra:[],notes:["No model started; passing structural checks alone cannot approve a PR."],head:git("rev-parse",headRef??"HEAD").trim(),references:run.refs,scope:run.scope,coverageComplete:false,changed:run.changed,usage:[]};
+    const result={status:"findings",partial:"Structural preflight stopped before full model coverage",why:`${run.preflight.length} basic permission-grant gap(s); fix before model review.`,rounds:0,usd:0,log:[],real:run.preflight,unsure:[],dropped:[],extra:[],notes:["No model started; passing structural checks alone cannot approve a PR."],head:run.head,references:run.refs,scope:run.scope,rules:run.rules,coverageComplete:false,changed:run.changed,usage:[]};
     writeFileSync(join(out,"result.json"),JSON.stringify(result,null,1));
     writeFileSync(join(out,"report.md"),report(result));
     rmSync(run.tree,{recursive:true,force:true});
@@ -398,7 +447,7 @@ async function main() {
     for (const seat of [finders[0], verifier, ...(home ? [{ configDir: home.dir }] : []), ...closed.map((c) => ({ configDir: c.dir }))]) dropSession(seat, run.tree);
     const open = lists.filter((l) => !l.full), usd = lists.reduce((a, l) => a + (l.usd ?? 0), 0);
     if (lists.every((l) => l.failed)) return { findings: [], usd, failed: lists[0].failed };
-    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? run.earlier.map(({kept,...f})=>({...f,stillOpen:true})) : [])];
+    const all = [...versionProblems(run.changed, run.read, cfg.version), ...lists.flatMap((l) => (l.findings ?? []).map((f) => ({ ...f, part: l.part }))), ...(run.short ? carryOver(run.earlier, lists.flatMap((l) => l.earlier ?? [])) : [])];
     return { findings: mergeFindings(all).map((f) => f.quote && f.file && !quoted(run.read, f.file, f.quote) ? { ...f, quoteNotFound: true } : f), usd,
       partial: open.length ? `${open.length} of ${lists.length} parts were not read to the end (${open.map((l) => l.part).join(", ")})` : null, capped: false };
   }
@@ -439,7 +488,7 @@ async function main() {
       spent += r.usd ?? 0; if (r.usage) usage.push({ step: "verify", ...r.usage });
       const parsed = r.failed ? null : parseJson(r.text);
       if (!parsed) return { failed: r.failed ?? "no answer in the asked form", broke: r.broke, usd: r.usd };
-      const got = applyVerify(findings, parsed, run.read, run.baseText, cfg.kind);
+      const got = dropFixed(applyVerify(findings, parsed, run.read, run.baseText, cfg.kind));
       // Codex turned down a real point in our tests, so its no does not drop one: the point stays open with its reason.
       if (r.byCodex) { got.unsure.push(...[...got.dropped, ...got.extra].map((f) => ({ ...f, owner: true, why: `Codex says no, not settled by Claude: ${f.leftOut ?? f.why}` }))); got.dropped = []; got.extra = []; }
       return { ...got, usd: r.usd };
@@ -463,6 +512,7 @@ async function main() {
     } : {}),
   };
   const result = await runCheck({ cfg, io });
+  if (run.whyFull) notes.push("A full read: " + run.whyFull + ".");
   result.notes = [...notes, skipped ? `${skipped} new file(s) not added to git were not read (--untracked reads them).` : ""].filter(Boolean);
   rmSync(run.tree, { recursive: true, force: true });
   // Codex reads well, but it was not proven to see everything a Claude reader sees: alone it clears nothing, unless the
@@ -475,7 +525,7 @@ async function main() {
   }
   // No account had room: when to try again. The caller waits until then, and it is no failed try.
   const retryAt = home === null && result.status !== "clean" && (result.status === "error" || result.partial) ? new Date(waitUntil).toISOString() : null;
-  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...((cfg.parts || cfg.incremental) ? { parts:cfg.parts, short:run.short, changed:run.changed, scope:run.scope, coverageComplete:!result.partial&&["clean","findings"].includes(result.status)&&!(skipped>0) } : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
+  writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, ...(retryAt ? { retryAt } : {}), ...((cfg.parts || cfg.incremental) ? receipt(run, result) : {}), head: headRef ? git("rev-parse", headRef).trim() : git("rev-parse", "HEAD").trim(), references: run.refs, finders: (cfg.parts || run.short) ? [cfg.reader?.model ?? cfg.reader?.provider ?? finders[0].model] : finders.map((f) => f.model), verifier: verifier.model, usage }, null, 1));
   writeFileSync(join(out, "report.md"), report(result, { showDropped: !!cfg.parts }));
   console.log(`${result.status}: ${result.why} $${result.usd}, ${result.rounds} round(s). ${join(out, "report.md")}`);
   return result.status === "clean" ? 0 : result.status === "findings" ? 1 : result.status === "limit" ? 2 : 3;

@@ -15,7 +15,7 @@ export const DEFAULTS = {
   openWords: ["open", "undecided", "not decided", "not yet decided", "not settled", "tbd", "pending", "unanswered"],
   version: null,             // {line, noteLine, noteNumber} regex sources; see versionProblems
   finders: 2,                // how many readers, each a different model
-  incremental: false,        // reuse only completed, exact-scope evidence for a small follow-up diff
+  incremental: false,        // true: one full read per pull request, then only what changed since and what it touches
   parts: false,              // true: five readers share the check, one job each (PARTS), so none has to hold everything at once
   readersAtOnce: 3,          // how many of those run together
   lowPriority: false,        // true: runs below other programs, so builds and your own work go first
@@ -35,21 +35,50 @@ export const PARTS = {
   walk: "step 5: every branch of each new or changed rule or code path, with real numbers, before, during and after, in every ended state, and the tests that would or would not fail",
 };
 // The second and later checks of the same pull request: one reader looks at the earlier points and at what changed since.
-const AGAIN = "The whole pull request was read before, at an older commit, with complete coverage. `_check/earlier.json` holds what they found, `_check/since.patch` what changed in its files since then (a merge of the base may stand in it too). Do two jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that somebody kept with a proof is reported only when the proof is wrong. Second: do all steps above for the lines in `_check/since.patch`: what did the fixes break, contradict, leave out or leave untested? Do not start over on the parts that did not change. In the JSON block add `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`, one entry for every point of earlier.json by its number `i`.";
-// May this check be a short one? Only after a whole check in parts that was read to the end, and while little changed since.
-// Reconstruct the exact old scope; only a changed base is allowed, never changed policy or reviewer input.
-export function baseDriftScopeMatch(earlier, current, oldBase) {
-  return earlier?.status==="clean" && earlier.coverageComplete===true && !earlier.partial && current?.kind==="docs" && !!oldBase && oldBase!==current.base && earlier.scope===createHash("sha256").update(JSON.stringify({...current,base:oldBase})).digest("hex");
+const AGAIN = "The whole pull request was read before, at an older commit, to the end. These files say what is new since then:\n\n"
+  + "- `_check/earlier.json`: the points that read left, and the ones somebody kept with a proof (`kept`).\n"
+  + "- `_check/since.patch`: what the author changed since, without what a merge of the base brought in.\n"
+  + "- `_check/base-since.patch`: what the base brought into the files of this pull request.\n"
+  + "- `_check/context-since.md`: new or changed words in the title, the issue, the description and the comments.\n"
+  + "- `_check/ref-<name>-since.patch`, when there are reference documents: what changed in them. It can be long: search it for this pull request's subject.\n\n"
+  + "Do four jobs, each to its end. First: is each earlier point really fixed, in every place where the same mistake stands? One that is not is reported again; one that is kept is reported only when its proof is wrong. "
+  + "Second: do all steps above for the lines in `_check/since.patch`, and for everything in the repository that leans on them or says the same thing, changed or not: what did the fixes break, contradict, leave out or leave untested? "
+  + "Third: does anything in `_check/base-since.patch` or in the changed reference documents clash with this pull request, or ask for something it does not do? "
+  + "Fourth: is every new request, reviewer point or changed requirement in `_check/context-since.md` handled in the whole pull request, not only in the new lines? "
+  + "Do not start over on the parts that nothing new touches. In the JSON block add `\"earlier\": [{\"i\": 0, \"state\": \"fixed|open\", \"why\": \"the line that shows it\"}]`, one entry for every point of earlier.json without `kept`, by its number `i`.";
+// What the readers are told to look for, as one key. The version of a document is no part of it, which documents is.
+export function rulesOf(raw) {
+  const c = settings(raw);
+  return createHash("sha256").update(JSON.stringify({ kind: c.kind, authority: c.authority, rules: c.rules, brief: c.brief, landing: c.landing, permissionGrant: c.permissionGrant ?? null, version: c.version, openWords: c.openWords, references: c.references.map((r) => ({ as: r.as, paths: r.paths })) })).digest("hex");
 }
-// Small absolute source delta can be proportionally large for a tiny PR.
-export function mayBoundedBaseDelta({scopeVerified,ancestor,sinceLines,sinceFiles,compactChars}) {
-  return scopeVerified===true && ancestor===true && Number.isFinite(sinceLines) && sinceLines<=100 && sinceLines>=0 && sinceFiles>=1 && sinceFiles<=10 && compactChars>0 && compactChars<=96000;
+// May this read be a short one? One full read per pull request is enough while the author changed little since that FULL
+// read (ownLines counts from there, so many small rounds add up). A moved base, a new comment or a newer reference
+// document is no reason to start over: the short read is given what changed in each. Other rules for the reader are.
+// An unfinished read never counts.
+export function mayBeShort(earlier, { ownLines, wholeLines, rules }) {
+  return !!earlier && earlier.coverageComplete === true && !earlier.partial && ["clean", "findings"].includes(earlier.status)
+    && !!rules && earlier.rules === rules && Number.isFinite(ownLines) && ownLines <= Math.max(150, wholeLines * 0.3);
 }
-export function mayBeShort(earlier, { sinceLines, wholeLines, scope, ancestor = true, sinceFiles = 0 }) {
-  return !!earlier && earlier.coverageComplete !== false && (earlier.parts === true || earlier.coverageComplete === true) && !earlier.partial && ["clean", "findings"].includes(earlier.status) && ancestor && (scope == null || earlier.scope === scope) && sinceFiles <= 20 && sinceLines <= Math.min(150, Math.max(10, wholeLines * 0.3));
+// A caller that may only pay for a very small read (--bounded-base-delta) gets that or nothing.
+export function mayBoundedBaseDelta({ short, sinceLines, sinceFiles, compactChars }) {
+  return short === true && Number.isFinite(sinceLines) && sinceLines <= 100 && sinceFiles <= 10 && compactChars <= 96000;
 }
 export function reviewPartMark({ patch,context,earlier,scope,find,header,short }) { return createHash("sha256").update(JSON.stringify({patch,context,earlier,scope,find,header,short})).digest("hex").slice(0,16); }
 export const partPrompt = (part) => part === "again" ? `\n\n## Your part\n\n${AGAIN}\n` : `\n\n## Your part\n\nFive readers share this check and each does one job to its end. Yours is ${PARTS[part]}. Read the whole diff first. Then do only this job, for every changed rule in the diff, not a sample. Before the JSON write one line per changed rule or place you handled, so that a gap shows. "complete" is about your job only.\n`;
+// The answer of a reader outside the script. It counts only when it says it read everything, names every file it had to
+// read, and answers every earlier point. Nothing here is a second opinion, so each point stands until it is fixed or kept.
+export function handRead(text, run) {
+  const p = parseJson(text), list = findingsOf(p);
+  if (!p || Array.isArray(p) || !list) return { why: "the answer has no JSON block with findings" };
+  if ((p.findings ?? []).length !== list.length) return { why: "a finding has no problem written down" };
+  if (p.complete !== true) return { why: "the reader says it did not read everything" };
+  const read = new Set((Array.isArray(p.files) ? p.files : []).map((f) => String(f).replaceAll("\\", "/").replace(/^\.\//, ""))), left = (run.mustRead ?? run.changed).filter((f) => !read.has(f));
+  if (left.length) return { why: `not named as read: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ` and ${left.length - 5} more` : ""}` };
+  if (!run.short) return { real: mergeFindings(list) };
+  const said = new Set((Array.isArray(p.earlier) ? p.earlier : []).filter((a) => ["fixed", "open"].includes(a?.state) && String(a.why ?? "").trim().length >= 10).map((a) => a.i)), silent = run.earlier.map((f, i) => (f.kept || said.has(i) ? null : i)).filter((i) => i != null);
+  if (silent.length) return { why: `no answer, or no line that shows it, for earlier point ${silent.join(", ")}` };
+  return { real: mergeFindings([...list, ...stillOpen(run.earlier, p.earlier)]) };
+}
 // Runs jobs a few at a time and keeps their order.
 export async function inTurn(list, width, run) {
   const out = Array(list.length); let next = 0;
@@ -74,10 +103,18 @@ export async function readPart(part, io) {
   const last = reads.at(-1);
   return { findings: found(), earlier: reads.flatMap((t) => t.earlier ?? []), full: done(), failed: reads.some((t) => t.findings) ? null : last?.failed ?? "no answer in the asked form", usd };
 }
-// A short check never loses an earlier point: one that no reader called fixed, and that nobody kept with a proof, stays.
-export function stillOpen(earlier, answers) {
+// A short check never loses an earlier point: each one that nobody kept with a proof goes to the second read again. One the
+// reader called fixed is marked, so it stays only when the second read says it is still real.
+export function carryOver(earlier, answers) {
   const said = new Map((answers ?? []).filter((a) => a && Number.isInteger(a.i)).map((a) => [a.i, a.state]));
-  return earlier.filter((p, i) => !p.kept && said.get(i) !== "fixed").map(({ kept, ...p }) => ({ ...p, kind: p.kind ?? "other", quote: p.quote ?? "", stillOpen: true }));
+  return earlier.map((p, i) => ({ p, i })).filter(({ p }) => !p.kept).map(({ p: { kept, ...p }, i }) => ({ ...p, kind: p.kind ?? "other", quote: p.quote ?? "", ...(said.get(i) === "fixed" ? { saidFixed: true } : { stillOpen: true }) }));
+}
+export const stillOpen = (earlier, answers) => carryOver(earlier, answers).filter((p) => !p.saidFixed);
+// The reader says fixed and the second read says it does not stand: it is done, also when that second no came without a
+// quote. A point the second read calls real, doubts or leaves out stays.
+export function dropFixed(got) {
+  const done = got.unsure.filter((f) => f.bothSay === "fixed");
+  return { ...got, unsure: got.unsure.filter((f) => f.bothSay !== "fixed"), dropped: [...got.dropped, ...done.map((f) => ({ ...f, why: "fixed since the read before" }))] };
 }
 
 const squash = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
@@ -294,8 +331,9 @@ export function mergeFindings(list, { near = 3, same = 0.45 } = {}) {
   for (const f of list) {
     const twin = out.find((o) => o.file === f.file && (f.line != null && o.line != null && Math.abs(o.line - f.line) <= near && alike(o.problem, f.problem) >= same / 2
       || alike(o.problem, f.problem) >= same));
-    if (!twin) out.push({ ...f });
-    else if (f.severity === "must") twin.severity = "must";
+    if (!twin) { out.push({ ...f }); continue; }
+    if (f.severity === "must") twin.severity = "must";
+    if (!f.saidFixed) delete twin.saidFixed;
   }
   return out;
 }
@@ -347,7 +385,7 @@ export function applyVerify(findings, parsed, read, readBase = read, kind = "doc
     // The check's own files prove nothing.
     const at = String(v?.proof?.path ?? "").replaceAll("\\", "/").replace(/^(\.\/)+/, "");
     const proof = v?.proof && !/(^|\/)_check(\/|$)/i.test(at) && quoted(read, at, v.proof.quote) ? { path: at, quote: str(v.proof.quote, 300) } : null;
-    const out = { ...f, ...(proof ? { proof } : {}), why: str(v?.why, 400) };
+    const out = { ...f, ...(proof ? { proof } : {}), ...(f.saidFixed && v?.verdict === "not" ? { bothSay: "fixed" } : {}), why: str(v?.why, 400) };
     if (v?.verdict === "not" && proof) return void dropped.push(out);
     const found = v?.verdict === "real" && proof, risk = v?.risk === true;
     // Scope is judged only after the finding was checked. Extra scope is left out, with its reason, unless it is a
