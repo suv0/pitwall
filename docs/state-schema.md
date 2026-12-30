@@ -744,6 +744,8 @@ When the optional Notion sync reads its configured requests table, `notionSync.r
 ### Verified review requests and account availability
 Repository policy can set `requireCleanReview: true` alongside `reviewCheck`. This is opt-in. A final verification error or unresolved finding holds a review request instead of relying on an arbitrary comment. An explicit configured check exclusion is still honored. Time-based retry budgets remain authoritative; a completed saved repair remains available for the next check.
 
+`io.reviewEvidence` only looks and must never start a check. The lane calls it on each pass while a check stopped, left points, or waits for room under a limit (`budgetWait`), and goes on when it returns `clean` with `verified: true`. `io.fixAdmission` can hold a fix job; hold it only for work that already ran on the same commit and the same points (`tried[key]`), so a used-up check limit never stops new review points.
+
 A steering plan row may contain `available: false` and an optional `unavailableReason`. This describes current assignment eligibility, not historical utilization; a historical usage estimate must not imply that an unavailable provider can run a job. Older brains may omit these fields.
 
 - `capacity-reset` is an optional exact-commit forecast wait: use `why` for the measured reason, `until` for the next read, and no `run-anyway` pace action. The page labels this separately from a failure or daily allowance and ignores expired holds. The row's target identifies its repository and commit.
