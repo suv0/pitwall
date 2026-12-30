@@ -2,6 +2,10 @@
 
 What changed in each release. Installers for every version are on the [Releases](https://github.com/suv0/pitwall/releases) page. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.34.1
+
+- **Running work is visible immediately on phones.** Overview shows active work and measured progress first, then the three work lanes and every decision title. Decision details and background controls start folded on small screens and remain available; desktop retains the open details. A paused test-copy rebuild is explicitly separate from review, Builder and My PRs switches.
+
 ## 2.34.0
 
 - **Accurate waiting and account capacity.** A predicted quota-reset hold retains the exact PR commit, reason and next capacity check in Reviews and Team. Unavailable providers are omitted from capacity forecasts; an expired usage window shows its last reading until a fresh measurement arrives. Builder and My PRs give each running job one home, with an explicit source, and Reviews shows measured progress when available.

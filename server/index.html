@@ -761,10 +761,11 @@ a.qh{width:24px;height:24px}
     <div class="control-note" id="controlNote" role="status" hidden></div>
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
+      <div class="card" id="overviewRunning"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="overviewBaseNote" class="sub" hidden></div><div id="providerSummary" hidden></div></div>
       <div class="card" id="threeCard" hidden><div class="three" id="three" role="group" aria-label="What Pitwall does now"></div></div>
       <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <div class="needfolds"><span id="needsOthers"></span><details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div></div>
-      <div class="card"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="partRows" class="prows" role="group" aria-label="What is on and what is off" hidden></div><div id="providerSummary" hidden></div></div>
+      <details class="card fold" id="overviewControls" hidden open><summary class="sh"><h2>Other controls</h2><span class="note">Test copy, Docker and background work</span></summary><div id="partRows" class="prows" role="group" aria-label="What is on and what is off" hidden></div></details>
       <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
@@ -1549,7 +1550,15 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-
 document.addEventListener("change", (ev) => { const h = ev.target?.dataset?.qsel; if (!h) return; QSEL.set(h, { hash: ev.target.dataset.qh, i: Number(ev.target.value) }); render(); document.querySelector(`[data-qsel="${CSS.escape(h)}"]:checked`)?.focus(); });
 // Only your own click counts as opening: a redraw that keeps a card open asks for nothing.
 document.addEventListener("click", (ev) => { const e = ev.target.closest("summary")?.parentElement; if (!e?.matches?.(".qcard,.pkpr,.pkmore") || ev.target.closest("a")) return; if (e.dataset.qcard) QOPEN.set(e.dataset.qcard, !e.open); if (!e.open) setTimeout(() => qOpened(e)); });
+function basePauseNotice(s) {
+  const st = s?.control?.base?.state;
+  if (st !== "paused" && st !== "stopped") return "";
+  return "Test copy "+st+"; it will not rebuild. "+(s?.control?.reviews?.state==="on"?"Reviews remain enabled. ":"")+"Builder and My PRs have separate switches.";
+}
 function overview(x) {
+  const baseNote=basePauseNotice(S);
+  $("overviewBaseNote").hidden=!baseNote;
+  V("overviewBaseNote").html=baseNote?esc(baseNote)+' <a href="#builder/upkeep">Test copy settings</a>':"";
   three();
   try { nLine(); } catch {}
   // 2.33: heads-ups the server took out of Needs you (S.headsUp) sit in the quiet fold; the usage one is the limit line's.
@@ -1575,7 +1584,7 @@ function overview(x) {
     const box = (h) => `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div>${h}</div>${since}</div>`;
     if (!v.choice) return box(`<div class="pq">${mine ? "" : `<p class="pqabout"><span class="pill ${cls}">${lbl}</span></p>`}${qTop(v)}${chip}${will}${v.nothing ? `<p><b>${esc(v.nothing)}</b></p>` : ""}</div>${handoffLine(n.handoff, ext)}${rest.length ? `<div class="row">${rest.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}${end}`);
     const best = v.plain.options[v.plain.pick];
-    if (i === 0 && !QOPEN.has(key)) QOPEN.set(key, true); // the first one starts open, and stays so when a new one comes before it
+    if (i === 0 && !QOPEN.has(key)) QOPEN.set(key, innerWidth > 600); // desktop may open the first; phone keeps decision titles visible without a long automatic expansion
     return box(`<details class="qcard" data-qcard="${esc(key)}"${QOPEN.get(key) ? " open" : ""}><summary><b>${esc(v.plain.ask)}</b><span class="qbest">${v.about ? `About ${esc(v.about.label)}${v.about.title ? ` (${esc(clipText(v.about.title, 70).cut)})` : ""}. ` : v.plain.what[0] ? `${esc(clipText(v.plain.what[0], 110).cut)} ` : ""}${best ? `Best: ${esc(best.label)}` : "Open it to pick"}</span></summary><div class="pq">${qTop(v)}${chip}${will}${qOpts(v, "q-" + key, sel, () => `data-qsel="${esc(key)}" data-qh="${esc(v.hash)}"`)}</div><div class="pqgo">${go}${links.map(btn).join("")}</div>${handoffLine(n.handoff, ext)}${end}</details>`);
   };
   const card = (n, i) => { if (n.plainView) return qcard(n, i); const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
@@ -1683,7 +1692,7 @@ function overview(x) {
   // The idle parts are one short line in the heading: "Reviews: none running · checked 5 min ago".
   const rows = partRows();
   V("runIdle").html = rows ? (r ? "" : "Nothing runs right now") : idle.length ? idle.join(" · ") + (Number.isFinite(cm) ? ` <span class="stamp">· checked ${ago(cm)}</span>` : "") : "";
-  V("partRows").html = rows; $("partRows").hidden = !rows;
+  V("partRows").html = rows; $("partRows").hidden = !rows; $("overviewControls").hidden = !rows;
   // Reviews you asked for that the daily allowance holds: each named, with why, when it starts and Run anyway.
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
@@ -5025,6 +5034,7 @@ document.addEventListener("click", async (ev) => {
 $("dlgClose").onclick = () => $("dlg").close();
 $("dlgRaw").addEventListener("toggle", () => { if ($("dlgRaw").open) $("dlgBody").scrollTop = 1e9; });
 $("dlg").addEventListener("close", () => { dlgToken++; clearTimeout(dlgTimer); stepsView(null); });
+if (innerWidth <= 600) $("overviewControls").open = false;
 poll();
 
 // If limits run low: /api/ladder is the brain's `ladder --json` (docs/state-schema.md): the router's dry run per job kind,
