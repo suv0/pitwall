@@ -8,6 +8,9 @@ What changed in each release. Installers for every version are on the [Releases]
 - **Earlier points end properly.** A point leaves the check when the reader calls it fixed and the second read agrees, and a point kept with a proof stays kept in later reads. An open point goes along into every later read, a full one and one after an unfinished read too.
 - **A fresh reader outside the script counts.** `pr-check.mjs --prepare` writes down what to read for one commit and runs no model. `--answer file.md --by name` takes the reader's answer when it says it is complete, names every changed file and answers every earlier point.
 
+- **A used-up check limit no longer stands in the way of a free read.** When a fresh reader's own read, or a proof for each point, is written down for the commit, the next pass sees it and asks the reviewers, also after a stopped check, an open point or a full limit. Without one nobody is asked and nothing is bought.
+- **My PRs says who was answered but not asked again.** The status names each person whose points were answered and who is not in GitHub's list of requested reviewers. Someone who left points in a plain review, without a verdict, is asked again too once the content is checked; no check is started for that alone.
+
 ## 2.34.1
 
 - **Running work is visible immediately on phones.** Overview shows active work and measured progress first, then the three work lanes and every decision title. Decision details and background controls start folded on small screens and remain available; desktop retains the open details. A paused test-copy rebuild is explicitly separate from review, Builder and My PRs switches.

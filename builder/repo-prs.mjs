@@ -80,6 +80,12 @@ export function savedRecoveryDecision(pr,s={},o={},evidence=null){
  }
  return {do:"fix",why:"Recover saved verified fixes; reconcile current base and verify only what is necessary (one bounded recovery)",key:"saved-recovery:"+pr.head+":"+evidence.pending,conflict:pr.mergeable==="CONFLICTING",mergeOnly:false,spoken:Math.max(0,...pr.reviews.map(at),...pr.comments.map(at),...pr.threads.flatMap(t=>t.comments).map(at)),onlyRed:false,recovery:evidence};
 }
+// People who left points in a plain review (no verdict) on an older commit: they were answered, so they look again too.
+export function commenters(pr,o){
+  const by=new Map(),{approvals,asked}=standing(pr,o.me),verdict=new Set([...approvals,...asked].map(r=>r.by));
+  for(const r of pr.reviews)if(r.by&&r.by!==o.me&&!r.bot&&!r.outsider&&!(o.bots??[]).includes(r.by)&&!/\[bot\]$/i.test(r.by)&&r.state==="COMMENTED"&&String(r.body??"").trim()&&!verdict.has(r.by)&&at(r)>=at(by.get(r.by)))by.set(r.by,r);
+  return [...by.values()].filter(r=>r.commit!==pr.head).map(r=>r.by);
+}
 // s: what this lane remembers about the PR. Returns {do:"wait"|"update"|"fix"|"merge"|"ask",why,on}.
 export function draftVersionRepair(pr,s,gate){
  if(!pr.draft||pr.mergeable!=="MERGEABLE"||!gate||gate.ok||gate.retry||s.check?.head!==pr.head||s.check.status!=="clean"||s.check.verified!==true||s.check.strictDraft!==true||openCards(s).length||s.decisions?.length)return false;
@@ -170,11 +176,13 @@ export function decide(pr,s={},options={}){
     return wait("Your decision"+(s.decisions.length>1?"s ("+s.decisions.length+")":"")+": "+s.decisions.join(" | "),"you");
   const stale=approvals.filter(a=>a.commit!==pr.head).map(a=>a.by);
   const freshReview=approvals.some(a=>a.commit===pr.head);
+  const listed=new Set((pr.requested??[]).map(x=>String(x).toLowerCase())),off=list=>[...new Set(list)].filter(x=>!listed.has(x.toLowerCase())),spoke=commenters(pr,o);
+  // answered: everyone whose points were answered and who is not on GitHub's list; also: those of them who gave no verdict.
   if(asked.length)return wait("Answered; waits for "+names(asked)+" to look again","person",
-    {request:pendingReviewRequests(pr,s,[...asked.map(x=>x.by),...(!freshReview?stale:[])])});
+    {answered:off([...asked.map(x=>x.by),...spoke]),also:pendingReviewRequests(pr,s,spoke),request:pendingReviewRequests(pr,s,[...asked.map(x=>x.by),...(!freshReview?stale:[])])});
   if(open.length)return wait(open.length+" answered thread"+(open.length>1?"s":"")+" not resolved yet","person");
   const need=Math.max(1,pr.rules?.approvals??1),seen=approvals.some(r=>r.commit===pr.head||s.carried?.to===pr.head&&s.carried.from.includes(r.commit));
-  if(approvals.length<need)return wait("Waits for "+(need-approvals.length)+" more approval"+(need-approvals.length>1?"s":"")+" ("+approvals.length+" of "+need+")","person",{request:pendingReviewRequests(pr,s,stale)});
+  if(approvals.length<need)return wait("Waits for "+(need-approvals.length)+" more approval"+(need-approvals.length>1?"s":"")+" ("+approvals.length+" of "+need+")","person",{answered:off(spoke),also:pendingReviewRequests(pr,s,spoke),request:pendingReviewRequests(pr,s,stale)});
   const fresh=approvals.some(r=>r.commit===pr.head);
   if(pr.rules?.lastPush?!fresh:!seen){
     return wait("Approved, but the newest commit needs a fresh approval","person",{request:pendingReviewRequests(pr,s,stale)});
@@ -400,6 +408,7 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
       }
       // policy.reviewCheck: nobody is asked to look until the whole PR was checked on this head (scripts/pr-check.mjs,
       // run by io.reviewCheck). Findings the check may fix start one fix job; the rounds are limited.
+      const answered=d.do==="wait"?d.answered??[]:[],also=d.do==="wait"?d.also??[]:[];
       const checkHere=policy.reviewCheck&&d.request?.length&&!(policy.checkIgnore??[]).map(Number).includes(Number(pr.n));
       if(preview&&checkHere)d={...d,why:d.why+" (the whole-PR check would run before asking "+d.request.join(", ")+")"};
       if(!preview&&checkHere){
@@ -415,10 +424,18 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
         }
       }
       if(preview||!["update","fix","merge"].includes(d.do)){
+        let toldNow=[];
+        // Someone without a verdict is asked beside the others, or alone when this content is known to be clean. No check is bought for it.
+        if(!preview&&also.length&&d.do==="wait"&&io.allowed()){
+          const free=!policy.reviewCheck||(policy.checkIgnore??[]).map(Number).includes(Number(pr.n))||d.request?.length||!checkHere&&!!await cleanEvidence(row,pr,{io,policy});
+          if(free)d={...d,request:[...new Set([...(d.request??[]),...also])]};
+        }
         if(!preview&&d.request?.length&&io.allowed()){
           const who=pendingReviewRequests(pr,s,d.request);
-          if(who.length)try{await io.request(row,pr,who);s.requestedWho=[...new Set([...(s.requested===pr.head?s.requestedWho??[]:[]),...who])];s.requested=pr.head}catch{}
+          if(who.length)try{await io.request(row,pr,who);toldNow=who;s.requestedWho=[...new Set([...(s.requested===pr.head?s.requestedWho??[]:[]),...who])];s.requested=pr.head}catch{}
         }
+        const notYet=d.do==="wait"?answered.filter(x=>!toldNow.includes(x)):[];
+        if(notYet.length)d={...d,why:d.why.replace(/\.?$/,". ")+"Answered, but not in GitHub's list of requested reviewers: "+notYet.join(", ")};
         if(!preview&&d.do==="ask"&&s.told!==d.key){s.told=d.key;io.tell(key,pr,d.why)}
         say(d);continue;
       }
@@ -473,9 +490,18 @@ export async function pass({rows,state,io,preview=false,now=()=>Date.now()}){
   }
   return report;
 }
+// What is already written down about this content (a finished check, or a fresh reader's own read). It only looks and starts nothing.
+async function cleanEvidence(row,pr,{io,policy}){
+  if(!io.reviewEvidence)return null;
+  try{const r=await io.reviewEvidence(row,pr,policy);return r?.status==="clean"&&r.verified===true?r:null}catch{return null}
+}
 // The decision to ask for review, held back until the check of this head is clean. status: clean | findings | limit |
 // error. A check that could not run (retry) is not kept. It never says the PR will be approved.
 export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
+  const seen=async(key,tries)=>{const r=await cleanEvidence(row,pr,{io,policy});return r&&{head:pr.head,key,tries,strictDraft:policy.strictDraft===true,verified:true,final:false,status:"clean",why:r.why,findings:[],at:stamp()}};
+  // The limit holds the paid check only: a free read of this commit still opens the way.
+  const read=s.budgetWait?.head===pr.head?await seen(pr.head,0):null;
+  if(read){s.check=read;delete s.budgetWait}
   if(s.budgetWait?.head===pr.head)return wait("PR check budget full. Automatic retry after "+s.budgetWait.until+"; saved work retained.","time");
   // The key is the PR's content (io.checkKey), so a base merge or a new version number does not buy a second check.
   let ck=pr.head;if(io.checkKey)try{ck=await io.checkKey(row,pr,policy)??pr.head}catch{}
@@ -484,13 +510,8 @@ export async function checkFirst(row,pr,s,d,{io,policy,stamp,me=null}){
   const unchecked=x=>x?.status==="error"||x?.status==="limit";
   // A check that did not run to the end is tried again after an hour, up to policy.checkTries times in all.
   const tries=same?s.check.tries??1:0,max0=policy.checkTries??2;
-  if(unchecked(c)&&io.reviewEvidence&&s.evidenceRefresh!==pr.head+":"+c.at){
-    s.evidenceRefresh=pr.head+":"+c.at;
-    try {
-      const r=await io.reviewEvidence(row,pr,policy);
-      if(r?.status==="clean"&&r.verified===true){c={head:pr.head,key:ck,tries,strictDraft:policy.strictDraft===true,verified:true,final:false,status:"clean",why:r.why,findings:[],at:stamp()};s.check=c}
-    }catch{}
-  }
+  // Looked at on every pass: a read or a proof can be written down hours after the check stopped or left its points.
+  if(unchecked(c)||c?.status==="findings"){const r=await seen(ck,tries);if(r){c=r;s.check=r}}
   if(unchecked(c)&&tries<max0&&Date.parse(stamp())-Date.parse(c.at)>=HOUR)c=null;
   if(!c){
     let r;try{r=await io.reviewCheck(row,pr,policy)}catch(e){r={status:"error",why:String(e.message).split("\n")[0].slice(0,200)}}
