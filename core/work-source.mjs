@@ -2,7 +2,7 @@
 // belong to one of the owner's requests in Notion, the coming release first, and what the owner puts first by hand.
 // Pure rules: no network, no files. It holds new builds only; fixes, conflicts and merges of open PRs never ask here.
 import { requestLine } from "./notion-sync.mjs";
-export const SOURCES = ["issues", "notion"];
+export const SOURCES = ["issues", "notion", "project"];
 export const sourceOf = (v) => (SOURCES.includes(v) ? v : "issues");
 
 // groups: the issue numbers of each release, in date order, the coming one first: [[12, 15], [20]].

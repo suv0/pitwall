@@ -1,0 +1,7 @@
+# GitHub Projects as the work source
+
+GitHub is the source of truth. Discover personal/organization projects using the signed-in viewer, let the owner select a project, and derive Kanban columns from its actual Status field options (not a fixed organization-specific schema). Default to the viewer's assigned cards. Manual moves write the selected project item/status and reread it, never silently decorating local state. Display stale/offline/read-only and server errors. A keyboard-accessible status selector is equivalent to a drag. Refresh from GitHub; respect concurrent human changes.
+
+Automation is a separate opt-in policy: open issue, exact repo+number, assigned viewer, fresh board, configured Todo column and selected release (if date-scoped). Existing readiness/decision/dependency checks still apply. No manual shortcut may bypass this policy. On real start move to mapped In Progress; only verified required implementation PRs merged into the configured target branch justify mapped Ready for Release; never infer Released from closed or merged alone. Missing schema, identity or authority fails closed. Discovery files gaps without scheduling them. Notion stays optional. No private identifiers in public code.
+
+All GitHub calls use argument arrays and GraphQL variables, no shell or executable input from UI. No arbitrary org writes or production modifications. Test with fixtures and a permitted isolated test project before enabling automation.

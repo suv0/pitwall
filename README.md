@@ -11,8 +11,16 @@ Pitwall is a local dashboard and tray app for agents that review pull requests a
 
 **[Try the demo with sample data](#quick-start-try-the-demo)** · [Connect your repository](#quick-start-your-repository-two-questions) · [Download the desktop app](https://github.com/suv0/pitwall/releases/latest) · [Everything it can do](#everything-it-can-do)
 
+<p align="center"><img src="docs/work-center-current.png" alt="Current Pitwall work center using example data" width="900"></p>
+<p align="center"><img src="docs/search-current.png" alt="Work search showing matching issues and pull requests, including repository and Review next" width="900"></p>
+<p align="center"><sub>Current interface with made-up data. <a href="docs/phone/search-current.png">Phone search screenshot</a>.</sub></p>
+
+<details><summary>Earlier interface walkthrough (video)</summary>
+
 <p align="center"><img src="docs/demo.gif" alt="Walkthrough of the panel in demo mode: Overview with needs-you cards, Pause all and its Undo, a question on an issue answered by picking an option, Reviews in Selective mode with a pick, the Team tab, a running job's log as plain steps, the Builder's Issues and Analysis tabs, Accounts and limits, Activity, Settings with Who does the work, a number and Reset all, and the How it works page" width="900"></p>
-<p align="center"><sub>Demo mode, made-up data. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
+<p align="center"><sub>Earlier interface demo, made-up data. Current workspace guide below. <a href="docs/demo.mp4">MP4 version</a>.</sub></p>
+
+</details>
 
 ## What is Pitwall
 
@@ -24,9 +32,31 @@ Background coding agents are quiet until something goes wrong. Pitwall is the on
 
 > **Which version?** What is marked *main* in the list below is new since 2.31.0. It is in the installers from 2.33.0 on, and in a clone of this repository.
 
+<!-- pitwall-ui-guide:start -->
+## Current workspace guide
+
+- **Work center:** Review, build and PR-lifecycle permissions, running work, waiting reasons and next actions. Progress and elapsed time reflect the available evidence; estimates are not guarantees.
+- **Review inbox:** Eligible and picked reviews, active work, waiting reasons and history. If supported by the brain, Economy mode automatically reviews assigned PRs still needing a current approval, while manual picks remain available.
+- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. With My GitHub Project, the Project tab mirrors your assigned cards and real status columns, lets you move cards with verified GitHub writeback, and schedules only eligible Todo work in your selected release. Existing PR fixes and merges stay linked to their PR lifecycle.
+- **PR lifecycle:** Your open pull requests, review/check status, dependencies and merge readiness. Approval and required checks are not bypassed.
+- **Providers:** Accounts, usage, resets and model choice. Auto works within configured capabilities and limits.
+- **History:** Job steps, outcomes and available logs. A saved draft is not a posted review.
+- **Settings:** Permissions and supported brain options; a switch is not proof of running work.
+- **How it works:** Detailed controls for the connected brain.
+- **Search (Ctrl+K):** Find loaded work by PR or issue number, repository, title or link, and settings by name. Pick an eligible result to put Review next or Build next. Typing does not launch a job; checks and limits still apply.
+
+The desktop and phone layouts show the same work state. See [detailed controls](https://github.com/suv0/pitwall/blob/main/docs/how-it-works.md) and [published releases](https://github.com/suv0/pitwall/releases). Features depend on what the connected brain reports.
+<!-- pitwall-ui-guide:end -->
+
+**GitHub Project workspace (synthetic demo data)**
+
+![Personal Project Kanban with release scope and verified moves](docs/project-kanban-demo.png)
+
+[Mobile view](docs/project-kanban-mobile-demo.png).
+
 ## Features
 
-The ten that matter most:
+Core capabilities (availability depends on the connected brain):
 
 1. **Needs you first.** Only things a person can act on, each saying who is on it (fixing itself, waiting on someone, needs you) with a button for the next step. A question can be answered by picking one of its options (*main*).
 2. **Steer the agents.** Pause, resume or stop each part or all of them, with Undo on a pause. Stop or skip one review from its row, put a review or a build first, or send a note to a running job. A stop always asks first.
@@ -47,7 +77,7 @@ The ten that matter most:
 
 | It can | Default |
 | --- | --- |
-| Overview, Reviews, Builder, Accounts, Activity, Settings, How it works and Setup pages | On |
+| Work center, Review inbox, Issue builds, PR lifecycle, Providers, History, Settings, How it works and Setup | On |
 | Tabs inside pages (Reviews: Now, Team, History; Builder: Now, Issues, Analysis, History, Upkeep), with a count on a tab when something there needs you | On, *main* |
 | Auto and Selective modes for Reviews and Builder: in Selective only the PRs or issues you pick are worked on | When your brain supports it (the demo shows it; the starters don't yet), *main* |
 | Up next lists you can reorder by dragging, by number or with arrows | When your brain supports it (the demo shows it; the starters don't yet) |
@@ -76,6 +106,7 @@ The ten that matter most:
 | Wait for a docs PR to merge before its code PR | Off (`docsFirst.repo`), *main* |
 | Start CI that didn't run, by a comment, a re-run or a web address | Off (`ci.trigger.method`) |
 | Add assignee, labels and reviewers to your PRs | Off (`prSetup`) |
+| Personal GitHub Project Kanban: discover a project, view your assigned cards, move them with GitHub readback, and restrict new builds to the selected Todo/release | Off (choose My GitHub Project as the work source; board write permission and release scope are separate), *main* |
 | Keep a GitHub Projects board in step | Off (`board.on`, and it only writes with `board.dryRun` set to `false`), *main* |
 | Continue a failed try from its saved work | With the builder, *main* |
 | Repair its own scripts in a background job | Off (`selfHeal`), *main* |

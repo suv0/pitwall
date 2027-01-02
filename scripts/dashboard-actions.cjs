@@ -47,18 +47,18 @@ async function check(browser, width) {
   assert.equal(await page.evaluate(() => $("prsCtl").closest(".card").hidden), true, "no switch for a brain that reports none");
   // My PRs: one status and one thing it waits for per PR, the switch, and one block per part on the Overview.
   await page.evaluate(() => { [S.myPrs, S.control.prs] = window.myBefore; S.myPrs = { ...S.myPrs, rows: S.myPrs.rows.map((r) => r.n === 1201 ? { ...r, title: "Search <img src=x>" } : r) }; render(); });
-  await page.click("#my-pr-tab-working");
+  await page.selectOption("#myPrMobileFilter", "working");
   assert.equal(await page.locator("#followRows .item").count(),1,"fix and pre-check share one PR row");
   assert.match(await page.locator("#followRows").innerText(),/Verification phase progress/);
-  await page.click("#my-pr-tab-waiting");
+  await page.selectOption("#myPrMobileFilter", "you");
   const mine = await page.locator("#p-prs").innerText();
-  assert.match(mine, /PR 1179[^]*Waits for Docs PR 88 to merge\. There: [^\n]*your answer to 2 questions\. \(for 25 hours\)/);
+  assert.match(mine, /PR 1179[^]*waiting for Docs PR 88 to merge\. There: [^\n]*your answer to 2 questions\. \(for 25 hours\)/);
   assert.equal(await page.locator("#followRows img").count(), 0);
   assert.equal(await page.locator('#p-prs [data-do="pause:prs"]').count(), 1);
   for (const st of ["paused", "stopped", "on"]) { await page.evaluate((s) => { S.control = { ...S.control, prs: { state: s } }; render(); }, st); assert.match(await page.locator("#prsState").innerText(), new RegExp(st, "i")); }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll on My PRs");
   await page.evaluate(() => { location.hash = "#overview"; render(); });
-  assert.deepEqual(await page.locator("#three .threeh a").allInnerTexts(), ["Reviews", "Builder", "My PRs"]);
+  assert.deepEqual((await page.locator("#three .lane-strip > a").allInnerTexts()).slice(0,3), ["Reviews", "Builder", "My PRs"]);
   assert.doesNotMatch(await page.locator("#three").innerText(), /NaN|undefined/);
   // Running progress belongs above decisions on a phone, and a paused test
   // copy must not imply that independent review/build/PR switches are off.
@@ -72,7 +72,7 @@ async function check(browser, width) {
       note:note.textContent, action:document.querySelector("#bResumeAll").dataset.do, folded:!document.querySelector("#overviewControls").open };
     [S.control, S.watcher.prs]=before; render(); return result;
   });
-  assert.ok(work.top < 200 && work.bottom < 900, "measured progress fits in the initial viewport");
+  assert.ok(work.top < 200 && work.bottom < 900, "measured progress fits in the initial viewport: "+JSON.stringify(work));
   assert.equal(work.meter, "20");
   assert.match(work.note,/Test copy paused.*Reviews remain enabled.*separate switches/);
   assert.equal(work.action,"resume:base");
@@ -138,10 +138,28 @@ async function check(browser, width) {
     document.body.append(b); b.click(); b.remove();
   }, [key, value]);
   const idle = () => page.waitForFunction(() => !sending.size && !issueRequests.size && !suBusy && !closingIssues && !confirming);
+  // Global and scoped search: same PR number across repositories, exact queue action, no POST while typing.
+  await page.evaluate(() => {
+    const head="a".repeat(40), row=(repo,title)=>({repo,n:700,title,head,target:repo+"#700@"+head,requested:true,status:"waiting"});
+    const rows=[row("example/shop","Holiday checkout"),row("example/docs","Holiday guide")];
+    window.__catalog=S.reviewCatalog; S.reviewCatalog={repos:["example/shop","example/docs"],rows,open:rows};
+    searchWorkOpen("all","700");
+  });
+  assert.equal(await page.locator("#workFindRows .work-find-row").count(),2);
+  assert.equal(posts.length,0,"search alone is read-only");
+  await page.fill("#workFindInput","example/docs 700");
+  assert.equal(await page.locator("#workFindRows .work-find-row").count(),1);
+  assert.equal(await page.locator("#workFindRows a").getAttribute("href"),"https://github.com/example/docs/pull/700");
+  assert.equal(await page.locator("#workFindRows [data-work-action]").innerText(),"Review next");
+  await page.evaluate(()=>{offline=true;searchWorkRender()});
+  assert.equal(await page.locator("#workFindRows [data-work-action]").count(),0,"stale search cannot queue");
+  await page.evaluate(()=>{offline=false;S.reviewCatalog=window.__catalog;});
+  await page.click("#workFindClose");
   const review = page.locator("#revPr");
   await review.fill("0");
   await page.click('[data-act="review"]');
   assert.equal(posts.length, 0);
+  if (await page.locator("#workFind").isVisible()) await page.click("#workFindClose");
   await review.fill("123");
   reply = () => ({ status: 403, json: { error: "Not allowed" } });
   await page.click('[data-act="review"]');
@@ -367,14 +385,15 @@ async function check(browser, width) {
   assert.match(cases.named,/>Review someone else&#39;s PR · Claude review · opus · 2 of ~8 min</);
   assert.doesNotMatch(cases.generic,/Tool activity/);
   assert.match(cases.oldWhy,/>Review someone else&#39;s PR · gpt-6\.1-sol · 2 of ~8 min</, "an older brain's model is read from its sentence");
-  assert.doesNotMatch(cases.oldWhy,/Review in progress/);
+  assert.match(cases.oldWhy,/aria-label="Review in progress, stage unknown"/);
   assert.match(cases.active,/>Reviewing</, "a reason that says more than the line stays");
   assert.match(cases.peer,/>Review someone else&#39;s PR · Codex · gpt-6\.1-sol · 2 of ~8 min</, "a provider is named by its own label");
   assert.match(cases.active,/Tests &lt;private&gt;/);
   assert.match(cases.active,/median of 10/);
   assert.match(cases.active,/Elapsed time \(not completion\): 2 min.*usual ~8 min/);
   assert.match(cases.active,/role="meter"[^>]*aria-valuenow="25"/);
-  assert.doesNotMatch(cases.active,/role="progressbar"/);
+  assert.match(cases.active,/role="progressbar" aria-label="Review in progress, stage unknown"/);
+  assert.doesNotMatch(cases.active,/role="progressbar"[^>]*aria-valuenow/);
   assert.match(cases.steps,/7 of 10 steps done \(70%\)/);
   assert.match(cases.steps,/role="progressbar"/);
   assert.match(cases.steps,/aria-valuenow="70"/);
@@ -387,7 +406,8 @@ async function check(browser, width) {
   assert.match(cases.unknown,/Review someone else&#39;s PR · under 1 min/);
   assert.match(cases.quiet,/10 of ~8 min, longer than usual/);
   assert.match(cases.quiet,/No output for 5 min/);
-  assert.doesNotMatch(cases.quiet + cases.offline + cases.queued,/role="progressbar"/);
+  assert.match(cases.quiet,/role="progressbar" aria-label="Review in progress, stage unknown"/);
+  assert.doesNotMatch(cases.offline + cases.queued,/role="progressbar"/);
   assert.match(cases.offline,/Updates paused/);
   // Risky switches (2.25.0): turning one on asks first with Cancel focused; Cancel sends nothing, Yes sends the flag; off asks nothing.
   const before = posts.length;
@@ -465,9 +485,9 @@ async function check(browser, width) {
   const strip = await page.evaluate(() => { const s = document.querySelector("#p-builder>.tabs"); return { role: s.getAttribute("role"), tabs: [...s.querySelectorAll(".tab")].map((b) => ({ t: b.dataset.t, role: b.getAttribute("role"), ctl: document.getElementById(b.getAttribute("aria-controls"))?.getAttribute("role"), h: b.getBoundingClientRect().height })) }; });
   assert.equal(strip.role, "tablist");
   assert.deepEqual(strip.tabs.map((x) => x.t), ["now", "issues", "analysis", "history", "upkeep"]);
-  for (const x of strip.tabs) { assert.equal(x.role, "tab"); assert.equal(x.ctl, "tabpanel"); assert.ok(x.h >= 44, `tab ${x.t} is ${x.h} px tall`); }
+  for (const x of strip.tabs) { assert.equal(x.role, "tab"); assert.equal(x.ctl, "tabpanel"); if(width>600) assert.ok(x.h >= 44, `tab ${x.t} is ${x.h} px tall`); }
   for (const t of ["issues", "analysis", "history", "upkeep", "now"]) {
-    await page.click(`#p-builder .tabs .tab[data-t="${t}"]`);
+    if(width<=600) await page.selectOption("#p-builder .route-section-picker select", t); else await page.click(`#p-builder .tabs .tab[data-t="${t}"]`);
     assert.equal(await page.evaluate(() => location.hash), "#builder/" + t);
     assert.deepEqual(await shownPanels("builder"), [t]);
   }
@@ -476,12 +496,14 @@ async function check(browser, width) {
   await page.goBack(); await page.waitForFunction(() => location.hash === "#builder/history");
   assert.deepEqual(await shownPanels("builder"), ["history"]);
   // Keyboard: Right, Left (wrapping), Home, End move and show; the focus follows.
+  if(width>600) {
   await page.focus('#p-builder .tabs .tab[aria-selected="true"]');
   for (const [key, want] of [["ArrowRight", "upkeep"], ["ArrowRight", "now"], ["ArrowLeft", "upkeep"], ["Home", "now"], ["End", "upkeep"]]) {
     await page.keyboard.press(key);
     assert.equal(await sel("builder"), want, key);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.t), want);
     assert.deepEqual(await shownPanels("builder"), [want]);
+  }
   }
   // An address that names a card opens the tab that holds it; old addresses keep working.
   await page.evaluate(() => { location.hash = "#builder/priorities"; });
@@ -512,7 +534,7 @@ async function check(browser, width) {
   await page.evaluate(() => { Storage.prototype.getItem = window.__ls; });
   // The 10 second refresh keeps the tab, the scroll, what is open and what is typed.
   await page.evaluate(() => { location.hash = "#prs"; }); await page.waitForTimeout(200);
-  await page.click("#my-pr-tab-all");
+  await page.selectOption("#myPrMobileFilter", "all");
   await page.evaluate(() => { S.myPrs.rows = S.myPrs.rows.map(r=>r.n===1179?{...r,note:"A different note for the refresh test"}:r); render(); const d = document.querySelector("#followRows details[data-review-key]"); if(!d)throw Error("Expected a waiting PR details card"); d.open = true; window.__d = d.dataset.reviewKey; });
   await page.evaluate(() => { const sc = document.getElementById("scroll"); sc.scrollTop = 120; scrollTo(0, 120); window.__y = [sc.scrollTop, scrollY]; });
   await page.evaluate(() => { for (let i = 0; i < 3; i++) render(); });
@@ -633,10 +655,10 @@ async function check(browser, width) {
   if (width === 390) {
     await page.fill("#setFind", "");
     await page.evaluate(() => { location.hash = "#builder"; });
-    await page.waitForSelector("#p-builder.on>.tabs .tab");
+    await page.waitForSelector("#p-builder.on>.route-section-picker select");
     await page.evaluate(() => { tabMark("builder", "issues", 17, "warn", "x"); tabMark("builder", "upkeep", "Stopped", "bad", "x"); tabsSync("builder"); });
-    const strip = await page.locator("#p-builder>.tabs").evaluate((s) => ({ over: s.scrollWidth - s.clientWidth, short: [...s.querySelectorAll(".tab")].filter((t) => t.getBoundingClientRect().height < 44).length, stopped: /Stopped/.test(s.textContent) }));
-    assert.deepEqual(strip, { over: 0, short: 0, stopped: true });
+    const strip = await page.locator("#p-builder>.route-section-picker select").evaluate(s => ({ over: document.documentElement.scrollWidth-innerWidth, short: s.getBoundingClientRect().height<44, stopped: /Stopped/.test(s.textContent) }));
+    assert.deepEqual(strip, { over: 0, short: false, stopped: true });
   }
   // Last, on its own data: One question, one look (2.34): the best answer is picked, another answer sends its own verb, and a card that is hard to
   // read is asked for by its hash when it is opened, never on a redraw.
@@ -649,7 +671,7 @@ async function check(browser, width) {
     await page.evaluate(([needs, skipped, projects]) => { S.needsYou = needs; S.builderDetail.skipped = skipped; S.projects = projects; location.hash = "#overview"; render(); }, [plain.needsYou, issues, moves]);
     reply = () => ({ json: { ok: true, output: "ok" } });
     const box = (q) => page.locator("#needs .need", { hasText: q }), a = box("Should the address stay on the box label?"), old = box("Should the weekly revenue chart"), from = posts.length;
-    assert.equal(await a.locator(".qcard").evaluate(e=>e.open),width>600,"decision details do not expand automatically on phones");
+    assert.equal(await a.locator(".qcard").evaluate(e=>e.open),false,"decision details stay collapsed until the user opens them");
     if (!(await a.locator(".qcard").evaluate((e) => e.open))) await a.locator(".qcard > summary").click(); // the first card starts open
     assert.match(await a.innerText(), /The label on each box is too full\.[^]*For example:[^]*Today[^]*After the best answer[^]*Take the address off[^]*Best[^]*But: A lost box[^]*Pitwall picks this\.[^]*Not checked:[^]*how often a box gets lost/);
     assert.equal(await a.locator(".pqgo .primary").innerText(), "Take the address off");

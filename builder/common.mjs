@@ -136,6 +136,14 @@ export function loadConfig() {
   c.selfHealConfigured = Array.isArray(c.selfHeal?.command) && c.selfHeal.command.length > 0;
   if (c.selfHealConfigured) c.selfHeal = { ...c.selfHeal, on: bool(saved.selfHeal?.on, c.selfHeal.on === true) };
   // Project board: the project only from this file. The panel switches it once the project is named, and changes the rest.
+  if (saved.board?.owner && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(saved.board.owner) && Number.isInteger(saved.board.number) && saved.board.number > 0) {
+    c.board.owner = saved.board.owner; c.board.number = saved.board.number;
+  }
+  c.board.status = {...c.board.status};
+  for(const k of ["todo","progress","ready"])if(typeof saved.board?.status?.[k]==="string")c.board.status[k]=saved.board.status[k];
+  if (typeof saved.board?.readyBranch === "string") c.board.readyBranch = saved.board.readyBranch;
+  if (typeof saved.board?.releaseDate === "string") c.board.releaseDate = saved.board.releaseDate;
+  if (typeof saved.board?.requireRelease === "boolean") c.board.requireRelease = saved.board.requireRelease;
   c.board.me ||= c.assignee;
   c.board.on = bool(saved.board?.on, c.board.on === true);
   if (typeof saved.board?.dryRun === "boolean") c.board.dryRun = saved.board.dryRun;

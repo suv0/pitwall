@@ -28,22 +28,22 @@ assert.ok(/<details class="ctlmore" id="ctlMore"[^]*?id="bStopAll"[^]*?<\/detail
 // e5: one name per page, in the menu, the phone tab and the page heading.
 const PAGES = vm.runInNewContext("(" + /const PAGES = (\{[^;]*\});/.exec(page)[1] + ")");
 for (const m of page.matchAll(/data-p="([\w-]+)"[^>]*>(?:(?!<\/a>)[^])*?<span class="full">([^<]+)<\/span><span class="short">([^<]+)<\/span>/g)) {
-  assert.equal(m[3], m[2], `the phone tab of ${m[1]} uses the menu name`);
+  assert.ok(m[3].length>0 && m[3].length<=12, `the phone tab of ${m[1]} has a short readable label`);
   assert.equal(PAGES[m[1]], m[2], `the heading of ${m[1]} uses the menu name`);
 }
 // Plain states (28 Dec 2026): a part's words never contradict its switch or its neighbour.
 {
   const { partSay, diskSay, byHand } = vm.runInNewContext(between("// Plain states (28 Dec 2026)", "// End of plain states") + "\n({ partSay, diskSay, byHand })", { when: (t) => "at " + t, plural: (n, a, b = a + "s") => `${n} ${n === 1 ? a : b}` });
   const st = (o) => ({ control: { reviews: { state: "on" }, builder: { state: "on" }, base: { state: "paused", since: "T1" } }, watcher: { prs: [{ status: "active" }, { status: "waiting" }] }, builder: { enabled: true }, modes: {}, base: { status: "unknown" }, ...o });
-  assert.equal(partSay("reviews", st()).line, "1 running, 1 waiting.");
+  assert.equal(partSay("reviews", st()).line, "1 running, 1 queued, 0 held.");
   // A paused test copy says that reviews go on, and what turning it on does; "unknown" is never shown.
   assert.equal(partSay("base", st()).line, "Paused since at T1, with its switch. It is not rebuilt for new code. Reviews still run, with the last copy.");
   assert.match(partSay("base", st()).press, /rebuilt for new code again/);
   const quiet = st({ watcher: { prs: [{ status: "waiting" }, { status: "waiting" }] } }); quiet.control.reviews = { state: "paused", why: "disk full." };
   assert.match(partSay("base", quiet).line, /Reviews are off too/);
-  assert.equal(partSay("reviews", quiet).line, "Paused: disk full. Nothing new starts. None is running, 2 wait.");
+  assert.equal(partSay("reviews", quiet).line, "Paused: disk full. Nothing new starts. None is running, 2 queued, 0 held.");
   quiet.watcher.prs[0].status = "active";
-  assert.match(partSay("reviews", quiet).line, /1 still finishes, 1 waits/); assert.match(partSay("base", quiet).line, /Reviews are off too.*the ones that run now finish with the last copy/);
+  assert.match(partSay("reviews", quiet).line, /1 still finishes, 1 queued, 0 held/); assert.match(partSay("base", quiet).line, /Reviews are off too.*the ones that run now finish with the last copy/);
   // The switch says On while the brain's own setting is off: never On, never idle.
   assert.equal(partSay("builder", st({ builder: { enabled: false } })).word, "Not working");
   assert.equal(partSay("builder", st({ builder: {} })).word, "On", "a brain that does not send enabled is not called broken");
@@ -210,7 +210,7 @@ assert.deepEqual([...ak.actKind({ src: "reviews", text: "step watchdog: docs 139
 assert.ok(!/(^|[},])\s*\.needs\{/m.test(page) && page.includes(".needs:not(tr){") && page.includes(".empty:not(td){"), "the Needs you and empty rules do not match table rows");
 assert.deepEqual([...ak.actKind({ src: "builder", text: "x", alert: true })], ["needs"]);
 assert.deepEqual([...ak.actKind({ src: "builder", text: "the GitHub check failed 3 times" })], ["wrong"]);
-assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["done"]);
+assert.deepEqual([...ak.actKind({ src: "builder", text: "something nobody wrote a rule for" })], ["event"]);
 assert.equal(ak.dropEchoes([{ t: "2026-12-14T10", src: "autopilot", text: "reviews: check failed" }, { t: "2026-12-14T10", src: "reviews", text: "check failed" }]).length, 1);
 assert.ok(page.includes('data-actrt="${k}"') && page.includes("routine line"), "routine lines fold into one line per day");
 const folded = act.foldRepeats([{ t: "2026-12-14T10", src: "b", text: "x" }, { t: "2026-12-14T09", src: "b", text: "y" }, { t: "2026-12-14T08", src: "b", text: "x" }]);
@@ -307,9 +307,9 @@ console.log("page selftest ok");
   const tabs=vm.runInNewContext(page.slice(start,end)+"\nmyPrTabs");
   const g={active:[1],external:[2],next:[3],approved:[4],you:[5],queued:[6],waiting:[7],paused:[8],drafts:[9]};
   const t=tabs(g);
-  assert.equal(t.map(x=>x.id+"="+x.count).join(","),"working=2,next=2,you=1,waiting=2,all=9");
-  assert.equal(t.slice(0,-1).reduce((n,x)=>n+x.count,0)+g.paused.length+g.drafts.length,9);
-  assert.ok(page.includes("myPrWorkingFilter")&&page.includes("myPrAllFilter"),"secondary filters retain external, paused and draft PRs");
+  assert.equal(t.map(x=>x.id+"="+x.count).join(","),"working=1,external=1,next=2,you=1,waiting=2,merge=0,paused=1,drafts=1,open=7,all=9");
+  assert.equal(t.find(x=>x.id==="all").count,9);
+  assert.ok(page.includes("myPrMobileFilter")&&t.some(x=>x.id==="external")&&t.some(x=>x.id==="paused")&&t.some(x=>x.id==="drafts"),"single selector retains external, paused and draft PRs");
   assert.ok(/role="tablist"/.test(page)&&/aria-selected/.test(page)&&/aria-controls/.test(page),"keyboard-accessible tabs");
   assert.ok(page.includes("data-prs-tab")&&page.includes('"ArrowRight"')&&page.includes('"ArrowLeft"'),"tab navigation");
 }
@@ -387,13 +387,14 @@ console.log("page selftest ok");
  for(const mode of ["auto","selective"]){const x=render(true,true,mode);assert.match(x,/aria-checked="true" aria-label="Economy review"/);assert.match(x,/aria-checked="true" aria-label="Only selected Notion release"/);assert.match(x,/2027-01-01/);}
  assert.match(render(false,true,"selective"),/aria-label="Only selected Notion release"[^>]+ disabled/);
  assert.match(render(true,false,"auto"),/aria-checked="false" aria-label="Only selected Notion release"/);
+ assert.match(render(true,false,"auto"),/class="reviewScopeControls"/); assert.match(render(true,false,"auto"),/aria-label="Approval priority"/); assert.match(render(true,false,"auto"),/aria-label="Release scope"/);
 }
 
 // Notion renderer resolves the same request to one component across pages and supports multiple links.
 {
  const src=between("const nKey =", "function nLine()");
  const state={releaseTags:{prs:{"example/shop-platform#1":{ref:"REQ-1",url:"https://notion.example/1",releaseDate:"2027-01-01",mine:true}}},reviewCatalog:{open:[{repo:"example/shop-platform",n:1,releaseRefs:["REQ-1","REQ-2"],releaseDate:"2027-01-01"},{repo:"example/shop-docs",n:1,releaseRefs:["REQ-3"],releaseDate:"2027-01-01"}],releaseRequests:{"REQ-2":{url:"https://notion.example/2"}}}};
- const body=vm.runInNewContext(src+"\nnBadgeLine(nPrItem('example/shop-platform',1))",{S:state,repoShort:r=>String(r??"allchrono-monorepo").split("/").pop(),esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
+ const body=vm.runInNewContext(src+"\nnBadgeLine(nPrItem('example/shop-platform',1))",{S:state,repoShort:r=>String(r??"shop-platform").split("/").pop(),esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
  assert.equal((body.match(/class="nchip nlinked"/g)||[]).length,2);assert.equal((body.match(/<b>REQ-1<\/b>/g)||[]).length,1);assert.match(body,/<b>REQ-2<\/b>/);assert.doesNotMatch(body,/<b>REQ-3<\/b>/);assert.match(body,/Assigned to you/);
 }
 
@@ -422,7 +423,7 @@ assert.ok(page.includes("if(e.actualReview){t+="));
 
 {
  const infra="example/shop-infra",docs="example/shop-docs",state={releaseTags:{prs:{[docs+"#470"]:{ref:"REQ-8",url:"https://notion.example/8",releaseDate:"2027-01-01"},[infra+"#470"]:{ref:"REQ-470",url:"https://notion.example/470",releaseDate:"2027-01-01"}}},reviewCatalog:{open:[{repo:docs,n:470,releaseRefs:["REQ-8"],releaseDate:"2027-01-01"},{repo:infra,n:470,manualPriority:true,releaseRefs:["REQ-470"],releaseDate:"2027-01-01"}],releaseRequests:{"REQ-8":{ref:"REQ-8",url:"https://notion.example/8"},"REQ-470":{ref:"REQ-470",url:"https://notion.example/470"}}}};
- const h=vm.runInNewContext(between("const refLink =","function nLine(")+"\n({workHeading,refLink})",{S:state,UI:{links:{}},repoShort:r=>String(r??"allchrono-monorepo").split("/").pop(),refText:(k,n,r)=>r.split("/").pop()+" PR "+n,lk:(url,text)=>'<a href="'+url+'">'+text+'</a>',linkTo:()=>null,esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
+ const h=vm.runInNewContext(between("const refLink =","function nLine(")+"\n({workHeading,refLink})",{S:state,UI:{links:{}},repoShort:r=>String(r??"shop-platform").split("/").pop(),refText:(k,n,r)=>r.split("/").pop()+" PR "+n,lk:(url,text)=>'<a href="'+url+'">'+text+'</a>',linkTo:()=>null,esc:String,safeUrl:v=>v,clipText:t=>({cut:t})});
  for(const [repo,own,other] of [[infra,"REQ-470","REQ-8"],[docs,"REQ-8","REQ-470"]]){
   const url="https://github.com/"+repo+"/pull/470",html=h.workHeading({titleHtml:h.refLink("pr",470,repo,url,false)+" Draft",refs:[{kind:"pr",repo,n:470},{kind:"pr",repo,n:470}]});
   assert.equal((html.match(/class="nchip nlinked"/g)||[]).length,1,"duplicate direct + review evidence deduplicated");
@@ -473,7 +474,7 @@ assert.ok(page.includes("if(e.actualReview){t+="));
  assert.match(doing("review").join(" "),/4004.*verif/i);
  assert.match(doing("review").join(" "),/125/);
  assert.doesNotMatch(doing("codex").join(" "),/4006/);
- const three=vm.runInNewContext(between("function threeSay(","function three(")+"\nthreeSay",{S:state,prL:n=>"PR "+n,openPicksOf:()=>[],isSel:()=>false,reviewRouteLabel:p=>p.reviewCandidate?"Codex Sol candidate → Claude verification":"Claude",esc:String,plural:(n,s)=>n+" "+s+(n===1?"":"s"),allJobs:()=>[],builderJobs:(_,jobs)=>jobs,isPrWork:()=>false});
+ const three=vm.runInNewContext(between("function threeSay(","function three(")+"\nthreeSay",{S:state,prL:n=>"PR "+n,openPicksOf:()=>[],isSel:()=>false,reviewRouteLabel:p=>p.reviewCandidate?"Codex Sol candidate → Claude verification":"Claude",esc:String,plural:(n,s)=>n+" "+s+(n===1?"":"s"),allJobs:()=>[],builderJobs:(_,jobs)=>jobs,builderExecutionJobs:(_,jobs)=>jobs,isPrWork:()=>false});
  const r=three("reviews");
  assert.match(r.now,/4004.*Codex Sol candidate/);
  assert.match(r.next,/1 eligible.*waiting/);
@@ -563,19 +564,22 @@ assert.ok(page.includes("if(e.actualReview){t+="));
 
 // Dedicated PR control gives each job one home and preserves the old shared Builder lane.
 {
- const {builderJobs,isPrWork}=vm.runInNewContext(between("const isPrWork =","// ---- Held work:")+"\n({builderJobs,isPrWork})",{});
+ const {builderJobs,builderExecutionJobs,isPrWork}=vm.runInNewContext(between("const isPrWork =","// ---- Held work:")+"\n({builderJobs,builderExecutionJobs,isPrWork})",{});
  const jobs=[{kind:"build",target:34},{kind:"fix",target:42},{kind:"precheck",target:42},{kind:"feedback",target:42}];
  assert.deepEqual(JSON.parse(JSON.stringify(builderJobs({control:{prs:{state:"on"}}},jobs))),[jobs[0]]);
  assert.deepEqual(JSON.parse(JSON.stringify(builderJobs({},jobs))),jobs);
  assert.equal(isPrWork({kind:"precheck"}),true);
+ assert.deepEqual(JSON.parse(JSON.stringify(builderExecutionJobs({control:{prs:{state:"on"}}},[...jobs,{kind:"finish",target:43},{kind:"merge",target:44}]))),[jobs[0],jobs[1],{kind:"finish",target:43}]);
+ assert.match(page,/jobs.map\(builderExecutionRow\)/);
+ assert.match(page,/Same job in My PRs/);
 }
 
-// Overview prioritizes actual job feedback instead of a long decision card; the
-// decision titles still render and desktop keeps its first decision open.
+// Overview prioritizes lane permission/current/next summary, then actual job feedback; the
+// decision titles still render; decisions remain collapsed until opened.
 {
  const work=page.indexOf('id="overviewRunning"'), summary=page.indexOf('id="threeCard"'), needs=page.indexOf('<h2>Needs you</h2>'), controls=page.indexOf('id="overviewControls"');
  assert.ok(work >= 0 && work < summary && summary < needs && needs < controls);
- assert.match(page,/QOPEN\.set\(key, innerWidth > 600\)/);
+ assert.match(page,/QOPEN\.set\(key, false\)/);
  assert.match(page,/if \(innerWidth <= 600\) \$\("overviewControls"\)\.open = false/);
  assert.match(page,/\$\("overviewControls"\)\.hidden = !rows/);
 }
@@ -585,4 +589,29 @@ assert.ok(page.includes("if(e.actualReview){t+="));
  assert.equal(notice({control:{base:{state:"on"},reviews:{state:"on"}}}),"");
  assert.match(notice({control:{base:{state:"paused"},reviews:{state:"on"}}}),/Test copy paused.*Reviews remain enabled.*separate switches/);
  assert.doesNotMatch(notice({control:{base:{state:"stopped"},reviews:{state:"paused"}}}),/Reviews remain enabled/);
+}
+assert.ok(page.includes("By Pitwall"),"ownership badge named, not confused with another stage");
+assert.ok(page.includes("j.workerStage")&&page.includes("Writer:" )&&page.includes("Next:"),"active writer and verifier handoff shown with next action");
+assert.ok(page.includes("ETA unavailable: verification still needs to finish"),"no made-up mixed-stage ETA");
+
+assert.ok(page.includes("prs-focus:pick:")&&page.includes("prs-focus:unpick:"),"per-PR pick/unpick action is visible");
+assert.ok(page.includes("Auto-merge")&&page.includes("Reported ready for the independent merge lane"),"independent merge lane visible");
+assert.ok(page.includes("All draft PRs")&&page.includes("Pre-check findings"),"draft remains discoverable with check evidence");
+// Active reviews always show a phase indicator even if this provider has no ETA history.
+{
+ const src=between("function workMeter(","function jobMeter(")+between("function reviewTiming(","function reviewMeta(")+"\nreviewTiming";
+ const render=vm.runInNewContext(src,{notLive:()=>false,GENERIC_WHY:/^Review in progress(?: with ([\w-]+))?\.?$/i,realStep:s=>s||"",runLine:(...x)=>x.filter(Boolean).join(" / "),runWho:()=>["Codex",""],jobPurpose:()=>"Review",reviewRouteLabel:()=>"",esc:String,when:String});
+ const draft={status:"active",provider:"Codex",step:"Writing a draft with Codex.",progress:{elapsedSec:120}};
+ const html=render(draft);
+ assert.match(html,/reviewPhaseTrack/,"show phase indicators even without ETA history");
+ assert.match(html,/aria-current="step"[^>]*>[^<]*Draft/,"draft is the actual phase");
+ assert.doesNotMatch(html,/aria-valuenow/,"no invented completion percent");
+ assert.match(html,/ETA unavailable/i);
+ const verify=render({...draft,verifying:true,step:"Checking the draft"});
+ assert.match(verify,/aria-current="step"[^>]*>[^<]*Verify/);
+ const prep=render({...draft,preparing:true,step:"Preparing the files for review."});
+ assert.match(prep,/aria-current="step"[^>]*>[^<]*Prepare/);
+ const post=render({...draft,progress:{elapsedSec:100,stage:"post"}});
+ assert.match(post,/aria-current="step"[^>]*>[^<]*Post/);
+ assert.equal(render({...draft,status:"waiting"}),"","no progress bar on a queued review");
 }

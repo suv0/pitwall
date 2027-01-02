@@ -51,7 +51,7 @@ import { approvedByOthers, capOf, cpuPct, cpuRoom, fillAfterStart, freeSlot, lan
 import { decisionsOn, dirsOf, kickBriefs, kickSender, noteFor, sentView } from "./decisions.mjs";
 import { docsFirstConfig, docsHold, docsWaitLine, MISSING } from "../core/docs-wait.mjs";
 import { judgeAgain, laterCheck, laterMode, rulesSig, standingApproval } from "./merge-check.mjs";
-import { boardCache, boardDue } from "./board.mjs";
+import { boardCache, boardDue, projectHold, projectScore } from "./board.mjs";
 import { withBoard } from "../core/project-board.mjs";
 
 // A scheduler (cron) starts us with a minimal PATH, where gh, git and claude are not found. Add the usual folders.
@@ -829,6 +829,16 @@ function nextIssue(report) {
       picks.splice(picks.findIndex((p) => Number(p.target) === n), 1);
     }
   }
+  if (cfg.workFrom === "project") {
+    for (let k = picks.length - 1; k >= 0; k--) {
+      const n = Number(picks[k].target), why = projectHold(cfg, cfg.repo, n,{continuation:true});
+      if (!why) continue;
+      Object.assign(report.find(r => r.issue === n), {pick:false,reason:why,whyNext:why});
+      Object.assign(state.issuePriority.items.find(x=>x.n===n), {held:why});
+      picks.splice(k,1);
+    }
+  }
+  if(cfg.workFrom==="project")picks.sort((a,b)=>a.tier-b.tier||projectScore(cfg,cfg.repo,b.target)-projectScore(cfg,cfg.repo,a.target));
   state.liftSeen = liftSeen;
   state.heldRows = report.filter((r) => r.held).map(({ issue, title, reason, held, updatedAt }) => ({ issue, title, reason, held, updatedAt }));
   eligibleBuilds.push(...picks);
@@ -1097,6 +1107,11 @@ if (!CHECKOUT || !existsSync(CHECKOUT)) {
   log(state.waiting); save(); process.exit(0);
 }
 
+if (job.kind === "build" && cfg.workFrom === "project") {
+  const why = projectHold(cfg, cfg.repo, Number(job.target), {fresh:true,continuation:true});
+  if (why) { state.waiting = why; log(why); save(); process.exit(0); }
+}
+
 // ---- 3. start the job ---------------------------------------------------------------------------------------------
 if (job.kind === "fix") {
   const p = state.prs[job.target];
@@ -1138,6 +1153,7 @@ const rulesText = cfg.rulesFile && existsSync(cfg.rulesFile) ? `\n\n## Your own 
 const promptFile = join(runDir, "prompt.md");
 // Stable parts first (common, kind prompt, your rules, lessons index: the same bytes from job to job, so the prompt cache hits),
 // the per-job header last under "## This job". The receipt records what this job was given.
+if (cfg.workFrom === "project" && job.kind === "build") header += "\nGitHub Project preflight: complete steps 1–2 before implementation. Only after requirements, documentation, decisions and dependencies are clear, write project-ready.json in this run folder with {\"ready\":true}. If a decision or dependency is missing, report answered with the concrete blocker and do not write that file or change code. Do not move the Project card yourself.\n";
 const commonText = read(join(here, "prompts", "common.md")), kindText = read(join(here, "prompts", job.kind + ".md")) + (job.unstick && job.kind === "fix" ? `\n${read(join(here, "prompts", "unstick.md"))}` : "") + (["build", "fix", "finish"].includes(job.kind) ? `\n\n${plainRule()}` : ""), lessons = lessonsSection(cfg.lessonsDir);
 if (PROVIDER) header += `\n${missingToolsPrompt(loadRouteConfig(), { ...routed, provider: PROVIDER }, [commonText, kindText, rulesText, lessons, header].join("\n"))}\n`;
 const desktop = await desktopToolPrompt(job.kind, dirname(cfg.configFile), { builder: BUILDER });

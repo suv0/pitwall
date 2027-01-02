@@ -246,6 +246,7 @@ const ENDS = { primary: T0 + 2.7 * D, review: T0 + 2.7 * D, codex: T0 + 4.1 * D,
 // (a small heading inside it), label, one line of help, a control, and for a switch what On and Off do. "advanced"
 // folds a row under More settings; without it numbers fold and switches show.
 const RULES = [
+  ["builder.board.releaseDate","Builder","Project board","Selected GitHub release date","Choose which dated Todo cards can start.","text","2027-01-15",{textKind:"phrase"}],
   ["builder.skipBlockedIssues", "Builder", "Picking issues", "Skip issues labelled Blocked", "Issues waiting on someone else are left alone.", "bool", true, { on: "Blocked issues wait until the label comes off.", off: "Blocked issues are built too, even if they wait on someone." }],
   ["builder.lightStopsBuilds", "Builder", "Picking issues", "Light mode stops new builds", "Light mode exists only in Make it last until reset, and only when every Claude account is over the light mark. Codex builds still start.", "bool", true, { on: "In light mode, new Claude builds wait; fixes, merges and Codex builds still start.", off: "New Claude builds start in light mode too." }],
   ["builder.mergeWhilePaused", "Builder", "Merging", "Keep merging while paused", "Pausing the builder stops new builds and fixes. With this on, a paused builder still merges ready PRs (approved, green, clean); no model job runs. With it off, a pause stops merges too.", "bool", false, { on: "A paused builder still merges ready PRs.", off: "A paused builder merges nothing." }],
@@ -290,6 +291,13 @@ export const plainAnswers = {
 };
 const AUTHORS = { me: "you", pr: { 1203: "alice", 1207: "bob", 1211: "carol", 1215: "dana", 1219: "alice", 1222: "dana", 1224: "erin", 1188: "you", 1196: "you" }, issue: { 402: "dana", 409: "you", 411: "dana", 418: "you", 421: "erin", 433: "you" } };
 
+const demoBoardRows=[
+  {item:"demo1",type:"issue",repo:"octo-org/storefront",n:120,title:"Improve search filters",values:{status:"Engineering",target:null,priority:2},local:{state:"",prs:[]}},
+  {item:"demo2",type:"issue",repo:"octo-org/specs",n:121,title:"Clarify delivery window",values:{status:"Review / Clarification",target:"2027-01-15",priority:9},local:{state:"Needs a decision",next:"Which delivery window should apply?",prs:[]}},
+  {item:"demo3",type:"issue",repo:"octo-org/storefront",n:122,title:"Remember sorting preference",values:{status:"Todo",target:"2027-01-15",priority:5},local:{state:"Queued",prs:[]}},
+  {item:"demo4",type:"issue",repo:"octo-org/storefront",n:123,title:"Fix account navigation",values:{status:"In Progress",target:"2027-01-15",priority:4},local:{state:"Implementing",next:"Checking the regression",prs:[{repo:"octo-org/storefront",n:1024}]}},
+  {item:"demo5",type:"issue",repo:"octo-org/storefront",n:124,title:"Improve accessible labels",values:{status:"Ready for Release",target:"2027-01-15",priority:1},local:{state:"",prs:[{repo:"octo-org/storefront",n:1025,merged:true}]}},
+];
 export function state() {
   const s = baseState(), p = demoPriority(s.buildQueue), cards = p.cards.map((c) => ({ ...c, since: iso(T0 - 40 * MIN) }));
   const top = s.needsYou.filter((n) => n.severity === "high"), rest = s.needsYou.filter((n) => n.severity !== "high");
@@ -317,6 +325,7 @@ function baseState() {
     modes: demoModes(),
     // Free disk space and the brain's own extra parts (docs/state-schema.md: disk, parts).
     disk: { at: iso(now - 4 * MIN), free: 62.4, limits: { on: true, low: 40, tight: 15, stop: 5 }, history: [{ at: iso(now - 5 * H), what: "Docker's unused build cache", gb: 8.6 }] },
+    projectBoard: {owner:"octo-org",number:5,me:"alex",todo:"Todo",releaseDate:W.rules["builder.board.releaseDate"]??"2027-01-15",releaseSetting:"rule.builder.board.releaseDate",requireRelease:true,canWrite:true,stale:false,at:Date.now(),title:"Product Roadmap (demo)",columns:["Engineering","Review / Clarification","Todo","In Progress","Ready for Release","Released"],projects:[{owner:"octo-org",number:5,title:"Product Roadmap (demo)"}],rows:demoBoardRows},
     projects: demoProjects(),
     // Up next: what you put first, in your order, with what happens to each (the brain's upNext).
     upNext: {
@@ -581,7 +590,13 @@ function anList() { anTick(); return { ...anSummary(), groups: ["direct", "actio
 function anGet(key) { anTick(); const r = AN_ROWS.find((x) => x.key === key); if (!r) return { ok: false, error: "not on the list" }; return { ok: true, key, title: r.title, url: r.url, group: r.group, why: r.why, current: anRec(key), history: W.anHist?.[key] ?? [], queued: W.anRedo?.key === key, moved: null, changed: false }; }
 
 export function act(verb, args) {
-  const [a, b] = args;
+  const [a,b] = args;
+  if(verb==="project-discover"||verb==="project-refresh"||verb==="project-select") return {ok:true,output:"Demo project refreshed"};
+  if(verb==="project-move") {
+    const row=demoBoardRows.find(r=>r.item===a);
+    if(!row||row.values.status!==b||!["Engineering","Review / Clarification","Todo","In Progress","Ready for Release","Released"].includes(args[2]))return {ok:false,output:"Demo card changed"};
+    row.values.status=args[2];return {ok:true,output:"Demo move verified; no real GitHub write"};
+  }
   if (verb === "start-part") { if (a === "sync") W.syncStarted = true; note(`start ${a}`); return { ok: true, output: `Starting ${a === "sync" ? "Issue sync" : a}. (demo)` }; }
   if (verb === "mode") {
     const c = { modes: W.modes }, seed = args[2] === "keep" ? (a === "builder" ? W.queue.map(String) : W.reviewFirst.map((n) => `octo-org/${SHORT(W.waiting.find((r) => r.n === n)?.repo ?? "storefront")}#${n}`)) : [];
