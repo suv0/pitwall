@@ -13,6 +13,8 @@ What changed in each release. Installers for every version are on the [Releases]
 - **A used-up check limit no longer stands in the way of a free read.** When a fresh reader's own read, or a proof for each point, is written down for the commit, the next pass sees it and asks the reviewers, also after a stopped check, an open point or a full limit. Without one nobody is asked and nothing is bought.
 - **My PRs says who was answered but not asked again.** The status names each person whose points were answered and who is not in GitHub's list of requested reviewers. Someone who left points in a plain review, without a verdict, is asked again too once the content is checked; no check is started for that alone.
 
+- **Personal GitHub Project workspace.** Issue Builder has a dynamic Kanban whose columns and cards come from GitHub. Move a card by drag or keyboard control, refresh the real state, see blockers and linked PRs, and use Todo with the selected release as the new-build source. The existing Notion option remains.
+
 ## 2.34.1
 
 - **Running work is visible immediately on phones.** Overview shows active work and measured progress first, then the three work lanes and every decision title. Decision details and background controls start folded on small screens and remain available; desktop retains the open details. A paused test-copy rebuild is explicitly separate from review, Builder and My PRs switches.

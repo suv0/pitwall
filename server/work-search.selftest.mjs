@@ -28,3 +28,14 @@ assert.equal(workSearchAction({...s,watcher:{prs:[{...p,status:"active"}]}},resu
 assert.equal(workSearchAction({...s,reviewCatalog:{...s.reviewCatalog,rows:[{...p,head:"b".repeat(40),target:repo+"#1737@"+"b".repeat(40)}]}},result("org/code 1737","reviews")[0],false),null,"stale target requires a new selection");
 assert.equal(JSON.stringify(s.buildQueue),JSON.stringify([{n:77,title:"Holiday checkout",pos:12,kind:"build",status:"queued"}]),"search never reorders jobs");
 console.log("Shared work search tests passed");
+const project={...s,projectBoard:{todo:"Todo",canWrite:true,requireRelease:true,releaseDate:"2027-01-15",stale:false,rows:[
+ {item:"I-code",type:"issue",repo,n:77,title:"Checkout",state:"open",values:{status:"Engineering"}},
+ {item:"I-docs",type:"issue",repo:other,n:77,title:"Spec",state:"open",values:{status:"Review / Clarification"}},
+]}};
+const projectRows=workSearchIndex(project);
+const doc=Array.from(workSearch(projectRows,"org/docs 77","issues"))[0];
+assert.equal(workSearchAction(project,doc,false).verb,"project-move");
+assert.deepEqual(Array.from(workSearchAction(project,doc,false).args),["I-docs","Review / Clarification","Todo"],"cross-repository manual build must move the exact Project item");
+assert.equal(workSearchAction({...project,projectBoard:{...project.projectBoard,stale:true}},doc,false),null);
+assert.equal(workSearchAction({...project,projectBoard:{...project.projectBoard,releaseDate:""}},doc,false),null);
+console.log("Project-aware search action passed");

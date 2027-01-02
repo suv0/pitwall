@@ -37,7 +37,7 @@ Background coding agents are quiet until something goes wrong. Pitwall is the on
 
 - **Work center:** Review, build and PR-lifecycle permissions, running work, waiting reasons and next actions. Progress and elapsed time reflect the available evidence; estimates are not guarantees.
 - **Review inbox:** Eligible and picked reviews, active work, waiting reasons and history. If supported by the brain, Economy mode automatically reviews assigned PRs still needing a current approval, while manual picks remain available.
-- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. Existing PR fixes and merges stay linked to their PR lifecycle.
+- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. With My GitHub Project, the Project tab mirrors your assigned cards and real status columns, lets you move cards with verified GitHub writeback, and schedules only eligible Todo work in your selected release. Existing PR fixes and merges stay linked to their PR lifecycle.
 - **PR lifecycle:** Your open pull requests, review/check status, dependencies and merge readiness. Approval and required checks are not bypassed.
 - **Providers:** Accounts, usage, resets and model choice. Auto works within configured capabilities and limits.
 - **History:** Job steps, outcomes and available logs. A saved draft is not a posted review.
@@ -47,6 +47,12 @@ Background coding agents are quiet until something goes wrong. Pitwall is the on
 
 The desktop and phone layouts show the same work state. See [detailed controls](https://github.com/suv0/pitwall/blob/main/docs/how-it-works.md) and [published releases](https://github.com/suv0/pitwall/releases). Features depend on what the connected brain reports.
 <!-- pitwall-ui-guide:end -->
+
+**GitHub Project workspace (synthetic demo data)**
+
+![Personal Project Kanban with release scope and verified moves](docs/project-kanban-demo.png)
+
+[Mobile view](docs/project-kanban-mobile-demo.png).
 
 ## Features
 
@@ -100,6 +106,7 @@ Core capabilities (availability depends on the connected brain):
 | Wait for a docs PR to merge before its code PR | Off (`docsFirst.repo`), *main* |
 | Start CI that didn't run, by a comment, a re-run or a web address | Off (`ci.trigger.method`) |
 | Add assignee, labels and reviewers to your PRs | Off (`prSetup`) |
+| Personal GitHub Project Kanban: discover a project, view your assigned cards, move them with GitHub readback, and restrict new builds to the selected Todo/release | Off (choose My GitHub Project as the work source; board write permission and release scope are separate), *main* |
 | Keep a GitHub Projects board in step | Off (`board.on`, and it only writes with `board.dryRun` set to `false`), *main* |
 | Continue a failed try from its saved work | With the builder, *main* |
 | Repair its own scripts in a background job | Off (`selfHeal`), *main* |

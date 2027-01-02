@@ -68,5 +68,12 @@ try {
   assert.deepEqual(picks(plan([N(4), all[2]])), [6], "nothing left for the coming release: the next one");
   writeFileSync(join(data, "work-source.json"), "{}"); p = plan(all); assert.deepEqual(picks(p), []); assert.match(p.report[0].reason, /could not be read/);
   sync({ fields: {} }); assert.equal(sh("brain.mjs", ["set", "rule.builder.workFrom", "issues"]).code, 0, "it can always be turned back"); assert.equal(picks(plan(all)).length, 5);
+  assert.equal(sh("brain.mjs", ["set","rule.builder.workFrom","project"]).code,0);
+  writeFileSync(cfgFile,JSON.stringify({repo:"o/r",assignee:"me",dataDir:data,board:{on:true,dryRun:false,owner:"o",number:5,me:"me",requireRelease:true,releaseDate:day}}));
+  const row=(n,status,target,repo="o/r",assignee="me")=>({item:"I"+repo+n,type:"issue",repo,n,state:"open",assignees:[assignee],values:{status,target}});
+  const v={at:Date.now(),owner:"o",number:5,viewer:"me",project:{id:"P",canUpdate:true,fields:{status:{options:[{name:"Todo"},{name:"Engineering"}]}}},rows:[row(4,"Engineering",day),row(5,"Todo",day),row(6,"Todo",later),row(7,"Todo",day,"o/other"),row(8,"Todo",day,"o/r","someone")],items:{}};
+  writeFileSync(join(data,"board-cache.json"),JSON.stringify(v));
+  p=plan(all,{buildFirst:[4,6,7,8]});assert.deepEqual(picks(p),[5],"manual picks, wrong repos and wrong releases cannot bypass project scope");assert.equal(p.wouldStart.target,"5");
+  writeFileSync(join(data,"board-cache.json"),JSON.stringify({...v,at:Date.now()-11*60000}));p=plan(all,{buildFirst:[5]});assert.deepEqual(picks(p),[],"stale project snapshot holds even a manual pick");
 } finally { rmDir(root); }
 console.log("work-source selftest: ok");

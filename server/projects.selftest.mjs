@@ -84,3 +84,16 @@ for(const scenario of ["ok","pause","claim","unassigned","badDigest","same","mon
   const all=[...Array(30).keys()].map(i=>card(i,"open")),done=[...Array(20).keys()].map(i=>card(100+i,"settled"));
   assert.equal(pickCards({cards:all}).length,30,"every open question shows");assert.equal(pickCards({cards:[...done,...all]}).filter(c=>c.status==="open").length,30);assert.equal(pickCards({cards:done}).length,12,"answered ones stay short"); }
 console.log("Build authorization and handoff tests passed");
+const seen=[];
+const targeted=await readRepo("org/b",async args=>{
+  seen.push(args);
+  if(args[0]==="issue")return {number:Number(args[2]),state:"OPEN",title:"Selected issue",updatedAt:"2027-01-02T00:00:00Z",author:{login:"maya"},assignees:[{login:"maya"}],labels:[]};
+  if(args[0]==="pr")return [];
+  if(args[0]==="repo")return {nameWithOwner:"org/b",defaultBranchRef:{name:"main"}};
+  return null;
+},{numbers:[900],login:"maya"});
+assert.equal(targeted.partial,false);
+assert.deepEqual(targeted.assigned.map(r=>r.n),[900]);
+assert.ok(seen.some(a=>a[0]==="issue"&&a[1]==="view"&&a[2]==="900"));
+assert.ok(!seen.some(a=>a[0]==="issue"&&a[1]==="list"));
+console.log("Project scope reads exact selected issues instead of the capped broad list");

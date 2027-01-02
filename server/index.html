@@ -834,6 +834,10 @@ a.qh{width:24px;height:24px}
 
 #workFind{width:min(780px,calc(100vw - 24px));max-height:88vh;overflow:auto}.work-find-controls{margin-top:12px;flex-wrap:wrap}.work-find-controls input{flex:1 1 250px;min-width:0}.work-find-controls select{max-width:100%}.work-find-row{display:flex;align-items:center;gap:10px;justify-content:space-between}.work-find-row>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}.work-find-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.work-find-name{border:0;background:none;text-align:left;padding:3px 0;color:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere;cursor:pointer}.work-find-name:hover{text-decoration:underline}.work-find-row .sub{white-space:normal}.work-find-trigger{white-space:nowrap}@media(max-width:640px){#workFind .work-find-row{align-items:stretch;flex-direction:column}.work-find-actions{justify-content:flex-start}.work-find-controls input,.work-find-controls select{width:100%}.work-find-trigger{min-height:44px}}
 
+.project-kanban{contain:layout paint;isolation:isolate;position:relative;min-width:0;max-width:100%;display:flex;overflow-x:auto;gap:12px;padding:12px 0;align-items:flex-start;scroll-snap-type:x proximity}
+.project-column{min-width:248px;width:288px;max-width:82vw;flex:0 0 auto;border:1px solid var(--line);border-radius:10px;padding:10px;scroll-snap-align:start}
+.project-column h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 10px}
+.project-cards{display:grid;gap:8px;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}.project-item.card{position:relative;margin:0;padding:10px;overflow-wrap:anywhere}.project-item[draggable=true]{cursor:grab}.project-item select{width:100%;margin-top:8px}.project-tools{margin:0 0 8px}.project-tools summary{cursor:pointer;color:var(--dim)}@media(max-width:600px){.project-view #p-builder .route-purpose{display:none}.project-view #projectKanban .project-board-intro{font-size:12px;line-height:1.3;margin:4px 0 7px}.project-tools summary{min-height:40px;display:flex;align-items:center}.project-view #projectKanban .row{gap:6px}}.project-item .row{margin:0 0 5px}
 </style>
 </head>
 <body>
@@ -921,6 +925,9 @@ a.qh{width:24px;height:24px}
       <div class="card" id="bldQueueCard"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div>
         <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="text" placeholder="Issue number or title" autocomplete="off"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><button type="button" class="small ghost work-find-trigger" data-work-search="build">Search queue</button><div id="bldUp"></div></div>
       <div class="card" id="bldNextCard"><div class="sh"><h2 id="bldNextH">Next in line</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div></div>
+      </div>
+      <div class="tabp" data-tab="project" data-label="Project">
+        <div class="card"><div class="sh"><h2>GitHub Project</h2><span class="note">Your assigned work, synced with GitHub</span></div><div id="projectKanban"></div></div>
       </div>
       <div class="tabp" data-tab="issues" data-label="Issues">
       <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><button type="button" class="small ghost work-find-trigger" data-work-search="issues">Search issues</button><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
@@ -1363,7 +1370,7 @@ function pausedMerges() {
   return `<div class="sub" role="status" style="margin-top:8px;color:var(--warn)">Also stops merges${ready.length ? `: ${plural(ready.length, "PR")} ${ready.length === 1 ? "was" : "were"} ready to merge at the last check${b.readyCheckedAt ? " (" + when(b.readyCheckedAt) + ")" : ""}: ${ready.map((n) => prL(n)).join(", ")}` : ""}. <button class="small" data-set2="rule.builder.mergeWhilePaused:true">Keep merging while paused</button></div>`;
 }
 const modeOf = (part) => (S?.modes?.[part] && typeof S.modes[part] === "object" ? S.modes[part] : null);
-const isSel = (part) => modeOf(part)?.mode === "selective";
+const isSel = (part) => !(part==="builder"&&S?.projectBoard) && modeOf(part)?.mode === "selective";
 const dnLabel = (part) => (isSel(part) ? "Pick" : "Do next");
 const sameKey = (a, b) => { const [ra, na] = String(a).includes("#") ? String(a).split("#") : ["", String(a)], [rb, nb] = String(b).includes("#") ? String(b).split("#") : ["", String(b)]; return na === nb && (!ra || !rb || ra.split("/").pop() === rb.split("/").pop()); };
 const pickedNow = (part, key) => (modeOf(part)?.picks ?? []).some((p) => p.state !== "done" && sameKey(p.key, key));
@@ -1458,6 +1465,10 @@ function selectionHistory(part,done,ro=false){
   return done.length?`<details class="more" data-review-key="picks-done:${part}"><summary>Completed selections (${done.length})</summary><p class="sub">These selections finished earlier; they are history, not pending jobs.</p>${done.map(p=>pickRow(part,p)).join("")}${ro?"":`<div class="row"><button class="small ghost" data-pick="picks-clear:${part}:done" title="Removes completed selection records only. Does not delete reviews, PRs or pending picks.">Clear completed history</button><span class="sub">Removes completed selection records only; pending picks and PRs are unchanged.</span></div>`}</details>`:"";
 }
 function modeBlock(part) {
+  if(part==="builder"&&S?.projectBoard){
+    const p=S.projectBoard,rows=(p.rows??[]).filter(r=>r.type==="issue"&&r.values?.status===p.todo),inScope=rows.filter(r=>!r.hold);
+    return `<div class="row modeRow"><span class="pill info">GitHub Project</span><span><b>${esc(p.releaseDate||"Choose a release")}</b> · ${inScope.length} Todo in scope, ${rows.length-inScope.length} held<br><span class="swhelp">Todo is your selection. Preflight still checks docs and decisions. PR fixes and reviews use their own controls.</span></span><a class="btn" href="#builder/project">Open Project</a></div>`;
+  }
   const m = modeOf(part);
   if (!m) return "";
   const ro = !!S.monitoring;
@@ -1914,6 +1925,7 @@ function workSearchIndex(s) {
   for(const r of s.buildQueue??[])if(r.kind==="build"){add("issue",r,"issues",{repo:r.repo??main});add("issue",r,"build",{repo:r.repo??main});}
   for(const r of s.upNext?.build??[])if(r.n)add("issue",r,"build",{repo:r.repo??main});
   for(const r of s.modes?.builder?.picks??[])if(r.kind!=="pr"&&r.state!=="done")add("issue",r,"build",{repo:r.repo??main});
+  for(const r of s.projectBoard?.rows??[])if(r.type==="issue"){add("issue",r,"issues",{status:r.values?.status,held:r.hold,projectItem:r.item});if(r.values?.status===s.projectBoard.todo)add("issue",r,"build",{status:r.values?.status,held:r.hold,projectItem:r.item});}
   for(const r of s.myPrs?.rows??s.prFollowUp?.rows??[])add("pr",r,"mine");
   const history=(r,type,i)=>{const kind=type==="review"?"pr":r.kind==="build"?"issue":"pr",n=Number(r.n??r.issue??r.pr??r.target),repo=normRepo(r.repo??main);if(!Number.isSafeInteger(n)||n<1)return;const id="history:"+type+":"+repo+"#"+n+":"+(r.t??r.at??i);const current=out.get(kind+":"+repo+"#"+n);out.set(id,{id,kind:"history",refKind:kind,n,repo,title:r.title??current?.title??(type==="review"?"Review of PR ":"Builder job ")+n,status:r.event??r.outcome??r.status,when:r.t??r.at,url:r.url,scopes:["history"]});};
   (s.extra?.verdicts??[]).forEach((r,i)=>history(r,"review",i));
@@ -1939,6 +1951,13 @@ function workSearchAction(s,r,stale) {
     const now=(s.reviewCatalog?.rows??[]).find(p=>p.repo===r.repo&&+p.n===r.n);
     if(!now||now.target!==r.target||now.target!==r.repo+"#"+r.n+"@"+now.head||!s.reviewCatalog?.repos?.includes(r.repo)||!(/^[a-f0-9]{40}$/.test(now.head))||!now.requested&&!now.assigned||now.handled||now.manualPriority||now.status==="active"||(s.watcher?.prs??[]).some(p=>p.repo===r.repo&&+p.n===r.n&&p.status==="active")||(s.reviewCatalog?.open??[]).some(p=>p.repo===r.repo&&+p.n===r.n&&p.handled))return null;
     return {verb:"review",args:[now.target],label:"Review next"};
+  }
+  if(r.kind==="issue"&&s.projectBoard){
+    const p=s.projectBoard,card=p.rows.find(q=>q.type==="issue"&&q.repo===r.repo&&q.n===r.n);
+    if(!p.canWrite||p.stale||(p.requireRelease&&!p.releaseDate))return null;
+    if(card){const from=card.values?.status??"";if(card.state!=="open"||from===p.todo||/in progress|ready for release|released/i.test(from)||card.local?.state==="Implementing")return null;return {verb:"project-move",args:[card.item,from,p.todo],label:"Add to Todo"};}
+    if((s.issuePriority?.items??[]).some(x=>x.repo===r.repo&&x.n===r.n&&x.canQueue)||(s.projects??[]).some(x=>x.repo===r.repo&&(x.assigned??[]).some(i=>i.n===r.n&&!i.hold)))return {verb:"project-schedule",args:[r.repo+"#"+r.n],label:"Add to Todo"};
+    return null;
   }
   if(r.kind==="issue"&&r.repo===(s.issuePriority?.repo??s.watcher?.repo)){
     const q=(s.buildQueue??[]).find(p=>p.kind==="build"&&+p.n===r.n&&(!p.repo||p.repo===r.repo));
@@ -1987,6 +2006,7 @@ function searchWorkJump(r){
   if(r.kind==="setting"){location.hash="#settings";setTimeout(()=>{const f=$("setFind");if(f){f.value=r.setting;f.dispatchEvent(new Event("input",{bubbles:true}));}},80);return;}
   if(r.kind==="activity"){location.hash="#activity";return;}
   if(r.kind==="history"){location.hash=r.refKind==="issue"?"#builder/history":"#reviews/history";return;}
+  if(r.kind==="issue"&&S.projectBoard?.rows.some(p=>p.repo===r.repo&&p.n===r.n&&p.type==="issue")){projectFilter=r.repo+"#"+r.n;projectRelease="";location.hash="#builder/project";render();return;}
   const route=r.scopes.includes("mine")?"prs":r.kind==="pr"?"reviews":r.scopes.includes("build")?"builder/now":"builder/issues";location.hash="#"+route;
   if(r.n&&/^[\w.-]+\/[\w.-]+$/.test(r.repo)){const href="https://github.com/"+r.repo+"/"+(r.kind==="pr"?"pull":"issues")+"/"+r.n;setTimeout(()=>{const page=document.querySelector("#p-"+route.split("/")[0]);const a=[...(page?.querySelectorAll("a[href]")??[])].find(a=>a.getAttribute("href")===href);if(a){for(let e=a.parentElement;e&&e!==page;e=e.parentElement)if(e.tagName==="DETAILS")e.open=true;a.scrollIntoView({block:"center",behavior:"instant"});a.focus({preventScroll:true});}},150);}
 }
@@ -2000,7 +2020,7 @@ document.addEventListener("click",e=>{
   const r=workFindResults.find(r=>r.id===btn.dataset.workAction),a=workSearchAction(S,r,notLive());
   if(!a){searchWorkRender();return toast("Work changed. Select the current result again.","bad");}
   const key=a.verb+":"+a.args[0];if(Date.now()-(workFindSent.get(key)??0)<15000)return;workFindBusy=true;btn.disabled=true;
-  Promise.resolve(act(a.verb,a.args)).then(ok=>{if(ok)workFindSent.set(key,Date.now());$("workFindNotice").textContent=ok?"Request accepted. The queue will update on the next check.":"Request not accepted. Open the queue for the current reason.";}).finally(()=>{workFindBusy=false;searchWorkRender();});
+  Promise.resolve(act(a.verb,a.args)).then(ok=>{if(ok)workFindSent.set(key,Date.now());if(ok&&a.verb.startsWith("project-"))poll();$("workFindNotice").textContent=ok?(a.verb.startsWith("project-")?"Saved on GitHub and verified.":"Request accepted. The queue will update on the next check."):"Request not accepted. Open the queue for the current reason.";}).finally(()=>{workFindBusy=false;searchWorkRender();});
 });
 document.addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!e.altKey){e.preventDefault();searchWorkOpen("all");}
@@ -2383,9 +2403,15 @@ const isPrWork = j => ["merge", "fix", "finish", "held", "later", "precheck", "f
 const builderJobs = (s,jobs) => s?.control?.prs ? jobs.filter(j=>!isPrWork(j)) : jobs;
 // An execution view, not a new scheduler lane: show the existing implementation workers here too.
 const builderExecutionJobs = (s,jobs) => s?.control?.prs ? jobs.filter(j=>!isPrWork(j)||["fix","finish"].includes(j.kind)) : jobs;
+function projectChip(repo,n) {
+  if(!repo)return "";
+  const row=(S?.projectBoard?.rows??[]).find(r=>r.type==="issue"&&r.repo?.toLowerCase()===String(repo).toLowerCase()&&Number(r.n)===Number(n));
+  if(!row)return "";
+  return `<a class="pill mute" href="#builder/project" data-project-jump="${esc(row.repo+"#"+row.n)}" title="Open the same card in Project">${esc(row.values?.status||"No status")}${row.values?.target?" · "+esc(row.values.target):""}</a>`;
+}
 const builderExecutionRow = j => {
   const r=isPrWork(j)?(S.myPrs?.rows??[]).find(r=>+r.n===+j.target&&(!j.repo||r.repo===j.repo)):null;
-  return jobRow({...j,repo:j.repo??r?.repo,linkedIssue:r?.issue,executionView:true});
+  return jobRow({...j,repo:j.repo??r?.repo,linkedIssue:r?.issue,executionView:true})+projectChip(j.repo??r?.repo,isPrWork(j)?r?.issue:j.target);
 };
 // ---- Held work: why a queued job waits, what happens next, and Run anyway -----------------------------------
 // A row's hold comes from the brain (row.hold, docs/state-schema.md) or, for brains that send only reviews.paceHeld,
@@ -3017,7 +3043,39 @@ function clipBlock(t, max, cls = "dim small", lead = "") {
 }
 // f2: the first sentence of a long update, the rest behind "more".
 function firstSentence(t) { const s = String(t ?? "").trim(), m = /^(.{20,}?[.!?])\s+\S/.exec(s); return m ? m[1] : s; }
+let projectFilter = "", projectDrag = null, projectRelease = "", projectExpanded = new Set(), projectAll = new Set(), projectRefreshAt = 0, projectFoldSeen=false, projectToolsOpen=null;
+function renderProjectBoard() {
+  const p=S.projectBoard??S.projectSetup, el=$("projectKanban"); if (!el) return;
+  if (!p) { V("projectKanban").html='<p class="sub">Choose My GitHub Project in Settings → Priorities and deadlines to use the board. Notion and ordinary issues remain available.</p><a class="btn" href="#settings">Open settings</a>'; return; }
+  const locked = !p.canWrite || p.stale || S.monitoring || notLive();
+  const list = p.projects ?? [], status = p.setup ? "Choose a project to connect" : p.stale ? "Not current — refresh before moving" : "Synced with GitHub", text = projectFilter.toLowerCase();
+  const rows = (p.rows ?? []).filter(r=>(!projectRelease||String(r.values?.target??"")===projectRelease)&&(!text || [r.title,r.repo,r.n,r.repo+"#"+r.n,r.values?.status].some(v=>String(v??"").toLowerCase().includes(text))));
+  const cols = [...(p.columns??[])]; if(rows.some(r=>!r.values?.status)) cols.push("");
+  const renderCard = r => {
+    const cur=r.values?.status??"", reason=r.hold, job=allJobs().find(j=>j.kind==="build"&&Number(j.target)===r.n&&j.repo===r.repo), local=r.local??{}, open=projectExpanded.has(r.item);
+    return `<article class="card project-item" draggable="${!locked}" data-project-item="${esc(r.item)}" data-project-from="${esc(cur)}"><div class="row"><span class="pill mute">${r.type==="draft"?"Draft card":esc(r.repo)}</span></div><b>${r.type==="draft"?"":refLink(r.type==="pr"?"pr":"issue",r.n,r.repo,r.url,false)} ${esc(r.title??"")}</b><div class="small dim">${esc(r.values?.target??"No release date")}${r.values?.priority!=null?" · Priority "+esc(r.values.priority):""}</div>${local.state ? `<span class="pill ${job?"info":reason||local.state==="Needs a decision"?"warn":"mute"}">${esc(local.state)}</span>`:""}${job?jobMeter(job):""}${local.prs?.length?`<div class="row">${local.prs.map(pr=>refLink("pr",pr.n,pr.repo,null,false)+(pr.merged?" ✓":"")).join(" ")}</div>`:""}${reason||local.next?`<details ${open?"open":""} data-project-details="${esc(r.item)}"><summary>Details</summary><div class="small dim">${esc(reason||local.next)}</div>${job?`<a href="#builder/now">Open running job</a>`:`<a href="#builder/issues">Open Issues</a>`}</details>`:""}<label class="sr" for="move-${esc(r.item)}">Move issue ${esc(r.n)}</label><select id="move-${esc(r.item)}" data-project-select="${esc(r.item)}" data-project-from="${esc(cur)}" ${locked?"disabled":""}><option value="">Move to…</option>${(p.columns??[]).filter(c=>c!==cur).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></article>`;
+  };
+  V("projectKanban").html=`<details class="project-tools" ${(!p.title||p.setup||projectToolsOpen===true||(projectToolsOpen===null&&innerWidth>600))?"open":""}><summary>Project connection</summary><div class="row"><button data-do="project-discover" data-args="[]" class="small" ${S.monitoring?"disabled":""}>Discover projects</button><button data-do="project-refresh" data-args="[]" class="small" ${S.monitoring?"disabled":""}>Refresh</button><label class="sr" for="projectPick">Choose project</label><select id="projectPick" ${S.monitoring?"disabled":""}><option value="">Select a project…</option>${list.map(x=>`<option value="${esc(x.owner)}#${esc(x.number)}" ${x.owner===p.owner&&x.number===p.number?"selected":""}>${esc(x.owner)} / ${esc(x.title)} (#${esc(x.number)})</option>`).join("")}</select></div></details>
+  <div class="row"><b>${esc(p.title||"No project selected")}</b>${p.owner&&p.number?`<a href="https://github.com/${p.owner.toLowerCase()===p.me.toLowerCase()?"users":"orgs"}/${esc(p.owner)}/projects/${esc(p.number)}" target="_blank" rel="noopener">Open GitHub ↗</a>`:""}<span class="pill ${p.stale?"warn":"ok"}">${esc(status)}</span><span class="dim">Signed in as ${esc(p.me)} · ${p.rows?.length??0} assigned ${p.at?"· "+esc(ago(Math.floor((Date.now()-p.at)/60000))):""}</span></div>
+  <p class="sub project-board-intro">${!p.canWrite?"Read-only: enable Project board sync and turn off plan-only in Settings to move cards.":p.stale?"The board cannot be used until refreshed.":"Drag or choose a column. Changes are saved on GitHub, then read back."} ${p.releaseDate?"Selected release: "+esc(p.releaseDate):p.requireRelease?"No release selected; builds are held.":"All assigned Todo issues are in scope."} ${p.error?esc(p.error):""}</p>
+  <div class="row"><label class="sr" for="projectSearch">Search project cards</label><input id="projectSearch" type="search" placeholder="Search assigned issues" value="${esc(projectFilter)}">${p.releaseSetting?`<label for="workRelease">Work release</label><select id="workRelease" ${S.monitoring?"disabled":""}><option value="">Choose a release…</option>${[...new Set([p.releaseDate,...(p.rows??[]).map(r=>r.values?.target)].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d??"")))].sort().map(d=>`<option value="${esc(d)}" ${p.releaseDate===d?"selected":""}>${esc(d)}</option>`).join("")}</select>`:""}<label for="projectRelease">Show release</label><select id="projectRelease"><option value="">All dates</option>${[...new Set((p.rows??[]).map(r=>r.values?.target).filter(Boolean))].sort().map(d=>`<option value="${esc(d)}" ${projectRelease===d?"selected":""}>${esc(d)}</option>`).join("")}</select></div><div class="project-kanban" aria-label="Project status columns">${cols.map(col=>{const cards=rows.filter(r=>(r.values?.status??"")===col);return `<section class="project-column" data-project-column="${esc(col)}"><h3>${esc(col||"No status")} <span class="pill mute">${cards.length}</span></h3><div class="project-cards">${cards.slice(0,projectAll.has(col)?cards.length:30).map(renderCard).join("")||'<div class="empty">No matching cards</div>'}${cards.length>30&&!projectAll.has(col)?`<button class="small ghost" data-project-more="${esc(col)}">Show all ${cards.length}</button>`:""}</div></section>`}).join("")}</div>`;
+}
+async function moveKanban(item,from,to) { if(!to||from===to)return; await act("project-move",[item,from,to]); poll(); }
+if (typeof document !== "undefined") {
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="workRelease"){setRule(S.projectBoard.releaseSetting,t.value||"none");return;}if(t.id==="projectRelease"){projectRelease=t.value;renderProjectBoard();return;}if(t.id==="projectPick"&&t.value){const [owner,n]=t.value.split("#");act("project-select",[owner,n]).then(()=>poll());} if(t.matches?.("[data-project-select]")&&t.value)moveKanban(t.dataset.projectSelect,t.dataset.projectFrom,t.value);});
+document.addEventListener("input",e=>{if(e.target.id!=="projectSearch")return;projectFilter=e.target.value;const pos=e.target.selectionStart;renderProjectBoard();$("projectSearch")?.focus();try{$("projectSearch")?.setSelectionRange(pos,pos);}catch{}});
+document.addEventListener("click",e=>{const jump=e.target.closest?.("[data-project-jump]");if(jump){projectFilter=jump.dataset.projectJump;projectRelease="";}const m=e.target.closest?.("[data-project-more]");if(m){projectAll.add(m.dataset.projectMore);renderProjectBoard();}});
+document.addEventListener("toggle",e=>{if(e.target.matches?.(".project-tools"))projectToolsOpen=e.target.open;if(e.target.matches?.("[data-project-details]")){const k=e.target.dataset.projectDetails;e.target.open?projectExpanded.add(k):projectExpanded.delete(k);}},true);
+document.addEventListener("dragstart",e=>{const c=e.target.closest?.(".project-item[draggable=true]");if(!c)return;projectDrag={item:c.dataset.projectItem,from:c.dataset.projectFrom};e.dataTransfer.setData("text/plain",projectDrag.item);e.dataTransfer.effectAllowed="move";});
+document.addEventListener("dragover",e=>{if(projectDrag&&e.target.closest?.("[data-project-column]")){e.preventDefault();e.dataTransfer.dropEffect="move";}});
+document.addEventListener("drop",e=>{const c=e.target.closest?.("[data-project-column]");if(!c||!projectDrag)return;e.preventDefault();const r=projectDrag;projectDrag=null;moveKanban(r.item,r.from,c.dataset.projectColumn);});
+document.addEventListener("dragend",()=>{projectDrag=null;});
+}
 function builder(x) {
+  if (!projectDrag && !document.activeElement?.closest?.("#projectKanban")) renderProjectBoard();
+  const inProject=!!S.projectBoard&&location.hash.startsWith("#builder/project"); document.body.classList.toggle("project-view",inProject); if(inProject&&!projectFoldSeen)$("buildPermissionFold").open=false;projectFoldSeen=inProject;
+  if(S.projectSetup&&!S.projectSetup.discoveredAt&&!S.demo&&location.hash.startsWith("#builder/project")&&!S.monitoring&&Date.now()-projectRefreshAt>120000){projectRefreshAt=Date.now();callDo("project-discover",[]).then(()=>poll()).catch(()=>{});}
+  if(S.projectBoard&&!S.demo&&location.hash.startsWith("#builder/project")&&!S.monitoring&&!notLive()&&Date.now()-projectRefreshAt>120000&&(S.projectBoard.stale||Date.now()-S.projectBoard.at>120000)){projectRefreshAt=Date.now();callDo("project-refresh",[]).then(()=>poll()).catch(()=>{});}
   V("bldClick").html = clickLine("build");
   $("projectCard").hidden=!S.projects?.length;
   if (!(document.activeElement?.matches?.("input,textarea") && document.activeElement.closest("#projectRows"))) V("projectRows").html=(S.projects??[]).map(projectInfo).join(""); // never redraw under a typing cursor
@@ -3032,7 +3090,7 @@ function builder(x) {
   const work = jobs.length > 1 ? `Working on ${jobs.length} implementation jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : builderDead(S) ? "Nothing starts" : "Nothing running";
   const badge = c.state === "on" && isSel("builder") && !builderDead(S) ? '<span class="pill info">Manual</span>' : c.state === "paused" ? `<span class="pill warn">${job ? "Paused: finishes the running job" : "Paused"}</span>` : builderDead(S) ? '<span class="pill bad">Not working</span>' : c.state==="on"?'<span class="pill ok">On</span>':statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
-  $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
+  $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${S.projectBoard?`${(S.projectBoard.rows??[]).filter(r=>r.type==="issue"&&r.values?.status===S.projectBoard.todo&&!r.hold).length} Todo in release scope · preflight required`:b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
   V("bldCtl").html = ctl("builder") + modeBlock("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "");
   $("bldNowCard").dataset.idle=String(!job&&d.localWork?.state!=="running");
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
@@ -3043,13 +3101,13 @@ function builder(x) {
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
   $("bldQNote").textContent = `${b.checkedMin == null ? "not checked yet" : "from its check " + ago(b.checkedMin)}${c.light && c.state === "on" ? " · " + (c.why || "Some accounts are full") : ""}`;
-  $("bldNext").hidden = !!S.buildQueue;
+  $("bldNext").hidden = !!S.buildQueue||!!S.projectBoard;
   // An older brain without buildQueue sends its own order: Next in line, on Now. The issues it won't build are on Issues.
-  $("bldNextCard").hidden = !!S.buildQueue;
+  $("bldNextCard").hidden = !!S.buildQueue||!!S.projectBoard;
   V("bldNext").html = (q.length ? bqGroupHead("auto", isSel("builder")) : "") + q.slice(0, 8).map((j, i) => bqRow({ pos: i + 1, main: `<div class="t" title="${esc(j.title ?? "")}"><span class="bqtag">${esc(j.kind)}</span>${j.kind === "build" ? isL(j.target) : prL(j.target)} ${esc(j.title ?? "")}</div><div class="skline">${first.includes(j.target) ? "you asked for it first · " : ""}${esc(j.why ?? "")}</div>`, act: j.kind === "build" ? doNextBtn("build", { n: j.target }) : "", more: j.kind === "build" ? priMenu(null, +j.target, null, isGh(null, +j.target)) : "" })).join("")
     + (q.length > 8 ? `<div class="small dim" style="padding-top:8px">and ${plural(q.length - 8, "more issue")} after these</div>` : "")
     || `<div class="empty">Nothing waiting. Eligible issues appear after a successful check.</div>`;
-  skips(d.skipped ?? []);
+  skips(S.projectBoard?(d.skipped??[]).filter(r=>S.projectBoard.rows.some(p=>p.type==="issue"&&p.repo===(r.repo??S.projectBoard.mainRepo)&&p.n===Number(r.issue)&&p.values?.status===S.projectBoard.todo&&!p.hold)):(d.skipped??[]));
   issueSync();
   upNext("build"); priorities(); analysisCard();
   // The last 6 jobs show; the older ones open with one button (the choice survives the refresh).
@@ -4106,7 +4164,7 @@ const DONE = { defaults: "Every setting is back to its default.", pause: "Paused
 const doneText = (verb, out) => { const t = tidy(String(out ?? "")).replace(/^\s*(?:\[[^\]]*\]|(?:ok|done|success)\b[:\s-]*)\s*/i, "").trim(); return t || DONE[verb] || "Done."; };
 // One call to the panel server. Reading the limits takes minutes, everything else answers in seconds.
 async function callDo(verb, args) {
-  const ac = new AbortController(), secs = verb === "meter" ? 300 : 30, tm = setTimeout(() => ac.abort(), secs * 1000);
+  const ac = new AbortController(), secs = verb === "meter" ? 300 : verb.startsWith("project-") ? 120 : 30, tm = setTimeout(() => ac.abort(), secs * 1000);
   try {
     const response = await fetch("/api/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verb, args }), signal: ac.signal });
     const j = await response.json();
@@ -4305,6 +4363,13 @@ function buildQueueView() {
   put(box, Q.length ? rows.slice(0, cap).join("") + (rows.length > cap ? `<details class="more" data-review-key="bq:more"${into ? " open" : ""}><summary>${rows.length - cap} more in the queue</summary>${rows.slice(cap).join("")}</details>` : "") : `<div class="skempty">${buildQueueEmpty(S)}</div>`);
 }
 function upNext(kind) {
+  if(kind==="build"&&S.projectBoard){
+    const p=S.projectBoard,todo=(p.rows??[]).filter(r=>r.type==="issue"&&r.values?.status===p.todo);
+    $("bldQueueCard").hidden=false;$("bldUpH").textContent="Release Todo queue";$("bldUpNote").textContent=p.releaseDate||"No release selected";
+    put($("bldUp"),todo.map(r=>`<div class="item"><span class="pill ${r.hold?"warn":"info"}">${r.hold?"Held":"Preflight required"}</span><div><b>${refLink("issue",r.n,r.repo,r.url,false)} ${esc(r.title)}</b><div class="sub">${esc(r.hold||r.local?.next||"Starts when the builder is on and requirements are clear.")}</div></div><span class="sp"></span>${projectChip(r.repo,r.n)}</div>`).join("")||'<div class="empty">No Todo cards. Move an assigned issue on the Project tab.</div>');
+    return;
+  }
+
   const typing = document.activeElement?.matches?.(".unpos") && $(kind === "build" ? "bldUp" : "revUp")?.contains(document.activeElement);
   if (typing || priBusy($(kind === "build" ? "bldUp" : "revUp"))) return; // the 5-second refresh would wipe the number being typed
   if (kind === "build" && S?.buildQueue) return buildQueueView();
@@ -4733,7 +4798,7 @@ const IS_SAY = { needsReview: "Waits for your okay. Okay it and the builder buil
 const isSay = (s) => isPlain(IS_SAY[s.code] && /^Held for your okay/i.test(s.line ?? "") ? IS_SAY[s.code] : s.line);
 function isMeta(repo, n, title, extra = "") {
   const t = isTitle(title);
-  return `<div class="ismeta">${isL(n, repo)}${t.area ? ` <span class="isarea">${esc(t.area)}</span>` : ""}${priLabel(repo, n)}${extra}</div>`;
+  return `<div class="ismeta">${isL(n, repo)}${t.area ? ` <span class="isarea">${esc(t.area)}</span>` : ""}${priLabel(repo, n)}${projectChip(repo,n)}${extra}</div>`;
 }
 const isGh = (repo, n, url, cls = "btn") => { const u = url ?? linkTo(UI.links?.issue, repo, n); return safeUrl(u) ? `<a class="${cls}" href="${esc(safeUrl(u))}" target="_blank" rel="noopener">Open on GitHub</a>` : ""; };
 function skNote(s, n) {

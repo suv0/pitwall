@@ -33,7 +33,7 @@ jobs:
       - name: Plain questions (the check, old cards, the rewrite and its cache) and the rules in every prompt
         run: node core/plain.selftest.mjs
       - name: Project board sync (three fields only, never over a person's value)
-        run: node --test core/project-board.selftest.mjs builder/board.selftest.mjs
+        run: node --test core/project-board.selftest.mjs builder/board.selftest.mjs core/project-source.selftest.mjs
       - name: Issue analysis screen, records and checks
         run: node core/issue-analysis.selftest.mjs
       - name: Pre-review check

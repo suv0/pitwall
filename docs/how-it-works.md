@@ -11,7 +11,7 @@ This page explains each part of the panel: what starts it, and what each button 
 
 - **Work center:** Review, build and PR-lifecycle permissions, running work, waiting reasons and next actions. Progress and elapsed time reflect the available evidence; estimates are not guarantees.
 - **Review inbox:** Eligible and picked reviews, active work, waiting reasons and history. If supported by the brain, Economy mode automatically reviews assigned PRs still needing a current approval, while manual picks remain available.
-- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. Existing PR fixes and merges stay linked to their PR lifecycle.
+- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. With My GitHub Project, the Project tab mirrors your assigned cards and real status columns, lets you move cards with verified GitHub writeback, and schedules only eligible Todo work in your selected release. Existing PR fixes and merges stay linked to their PR lifecycle.
 - **PR lifecycle:** Your open pull requests, review/check status, dependencies and merge readiness. Approval and required checks are not bypassed.
 - **Providers:** Accounts, usage, resets and model choice. Auto works within configured capabilities and limits.
 - **History:** Job steps, outcomes and available logs. A saved draft is not a posted review.

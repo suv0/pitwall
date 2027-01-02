@@ -53,11 +53,16 @@ export function reviewFacts(answer,repo){
   }
   return out;
 }
-export async function readRepo(repo,query=async args=>JSON.parse((await run("gh",args,{timeout:35000,windowsHide:true,maxBuffer:16<<20})).stdout)){
+export async function readRepo(repo,query=async args=>JSON.parse((await run("gh",args,{timeout:35000,windowsHide:true,maxBuffer:16<<20})).stdout),scope=null){
+  // Project-source jobs come from an already-complete personal board, not a truncated broad assignment list.
+  const targeted=Array.isArray(scope?.numbers);
+  if(targeted&&(!scope.login||scope.numbers.some(n=>!Number.isSafeInteger(n)||n<1)))throw Error("Invalid targeted issues");
+  const pullLimit=targeted?1000:200;
+  const issueRead=targeted?Promise.all([...new Set(scope.numbers)].map(n=>query(["issue","view",String(n),"-R",repo,"--json","number,title,labels,author,updatedAt,state,assignees"]))).then(rows=>rows.filter(i=>i.state==="OPEN"&&i.assignees?.some(a=>a.login.toLowerCase()===scope.login.toLowerCase()))):query(["issue","list","-R",repo,"--assignee","@me","--state","open","--limit","200","--json","number,title,labels,author,updatedAt"]);
   if(!validRepo(repo))throw Error("Invalid project");
   const [issues,pulls,meta,mine]=await Promise.all([
-    query(["issue","list","-R",repo,"--assignee","@me","--state","open","--limit","200","--json","number,title,labels,author,updatedAt"]),
-    query(["pr","list","-R",repo,"--state","open","--limit","200","--json","number,title,author,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences"]),
+    issueRead,
+    query(["pr","list","-R",repo,"--state","open","--limit",String(pullLimit),"--json","number,title,author,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences"]),
     query(["repo","view",repo,"--json","defaultBranchRef,viewerPermission,nameWithOwner"]),
     Promise.resolve().then(()=>query(["api","graphql","-f","query="+MINE])).catch(()=>null)
   ]);
@@ -78,9 +83,9 @@ export async function readRepo(repo,query=async args=>JSON.parse((await run("gh"
       new RegExp("(?:^|[/_-])(?:issue[-_])?"+i.number+"(?:$|[/_-])","i").test(p.headRefName??"")||
       new RegExp("#"+i.number+"(?![0-9])").test(p.title??""));
     return {n:i.number,title:i.title,author:i.author?.login,updated:i.updatedAt,
-      hold:blocked?"Blocked":linked?"Linked PR open":design?"Design tools required":pulls.length>=200?"PR list incomplete":null};
+      hold:blocked?"Blocked":linked?"Linked PR open":design?"Design tools required":pulls.length>=pullLimit?"PR list incomplete":null};
   });
-  return {repo,checkedAt,branch,assigned,prs,partial:pulls.length>=200||issues.length>=200};
+  return {repo,checkedAt,branch,assigned,prs,partial:pulls.length>=pullLimit||(!targeted&&issues.length>=200)};
 }
 export function portfolio(dir){
   const cache=new Map();

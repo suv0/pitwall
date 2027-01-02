@@ -22,6 +22,7 @@ import { seatState } from '../core/seat-state.mjs';
 import { USAGE_CATALOG, isUsageKey, setUsageSetting, resetUsageSettings, usageValues } from "../core/usage-settings.mjs";
 import { annotate as selfHealCards, readState as selfHealState, settingsFrom as selfHealSettings } from "../core/self-heal.mjs";
 import { gapOf } from "./work-source.mjs";
+import { projectView, projectSetupView, projectMove, refreshProject, discoverProjects, selectProject, scheduleProjectTodo } from "./board.mjs";
 import { setRoleSetting, resetRoleSettings } from '../core/provider-settings.mjs';
 import { ciRows, commandText } from "../core/citrigger.mjs";
 import { checkNeeds, checkValue, publicRow } from "../core/settings-rows.mjs";
@@ -64,7 +65,7 @@ const CATALOG = [
     needs: (c) => (c.selfHealConfigured ? null : `an agent command (selfHeal.command) ${FILE}`),
     confirm: { values: [true], title: "Let an agent fix Pitwall itself?", text: "When one of Pitwall's own scripts fails, the agent command from your config file runs on this PC and may change Pitwall's code." } },
   { key: "builder.workFrom", section: "Priorities and deadlines", label: "Where new builds come from", help: "With My Notion requests, a new build starts only for an issue of your Notion requests, the coming release first, or one you put first with Do next. Fixes and merges of open PRs always go on.", type: "choice", default: "issues",
-    choices: ["issues", "notion"], choiceLabels: { issues: "Any issue assigned to me", notion: "My Notion requests" } },
+    choices: ["issues", "notion", "project"], choiceLabels: { issues: "Any issue assigned to me", notion: "My Notion requests", project: "My GitHub Project" } },
   { key: "builder.priority.urgentBeforeFixes", section: "Priorities and deadlines", label: "Urgent and Do next builds go before routine PR fixes", help: "Approved merges always go first. Off puts every PR fix before any new build.", type: "bool", default: true },
   { key: "builder.priority.askedFixesFirst", section: "Priorities and deadlines", label: "Fixes a reviewer asked for go before new builds", help: "A fix for a person's new review or change request goes before Do next and urgent builds. Merges and the PRs of Do next issues still go first.", type: "bool", default: true },
   { key: "builder.priority.dueSoonDays", section: "Priorities and deadlines", label: "Days before a deadline to warn and move it up", help: "The first warning shows this many days before. It is raised again 1 day before, on the day and when overdue.", type: "num", default: 3, min: 1, max: 30, unit: "days" },
@@ -115,6 +116,12 @@ const CATALOG = [
     needs: (c) => { const k = [!c.board.owner && "board.owner", !c.board.number && "board.number"].filter(Boolean); return k.length ? `your project (${k.join(", ")}) ${FILE}` : null; },
     confirm: { values: [true], title: "Keep your project board current?", text: "The builder will change Status, Blocked and Next action on your rows of the GitHub project, unless plan only (dry run) is on." } },
   { key: "builder.board.dryRun", section: "Project board", label: "Board: plan only (dry run)", help: "On: each pass works out the changes and logs how many, but writes nothing. Run node builder/board.mjs --dry-run to see every change.", type: "bool", default: true },
+  { key:"builder.board.status.todo",section:"Project board",label:"Todo column",help:"Exact name from the selected GitHub Project.",type:"text",textKind:"phrase",default:"Todo" },
+  { key:"builder.board.status.progress",section:"Project board",label:"In Progress column",help:"Exact name from the selected GitHub Project.",type:"text",textKind:"phrase",default:"In progress" },
+  { key:"builder.board.status.ready",section:"Project board",label:"Ready for Release column",help:"Exact name from the selected GitHub Project.",type:"text",textKind:"phrase",default:"Ready for Release" },
+  { key: "builder.board.readyBranch", section: "Project board", label: "PR target branch for Ready for Release", help: "Set the development/release integration branch. Empty disables automatic Ready for Release.", type:"text", textKind:"phrase", default:"" },
+  { key: "builder.board.requireRelease", section: "Project board", label: "Only work on the selected release", help: "When on, no issue without the selected release date can start.", type: "bool", default: false },
+  { key: "builder.board.releaseDate", section: "Project board", label: "Selected release date (YYYY-MM-DD)", help: "A blank date with release filtering enabled holds new builds.", type: "text", textKind: "phrase", default: "" },
   { key: "builder.board.everyMin", section: "Project board", label: "Board: minutes between passes", help: "One pass reads your open rows (one request per 100 rows) and writes only what changed.", type: "num", default: 10, min: 5, max: 120, unit: "min" },
   { key: "builder.board.maxWrites", section: "Project board", label: "Board: writes per pass", help: "At most this many field writes in one pass, sent 10 at a time; the rest wait for the next pass.", type: "num", default: 40, min: 1, max: 200, unit: "writes" },
   { key: "builder.decisions.on", section: "Builder extras", label: "Decision briefs for held issues", type: "bool", default: false,
@@ -142,6 +149,7 @@ function setRule(key, raw) {
   if (/\{env:/i.test(text)) say(false, `${r.label} can't read this PC's environment from the panel: put a URL with {env:...} in ci.trigger.url of the builder config file`);
   let v;
   try { v = checkValue(r, text); checkNeeds(r, v, cfg); } catch (e) { say(false, e.message); }
+  if (k === "builder.board.releaseDate" && v && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0,10)!==v)) say(false,"Use a valid YYYY-MM-DD date.");
   if (k === "builder.workFrom" && v === "notion") { const gap = gapOf(); if (gap) say(false, `${r.label} needs ${gap}`); }
   if (k === "builder.docsFirst.repo" && v && v.toLowerCase() === String(cfg.repo).toLowerCase()) say(false, "That is the repository the builder works in. Name the docs repository.");
   const saved = readJson(P.settings, {});
@@ -195,12 +203,37 @@ if (verb && verb !== "--json") {
     appendLog(cfg, `panel: ${verb} builder`);
     say(true, verb === "stop" ? "Builder stopped; the running job was ended." : verb === "pause" ? "Builder paused: the running job finishes, nothing new starts." : "Builder is back on.");
   }
+  if (["project-discover","project-refresh","project-select","project-move","project-schedule"].includes(verb)) {
+    try {
+      if (verb === "project-discover") say(true,"Discovered " + discoverProjects(cfg).projects.length + " projects.");
+      if (verb === "project-refresh") say(true,refreshProject(cfg));
+      if (verb === "project-select") {
+        if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(arg ?? "") || !/^[1-9]\d{0,8}$/.test(arg2 ?? "")) throw Error("Invalid project selection.");
+        const selected=selectProject(cfg,arg,Number(arg2)); say(true,"Selected " + selected.project.title + " (writes off until enabled).");
+      }
+      if (verb==="project-schedule") {
+        const m=/^([A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99})#([1-9]\d{0,8})$/.exec(arg??"");
+        if(!m)throw Error("Name the repository and issue.");
+        scheduleProjectTodo(cfg,Number(m[2]),undefined,m[1]);say(true,"Added to Todo on GitHub and verified.");
+      }
+      if (!/^[A-Za-z0-9_=-]{1,150}$/.test(arg ?? "") || !REST[3]) throw Error("Invalid project card or destination.");
+      projectMove(cfg,{item:arg,from:arg2,to:REST[3]});
+      appendLog(cfg,"panel: project card moved to " + REST[3]);
+      say(true,"Moved on GitHub and verified.");
+    } catch(e) { say(false,String(e.message).split(/\r?\n/)[0]); }
+  }
   // build <n>, and run-anyway build <n>: an issue put first never waits for the daily allowance, so Run anyway on a
   // build is the same as putting it first. The answer says at once what happens to it.
   if (verb === "build" || (verb === "run-anyway" && arg === "build")) {
     const n = Number(verb === "build" ? arg : arg2);
     if (!Number.isInteger(n) || n <= 0) say(false, "build needs an issue number");
     if ([state.job, ...(state.more ?? [])].some((j) => j?.kind === "build" && Number(j.target) === n && j.pid && pidUp(j.pid))) say(true, `Issue ${n} is being built now.`);
+    if (cfg.workFrom === "project") {
+      try {
+        scheduleProjectTodo(cfg,n);
+        say(true,"Issue " + n + " is in Todo on GitHub. The builder will start only when the release and readiness checks allow it.");
+      } catch(e) { say(false,String(e.message).split(/\r?\n/)[0]); }
+    }
     saveControl({ ...control, buildFirst: [...new Set([...(control.buildFirst ?? []).map(Number), n])] });
     appendLog(cfg, `panel: build ${n} next${verb === "run-anyway" ? " (run anyway)" : ""}`);
     say(true, `Issue ${n} goes first at the next check${state.job ? `, after the running ${state.job.kind ?? "job"} finishes` : ""}. Issues put first skip the daily allowance; usage limits still apply.`);
@@ -428,6 +461,7 @@ const observations = openPrs.map(({n}) => {
   return {...row, nextAction:followUpText(n,{...state,job:running},row.head)};
 });
 const out = {
+  ...(cfg.workFrom === "project" ? {projectBoard:projectView(cfg)} : {projectSetup:projectSetupView(cfg)}),
   ...(observations.every(Boolean) ? {prs:observations} : {}),
   ...(cfg.router ? { providerRouting: builderRouting({ ...readCache(), providerPauses: state.providerPauses }) } : {}),
   ...(seatsNow.seats.length ? { seats: seatsNow.seats } : {}),
