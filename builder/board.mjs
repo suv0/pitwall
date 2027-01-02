@@ -10,7 +10,7 @@ import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendLog, loadConfig, loadState, now, pidUp, readJson, writeJsonAtomic } from "./common.mjs";
-import { boardSettings, boardValues, changeLine, configured, planBoard, prStates, readBoard, readProjectSnapshot, readProjectCard, moveProjectRow, projectAdmission, projectProgress, writeProjectProgress, viewerLogin, addProjectTodo, remember, usableChanges, writeChanges } from "../core/project-board.mjs";
+import { boardSettings, boardValues, changeLine, configured, planBoard, prStates, readBoard, readProjectSnapshot, readProjectCard, moveProjectRow, projectAdmission, projectProgress, releaseEvidence, collectReleaseEvidence, writeProjectProgress, viewerLogin, addProjectTodo, remember, usableChanges, writeChanges } from "../core/project-board.mjs";
 import { activeLimit, clearLimit, isLimitError, noteLimit } from "../core/ghlimit.mjs";
 
 export const boardPaths = (cfg) => ({ state: join(cfg.dataDir, "board-state.json"), cache: join(cfg.dataDir, "board-cache.json"), plan: join(cfg.dataDir, "board-plan.json"), lock: join(cfg.dataDir, "board.lock") });
@@ -120,7 +120,7 @@ export function projectView(cfg) {
       const j=same?[work.job,...(work.more??[])].find(j=>j?.kind==="build"&&Number(j.target)===r.n&&j.pid&&pidUp(j.pid)):null;
       const rep=same?(work.lastReport??[]).find(x=>x.issue===r.n):null;
       const record=same?work.issues?.[r.n]:null;
-      const prs=same?Object.entries(work.prs??{}).filter(([,p])=>Number(p.issue)===r.n).map(([n,p])=>({repo:cfg.repo,n:Number(n),merged:!!p.mergedAt,closed:!!p.closedAt})):[];
+      const prs=[...(r.linkedPrs??[]).map(p=>({...p,merged:p.state==="MERGED",closed:p.state==="CLOSED"})),...(same?Object.entries(work.prs??{}).filter(([,p])=>Number(p.issue)===r.n).map(([n,p])=>({repo:cfg.repo,n:Number(n),merged:!!p.mergedAt,closed:!!p.closedAt})):[])].filter((p,i,a)=>a.findIndex(q=>q.repo===p.repo&&q.n===p.n)===i);
       const isTodo=String(r.values?.status??"").toLowerCase()===s.status.todo.toLowerCase();
       const ready=j?.runDir&&readJson(join(j.runDir,"project-ready.json"),null)?.ready===true;
       const hold=isTodo?projectAdmission(snapshot,s,r):null;
@@ -208,7 +208,14 @@ function syncProjectProgress(cfg,snapshot,gh) {
         const prs=ns.map(n=>JSON.parse(gh(["pr","view",String(n),"-R",cfg.repo,"--json","number,state,baseRefName,body,url"])));
         const last=prs.find(p=>p.number===Number(rec.pr));
         const exact=new RegExp("(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+(?:"+cfg.repo.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")?#"+row.n+"(?!\\d)","i");
-        facts={...facts,target:s.readyBranch,finalScope:!!last&&exact.test(last.body??""),prs:prs.map(p=>({state:p.state,base:p.baseRefName,url:p.url}))};
+        const implementationRepo=cfg.board?.implementationRepo||cfg.repo;
+        if(implementationRepo!==cfg.repo){
+          const e=collectReleaseEvidence(gh,row,{implementationRepo,target:s.readyBranch,branches:cfg.board?.requiredBranches??{},known:ns.map(n=>({repo:cfg.repo,n}))});
+          facts={...facts,target:s.readyBranch,finalScope:e?.ready===true,prs:(e?.linked??[]).filter(p=>p.repo===implementationRepo).map(p=>({state:p.state,base:p.base,url:p.url}))};
+        }else{
+          const e=releaseEvidence(row,prs.map(p=>({...p,repo:cfg.repo,n:p.number,base:p.baseRefName})),{implementationRepo,target:s.readyBranch});
+          facts={...facts,target:s.readyBranch,finalScope:e.ready,prs:prs.map(p=>({state:p.state,base:p.baseRefName,url:p.url}))};
+        }
       }
     }
     const to=projectProgress(row,facts,s), col=snapshot.project.fields.status.options.find(o=>o.name.toLowerCase()===String(to??"").toLowerCase())?.name;

@@ -206,7 +206,7 @@ const ask = (gh, query, variables) => {
 };
 const FIELDS = "id title viewerCanUpdate fields(first:60){nodes{... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name}}}}";
 const VALUES = "fieldValues(first:60){nodes{__typename ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}";
-const CONTENT = "content{__typename ... on DraftIssue{id title assignees(first:20){nodes{login}}} ... on Issue{id title number state url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}} closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number state isDraft}}} ... on PullRequest{id title number state isDraft merged url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}}}}";
+const CONTENT = "content{__typename ... on DraftIssue{id title assignees(first:20){nodes{login}}} ... on Issue{id title number state url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}} closedByPullRequestsReferences(first:20,includeClosedPrs:true){pageInfo{hasNextPage} nodes{number state isDraft baseRefName url repository{nameWithOwner}}}} ... on PullRequest{id title number state isDraft merged url repository{nameWithOwner} assignees(first:20){nodes{login}} labels(first:40){nodes{name}}}}";
 
 export function projectOf(gh, s) {
   const q = (kind) => `query($o:String!,$n:Int!){${kind}(login:$o){projectV2(number:$n){${FIELDS}}}}`;
@@ -234,7 +234,7 @@ function shapeItem(n, s) {
   return { item: n.id, contentId: c.id ?? null, title: c.title ?? "", type, repo: c.repository?.nameWithOwner ?? null, n: c.number ?? null, url: c.url ?? null, state, draft: !!c.isDraft, archived: !!n.isArchived,
     assignees: (c.assignees?.nodes ?? []).map((a) => a.login), labels: (c.labels?.nodes ?? []).map((l) => l.name),
     prs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "OPEN").map((p) => ({ n: p.number, draft: !!p.isDraft })),
-    mergedPrs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "MERGED").map((p) => p.number), values: vals };
+    mergedPrs: (c.closedByPullRequestsReferences?.nodes ?? []).filter((p) => p.state === "MERGED").map((p) => p.number), linkedPrs: (c.closedByPullRequestsReferences?.nodes??[]).filter(p=>p.repository?.nameWithOwner).map(p=>({repo:p.repository.nameWithOwner,n:p.number,state:p.state,base:p.baseRefName,url:p.url,nativeLinked:true})), linksPartial:!!c.closedByPullRequestsReferences?.pageInfo?.hasNextPage, values: vals };
 }
 // The owner's rows that are not done yet. Uses the board's own filter; an older server without it gets every row,
 // filtered here. Throws when the board can't be read.
@@ -435,4 +435,47 @@ export function writeProjectProgress(gh, row, s, {stage,prs=[]}) {
   const receipt=JSON.parse(gh(args,JSON.stringify({body})));
   if(receipt.body!==body)throw Error("Progress comment was not verified.");
   return true;
+}
+
+// Explicit repository-qualified linkage is required across repositories. A docs merge
+// is a prerequisite, never proof that the implementation reached development.
+export function releaseEvidence(issue, prs, {implementationRepo,target,branches={}}={}) {
+  const escape=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  if(!issue?.repo||!Number.isInteger(issue.n)||!implementationRepo||!target)return {ready:false,linked:[]};
+  const full="(?:"+escape(issue.repo)+"#"+issue.n+"(?!\\d)|https://github\\.com/"+escape(issue.repo)+"/issues/"+issue.n+"(?!\\d))";
+  const relevant=[],seen=new Set();
+  for(const pr of prs??[]){
+    if(!pr.repo||!Number.isInteger(pr.n)||seen.has(pr.repo+"#"+pr.n))continue;
+    const ref=lc(pr.repo)===lc(issue.repo)?"(?:"+full+"|(?<![\\w./-])#"+issue.n+"(?!\\d))":full;
+    const body=String(pr.body??"");
+    if(!pr.nativeLinked&&!new RegExp(ref,"i").test(body))continue;
+    const final=new RegExp("\\b(?:closes?|fix(?:es)?|resolves?)\\s+"+ref,"i").test(body);
+    relevant.push({...pr,final});seen.add(pr.repo+"#"+pr.n);
+  }
+  const impl=relevant.filter(p=>lc(p.repo)===lc(implementationRepo));
+  const merged=p=>p.state==="MERGED"&&(!branches[p.repo]||p.base===branches[p.repo]);
+  return {ready:impl.some(p=>p.final)&&impl.every(p=>p.state==="MERGED"&&p.base===target)&&relevant.every(merged),linked:relevant};
+}
+
+// Resolve cross-repository evidence from exact issue links and the configured implementation
+// repository. It does not treat a search hit as proof: every match is freshly read.
+export function collectReleaseEvidence(gh, row, {implementationRepo,target,branches={},known=[]}={}) {
+  if(row.linksPartial||!implementationRepo||!target)return null;
+  const allowed=new Set([row.repo,implementationRepo,...Object.keys(branches)]),
+    refs=new Map([...(row.linkedPrs??[]),...known].filter(p=>allowed.has(p.repo)&&Number.isInteger(p.n)).map(p=>[p.repo+"#"+p.n,p]));
+  const raw=JSON.parse(gh(["api","repos/"+row.repo+"/issues/"+row.n]));
+  const pages=JSON.parse(gh(["api","repos/"+row.repo+"/issues/"+row.n+"/comments","--paginate","--slurp"]));
+  if(!Array.isArray(pages)||!pages.every(Array.isArray)||!Number.isSafeInteger(raw.comments))return null;
+  const comments=pages.flat();if(comments.length!==raw.comments)return null;
+  for(const text of [raw.body,...comments.map(c=>c.body)])for(const m of String(text??"").matchAll(/https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g)){
+    if(allowed.has(m[1])){const key=m[1]+"#"+m[2];refs.set(key,{...refs.get(key),repo:m[1],n:Number(m[2])});}
+  }
+  for(const ref of [row.repo+"#"+row.n,"https://github.com/"+row.repo+"/issues/"+row.n]){
+    const list=JSON.parse(gh(["pr","list","-R",implementationRepo,"--state","all","--search",'"'+ref+'" in:body',"--limit","100","--json","number"]));
+    if(!Array.isArray(list)||list.length>=100)return null;
+    for(const pr of list){const key=implementationRepo+"#"+pr.number;refs.set(key,{...refs.get(key),repo:implementationRepo,n:pr.number});}
+  }
+  if(refs.size>80)return null;
+  const prs=[...refs.values()].map(p=>{const q=JSON.parse(gh(["pr","view",String(p.n),"-R",p.repo,"--json","number,state,baseRefName,body,url"]));return {...q,repo:p.repo,n:q.number,base:q.baseRefName,nativeLinked:!!p.nativeLinked};});
+  return releaseEvidence(row,prs,{implementationRepo,target,branches});
 }

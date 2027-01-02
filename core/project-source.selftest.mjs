@@ -77,3 +77,31 @@ assert.equal(p.writeProjectProgress(commentsGh,a,s,{stage:"pr",prs:[{repo:"acme/
 assert.equal(calls,2);assert.match(comments[0].body,/https:\/\/github\.com\/acme\/shop\/pull\/23/);
 assert.throws(()=>p.writeProjectProgress(commentsGh,c,s,{stage:"ready"}),/not authorized/i);
 console.log("one issue comment updated only at changed evidence milestones");
+const cross={type:"issue",repo:"acme/docs",n:42,values:{status:"Doing"},assignees:["alice"],state:"open"};
+const docsPr={repo:"acme/docs",n:72,state:"MERGED",base:"main",body:"Closes #42"};
+const codePr={repo:"acme/shop",n:80,state:"MERGED",base:"development",body:"Closes acme/docs#42"};
+assert.equal(typeof p.releaseEvidence,"function");
+assert.equal(p.releaseEvidence(cross,[docsPr],{implementationRepo:"acme/shop",target:"development"}).ready,false,"docs merge is not code release");
+assert.equal(p.releaseEvidence(cross,[docsPr,{...codePr,body:"Closes #42"}],{implementationRepo:"acme/shop",target:"development"}).ready,false,"same numeric issue in another repo is not evidence");
+assert.equal(p.releaseEvidence(cross,[docsPr,{...codePr,state:"OPEN"}],{implementationRepo:"acme/shop",target:"development"}).ready,false);
+assert.equal(p.releaseEvidence(cross,[docsPr,codePr],{implementationRepo:"acme/shop",target:"development"}).ready,true);
+assert.equal(p.releaseEvidence(cross,[docsPr,codePr,{...codePr,n:81,state:"OPEN",body:"Part of acme/docs#42"}],{implementationRepo:"acme/shop",target:"development"}).ready,false,"all explicit required PRs must have landed");
+console.log("cross-repo release evidence passed");
+let gapExists=false,gapStatus="Todo",gapWrites=0;
+const gapProject={id:"P",title:"Example",viewerCanUpdate:true,fields:{nodes:[{id:"F",name:"Status",dataType:"SINGLE_SELECT",options:[{id:"E",name:"Engineering"},{id:"T",name:"Todo"}]}]}};
+const gapGh=(args,input)=>{
+ if(args[0]==="issue")return JSON.stringify({id:"G",state:"OPEN",body:"Evidence <!-- autoscan -->",author:{login:"alice"},assignees:[{login:"alice"}]});
+ const {query,variables}=JSON.parse(input);
+ if(query.includes("viewer{login}"))return JSON.stringify({data:{viewer:{login:"alice"}}});
+ if(query.includes("organization(login"))return JSON.stringify({data:{organization:{projectV2:gapProject}}});
+ if(query.includes("items(first"))return JSON.stringify({data:{node:{items:{pageInfo:{hasNextPage:false},nodes:gapExists?[{id:"G1",content:{__typename:"Issue",number:9,state:"OPEN",repository:{nameWithOwner:"acme/shop"},assignees:{nodes:[{login:"alice"}]}},fieldValues:{nodes:[{name:gapStatus,field:{name:"Status"}}]}}]:[]}}}});
+ if(query.includes("addProjectV2ItemById")){gapExists=true;return JSON.stringify({data:{addProjectV2ItemById:{item:{id:"G1"}}}});}
+ if(query.includes("updateProjectV2ItemFieldValue")){assert.equal(variables.v0.singleSelectOptionId,"E");gapStatus="Engineering";gapWrites++;return JSON.stringify({data:{m0:{clientMutationId:null}}});}
+ throw Error(query);
+};
+const gs={...s,status:{...s.status,backlog:"Engineering"}};
+assert.equal(p.addDiscoveredGap(gapGh,gs,{repo:"acme/shop",n:9,marker:"<!-- autoscan -->"}).rows[0].values.status,"Engineering");
+assert.equal(gapWrites,1);
+assert.match(p.projectAdmission(p.readProjectSnapshot(gapGh,gs),gs,{repo:"acme/shop",n:9}),/Todo/i);
+p.addDiscoveredGap(gapGh,gs,{repo:"acme/shop",n:9,marker:"<!-- autoscan -->"});assert.equal(gapWrites,1,"existing planned card is not overwritten");
+console.log("discovered gap remains in Engineering and never qualifies for a build");

@@ -442,3 +442,5 @@ The config file (every field optional):
 
 In the builder, `preCheck: { "enabled": true, "config": "<file>", "base": "main" }` tells build, fix and finish jobs to run it before asking for review, with `--remember` so that a rerun after a fix is a short read, also in a later job on the same branch (`base` is the branch PRs go into). In the repository lane, `reviewCheck: true` in a repository's policy holds the review request until the controller's `io.reviewCheck(row, pr, policy)` answers `{status: "clean"}`. The other answers are `findings` (each with `severity`, `owner`, `risk`), `limit` and `error` (with `retry: true` while it cannot run yet).
 
+
+For `workFrom: "project"`, select a GitHub Project and configure its Todo, In Progress and Ready for Release columns. The private builder config may specify `board.implementationRepo` and `board.requiredBranches` (repo-to-branch map) where a Docs issue requires a code PR in another repository; `board.readyBranch` is the required integration branch. Cross-repo release readiness requires explicit linked implementation PR evidence, not a docs-only merge.
