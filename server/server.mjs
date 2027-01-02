@@ -400,7 +400,7 @@ function argsCheck(verb, a) {
   if (["pause", "resume"].includes(verb)) return a.length === 1 && [...SWITCHES, "all"].includes(a[0]) ? a : null;
   if (verb === "start-part") return a.length === 1 && /^[a-z][\w-]{0,30}$/.test(a[0]) ? a : null;
   if (verb === "stop") return a.length === 1 && [...STOPPABLE, "all"].includes(a[0]) ? a : null;
-  if (verb === "prs-focus") return a.length === 1 && ["on", "off"].includes(a[0]) ? a : null;
+  if (verb === "prs-focus") return a.length === 1 && (["on", "off"].includes(a[0])||/^(?:pick|unpick):[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}#[1-9]\d{0,8}$/.test(a[0])) ? a : null;
   if (verb === "mode") return a.length === 3 && ["reviews", "builder"].includes(a[0]) && ["auto", "selective"].includes(a[1]) && ["keep", "empty"].includes(a[2]) ? a : null;
   if (verb === "pick") return a.length === 2 && a[0] === "builder" && /^[1-9]\d{0,5}$/.test(a[1]) ? a : null;
   if (verb === "unpick") return a.length === 2 && (a[0] === "builder" ? /^[1-9]\d{0,5}$/.test(a[1]) : a[0] === "reviews" && /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}#[1-9]\d{0,8}$/.test(a[1])) ? a : null;

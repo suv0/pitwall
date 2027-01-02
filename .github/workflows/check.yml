@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 20
+      - name: Shared workspace guide stays in sync
+        run: node scripts/sync-ui-guide.mjs --check
       - name: Syntax check every .mjs
         run: |
           find . -name node_modules -prune -o -name '*.mjs' -print | while read -r f; do
@@ -63,7 +65,7 @@ jobs:
       - name: Where new builds come from (any issue or your Notion requests; a fake Notion and GitHub only)
         run: node core/work-source.selftest.mjs
       - name: Page wording and time rules
-        run: node server/page.selftest.mjs
+        run: node server/page.selftest.mjs && node server/task-first.selftest.mjs && node server/work-search.selftest.mjs && node server/link-integrity.selftest.mjs
       - name: Panel stays live on a busy PC (calm note, stale after minutes, heavy jobs at idle)
         run: node --test server/liveness.selftest.mjs server/liveness-server.selftest.mjs server/keepalive.selftest.mjs
       - name: Project routing and discussion completeness

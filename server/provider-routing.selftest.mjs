@@ -58,7 +58,7 @@ const nodes = new Map();
 const element = (id) => { if (!nodes.has(id)) nodes.set(id, { html: "", hidden: false, dataset: {} }); return nodes.get(id); };
 const state = structuredClone(demo.state());
 const ctx = {
-  S: state, $: element, V: element, document: { activeElement: null },
+  S: state, $: element, V: element, document: { activeElement: null, addEventListener() {} },
   esc: (s) => String(s ?? "").replace(/[&<>\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   tabMark: () => {}, tabNone: () => {}, // the page draw functions mark their tab; the tab strip itself is tested in scripts/dashboard-actions.cjs
   when: (v) => String(v), targetText: (t) => String(t), refText: (k, n) => `${k === "issue" ? "Issue" : "PR"} ${n}`,
@@ -150,7 +150,7 @@ const initialState = { control: { builder: { state: "paused", by: "meter", why: 
   builderDetail: { localWork: { providerLabel: "Codex", state: "running", target: "33", unsubmitted: true } },
   routing: { prefs: { review: { mode: "off" } } }, accounts: [{ key: "review" }] };
 let answer, requestCount = 0;
-const ui = { ...ctx, S: structuredClone(initialState), render: () => controlsUI.topControls(), AbortController, clearTimeout, setTimeout,
+const ui = { ...ctx, route: () => ({p:"overview"}), S: structuredClone(initialState), render: () => controlsUI.topControls(), AbortController, clearTimeout, setTimeout,
   toast: (text, kind) => messages.push([text, kind]), tidy: String, poll() {}, offline: false, lastOk: 0, notLive: () => false,
   fetch: async () => { requestCount++; return { ok: answer.http !== false, status: 403, json: async () => answer }; } };
 const controlsUI = runInNewContext(controls + actions + accept + "\n({topControls,act,accept,pending:()=>pendingN})", ui);
@@ -234,7 +234,7 @@ delete current.builderDetail.localWork;
 current.control.builder = { state: "on" }; current.builder.enabled = true;
 assert.equal(inspectBuilder().length, 0);
 assert.match(element("bldHead").textContent, /Nothing running/);
-assert.equal(element("bldState").html, "");
+assert.match(element("bldState").html, />On<\//, "permission is visible even with no active job");
 
 const partial = structuredClone(demo.state().providerRouting);
 delete partial.roles.live;
@@ -245,7 +245,7 @@ assert.doesNotMatch(element("providerSettings").html + element("providerSummary"
 assert.ok(!page.includes("function prLine("), "the Overview has no second PR count: My PRs is its one home");
 const skipped = runInNewContext(page.slice(page.indexOf("const SKG ="), page.indexOf("function skips(")) + "\nskRow", { ...ctx, isL: String, priCtl: () => "", priLabel: () => "", priMenu: (repo, n, row, extra = "") => extra, linkTo: (tpl, repo, n) => `https://github.com/example/project/issues/${n}`, safeUrl: (u) => u, UI: { links: {} } });
 assert.match(skipped({ issue: 42, actions: ["hide"] }), /aria-label="Hide from the builder, issue 42"/);
-const tab = runInNewContext(page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
+const tab = runInNewContext(page.slice(page.indexOf("function reviewQueueCounts("), page.indexOf("function partSay(")) + page.slice(page.indexOf("function reviewCapacity()"), page.indexOf("const isPrWork =")) + "\nreviews", {
   ...ctx, plural: (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`, reviewSelector() {}, clickLine: () => "", reviewRow: () => "", statePill: () => "", ctl: () => "", modeBlock: () => "", isSel: () => false, modeOf: () => null, pickedNow: () => false, upNext() {}, dayKey: String, dayName: String, hm: String, prL: (n) => `PR ${n}`, repoOf: String, tidy: String, repoShort: String, safeUrl: String, refLink: (k, n) => `PR ${n}`,
   S: { control: { reviews: { state: "on" } } },
 });
@@ -278,7 +278,7 @@ console.log("provider routing selftest: ok (demo choices, server refusal, condit
 
 // Progress is a claim about a local worker, independent of GitHub readiness.
 const progressUi = runInNewContext(meters + page.slice(page.indexOf("function progressNote("), page.indexOf("function followUp()")) + "\nprogressNote", {
-  esc:ctx.esc, plural:ui.plural, notLive:()=>false, ago:()=>"now", refText:ctx.refText
+  esc:ctx.esc, plural:ui.plural, notLive:()=>false, ago:()=>"now", refText:ctx.refText, document: {addEventListener() {} }
 });
 const line = progressUi({n:18,progress:{stage:"tested",passed:45,detail:"<script>unsafe</script>"}},true);
 assert.match(line,/45 tests passed/);
@@ -306,7 +306,7 @@ assert.match(progressUi({progress:{stage:"repair",at:"2020-01-01T00:00:00Z"}}), 
 }
 
 {
-  const reviewsPage = page.split('id="p-reviews"')[1].split("</section>")[0];
+  const reviewsPage = page.split('id="p-reviews"')[1].split('id="p-builder"')[0];
   assert.match(reviewsPage, /id="revPr"[\s\S]*id="revUp"[\s\S]*id="revList"/, "Long queues must never push the manual review form off screen");
 }
 
@@ -326,7 +326,7 @@ assert.equal(aggregate(rows,[]).at(-1).changes,1);
 assert.equal(rows.filter(v=>v.posted===false).length,1);
 const urls={pr:"https://github.com/demo/{repo}/pull/{n}",issue:"https://github.com/demo/{repo}/issues/{n}",defaultRepo:"app"};
 const activityLink=runInNewContext(page.slice(page.indexOf("function activityLinks("),page.indexOf("function activity(x)"))+"\nactivityLinks",{
-  esc:ctx.esc, lk:(u,t)=>"["+t+"]("+u+")",linkTo:(tpl,repo,n)=>tpl.replace("{repo}",repo).replace("{n}",n)
+  esc:ctx.esc, lk:(u,t)=>"["+t+"]("+u+")",linkTo:(tpl,repo,n)=>tpl.replace("{repo}",repo.split("/").pop()).replace("{n}",n)
 });
 const linked=(t,src)=>activityLink(t,src,urls,["demo/docs","demo/app"]);
 assert.match(linked("review of docs 73 in docs","reviews"),/docs\/pull\/73/);
@@ -342,9 +342,9 @@ assert.match(linked("merged PR 12 and issue 13","builder"),/app\/pull\/12.*app\/
   const from=page.indexOf("const refsL = "), refs=runInNewContext(page.slice(from,page.indexOf("\n});",from)+4)+"\nrefsL",{
     esc:ctx.esc, S:{reviewCatalog:{repos:["demo/acme-docs","demo/acme-app"]}}, UI:{links:urls},
     repoShort:r=>shortRepo(r,"acme-"), refText:(k,n)=>k+" "+n,
-    lk:(u,t)=>"["+t+"]("+u+")", linkTo:(tpl,repo,n)=>tpl.replace("{repo}",shortRepo(repo??"app","acme-")).replace("{n}",n)
+    lk:(u,t)=>"["+t+"]("+u+")", linkTo:(tpl,repo,n)=>repo?.includes("/")?`https://github.com/${repo}/pull/${n}`:tpl.replace("{repo}",repo??"app").replace("{n}",n)
   });
-  assert.equal(refs("waits on docs PR 7"),"waits on docs [pr 7](https://github.com/demo/docs/pull/7)");
+  assert.equal(refs("waits on docs PR 7"),"waits on docs [pr 7](https://github.com/demo/acme-docs/pull/7)");
   assert.equal(refs("waits on PR 8"),"waits on [pr 8](https://github.com/demo/app/pull/8)");
 }
 assert.match(linked("issue #9","actions"),/issues\/9/);

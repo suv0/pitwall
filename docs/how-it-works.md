@@ -6,6 +6,22 @@ Pitwall is a control panel for AI coding agents that work in the background. The
 
 This page explains each part of the panel: what starts it, and what each button does. The same text is in the panel, on the How it works page. Next to each main heading in the panel there is a small "?" that jumps to the matching part here.
 
+<!-- pitwall-ui-guide:start -->
+## Current workspace guide
+
+- **Work center:** Review, build and PR-lifecycle permissions, running work, waiting reasons and next actions. Progress and elapsed time reflect the available evidence; estimates are not guarantees.
+- **Review inbox:** Eligible and picked reviews, active work, waiting reasons and history. If supported by the brain, Economy mode automatically reviews assigned PRs still needing a current approval, while manual picks remain available.
+- **Issue builds:** Find eligible or queued issues, inspect blockers and put an issue next. Existing PR fixes and merges stay linked to their PR lifecycle.
+- **PR lifecycle:** Your open pull requests, review/check status, dependencies and merge readiness. Approval and required checks are not bypassed.
+- **Providers:** Accounts, usage, resets and model choice. Auto works within configured capabilities and limits.
+- **History:** Job steps, outcomes and available logs. A saved draft is not a posted review.
+- **Settings:** Permissions and supported brain options; a switch is not proof of running work.
+- **How it works:** Detailed controls for the connected brain.
+- **Search (Ctrl+K):** Find loaded work by PR or issue number, repository, title or link, and settings by name. Pick an eligible result to put Review next or Build next. Typing does not launch a job; checks and limits still apply.
+
+The desktop and phone layouts show the same work state. See [detailed controls](https://github.com/suv0/pitwall/blob/main/docs/how-it-works.md) and [published releases](https://github.com/suv0/pitwall/releases). Features depend on what the connected brain reports.
+<!-- pitwall-ui-guide:end -->
+
 ## First run
 
 On the computer running Pitwall, enter a GitHub repository and choose Monitor only to see recent checks without giving an agent work. To switch projects, open Setup and stop monitoring first.
@@ -46,7 +62,7 @@ Each card has buttons. A button can run a command (for example "Build again now"
 
 ## Running now
 
-The Overview lists what is running at this moment: every review in progress, and the builder's one job. A row shows the PR or issue, which provider and model does it, the step it is on, and how long it has run. A progress bar compares the time with the usual time.
+The Work center lists review, build and PR-lifecycle activity reported by the brain. A row reports the PR or issue, provider and model, current step and elapsed time. A progress bar is shown when a usable measurement or estimate exists; unknown progress stays unknown.
 
 A job quiet for 20 minutes or more gets a "may be stuck" warning. The Log link opens what the job has done so far. A part with nothing running is a few words in the heading ("Builder: idle").
 
@@ -108,7 +124,7 @@ The page has these parts:
 
 - **The switch** (On, Paused, Stopped). On works normally. Paused lets running reviews finish and starts nothing new. Stopped ends everything that is running.
 - **Running and waiting**: each review in progress, in one line ("Review · Claude review · opus · 4 of ~12 min"), its time bar and its last step when the brain names a real one; and each PR waiting for a slot. **Stop** ends one review (a new push reviews the PR again). **Skip this version** leaves a waiting PR alone at this commit; it is reviewed again after the next push. Both ask first, and after a skip the message at the bottom has an **Undo** button.
-- **Review next** (under Up next): type a PR number or link and press it. That PR goes first in Up next.
+- **Review next**: enter a PR number or link, or search to select the exact repository and PR. It goes first after the action is accepted.
 - **Do next**: on a waiting PR, puts it first in Up next. It changes the order only: checks and limits still apply.
 - **Up next**: the reviews you picked, in your order. Drag a row, type its number or use the arrows to move one; Remove takes it out. A review waits for a free slot but never stops one that runs. If a PR is in a different repository from the usual one, its repository name is shown and the link goes to that repository. A row in amber will not start as things are, and says why.
 - **Review history**: every verdict posted, grouped by PR (the PR reviewed last comes first). A PR reviewed more than once shows each round ("Round 4: changes requested"). Each row links to the PR.
@@ -171,7 +187,7 @@ The page has the switch on top and its tabs under it: **Now** (the running job a
 - **Build next**, at the top of the Build queue: type an issue number to put that issue first.
 - **Started, not finished**: code an agent wrote and saved on this PC, with no PR yet. Each row says what happens to it: the builder is finishing it now, it is in the queue, or what it waits on. The builder goes on from this code and checks it before anything is pushed. Who wrote it, when, and what its check found are in Details. Code that will never be used folds away.
 - **Recent jobs**: the last 6 finished jobs, one line each, with their result and how long they took; older ones open with one button. A result is, for example, "PR opened", "merged", "failed", "timed out" or "nothing to do". Jobs that are held or skipped are not counted as results in the charts.
-- **Test copy**: the shared copy of your app that reviews test in. It has its own switch. Paused means only that it is not rebuilt for new code: reviews still run, with the last copy.
+- **Test copy**: an isolated local app stack for behavioral and visual checks, not production or another Pitwall installation. Pausing stops scheduled baseline rebuilds; review and build permissions remain separate. Fresh runtime evidence may still be needed.
 - **Disk space**: how much is free, what was cleared last and how much came back, and when new jobs wait. It shows when your brain measures it.
 - **Docker auto-start**: starts Docker again if it stops. It has its own switch, and Paused simply leaves Docker alone.
 - **Docker port proxy** (Settings, PC and upkeep, or `dockerPorts` in `config.json`; off by default): Docker can answer while every forwarded localhost port resets the connection, so apps and screen checks fail although every container is up. The server notices that from a few ports that answered before, restarts Docker Desktop, and lets builds and reviews retry without counting a try.

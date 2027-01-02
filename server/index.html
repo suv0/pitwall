@@ -17,8 +17,8 @@
 /* v3: one calm screen per question. Needs you first, healthy checks fold away, dangerous
    actions set apart, rows stack on a phone, bottom tabs at the thumb, 44px targets, text on every state. */
 :root{
-  --bg:oklch(0.175 0.007 240);--nav:oklch(0.155 0.007 240);--panel:oklch(0.205 0.008 240);--raise:oklch(0.245 0.009 240);
-  --line:oklch(0.3 0.01 240);--line2:oklch(0.255 0.009 240);--fg:oklch(0.94 0.005 240);--dim:oklch(0.71 0.014 240);
+  --bg:oklch(0.205 0.011 250);--nav:oklch(0.19 0.011 250);--panel:oklch(0.235 0.012 250);--raise:oklch(0.27 0.014 250);
+  --line:oklch(0.35 0.016 250);--line2:oklch(0.30 0.014 250);--fg:oklch(0.94 0.005 240);--dim:oklch(0.71 0.014 240);
   --accent:oklch(0.8 0.1 210);--on-accent:oklch(0.2 0.03 210);
   --ok:oklch(0.79 0.14 155);--warn:oklch(0.81 0.13 75);--bad:oklch(0.75 0.15 25);--info:oklch(0.79 0.1 295);
   --ok-bg:oklch(0.76 0.14 155 / .1);--warn-bg:oklch(0.81 0.13 75 / .11);--bad-bg:oklch(0.7 0.17 25 / .1);--info-bg:oklch(0.73 0.12 295 / .11);
@@ -369,6 +369,7 @@ details.clip[open]>summary .cut{display:none}details.clip:not([open]) .full{disp
 .prog.over i{background:var(--warn)}
 .workMeter{margin-top:6px;max-width:520px;font-size:13px;color:var(--fg)}
 .workMeter .prog{height:7px;margin-top:4px}
+.reviewPhaseTrack{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0 5px;max-width:520px}.reviewPhase{font-size:11.5px;color:var(--dim);min-width:0;line-height:1.2;border-top:4px solid var(--line2);padding-top:5px;white-space:normal;overflow-wrap:anywhere}.reviewPhase.done{border-color:var(--ok);color:var(--fg)}.reviewPhase.now{border-color:var(--accent);color:var(--fg);font-weight:600}.reviewPhaseUnknown .prog i{width:30%;animation:reviewScan 1.8s ease-in-out infinite alternate}@keyframes reviewScan{from{transform:translateX(0)}to{transform:translateX(235%)}}@media(prefers-reduced-motion:reduce){.reviewPhaseUnknown .prog i{animation:none}}
 td.jone>div.inl,td.jone>details.inl{display:inline}td.jone>div.inl::before,td.jone>details.inl>summary::before{content:" · "}td.jone>details.inl>summary{display:inline;list-style:none}td.jone>details.inl>summary::-webkit-details-marker{display:none}.item.prrow{padding:6px 0;gap:4px 12px}.prrow .sub{line-height:1.4}.title2.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.prnext{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}.prnext>.sub{min-width:0}.prnext>details.more{margin:0}.prnext>details.more>summary{padding:0}.prnext>details[open]{flex:1 0 100%}.prnext>details[open]>summary{padding:2px 0}.revsec{margin-top:10px}.skwho .dim{text-transform:none;font-weight:400;letter-spacing:0}details.vr{margin-top:2px}details.vr>summary{padding:2px 0;font-size:12.5px}details.vr div{padding:2px 0}.revsec>.skwho{margin-bottom:2px}#revNowCard .addf{margin-bottom:4px}
 .empty{color:var(--dim);font-size:13px}.empty:not(td){padding:4px 0}
 /* Team and review focus (2.27.0) */
@@ -411,6 +412,7 @@ tbody tr:not(.dayrow):hover td{background:var(--hover,oklch(1 0 0 / .02))}
 .seg.sw button.sel.stopped{background:var(--bad);border-color:var(--bad);color:var(--on-accent)}
 .swhelp{font-size:13.5px;color:var(--dim)}
 .modeRow{gap:10px 14px;margin-top:10px}
+.reviewScopeControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin:12px 0}.reviewScopeOption{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0}.reviewScopeOption span:first-child{min-width:0}.reviewScopeOption .tsw{flex:none;margin-top:2px}
 .picks{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
 .pickrow{align-items:flex-start}
 .pickrow .pill{flex:none}.pickrow .skmain .t{color:var(--fg)}
@@ -722,18 +724,130 @@ a.qh{width:24px;height:24px}
  .seg{max-width:100%;flex-wrap:wrap}
 }
 
+
+/* Task-first console: one visual hierarchy across work and configuration routes. */
+.route-purpose{margin:0;color:var(--dim);font-size:14px;max-width:76ch;line-height:1.5}
+.task-card{margin:7px 0 12px;border:1px solid var(--line2);border-radius:var(--card-radius);padding:10px 12px;background:var(--bg);min-width:0}
+.task-card>.item{border:0;padding:2px 0 6px;min-width:0}
+.task-card>.row{border-top:1px solid var(--line2);padding-top:8px}
+.task-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 10px;gap:8px;font-size:12px;line-height:1.4}
+.task-facts>div{border:1px solid var(--line2);border-radius:6px;padding:7px 9px;min-width:0}
+.task-facts dt{color:var(--dim);font-size:11px;margin:0 0 2px}
+.task-facts dd{font-weight:600;margin:0;overflow-wrap:anywhere}
+#threeCard .threeb{min-width:0;border:1px solid var(--line2);padding:12px;border-radius:var(--card-radius);margin:0;background:var(--bg)}
+#threeCard .three{gap:12px;margin-top:8px}
+#threeCard .threeb dt{font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+#threeCard .threeb dd{margin-bottom:9px}
+#p-prs .skwho{margin-top:16px;font-weight:600}
+#p-prs .pr-tabs{margin-bottom:7px}
+#p-prs .pr-tabs .tab[aria-selected=true]{background:var(--tab-active-bg);border-radius:6px}
+@media(max-width:600px){.route-purpose{font-size:13px}.task-facts{grid-template-columns:1fr;gap:4px}.task-facts>div{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.task-facts dd{text-align:right}.task-card{padding:9px}.task-card .item{grid-template-columns:minmax(0,1fr)}#p-prs .pr-tabs{display:flex;overflow:auto;flex-wrap:nowrap}.pr-tabs>.tab{flex:none;width:auto;white-space:nowrap}.task-card .row{flex-wrap:wrap}}
+
+.pr-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,30%);gap:18px;align-items:start}
+.pr-inspector{border:1px solid var(--line2);border-radius:var(--card-radius);background:var(--bg);padding:15px;position:sticky;top:12px;min-width:0;font-size:13px}
+.pr-inspector h3{font-size:17px;margin:5px 0}.pr-inspector h4{font-size:13px;margin:15px 0 4px}
+.pr-inspector p{margin:5px 0 12px;overflow-wrap:anywhere}
+.inspector-kicker{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.pr-inspector .task-facts{display:grid;grid-template-columns:1fr}
+.pr-inspector .task-facts>div{display:flex;justify-content:space-between;gap:8px}
+.pr-inspector .task-facts dd{text-align:right}
+.task-actions{display:flex;justify-content:flex-end;border-top:1px solid var(--line2);padding-top:6px;margin-top:5px}
+.task-actions button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#p-prs .route-purpose{max-width:none}
+@media(max-width:900px){.pr-workspace{grid-template-columns:minmax(0,1fr)}#followRows{min-width:0}.pr-inspector{position:static}.pr-inspector .task-facts{grid-template-columns:1fr}}
+
+#threeCard .three dl{display:block}
+#threeCard .three dt{margin-bottom:2px}
+#threeCard .three dd{margin:0 0 10px}
+@media(min-width:1100px){#p-overview.on{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:start;gap:18px}#p-overview>*{grid-column:1/-1}#overviewRunning{grid-column:1}#overviewNeeds{grid-column:2}#overviewRunning .item{grid-template-columns:minmax(0,1fr);gap:5px}#overviewRunning .stamp{justify-self:end}#overviewNeeds .need{grid-template-columns:18px minmax(0,1fr);gap:6px}#overviewNeeds .since{grid-column:2}}
+@media(max-width:600px){#threeCard .threeb{padding:9px}#threeCard .three dl{display:grid;grid-template-columns:87px minmax(0,1fr);gap:4px 8px}#threeCard .three dd{margin:0 0 3px}#threeCard .three dt{letter-spacing:0}}
+
+.pr-mobile-filter{display:none}
+.permission-fold>summary{cursor:pointer;list-style:none;margin:0}
+.permission-fold>summary::after{content:"▾";color:var(--dim);margin-left:auto}
+.permission-fold[open]>summary::after{content:"▴"}
+.permission-fold[open]>summary{margin-bottom:12px}
+@media(max-width:600px){#p-prs.on{gap:12px}#p-prs .pr-lifecycle{font-size:12px;margin:4px 0 10px}#p-prs .pr-tabs{display:none}#p-prs .pr-mobile-filter{display:flex;align-items:center;gap:10px;margin:8px 0 12px;font-size:13px;color:var(--dim)}.pr-mobile-filter select{min-width:0;flex:1}#p-prs #prPermissionFold{padding:10px 12px}#p-prs .route-purpose{font-size:12px}}
+
+@media(max-width:600px){#p-builder.on,#p-reviews.on{gap:12px}.permission-fold{padding:10px 12px}.permission-fold .ph{gap:5px}.permission-fold .ph>h2{font-size:14px}.permission-fold:not([open]) .ph .small{font-size:11px;display:block;flex-basis:100%}}
+#p-accounts .wkrow,#p-activity .item,#p-settings .set{border-color:var(--line2)}
+#p-accounts .wkd{border-radius:var(--card-radius);margin:6px 0;padding:2px 9px;background:var(--bg)}
+#p-settings .set{padding-block:12px}#p-help .hv{min-width:0}#setup{min-width:0}
+
+.review-workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.review-running,.review-queue{min-width:0;border:1px solid var(--line2);border-radius:var(--card-radius);background:var(--bg);padding:12px}
+.review-running h3{font-size:13px;margin:0 0 5px}.review-queue .revsec:first-child{margin-top:0;border-top:0;padding-top:0}
+.review-running .item,#bldNowCard .item{grid-template-columns:minmax(0,1fr);gap:5px}
+.review-running .stamp,#bldNowCard .stamp{justify-self:end}
+.capacity-label{display:block;font-size:11px;line-height:1.4;font-weight:400;color:var(--dim);margin-top:3px}
+.help-state-guide>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.help-state-guide a{display:block;border:1px solid var(--line2);border-radius:var(--card-radius);background:var(--bg);padding:12px;min-width:0}
+.help-state-guide a span{display:block;color:var(--dim);font-size:13px;margin-top:4px}
+.settings-danger button{border-color:var(--bad)}
+.route-section-picker{display:none}
+@media(min-width:1100px){#p-builder>.tabp[data-tab="now"]{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}#bldNowCard{grid-column:1;grid-row:1/3}#bldQueueCard{grid-column:2}#bldNextCard{grid-column:2}#p-builder>.tabp[data-tab="now"]:has(#bldNowCard[data-idle="true"]){grid-template-columns:minmax(0,1fr)}#bldNowCard[data-idle="true"]{grid-column:1;grid-row:auto}#p-builder>.tabp[data-tab="now"]:has(#bldNowCard[data-idle="true"]) #bldQueueCard,#p-builder>.tabp[data-tab="now"]:has(#bldNowCard[data-idle="true"]) #bldNextCard{grid-column:1}}
+@media(max-width:1099px){.review-workspace{grid-template-columns:1fr}}
+@media(max-width:600px){.review-running,.review-queue{padding:9px}.help-state-guide>div{grid-template-columns:1fr}.route-section-picker{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px}.route-section-picker select{flex:1;min-width:0}.page>.tabs{display:none!important}}
+
+#bldQueueCard .unrow,.review-queue .unrow{display:grid;grid-template-columns:14px 20px minmax(0,1fr);gap:5px 8px}
+#bldQueueCard .unrow>.skact,.review-queue .unrow>.skact{grid-column:3;justify-content:flex-start}
+#bldQueueCard .skmain .t,.review-queue .skmain .t,.review-queue .title2.one{white-space:normal;text-overflow:clip;overflow:visible}
+.review-queue .item{grid-template-columns:minmax(0,1fr);gap:5px}
+.review-queue .item>.meta{justify-self:end}
+.inspect-back{display:none}.permission-fold .ph .small:empty{display:none!important}@media(max-width:900px){.inspect-back{display:block;margin:0 0 12px auto}}
+
+#overviewWork{display:grid;gap:14px;min-width:0}.job-links{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline}.job-links .more{max-width:100%;margin-top:0}.job-compact{min-width:0}.attention-recheck{margin:6px 0 1px;font-size:11px}.nav-group{font-size:10px;letter-spacing:.13em;color:var(--dim);font-weight:650;padding:9px 12px 3px}@media(max-width:760px){.nav-group{display:none}}
+/* Real-data task-first revision: one work center with fluid rows; detailed controls on demand. */
+.page{max-width:none}
+#p-overview .three{display:flex;flex-direction:column;gap:0}
+.lane-strip{display:grid;grid-template-columns:minmax(100px,1fr) auto minmax(100px,1fr) minmax(0,2fr);gap:8px;align-items:center;border-top:1px solid var(--line2);padding:7px 0;min-width:0;font-size:13px}
+.lane-strip>a{font-weight:600}.lane-next{overflow-wrap:anywhere;color:var(--dim)}
+#p-overview .needs .need{padding:8px;gap:6px}
+#p-overview .needs .need p{margin:4px 0}
+#p-overview .qcard summary{padding:0 20px 0 0;font-size:14px;line-height:1.35} #p-overview .qcard:not([open]) .qbest{display:none} #p-overview .need{padding:9px 10px;gap:5px} #p-overview .need .since{font-size:11px;margin:0} #p-overview .attention-item{min-width:0} #p-overview .attention-item.recheck .need{border-color:var(--line);background:var(--panel)} #p-overview .attention-item.recheck .ic{color:var(--dim)} #p-overview .attention-recheck{color:var(--dim);font-size:11px;margin:2px 0 2px 2px}
+#p-overview .qcard .qbest{font-size:12px}
+#p-overview #threeCard{padding:10px 14px}
+.pr-workspace:has(.pr-inspector[hidden]){grid-template-columns:minmax(0,1fr)}
+.pr-mobile-filter{display:flex;align-items:center;gap:10px;margin:8px 0 12px;font-size:13px;color:var(--dim)}
+.pr-mobile-filter select{min-width:0;max-width:320px;flex:1}
+#p-prs .pr-tabs{display:none!important}
+#p-prs .task-card{margin:0;border:0;border-bottom:1px solid var(--line2);border-radius:0;background:transparent;padding:8px 2px}
+#p-prs .task-card .prrow{grid-template-columns:minmax(100px,auto) minmax(0,1fr);align-items:start;gap:8px}
+#p-prs .task-card .prrow .pill{justify-self:start}
+#p-prs .task-card .prrow .title2.one{white-space:normal;overflow-wrap:anywhere}
+#p-prs .pr-gate-line{margin-top:3px}
+#p-prs .task-card .row{margin:4px 0!important;padding:0;border:0}
+#p-prs .task-actions{border:0;margin:0;padding:0}
+#p-prs .pr-fold{margin-top:12px;background:var(--panel);border-top:1px solid var(--line2);padding:10px 0}
+.inspect-back{display:block}
+.review-workspace:has(.review-running[hidden]){grid-template-columns:minmax(0,1fr)}
+#p-builder.on,#p-reviews.on,#p-prs.on{gap:14px}
+@media(min-width:1100px){#p-overview.on{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}#overviewWork{grid-row:1;grid-column:1}#overviewNeeds{grid-row:1;grid-column:2}}
+@media(min-width:1800px){#p-overview.on{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}#p-overview #overviewRunning .item{grid-template-columns:minmax(0,1fr);gap:6px}}
+@media(max-width:1099px){.lane-strip{grid-template-columns:minmax(85px,1fr) auto minmax(0,1fr)}.lane-next{grid-column:1/-1}}
+@media(max-width:600px){#p-prs .task-card .prrow{grid-template-columns:minmax(0,1fr)}.lane-strip{padding:5px 0;font-size:12px}}
+
+
+
+#p-reviews .review-queue .revsec{border-top:1px solid var(--line2);margin-top:12px;padding-top:10px}
+#p-reviews .review-queue .revsec:first-child{border-top:0;margin-top:0;padding-top:0}
+
+#workFind{width:min(780px,calc(100vw - 24px));max-height:88vh;overflow:auto}.work-find-controls{margin-top:12px;flex-wrap:wrap}.work-find-controls input{flex:1 1 250px;min-width:0}.work-find-controls select{max-width:100%}.work-find-row{display:flex;align-items:center;gap:10px;justify-content:space-between}.work-find-row>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}.work-find-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.work-find-name{border:0;background:none;text-align:left;padding:3px 0;color:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere;cursor:pointer}.work-find-name:hover{text-decoration:underline}.work-find-row .sub{white-space:normal}.work-find-trigger{white-space:nowrap}@media(max-width:640px){#workFind .work-find-row{align-items:stretch;flex-direction:column}.work-find-actions{justify-content:flex-start}.work-find-controls input,.work-find-controls select{width:100%}.work-find-trigger{min-height:44px}}
+
 </style>
 </head>
 <body>
 <div class="app">
 <nav aria-label="Pages">
   <div class="brand"><span class="lamp" id="lamp"></span><span id="brandName">Pitwall</span></div>
-  <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Overview</span><span class="short">Overview</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
-  <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Reviews</span><span class="short">Reviews</span></a>
-  <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Builder</span><span class="short">Builder</span></a>
-  <a href="#prs" data-p="prs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.500V10a3 3 0 0 0-3-3h-4M13.500 4.500L11 7l2.500 2.500"/></svg><span class="full">My PRs</span><span class="short">My PRs</span></a>
-  <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Accounts</span><span class="short">Accounts</span></a>
-  <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">Activity</span><span class="short">Activity</span></a>
+  <div class="nav-group">WORK</div>
+  <a href="#overview" data-p="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="full">Work center</span><span class="short">Home</span><span class="cnt" id="navNeeds" role="img" hidden></span></a>
+  <a href="#reviews" data-p="reviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span class="full">Review inbox</span><span class="short">Inbox</span></a>
+  <a href="#builder" data-p="builder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="full">Issue builds</span><span class="short">Builds</span></a>
+  <a href="#prs" data-p="prs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.500V10a3 3 0 0 0-3-3h-4M13.500 4.500L11 7l2.500 2.500"/></svg><span class="full">PR lifecycle</span><span class="short">My PRs</span></a>
+  <div class="nav-group">SYSTEM</div>
+  <a href="#accounts" data-p="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="full">Providers</span><span class="short">Usage</span></a>
+  <a href="#activity" data-p="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="full">History</span><span class="short">History</span></a>
   <a href="#setup" data-p="setup" id="navSetup" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><circle cx="12" cy="12" r="9"/></svg><span class="full">Setup</span><span class="short">Setup</span></a>
   <div class="sep"></div>
   <a href="#settings" data-p="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="full">Settings</span><span class="short">Settings</span></a>
@@ -749,7 +863,7 @@ a.qh{width:24px;height:24px}
       <span class="pill info" id="demoPill" hidden title="Made-up data: nothing here is real and the buttons change only this demo">Demo data</span>
       <span class="live"><span class="dot" id="liveDot"></span><span id="upd">Loading…</span></span>
     </div>
-    <div class="ctl">
+    <div class="ctl"><button type="button" class="small ghost work-find-trigger" data-work-search="all" aria-keyshortcuts="Control+K Meta+K" title="Search Pitwall (Ctrl+K)">Search <span class="dim">Ctrl+K</span></button>
       <span class="allstate" id="allState"></span>
       <button class="go" id="bResumeAll" data-do="resume:all" hidden>Resume all</button>
       <button id="bPauseAll" data-do="pause:all" hidden>Pause all</button>
@@ -761,12 +875,16 @@ a.qh{width:24px;height:24px}
     <div class="control-note" id="controlNote" role="status" hidden></div>
     <div class="card" id="loadErr" hidden style="margin:20px 24px 0"><b>The panel could not load its data.</b><p class="dim" style="margin:6px 0 10px">The panel server did not answer. It keeps trying every 5 seconds.</p><button id="retryBtn">Retry now</button></div>
     <section class="page" id="p-overview">
-      <div class="card" id="overviewRunning"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="overviewBaseNote" class="sub" hidden></div><div id="providerSummary" hidden></div></div>
-      <div class="card" id="threeCard" hidden><div class="three" id="three" role="group" aria-label="What Pitwall does now"></div></div>
-      <div><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
+
+
+
+
+      <div id="overviewWork"><div class="card" id="overviewRunning"><div class="sh"><h2>Running now</h2><a class="qh" href="#help/running-now" aria-label="How Running now works" title="How Running now works">?</a><span class="note" id="runIdle"></span></div><div class="list" id="running"></div><div id="overviewBaseNote" class="sub" hidden></div><div id="providerSummary" hidden></div></div>
+      <div class="card" id="threeCard" hidden><div class="sh"><h2>Automation controls</h2><span class="note">Permission and next selection, not separate jobs</span></div><div class="three" id="three" role="group" aria-label="Work lanes and what happens next"></div></div></div>
+      <div id="overviewNeeds"><div class="sh"><h2>Needs you</h2><a class="qh" href="#help/needs-you" aria-label="How Needs you works" title="How Needs you works">?</a><span class="note" id="needsNote"></span></div><div class="needs" id="needs" aria-live="polite"></div>
         <div class="needfolds"><span id="needsOthers"></span><details class="more" id="needsMore" hidden><summary id="needsMoreSum"></summary><div class="needs" id="needsQuiet"></div></details></div></div>
       <details class="card fold" id="overviewControls" hidden open><summary class="sh"><h2>Other controls</h2><span class="note">Test copy, Docker and background work</span></summary><div id="partRows" class="prows" role="group" aria-label="What is on and what is off" hidden></div></details>
-      <div id="weekBox"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
+      <div id="weekBox"><div class="sh"><h2>Provider capacity &amp; usage</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">used now and when each resets</span><span class="sp"></span><a class="small" href="#accounts">Accounts</a></div><div id="weekHeadOv"></div><div class="wk card" id="meters"></div><div class="lline" id="limitLine" aria-live="polite" hidden></div></div>
       <div><div class="sh"><h2>Health</h2><a class="qh" href="#help/health" aria-label="How Health works" title="How Health works">?</a><span id="healthFine"></span></div><div id="health"></div></div>
       <div class="card" id="placesCard" hidden><div class="sh"><h2>Open the apps</h2><span class="note">Local and remote links</span></div><div id="places"></div></div>
       <div><div class="sh"><h2>Done in 7 days</h2><span class="sp"></span><a class="small" href="#activity">Activity</a></div><div class="k2" id="kpis"></div><div class="lline" id="nLine" hidden></div></div>
@@ -778,32 +896,34 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-reviews">
-      <div class="card part"><div class="ph"><h2>Auto reviews</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></div><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div><div id="revCtl"></div></div>
+      <p class="route-purpose" data-route-purpose>Review other people’s PRs. Permission and selection decide what may start; running reviews and queued requests are separate.</p>
+      <details class="card part permission-fold" id="reviewPermissionFold" open><summary class="ph"><h2>Review permission &amp; selection</h2><a class="qh" href="#help/auto-reviews" aria-label="How Auto reviews works" title="How Auto reviews works">?</a><span id="revState"></span><span class="dim small" id="revHead"></span></summary><div id="revCtl"></div></details><div id="revPace" role="status" class="sub" hidden style="margin:8px 0 12px;overflow-wrap:anywhere"></div><div id="revCapacity" role="status" hidden style="margin:8px 0 12px;line-height:1.5;overflow-wrap:anywhere"></div>
       <div class="tabs" role="tablist" aria-label="Reviews sections" hidden></div>
       <div class="tabp" data-tab="now" data-label="Now">
-      <div class="card" id="revNowCard"><div class="sh"><h2>Reviews now</h2><a class="qh" href="#help/auto-reviews" aria-label="How Reviews now works" title="How Reviews now works">?</a><span class="note" id="revRunningCount"></span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px;padding-top:0;border-top:0" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div id="revRunning" class="list"></div><div class="revsec" id="revUpBox"><div class="skwho" id="revUpH">Your picks, in order<span class="dim"> · Do next moves a PR to the front. Limits still apply.</span></div><div id="revUp"></div></div><div class="revsec" id="revListBox"><div class="skwho" id="revListH">Waiting</div><div class="list" id="revList"></div></div><div class="sub" id="revElsewhere" hidden style="margin-top:8px"></div><div class="empty" id="revEmpty" hidden>No review running and nothing waits. Type a PR number above to review it next.</div></div>
+      <div class="card" id="revNowCard"><div class="sh"><h2>Reviews now</h2><a class="qh" href="#help/auto-reviews" aria-label="How Reviews now works" title="How Reviews now works">?</a><span class="note" id="revRunningCount"></span></div><p id="revReadOnly" class="dim" hidden>Monitoring only. Open the dashboard connected to your review controller to request a review.</p><form class="row addf" id="reviewForm" style="flex-wrap:wrap;margin-bottom:6px;padding-top:0;border-top:0" onsubmit="return false"><label class="sr" for="revPr">Pull request to review next</label><select aria-label="Review repository" id="revRepo" style="max-width:100%" hidden></select><input id="revPr" type="text" style="flex:1 1 180px;min-width:0;width:100%" placeholder="PR number" autocomplete="off"><button type="submit" data-act="review">Review next</button><span class="dim small" id="revHint" aria-live="polite"></span></form><div id="revClick" class="clickst" role="status" aria-live="polite"></div><div class="review-workspace"><section class="review-running" aria-label="Active review jobs"><h3>Running now</h3><div id="revRunning" class="list"></div></section><section class="review-queue" aria-label="Queued review work"><div class="revsec" id="revUpBox"><div class="skwho" id="revUpH">Your picks, in order<span class="dim"> · Do next moves a PR to the front. Limits still apply.</span></div><button type="button" class="small ghost work-find-trigger" data-work-search="picks">Search your picks</button><div id="revUp"></div></div><div class="revsec" id="revListBox"><div class="skwho" id="revListH">Waiting</div><button type="button" class="small ghost work-find-trigger" data-work-search="reviews">Search reviews</button><div class="list" id="revList"></div></div></section></div><div class="sub" id="revElsewhere" hidden style="margin-top:8px"></div><div class="empty" id="revEmpty" hidden>No review running and nothing waits. Type a PR number above to review it next.</div></div>
       </div>
       <div class="tabp" data-tab="team" data-label="Team">
       <div class="card" id="teamCard" hidden><div class="sh"><h2>Team</h2><a class="qh" href="#help/team-and-focus" aria-label="How Team and focus work" title="How Team and focus work">?</a><span class="note" id="teamNote"></span></div><div class="wholine" id="teamWho" role="status"></div><div id="teamFocus"></div><div class="team" id="team"></div></div>
       </div>
       <div class="tabp" data-tab="history" data-label="History">
-      <div class="card"><div class="sh"><h2>Review history</h2><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
+      <div class="card"><div class="sh"><h2>Review history</h2><button type="button" class="small ghost work-find-trigger" data-work-search="history">Search history</button><span class="note" id="verdictsNote">by PR, last reviewed first</span></div><div class="tablewrap"><table><thead><tr><th>When</th><th>PR</th><th>Verdict</th></tr></thead><tbody id="verdicts"></tbody></table></div><div class="row addf" id="verdictsMore"></div></div>
       <details class="card fold" id="scoreCard" hidden><summary class="sh"><h2>Reviewer scorecard</h2><span class="note" id="scoreNote"></span></summary><div class="row" style="margin-bottom:8px"><a class="qh" href="#help/reviewer-scorecard" aria-label="How the scorecard is worked out" title="How the scorecard is worked out">?</a><span class="sp"></span><div class="seg" role="group" aria-label="Scorecard window" id="scoreWin"></div></div><div id="scoreBody"></div></details>
       </div>
     </section>
 
     <section class="page" id="p-builder">
-      <div class="card part"><div class="ph"><h2>Issue builder</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></div><div id="bldCtl"></div></div>
+      <p class="route-purpose" data-route-purpose>Implement new issues or repair existing PRs. The same repair appears in My PRs; it is not a second job.</p>
+      <details class="card part permission-fold" id="buildPermissionFold" open><summary class="ph"><h2>Build permission &amp; selection</h2><a class="qh" href="#help/issue-builder" aria-label="How the Issue builder works" title="How the Issue builder works">?</a><span id="bldState"></span><span class="dim small" id="bldHead"></span></summary><div id="bldCtl"></div></details>
       <div class="tabs" role="tablist" aria-label="Builder sections" hidden></div>
       <div class="tabp" data-tab="now" data-label="Now">
-      <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><div class="list" id="bldJob"></div>
+      <div class="card" id="bldNowCard"><div class="sh"><h2>Running now</h2></div><p class="sub">New builds, fixes and finishing existing PRs. Manage the same repair in <a href="#prs">My PRs</a>.</p><div class="list" id="bldJob"></div>
         <form class="row addf" id="bldNoteRow" onsubmit="return false" hidden><label class="sr" for="bldNote">Note for the running job</label><input id="bldNote" type="text" maxlength="500" placeholder="Tell the running job something" style="flex:1;min-width:160px"><button type="button" data-act="note">Send note</button></form><div id="bldPatches"></div></div>
-      <div class="card"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div>
-        <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="number" inputmode="numeric" min="1" placeholder="Issue number"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><div id="bldUp"></div></div>
+      <div class="card" id="bldQueueCard"><div class="sh"><h2 id="bldUpH">Build queue</h2><a class="qh" href="#help/build-queue" aria-label="How the Build queue works" title="How the Build queue works">?</a><span class="note" id="bldUpNote">Next jobs first</span></div>
+        <form class="row addf" style="padding-top:0;border-top:0;margin-bottom:6px" onsubmit="return false"><label class="sr" for="bldIssue">Issue number</label><input id="bldIssue" type="text" placeholder="Issue number or title" autocomplete="off"><button type="button" data-act="build">Build next</button><span class="dim small" id="bldQueue"></span></form><div id="bldClick" class="clickst" role="status" aria-live="polite"></div><button type="button" class="small ghost work-find-trigger" data-work-search="build">Search queue</button><div id="bldUp"></div></div>
       <div class="card" id="bldNextCard"><div class="sh"><h2 id="bldNextH">Next in line</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="Why issues wait" title="Why issues wait">?</a><span class="note" id="bldQNote"></span></div><div class="list" id="bldNext"></div></div>
       </div>
       <div class="tabp" data-tab="issues" data-label="Issues">
-      <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
+      <div class="card" id="bldSkipCard"><div class="sh"><h2>Issues</h2><a class="qh" href="#help/issues-the-builder-holds-back" aria-label="How the Issues list works" title="How the Issues list works">?</a></div><button type="button" class="small ghost work-find-trigger" data-work-search="issues">Search issues</button><div id="isHead"></div><div id="bldSkip"></div><div id="isOther" hidden></div></div>
       <div class="card" id="notionCard" data-sec="notion" hidden><div class="sh"><h2>Only in Notion</h2><a class="qh" href="#help/notion" aria-label="How Notion shows here" title="How Notion shows here">?</a><span class="note" id="notionNote"></span></div><div id="notionRows"></div></div>
       <div class="card" id="nstepCard" data-sec="notion-sync" hidden><div class="sh"><h2>Notion in step</h2><a class="qh" href="#help/notion-in-step" aria-label="How Notion is kept in step" title="How Notion is kept in step">?</a><span class="note" id="nstepNote"></span><span class="sp"></span><span id="nstepBtn"></span></div><div id="nstepRows"></div></div>
       <details class="card fold" id="priCard" data-sec="priorities" hidden><summary class="sh"><h2>Priorities and deadlines</h2><a class="qh" href="#help/priority-and-deadlines" aria-label="How priorities and deadlines work" title="How priorities and deadlines work">?</a><span class="note" id="priNote"></span></summary>
@@ -814,7 +934,7 @@ a.qh{width:24px;height:24px}
       <div class="card" id="anCard" hidden><div class="sh"><h2>Issue analysis</h2><a class="qh" href="#help/issue-analysis" aria-label="How Issue analysis works" title="How Issue analysis works">?</a><span class="note" id="anNote"></span><span class="sp"></span><button type="button" class="small" id="anRefresh">Refresh</button></div><div class="sub" id="anHead" style="margin-bottom:8px"></div><div id="anBody"><div class="empty">Open this tab to load the list.</div></div></div>
       </div>
       <div class="tabp" data-tab="history" data-label="History">
-      <div class="card" id="bldRecentCard"><div class="sh"><h2>Recent jobs</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
+      <div class="card" id="bldRecentCard"><div class="sh"><h2>Recent jobs</h2><button type="button" class="small ghost work-find-trigger" data-work-search="history">Search history</button></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Job</th><th>Result</th><th>Duration</th></tr></thead><tbody id="bldRecent"></tbody></table></div><div class="row addf" id="bldRecentMore"></div></div>
       </div>
       <div class="tabp" data-tab="upkeep" data-label="Upkeep">
       <details class="card fold" id="projectCard" hidden><summary class="sh"><h2>Additional repositories</h2><span class="note" id="projectSum"></span></summary><div id="projectRows"></div><div class="small" style="margin-top:8px"><a href="#setup">Manage repositories</a></div></details>
@@ -834,14 +954,17 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-prs">
-      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your open PRs</h2><span class="note" id="followSummary"></span></div>
-        <div id="myPrTabs" class="pr-tabs" role="tablist" aria-label="Filter your open PRs" hidden></div><div class="list" id="followRows"></div></div>
-      <div class="card part"><div class="ph"><h2>My PRs</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></div><div id="prsCtl"></div><div id="prsFocus" style="margin-top:10px"></div></div>
+      <p class="route-purpose" data-route-purpose>Follow your PR from implementation to merge. Selection controls future work; GitHub gates still control merge.</p>
+      <details class="card part permission-fold" id="prPermissionFold"><summary class="ph"><h2>Work permission &amp; merge policy</h2><a class="qh" href="#help/my-prs" aria-label="How My PRs works" title="How My PRs works">?</a><span id="prsState"></span><span class="dim small" id="prsHead"></span></summary><div id="prsCtl"></div><div id="prsFocus" style="margin-top:10px"></div></details>
+      <div class="card" id="prsCard" data-sec="prs"><div class="sh"><h2>Your open PRs</h2><span class="note" id="followSummary"></span></div><p class="sub pr-lifecycle">Active implementation is the same job shown in <a href="#builder">Builder</a>. Eligible auto-merge is independent of selection.</p>
+        <label class="pr-mobile-filter" for="myPrMobileFilter">Show PR status <select id="myPrMobileFilter" aria-label="Filter open PRs"></select></label><div id="myPrTabs" class="pr-tabs" role="tablist" aria-label="Filter your open PRs" hidden></div><button type="button" class="small ghost work-find-trigger" data-work-search="mine">Search my PRs</button><div class="pr-workspace"><div class="list" id="followRows"></div><aside class="pr-inspector" id="prInspector" aria-label="Selected pull request details" hidden></aside></div></div>
+
       <details class="card fold" id="pickArea" hidden><summary class="sh"><h2>Your answers</h2><span class="note" id="pickNote"></span></summary><div id="pickRows"></div></details>
     </section>
 
     <section class="page" id="p-accounts">
-      <div class="card" id="weekCard"><div class="sh"><h2>This week</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">open a row for its settings and sign-in</span></div>
+      <p class="route-purpose" data-route-purpose>See verified provider capacity, usage, reset times and routing controls. An account enabled for jobs is not necessarily available now.</p>
+      <div class="card" id="weekCard"><div class="sh"><h2>Provider capacity &amp; usage</h2><a class="qh" href="#help/accounts-and-limits" aria-label="How accounts and limits work" title="How accounts and limits work">?</a><span class="note">open a row for its settings and sign-in</span></div>
         <div id="weekHead"></div><div class="wk" id="weekRows" style="padding:0"></div>
         <div class="row addf" id="readRow"><span class="dim small" id="readAge"></span><span class="sp"></span><button id="meterBtn" data-meter="1">Read limits now</button><span class="dim small">at most once per 5 min</span></div></div>
       <details class="card fold" id="ladderCard" data-review-key="limits-low" hidden><summary class="sh"><h2>If limits run low</h2><a class="qh" href="#help/if-limits-run-low" aria-label="How If limits run low works" title="How If limits run low works">?</a><span class="note" id="ladderNote"></span></summary><div class="lpace" id="ladderPace"></div><ol class="lsteps" id="ladderSteps"></ol></details>
@@ -862,13 +985,15 @@ a.qh{width:24px;height:24px}
     </section>
 
     <section class="page" id="p-activity">
+      <p class="route-purpose" data-route-purpose>See the timeline of work performed and its result. Open the corresponding lane to act on running work.</p>
       <div class="filters" id="filters"></div><p class="dim small">Latest work first, including confirmed reviews and live progress. Bangladesh time (AM/PM). Routine technical lines are folded.</p>
-      <div class="card" id="actDecisions" hidden></div>
+      <button type="button" class="small ghost work-find-trigger" data-work-search="activity">Search activity</button><div class="card" id="actDecisions" hidden></div>
       <div class="card"><div class="tablewrap"><table id="actTable"><colgroup><col class="c1"><col class="c2"><col></colgroup><tbody id="act"></tbody></table></div><div class="row addf" id="actMore"></div></div>
     </section>
 
-    <section class="page" id="p-help"><div class="tabs" role="tablist" aria-label="How it works sections" hidden></div><div class="hv">
-      <div class="tabp" data-tab="start" data-label="Start here">
+    <section class="page" id="p-help">
+      <p class="route-purpose" data-route-purpose>Find explanations of states and controls, with direct links back to the page where you act.</p><div class="tabs" role="tablist" aria-label="How it works sections" hidden></div><div class="hv">
+      <div class="tabp" data-tab="start" data-label="Start here"><section class="card help-state-guide" aria-label="Read a status"><h2>Read a status in one glance</h2><div><a href="#builder"><b>Running</b><span>See the current action, progress evidence and log in Issue builds.</span></a><a href="#reviews"><b>Waiting / queued</b><span>See picked or waiting requests and their reason in Review inbox.</span></a><a href="#prs"><b>Needs you or blocked</b><span>Open PR lifecycle for the reason and the next action.</span></a><a href="#accounts"><b>Provider unavailable</b><span>See capacity, usage and reset in Providers.</span></a></div></section>
       <div class="card hero">
         <h1>How Pitwall works</h1>
         <p>Follow a task from issue to merge. Required checks can pause a step while other work continues.</p>
@@ -982,10 +1107,12 @@ a.qh{width:24px;height:24px}
       </div>
     </div></section>
 
-    <section class="page" id="p-setup"><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
+    <section class="page" id="p-setup">
+      <p class="route-purpose" data-route-purpose>Connect and inspect your local environment. Changes here affect the setup, not the state of an individual job.</p><div id="setup" style="display:flex;flex-direction:column;gap:20px"></div></section>
 
     <section class="page" id="p-settings">
-      <div class="card" id="setTop"><div class="sh"><h2>Settings</h2><a class="qh" href="#help/settings" aria-label="How settings work" title="How settings work">?</a><span class="note">Changes apply at the next check</span><span class="sp"></span><span id="setReset"></span></div>
+      <p class="route-purpose" data-route-purpose>Change how the controller works. Current settings are permissions, not proof that a job is active.</p>
+      <div class="card" id="setTop"><div class="sh"><h2>Settings</h2><a class="qh" href="#help/settings" aria-label="How settings work" title="How settings work">?</a><span class="note">Changes apply at the next check</span><span class="sp"></span><span id="setReset" class="settings-danger"></span></div>
         <div class="row"><label class="sr" for="setFind">Find a setting</label><input id="setFind" type="search" maxlength="80" placeholder="Find a setting: merge, review, label…" autocomplete="off"></div></div>
       <div class="tabs" role="tablist" aria-label="Settings sections" hidden></div>
       <div class="tabp" data-tab="changed" data-label="You changed"><div id="setChanged"></div></div>
@@ -1003,13 +1130,15 @@ a.qh{width:24px;height:24px}
 </main>
 </div>
 <div id="toastLive" class="sr" role="status" aria-live="polite"></div>
+<dialog id="workFind" aria-labelledby="workFindTitle"><div class="row"><b id="workFindTitle">Search Pitwall</b><span class="sp"></span><button type="button" id="workFindClose">Close</button></div><div class="row work-find-controls"><label class="sr" for="workFindInput">Find a PR, issue, job or setting</label><input type="search" id="workFindInput" placeholder="Number, title, repository or GitHub URL" autocomplete="off"><label class="sr" for="workFindScope">Search scope</label><select id="workFindScope"><option value="all">Everything</option><option value="reviews">Reviews</option><option value="picks">Your review picks</option><option value="build">Build queue</option><option value="issues">Issues</option><option value="mine">My PRs</option><option value="history">History</option><option value="activity">Activity</option><option value="settings">Settings</option></select></div><p class="sub" id="workFindCount" role="status" aria-live="polite"></p><div class="sub" id="workFindNotice" role="status" aria-live="polite"></div><div id="workFindRows"></div><button type="button" id="workFindMore" hidden>Show more</button><p class="sub">Search only finds items. Review next and Build next ask the existing queue; limits still apply.</p></dialog>
+
 <dialog id="dlg" aria-labelledby="dlgTitle"><div class="row"><b id="dlgTitle">Log</b><span class="sp"></span><button id="dlgClose">Close</button></div><div id="dlgSteps" hidden aria-live="polite"></div><details id="dlgRaw" open><summary>Technical log</summary><pre id="dlgBody" tabindex="0"></pre></details></dialog>
 <dialog id="cfm" aria-labelledby="cfmTitle" aria-describedby="cfmText"><b id="cfmTitle"></b><p id="cfmText"></p><ul id="cfmList" hidden></ul><div id="cfmComment" hidden><label class="small dim" for="cfmBody" id="cfmLabel"></label><textarea id="cfmBody" maxlength="500"></textarea></div><div class="err" id="cfmErr" role="alert"></div><div class="row" style="justify-content:flex-end"><button id="cfmNo" autofocus></button><button id="cfmYes"></button></div></dialog>
 
 <script>
 // Title, links and time zone come from the server (config.json "ui"); these are the neutral defaults.
 let UI = { title: "Pitwall", tzOffsetHours: 0, tzLabel: "UTC", tzName: "UTC", links: {} };
-const PAGES = { overview: "Overview", reviews: "Reviews", builder: "Builder", prs: "My PRs", accounts: "Accounts", activity: "Activity", settings: "Settings", help: "How it works", setup: "Setup" };
+const PAGES = { overview: "Work center", reviews: "Review inbox", builder: "Issue builds", prs: "PR lifecycle", accounts: "Providers", activity: "History", settings: "Settings", help: "How it works", setup: "Setup" };
 // The address is "#page", or "#help/section" for a part of the How it works page. Anything else is the Overview.
 // "#follow-up" and "#builder/prs" are old addresses of the PR list: both open My PRs.
 const route = () => { let [p, sec] = location.hash.slice(1).split("/"); if (p === "follow-up" || (p === "builder" && sec === "prs")) [p, sec] = ["prs", ""]; return { p: Object.hasOwn(PAGES,p) ? p : "overview", sec: /^[a-z0-9-]{1,60}$/.test(sec ?? "") ? sec : "" }; };
@@ -1040,12 +1169,18 @@ function when(x) { // Bangladesh time: "today 3:47 PM"
 function dayName(k) { if (!k) return "?"; const d = new Date(k + "T00:00:00Z"), t = dayKey(Date.now()), y = dayKey(Date.now() - 864e5); const l = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; return k === t ? "Today · " + l : k === y ? "Yesterday · " + l : l; }
 const ago = (m) => m == null || isNaN(m) ? "?" : m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 const repoOf = (r) => String(r ?? "").replace(UI.links?.stripPrefix ?? "", "") || UI.links?.defaultRepo || "";
-const linkTo = (tpl, repo, n) => tpl ? tpl.replace(/\{(\w+)\}/g, (_, k) => String(k === "n" ? +n : k === "repo" ? repoOf(repo) : "").replace(/[^\w./-]/g, "")) : null;
+const linkTo = (tpl, repo, n) => {
+  const num=String(n??"");
+  if(!tpl||!/^[1-9]\d{0,8}$/.test(num))return null;
+  const full=String(repo??"").trim(), gh=/^https:\/\/github\.com\/[^?#]+\/(pull|issues)\/\{n\}$/i.exec(tpl);
+  if(gh&&/^[\w.-]+\/[\w.-]+$/.test(full))return "https://github.com/"+full+"/"+gh[1]+"/"+num;
+  return tpl.replace(/\{(\w+)\}/g,(_,k)=>String(k==="n"?num:k==="repo"?repoOf(repo):"").replace(/[^\w./-]/g,""));
+};
 // Every link built from data goes through safeUrl: only http(s) and "#page" survive, so a bad value can never become a script link.
-const safeUrl = (u) => { const s = String(u ?? "").trim(); return /^https?:\/\//i.test(s) || /^#[\w-]*$/.test(s) ? s : ""; };
+const safeUrl = (u) => { const s = String(u ?? "").trim(); return /^https?:\/\//i.test(s) || /^#[\w-]+(?:\/[\w-]+)*$/.test(s) ? s : ""; };
 // A link to this PC (127.0.0.1, localhost) opens nothing from a phone: it is shown as plain text marked "PC only".
 const pcOnly = (u) => !isLocal() && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(u);
-const lk = (url, text, cls = "") => { const u = safeUrl(url); return !u ? text : pcOnly(u) ? `${text} <span class="pc">(PC only)</span>` : `<a${cls ? ` class="${cls}"` : ""} href="${esc(u)}" target="_blank" rel="noopener">${text}</a>`; };
+const lk = (url, text, cls = "") => { const u = safeUrl(url); return !u ? text : pcOnly(u) ? `${text} <span class="pc">(PC only)</span>` : `<a${cls ? ` class="${cls}"` : ""} href="${esc(u)}"${u.startsWith("#")?"":' target="_blank" rel="noopener"'}>${text}</a>`; };
 // Write a section only when its HTML changed: no flicker, no lost focus, and screen readers hear nothing on an unchanged push.
 function put(el, html) {
   if (typeof el === "string") el = $(el);
@@ -1058,7 +1193,7 @@ function put(el, html) {
   }
   if (keep) el.querySelector(keep)?.focus({ preventScroll: true });
 }
-const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-review-summary", "data-do", "data-set2", "data-dn", "data-unpos", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
+const focusKey = (e) => { if (e.id) return "#" + CSS.escape(e.id); for (const a of ["data-work-action","data-work-jump","data-pr-inspect","data-pr-inspect-back","data-review-summary", "data-do", "data-set2", "data-dn", "data-unpos", "data-un", "data-act", "data-f", "data-log", "data-go", "data-days", "data-meter"]) if (e.hasAttribute(a)) return `[${a}="${CSS.escape(e.getAttribute(a))}"]`; return null; };
 const V = (id) => ({ set html(h) { put(id, h); } }); // V("id").html = "..." is put("id", "...")
 const num = (d, k) => Number(d?.[k]) || 0;
 const plural = (n, one, many = one + "s") => `${n} ${+n === 1 ? one : many}`; // "1 issue", "2 issues"
@@ -1072,7 +1207,7 @@ const repoShort = (r) => String(repoOf(r) ?? "").split("/").pop();
 const otherRepo = (r) => !!r && repoShort(r) !== repoShort(null);
 const refText = (kind, n, repo) => `${otherRepo(repo) ? repoShort(repo) + " " : ""}${kind === "issue" ? "Issue" : "PR"} ${+n}`;
 // The link goes to url when the row has one (a full GitHub address), else to the configured template.
-const refLink = (kind, n, repo, url, badge=true) => lk(url ?? linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo))) + (badge?nChip(kind === "issue" ? nItem(repo, n) : nPrItem(repo,n)):"");
+const refLink = (kind, n, repo, url, badge=true) => lk(url || linkTo(kind === "issue" ? UI.links?.issue : UI.links?.pr, repo, n), esc(refText(kind, n, repo))) + (badge?nChip(kind === "issue" ? nItem(repo, n) : nPrItem(repo,n)):"");
 // Notion beside GitHub (server/notion.mjs): the request or Release plan row linked to an issue, as one small chip after
 // the issue's link wherever an issue is listed. A PR shows the chip of the issue it names. The tag the release rule
 // would set shows when it differs from the row's own ("would set ...").
@@ -1165,7 +1300,7 @@ const isL = (n, repo, url, badge=true) => refLink("issue", n, repo, url, badge) 
 const refsL = (t, repo) => esc(t ?? "").replace(/(?:\b([\w.\/-]+)\s+)?\b(PR|issue) #?(\d+)\b/gi, (m, w, k, n) => {
   const kind = k.toLowerCase() === "pr" ? "pr" : "issue", tpl = kind === "pr" ? UI.links?.pr : UI.links?.issue;
   const named = w && (S?.reviewCatalog?.repos ?? []).find((r) => [r, r.split("/").pop(), repoShort(r.split("/").pop())].some((x) => x.toLowerCase() === w.toLowerCase()));
-  return (w ? m.slice(0, m.length - m.trimStart().length) + w + " " : "") + lk(linkTo(tpl, named ? named.split("/").pop() : repo, n), refText(kind, n));
+  return (w ? m.slice(0, m.length - m.trimStart().length) + w + " " : "") + lk(linkTo(tpl, named || repo, n), refText(kind, n));
 });
 // A toast says what happened; a pause or resume can be undone from it.
 function toast(t, kind = "", undo = null) {
@@ -1250,16 +1385,27 @@ function byHand(s) {
   const asks = (p) => p.requested !== false;
   return { asked: list.filter(asks), other: list.filter((p) => !asks(p)) };
 }
+function reviewQueueCounts(prs) {
+  const counts={running:0,queued:0,held:0,notSelected:0};
+  for(const p of prs){
+    if(p.status==="active")counts.running++;
+    else if(p.blocked||p.approvalHeld||p.stalePriority||p.status==="held")counts.held++;
+    else if(p.scopeEligible===false)counts.notSelected++;
+    else counts.queued++;
+  }
+  return counts;
+}
 function partSay(part, s) {
   const c = s.control?.[part]; if (!c) return null;
   const st = c.state ?? "?", on = st === "on", meter = c.by === "meter" && st === "paused";
-  const run = part === "reviews" ? (s.watcher?.prs ?? []).filter((p) => p.status === "active").length : 0, wait = part === "reviews" ? (s.watcher?.prs ?? []).length - run : 0;
+  const rc=reviewQueueCounts(part==="reviews"?(s.watcher?.prs??[]):[]),run=rc.running,wait=rc.queued;
+  const reviewWaiting=wait+" queued, "+rc.held+" held"+(rc.notSelected?", "+rc.notSelected+" outside scope":"");
   const sel = s.modes?.[part]?.mode === "selective", open = openPicksOf(s, part).length;
   const word = on ? (sel&&["builder","reviews"].includes(part)?"Manual":"On") : st === "stopped" ? "Stopped" : st === "paused" ? "Paused" : "Off", tone = on ? "ok" : st === "stopped" ? "bad" : "warn";
   const off = `${word}${c.since ? " since " + when(c.since) : ""}${meter ? ": no account has room" : c.why ? ": " + String(c.why).replace(/[.\s]+$/, "") : ", with its switch"}.`;
   const out = (line) => ({ tone, word, line, press: on || meter ? "" : PRESS_ON[part] });
-  if (part === "reviews") return out(on ? `${run ? run + " running" : "None running"}${sel ? `. Only what you start by hand is reviewed. ${plural(byHand(s).asked.length, "PR")} ${byHand(s).asked.length === 1 ? "asks" : "ask"} for your review.` : `, ${wait} waiting.`}`
-    : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${wait} ${wait === 1 ? "waits" : "wait"}.`);
+  if (part === "reviews") return out(on ? `${run ? run + " running" : "None running"}${sel ? `. Only what you start by hand is reviewed. ${plural(byHand(s).asked.length, "PR")} ${byHand(s).asked.length === 1 ? "asks" : "ask"} for your review.` : `, ${reviewWaiting}.`}`
+    : `${off} Nothing new starts. ${run ? `${run} still ${run === 1 ? "finishes" : "finish"}` : "None is running"}, ${reviewWaiting}.`);
   if (part === "prs") return out(on ? "Fixes, updates and merges your open PRs. It goes on when Reviews or Builder is off." : `${off} Nothing fixes, updates or merges your open PRs.`);
   if (part === "builder") {
     if (!on && s.control?.prs) return out(`${off} No new build starts. Your open PRs go on, with their own switch.`);
@@ -1308,6 +1454,9 @@ function pickRow(part, p) {
 function sharedSwitch({checked=false,label,command,id,describedBy,disabled=false}) {
   return `<button class="tsw"${id?` id="${esc(id)}"`:""} role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}"${describedBy?` aria-describedby="${esc(describedBy)}"`:""}${command?` data-set2="${esc(command)}"`:""}${disabled?" disabled":""}><span class="knob"></span></button>`;
 }
+function selectionHistory(part,done,ro=false){
+  return done.length?`<details class="more" data-review-key="picks-done:${part}"><summary>Completed selections (${done.length})</summary><p class="sub">These selections finished earlier; they are history, not pending jobs.</p>${done.map(p=>pickRow(part,p)).join("")}${ro?"":`<div class="row"><button class="small ghost" data-pick="picks-clear:${part}:done" title="Removes completed selection records only. Does not delete reviews, PRs or pending picks.">Clear completed history</button><span class="sub">Removes completed selection records only; pending picks and PRs are unchanged.</span></div>`}</details>`:"";
+}
 function modeBlock(part) {
   const m = modeOf(part);
   if (!m) return "";
@@ -1321,15 +1470,15 @@ function modeBlock(part) {
   const reviewDate=S.rules?.values?.["review.releaseDate"]||S.rules?.values?.["builder.releaseDate"]||"selected release";
   const scope=S.reviewCatalog?.scope, scopeFresh=scope&&Date.now()-Date.parse(scope.at)<10*60000&&scope.economy===economy&&scope.releaseOnly===(economy&&reviewRelease)&&(!scope.releaseOnly||scope.date===reviewDate);
   const scopeLine=scopeFresh?(scope.mappingAvailable?`<div class="swhelp">${scope.eligible} eligible · ${scope.skipped} skipped${scope.releaseOnly?` · ${scope.requests} Notion requests across the team (not PRs)`:""}</div>`:"<div class=\"swhelp\">Release mapping unavailable; no reviews will start.</div>"):"<div class=\"swhelp\">Waiting for a current queue check.</div>";
-  const economyLine=part==="reviews"?`<div class="row modeRow">${sharedSwitch({checked:economy,label:"Economy review",command:"rule.review.economyRequested:"+!economy,disabled:ro})}<span><b>Economy review</b><br><span class="swhelp">${economy?"Only requested PRs that still need an approval.":"All requested PRs, including those already approved. No duplicate reviews."}</span></span></div><div class="row modeRow" style="padding-left:16px">${sharedSwitch({checked:reviewRelease,label:"Only selected Notion release",command:"rule.review.releaseOnly:"+!reviewRelease,disabled:ro||!economy})}<span><b>Only Notion release: ${esc(reviewDate)}</b><br><span class="swhelp">${!economy?"Enable Economy to apply this filter.":reviewRelease?"Team-wide release PRs and confirmed blockers only. Unlinked PRs wait.":"All eligible requested PRs, regardless of release."}</span></span></div>${scopeLine}`:"";
+  const economyLine=part==="reviews"?`<div class="reviewScopeControls"><div class="reviewScopeOption" role="group" aria-label="Approval priority"><span><b>Economy review</b><br><span class="swhelp">${economy?"Only review requests where an approval is still needed.":"Review all requests for you, even if someone approved. No duplicate reviews."}</span></span>${sharedSwitch({checked:economy,label:"Economy review",command:"rule.review.economyRequested:"+!economy,disabled:ro})}</div><div class="reviewScopeOption" role="group" aria-label="Release scope"><span><b>${economy&&reviewRelease?"Only Notion release: "+esc(reviewDate):"All releases"}</b><br><span class="swhelp">${!economy?"Economy is off: all requested PRs are eligible.":reviewRelease?"Only the selected release and confirmed blockers.":"All eligible requests, regardless of Notion release."}</span></span>${sharedSwitch({checked:reviewRelease,label:"Only selected Notion release",command:"rule.review.releaseOnly:"+!reviewRelease,disabled:ro||!economy})}</div></div><div class="swhelp">Manual picks override these filters.</div>${scopeLine}`:"";
   if(part==="builder" && only && rOnly) return releaseLine+alsoStarts(m.also);
   if (m.mode !== "selective") return line+releaseLine+economyLine+(part==="builder"?alsoStarts(m.also):"");
   const picks = Array.isArray(m.picks) ? m.picks : [], open = picks.filter((p) => p.state !== "done"), done = picks.filter((p) => p.state === "done");
   const empty = part === "reviews" ? "Nothing picked. Press Review this one now on a PR below, or type a PR number." : "Nothing picked. Press Pick on an issue in the Build queue or Issues,.";
   // A builder that does not run cannot see a merge or a finished check: say how old these lines are.
   const old = part === "builder" && open.length && S.builder?.checkedMin > 15 ? `<div class="skline dim">From the builder's last check, ${ago(S.builder.checkedMin)}. What changed since then does not show here yet.</div>` : "";
-  const doneFold = done.length ? `<details class="more" data-review-key="picks-done:${part}"><summary>${plural(done.length, "done pick")}</summary>${done.map((p) => pickRow(part, p)).join("")}${ro ? "" : `<div class="row" style="margin-top:6px"><button class="small ghost" data-pick="picks-clear:${part}:done">Clear done picks</button></div>`}</details>` : "";
-  if (part === "reviews" && !open.length) return line + economyLine + (doneFold ? `<div class="picks">${doneFold}</div>` : ""); // the list to start from is right below
+  const doneFold = selectionHistory(part,done,ro);
+  if (part === "reviews") return line + economyLine; // pending selections and history have one home in the inbox // the list to start from is right below
   return line + releaseLine + economyLine + `<div class="picks" role="group" aria-label="Your picks"><div class="skwho">Your picks<span class="dim">${m.also?.items?.length ? "" : " · only these start"}</span></div>${open.map((p) => pickRow(part, p)).join("") || `<div class="skempty">${empty}</div>`}${alsoStarts(m.also)}${doneFold}${old}</div>`;
 }
 // What the brain lets start beside the picks (modes.builder.also: title, line, items with ref, title, url, state, why).
@@ -1341,10 +1490,10 @@ function alsoStarts(a) {
   return `<details class="more" data-review-key="also-starts"${S.rules?.values?.["builder.releaseOnly"]?" open":""}><summary>${esc(a.title || "Also allowed to start")}: ${Object.entries(n).map(([w, c]) => `${c} ${w}`).join(", ")}</summary>${[...items].sort((x, y) => at(x) - at(y)).map((i) => { const [tone, w] = label(i), u = safeUrl(i.url);
     return `<div class="skrow pickrow"><span class="pill ${tone}">${w}</span><div class="skmain"><div class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(i.ref)}</a>` : esc(i.ref)}${i.title ? " · " + esc(i.title) : ""}</div>${i.why ? `<div class="skline dim">${refsL(upFirst(tidy(i.why)))}</div>` : ""}${(i.outOfScope??[]).map(x=>`<div class="skline dim">Not in current scope: ${esc(x.key??"")} · ${esc(x.reason??"")}</div>`).join("")}</div></div>`; }).join("")}</details>`;
 }
-function modePills() {
-  return ["reviews", "builder"].filter((p) => isSel(p) && S.control?.[p]?.state === "on" && !(p === "builder" && builderDead(S))).map((part) => {
+function modePills(here="overview") {
+  return ["reviews", "builder"].filter((p) => p===here && isSel(p) && S.control?.[p]?.state === "on" && !(p === "builder" && builderDead(S))).map((part) => {
     if (part === "reviews" && !openPicksOf(S, part).length) return `<a class="pill info" href="#reviews" title="${esc(modeOf(part).line ?? "")}">Reviews: only what you start</a> `;
-    if(part==="builder" && S.rules?.values?.["builder.releaseOnly"]) return `<a class="pill info" href="#builder">Builder: ${esc(S.rules?.values?.["builder.releaseDate"]||"selected release")} only</a> `; const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} open` : m.held ? "can't start" : m.done ? "done" : "nothing picked";
+    if(part==="builder" && S.rules?.values?.["builder.releaseOnly"]) return `<a class="pill info" href="#builder">Builder: ${esc(S.rules?.values?.["builder.releaseDate"]||"selected release")} only</a> `; const m = modeOf(part), word = m.running || m.next ? `${m.running + m.next} open` : m.held ? "can't start" : "nothing picked";
     return `<a class="pill info" href="#${part}" title="${esc(m.line ?? "")}">${PART[part] ?? part}: only your picks, ${word}</a> `;
   }).join("");
 }
@@ -1361,25 +1510,57 @@ const THREE = ["reviews", "builder", "prs"];
 const threeOn = () => !S.monitoring && !!S.control?.prs;
 const myPr = (key) => (S.myPrs?.rows ?? []).find((r) => `${r.repo}#${r.n}` === key);
 const prName = (r) => `${lk(r.url, esc(refText("pr", r.n, r.repo)))} ${esc(clipText(r.title ?? "", 60).cut)}`;
+function canonicalOverviewJobs(builder,prJobs){
+  const input=[...(prJobs??[]),...(builder??[])].filter(j=>j&&typeof j==="object");
+  const out=[];
+  for(const j of input){
+    const run=j.runDir&&String(j.runDir).replace(/\\/g,"/").toLowerCase();
+    const exact=j.repo&&out.find(x=>x.repo===j.repo&&String(x.target)===String(j.target)&&x.kind===j.kind);
+    const same=run&&out.find(x=>x.runDir&&String(x.runDir).replace(/\\/g,"/").toLowerCase()===run)||exact;
+    if(same){Object.assign(same,{...j,...same});continue;}
+    out.push({...j});
+  }
+  return out;
+}
 function threeSay(part) {
   const on = S.control?.[part]?.state === "on", none = (t) => `<span class="dim">${t}</span>`, some = (l, n = 2) => l.slice(0, n).join("<br>") + (l.length > n ? `<br><span class="dim">and ${l.length - n} more</span>` : "");
   if (part === "reviews") {
     const l=S.watcher?.prs??[], run=l.filter(p=>p.status==="active").map(p=>prL(p.n,p.repo)+(reviewRouteLabel(p)?' <span class="dim">('+esc(reviewRouteLabel(p))+')</span>':"")), picks=openPicksOf(S,part);
     const wait=l.filter(p=>p.status!=="active"&&p.scopeEligible===true&&!p.blocked&&!p.stalePriority),manual=wait.find(p=>p.manualPriority);
     const next=isSel(part)?picks.map(p=>prL(+p.n,p.repo)):manual?[prL(manual.n,manual.repo)+" (manual priority)"]:[];
-    return {now:run.length?"Reviewing "+some(run):none("Nothing"),next:!on?none("Nothing while it is off"):next.length?some(next,1):wait.length?none(plural(wait.length,"eligible PR")+" waiting for scheduler"):none(isSel(part)?"Nothing until you start one":"No eligible reviews waiting")};
+    return {now:run.length?"Reviewing "+some(run):none("Nothing"),next:!on?none("Nothing while it is off"):next.length?some(next,1):isSel(part)?none(wait.length?plural(wait.length,"eligible PR")+", none picked to start":"Nothing selected"):wait.length?none(plural(wait.length,"eligible PR")+" waiting for scheduler"):none("No eligible reviews waiting")};
   }
   if (part === "builder") {
-    const run = builderJobs(S,allJobs()).map((j) => `${isL(+j.target)}${j.elapsed != null ? `, ${j.elapsed} min in` : ""}`), q = (S.buildQueue ?? []).find((x) => x.kind === "build" && x.status === "queued" && +x.n > 0);
-    return { now: run.length ? `Building ${some(run)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : q ? `${isL(+q.n)} ${esc(clipText(q.title ?? "", 60).cut)}` : none(S.rules?.values?.["builder.releaseOnly"]&&S.rules?.values?.["builder.releaseDate"]?"No eligible builds for "+esc(S.rules.values["builder.releaseDate"]):isSel(part)?"Nothing from your picks or requests can start":"Nothing can start") };
+    const run = builderExecutionJobs(S,allJobs()).map((j) => `${isPrWork(j)?prL(+j.target,j.repo):isL(+j.target,j.repo)}${j.elapsed != null ? `, ${j.elapsed} min in` : ""}`), q = (S.buildQueue ?? []).find((x) => x.kind === "build" && x.status === "queued" && +x.n > 0);
+    return { now: run.length ? `Implementing ${some(run)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : q ? `${isL(+q.n)} ${esc(clipText(q.title ?? "", 60).cut)}` : none(S.rules?.values?.["builder.releaseOnly"]&&S.rules?.values?.["builder.releaseDate"]?"No eligible builds for "+esc(S.rules.values["builder.releaseDate"]):isSel(part)?"Nothing from your picks or requests can start":"Nothing can start") };
   }
   const m = S.myPrs ?? {}, rows = m.rows ?? [], run = (m.now ?? []).map(myPr).filter(r=>r&&!/^The other session\b/i.test(r.waitsFor??"")), nx = myPr(m.next), jobs = allJobs().filter(isPrWork).map((j) => prL(+j.target));
   return { now: run.length ? `Working on ${some(run.map(r=>prName(r)+(r.waitsFor?' <span class="dim">('+esc(r.waitsFor)+')</span>':"")))}` : jobs.length ? `Working on ${some(jobs)}` : none("Nothing"), next: !on ? none("Nothing while it is off") : nx ? prName(nx) : none(rows.length ? "Every PR waits for a person or a check" : "No open PRs") };
 }
+function authoritativeRouteSummary(s) {
+  const roles=s.providerRouting?.roles??{};
+  const names={builder:"Builder",reviewer:"Reviews",quick:"Quick"};
+  const lines=Object.entries(names).filter(([role])=>roles[role]).map(([role,name])=>{
+    const r=roles[role],a=r.auto??{};
+    const route=r.pick&&r.pick!=="auto"?"Selected "+r.pick+(r.fallbackToAuto?" (Auto fallback allowed)":""):a.provider?[a.provider,a.model].filter(Boolean).join(" / "):"Not verified";
+    return name+": "+route+(a.hold?" (held)":"");
+  });
+  return lines.length?`<div class="sub">Current routing: ${esc(lines.join(" · "))}. <a href="#settings/who">Routing details</a></div>`:"";
+}
+function mergeLaneSummary(s) {
+  const m=s.myPrs?.autoMerge;if(!m)return "";
+  const state=(m.codeEnabled||m.docsEnabled)?"On":"Off";
+  const ready=s.builder?.readyToMerge;
+  return `<div class="lane-strip"><a href="#prs">Auto-merge</a><span class="pill ${state==="On"?"ok":"mute"}">${state}</span><span class="dim">Code ${m.codeEnabled?"on":"off"}, Docs ${m.docsEnabled?"on":"off"}</span><span class="lane-next">${Array.isArray(ready)?esc(ready.length+" reported ready · "):""}${m.lastAt?"Last check "+esc(when(m.lastAt)):"Check time unavailable"}; eligible PRs merge independently of picks.</span></div>`;
+}
 function three() {
   $("threeCard").hidden = !threeOn(); if (!threeOn()) return;
-  V("three").html = THREE.filter((p) => S.control[p]).map((p) => { const v = partSay(p, S), t = threeSay(p), stuck = p === "prs" ? (S.myPrs?.rows ?? []).filter((r) => r.decision === "APPROVED" && !r.draft && r.by !== "later").length : 0;
-    return `<div class="threeb"><div class="threeh"><a href="#${p}">${esc(PART[p])}</a><span class="pill ${v.tone}">${esc(v.word)}</span></div><dl><dt>Now</dt><dd>${t.now}</dd><dt>Next</dt><dd>${t.next}</dd></dl>${stuck ? `<div class="sub"><a href="#prs">${plural(stuck, "approved PR")} not merged yet</a></div>` : ""}</div>`; }).join("");
+  V("three").html = THREE.filter(p=>S.control[p]).map(p=>{
+    const v=partSay(p,S),t=threeSay(p),picks=p==="prs"?S.myPrs?.focus?.selected?.length:openPicksOf(S,p).length;
+    const mode=p==="prs"?S.myPrs?.focus?.mode==="manual":isSel(p);
+    const rc=p==="reviews"?reviewQueueCounts(S.watcher?.prs??[]):null;
+    return `<div class="lane-strip"><a href="#${p}">${esc(PART[p])}</a><span class="pill ${v.tone}">${esc(v.word)}</span><span class="dim">${mode?`${picks??0} selected`:"Automatic scope"}${rc?` · ${rc.queued} ${mode?"eligible":"queued"}, ${rc.held} held`:""}</span><span class="lane-next">${t.next}</span></div>`;
+  }).join("")+mergeLaneSummary(S);
 }
 const switchLabel = (p, state) => p === "builder" && state === "paused" ? "Builder queue" : PART[p];
 const metered = c => c?.by === "meter" && c.state === "paused";
@@ -1410,6 +1591,11 @@ const namesOf = (a) => a.length <= 2 ? a.join(" and ") : `${a.slice(0, -1).join(
 function teamFocus() { const f = S?.team?.focus; return f && Array.isArray(f.people) && f.people.length && (!f.until || Date.parse(f.until) > Date.now()) ? f : null; }
 function focusCount() { return (S?.team?.people ?? []).filter((p) => p.focused).reduce((n, p) => n + (p.counts?.pending ?? 0), 0); }
 function focusSummary() { const f = teamFocus(); return f ? `Focus: ${namesOf(f.people)} · ${plural(focusCount(), "PR")}; everyone else paused` : ""; }
+function relevantControlParts(here, parts) {
+  if(here==="overview"||!here)return parts;
+  if(here==="builder")return parts.filter(p=>["builder","base","docker"].includes(p));
+  return parts.filter(p=>p===here);
+}
 function topControls() {
   // Only the parts the controller reports take part (it may have no base or Docker part).
   // Buttons that would do nothing are hidden, not greyed out, so the bar only offers real choices.
@@ -1417,18 +1603,19 @@ function topControls() {
   const parts = S.monitoring ? [] : switchParts(S), st = Object.fromEntries(parts.map((p) => [p, S.control?.[p]?.state]));
   const on = parts.filter((p) => st[p] === "on"), notOn = parts.filter((p) => st[p] !== "on"), stoppable = parts.filter((p) => p !== "docker" && st[p] !== "stopped");
   const same = !runningNow("all").length && !on.length && notOn.length > 1 && notOn.every((p) => st[p] === st[notOn[0]]);
-  const focusPill = teamFocus() ? `<a class="pill info" href="#reviews" title="${esc(focusSummary())}. Open Reviews to change it.">Focus: ${esc(namesOf(teamFocus().people))}</a> ` : "";
-  const dead = !S.monitoring && builderDead(S) ? '<a class="pill bad" href="#builder">Builder: not working</a> ' : "";
-  V("allState").html = focusPill + dead + modePills() + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
-    : notOn.length ? notOn.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${switchLabel(p, st[p])} ${esc(st[p])}</span>`).join(" ")
-    : parts.length && !dead ? '<span class="pill mute" title="Every part is on">All on</span>' : "");
+  const here = typeof route === "function" ? route().p : "", relevant=relevantControlParts(here,parts), visibleStopped=notOn.filter(p=>relevant.includes(p));
+  const focusPill = (here==="overview"||here==="reviews")&&teamFocus() ? `<a class="pill info" href="#reviews" title="${esc(focusSummary())}. Open Reviews to change it.">Focus: ${esc(namesOf(teamFocus().people))}</a> ` : "";
+  const dead = (here==="overview"||here==="builder")&&!S.monitoring && builderDead(S) ? '<a class="pill bad" href="#builder">Builder: not working</a> ' : "";
+  V("allState").html = focusPill + dead + modePills(here) + (same ? `<span class="pill ${st[notOn[0]] === "stopped" ? "bad" : "warn"}" title="${notOn.map((p) => PART[p]).join(", ")}">All ${esc(st[notOn[0]])}</span>`
+    : visibleStopped.length ? visibleStopped.map((p) => `<span class="pill ${st[p] === "stopped" ? "bad" : "warn"}">${switchLabel(p, st[p])} ${esc(st[p])}</span>`).join(" ")
+    : !notOn.length&&parts.length && !dead ? '<span class="pill mute" title="Every part is on">All on</span>' : "");
   // One short line, linking to the page where you act on it; not shown on that page, which says it already.
-  const notes = controlNotes(S), go = notes[0]?.page ?? "accounts", here = typeof route === "function" ? route().p : "";
+  const notes = controlNotes(S).filter(n=>here==="overview"||n.page===here), go = notes[0]?.page ?? "accounts";
   $("controlNote").hidden = !notes.length || here === go;
   V("controlNote").html = notes.length ? `<div>${esc(notes.map((n) => n.text).join(" · "))}</div><a href="#${go}">${esc((typeof PAGES === "object" && PAGES[go]) || "Accounts")}</a>` : "";
   const set = (id, ok, why) => { const b = $(id); b.hidden = !ok; b.title = why; };
   // Resume names the part when only one is paused by hand ("Resume builder"); "Resume all" is for two or more.
-  const manual = notOn.filter(p => !metered(S.control[p])), one = manual.length === 1 ? manual[0] : "all", rb = $("bResumeAll");
+  const manualAll=notOn.filter(p=>!metered(S.control[p])), manual=manualAll.length>1?manualAll:visibleStopped.filter(p=>!metered(S.control[p])), one = manual.length === 1 ? manual[0] : "all", rb = $("bResumeAll");
   set("bResumeAll", manual.length > 0, "Turns on: " + manual.map((p) => `${PART[p]} (${PRESS_ON[p].replace(/\.$/, "")})`).join(", "));
   rb.textContent = one === "all" ? "Resume all" : "Resume " + (one === "prs" ? PART[one] : PART[one].toLowerCase());
   rb.dataset.do = "resume:" + one;
@@ -1503,8 +1690,8 @@ const HEALTH_SAYS = {
 };
 function healthMeaning(name, said) {
   const k = /ci$/i.test(name) && !HEALTH_SAYS[name] ? "CI" : name, m = HEALTH_SAYS[k];
-  if (typeof said === "string" && said) return { text: said, go: m?.[1], goLabel: m?.[2] };
-  if (k === "CI") return { text: "CI is failing or blocked, so merges wait until it is green." };
+  if (typeof said === "string" && said && !(k==="CI"&&/merges wait until (?:it is )?green/i.test(said))) return { text: said, go: m?.[1], goLabel: m?.[2] };
+  if (k === "CI") return { text: "CI reports a failure or delay. Required checks and explicit review conditions determine whether each PR can merge." };
   return m ? { text: m[0], go: m[1], goLabel: m[2] } : { text: "This check is failing." };
 }
 // A card that was handed to a model says so: when, to whom, and where to look (2026-12-09).
@@ -1584,7 +1771,7 @@ function overview(x) {
     const box = (h) => `<div class="need ${n.owner === "info" ? "info" : sev}"><span class="ic">${ICON[sev]}</span><div>${h}</div>${since}</div>`;
     if (!v.choice) return box(`<div class="pq">${mine ? "" : `<p class="pqabout"><span class="pill ${cls}">${lbl}</span></p>`}${qTop(v)}${chip}${will}${v.nothing ? `<p><b>${esc(v.nothing)}</b></p>` : ""}</div>${handoffLine(n.handoff, ext)}${rest.length ? `<div class="row">${rest.map(btn).join("")}</div>` : safeUrl(n.link) ? `<div class="row">${ext(n.link, "Open")}</div>` : ""}${end}`);
     const best = v.plain.options[v.plain.pick];
-    if (i === 0 && !QOPEN.has(key)) QOPEN.set(key, innerWidth > 600); // desktop may open the first; phone keeps decision titles visible without a long automatic expansion
+    if (!QOPEN.has(key)) QOPEN.set(key, false); // desktop may open the first; phone keeps decision titles visible without a long automatic expansion
     return box(`<details class="qcard" data-qcard="${esc(key)}"${QOPEN.get(key) ? " open" : ""}><summary><b>${esc(v.plain.ask)}</b><span class="qbest">${v.about ? `About ${esc(v.about.label)}${v.about.title ? ` (${esc(clipText(v.about.title, 70).cut)})` : ""}. ` : v.plain.what[0] ? `${esc(clipText(v.plain.what[0], 110).cut)} ` : ""}${best ? `Best: ${esc(best.label)}` : "Open it to pick"}</span></summary><div class="pq">${qTop(v)}${chip}${will}${qOpts(v, "q-" + key, sel, () => `data-qsel="${esc(key)}" data-qh="${esc(v.hash)}"`)}</div><div class="pqgo">${go}${links.map(btn).join("")}</div>${handoffLine(n.handoff, ext)}${end}</details>`);
   };
   const card = (n, i) => { if (n.plainView) return qcard(n, i); const [cls, lbl] = OWN[n.owner] ?? OWN.you, sev = n.severity === "high" ? "bad" : "warn", text = String(n.text ?? "Something needs a look"), line = tidy(n.status ?? n.fix ?? ""), pill = (n.owner ?? "you") === "you" ? "" : `<span class="pill ${cls}">${lbl}</span> `;
@@ -1597,10 +1784,14 @@ function overview(x) {
   // Needs you holds what this owner can act on. A note about an issue someone else holds ("Sam has it, with no open PR
   // yet") is not that: such notes fold into one line, "2 urgent issues are with other people".
   const others = nl.filter(withOthers), mine = nl.filter((n) => !withOthers(n));
+  const earlier=mine.filter(n=>{if(!String(n.key??"").startsWith("jam:"))return false;const m=/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(n.link??"");const row=m&&(S.myPrs?.rows??[]).find(r=>r.repo===m[1]&&+r.n===+m[2]);return !!row&&row.by!=="you"&&((S.myPrs?.now??[]).includes(row.repo+"#"+row.n)||row.by==="later");});
+  const attention=mine;
   const urgent = others.every((n) => /\(urgent/i.test(String(n.text ?? ""))), od = others.some((n) => /overdue/i.test(String(n.text ?? "")));
   const othersLine = others.length ? `<details class="more others" data-review-key="needs:others"><summary>${esc(plural(others.length, (od ? "overdue " : urgent ? "urgent " : "") + "issue"))} ${others.length === 1 ? "is" : "are"} with other people</summary><div class="needs">${others.map(card).join("")}</div></details>` : "";
-  $("needsNote").textContent = nc ? `${nc} open` : mine.length ? "notes only" : "";
-  V("needs").html = (mine.length ? mine.map(card).join("")
+  $("needsNote").textContent = nc ? `${nc} reported${earlier.length?", "+earlier.length+" to recheck":""}` : mine.length ? "notes only" : "";
+  const attentionRow=(n,i)=>`<div class="attention-item${earlier.includes(n)?" recheck":""}">${earlier.includes(n)?'<div class="attention-recheck">Earlier diagnosis · verify before acting</div>':""}${card(n,i)}</div>`;
+  const attentionSorted=[...attention.filter(n=>!earlier.includes(n)),...earlier]; const visibleAttention=attentionSorted.slice(0,Math.max(innerWidth<=600?1:3,attention.length-earlier.length)); const moreAttention=attentionSorted.slice(visibleAttention.length);
+  V("needs").html = (mine.length ? visibleAttention.map(attentionRow).join("")+(moreAttention.length?`<details class="more" data-review-key="needs:older"><summary>${moreAttention.length} more earlier diagnoses to recheck</summary><div class="needs">${moreAttention.map(attentionRow).join("")}</div></details>`:"")
     : nolive ? `<div class="allgood stale">${ICON.warn}<span>Can't tell right now: the page is not live.</span></div>`
     : `<div class="allgood">${ICON.ok}<span>No action needed right now.</span><span class="dim">checked ${hm(x.at ?? S.servedAt)}</span></div>`);
   V("needsOthers").html = othersLine;
@@ -1683,7 +1874,7 @@ function overview(x) {
   // Work that runs gets its row; a part with nothing running shares one short line with the other idle parts.
   let r = ""; const idle = [];
   for (const p of (S.watcher?.prs ?? [])) if(p.status==="active") r += reviewRow(p);
-  const js = allJobs();
+  const js = canonicalOverviewJobs(allJobs(),S.myPrs?.jobs);
   if (js.length) r += js.map((j) => jobRow(j)).join(""); else if (S.builderDetail?.localWork?.state === "running") r += `<div class="item"><span class="pill info">local</span><div>${esc(localWork(S))}${jobMeter({...S.builderDetail.localWork,kind:"build"})}</div></div>`;
   else if (S.builder?.capped) r += `<div class="item"><span class="pill warn">builder</span><div>Daily limit reached (${S.builder.capped.starts} job starts in 24 h). The next can start at ${esc(S.builder.capped.freesAt)}.</div><div class="meta stamp">checked ${ago(S.builder?.checkedMin)}</div></div>`;
   else if (S.builder || S.control?.builder) idle.push(`<a href="#builder">Builder</a>: ${S.control?.builder?.state === "off" ? "off" : S.control?.builder?.state === "paused" ? "paused" : "idle"}${S.builder?.eligible ? `, ${plural(S.builder.eligible, "issue")} can be built` : ""}`);
@@ -1697,8 +1888,131 @@ function overview(x) {
   for (const h of paceHeld().filter((x) => x.picked || x.runAnyway || anywayLocal.has(heldTarget(x)))) r += `<div class="item"><span class="pill warn">held</span><div><div class="title2">${prL(h.n, h.repo)} you asked for this review</div>${holdBlock(holdFor(h), { kind: "review", target: heldTarget(h), n: h.n })}</div></div>`;
   if ((S.watcher?.prs ?? []).some(p=>p.status==="active") && paceHeld().length) r += `<div class="item"><span class="pill warn">waiting</span><div>${plural(paceHeld().length, "review")} waiting for today's allowance. <a href="#reviews">Why</a></div><div class="meta stamp"></div></div>`;
   if (teamFocus()) r = `<div class="item"><span class="pill info">focus</span><div>${esc(focusSummary())}. <a href="#reviews">Team</a></div><div class="meta stamp">${teamFocus().until ? "until " + esc(when(teamFocus().until)) : ""}</div></div>` + r;
-  V("running").html = r + (S.projects??[]).filter(p=>p.work?.stage==="running").map((p) => projectInfo(p, true)).join("");
+  const projects=(S.projects??[]).filter(p=>p.work?.stage==="running").map(p=>projectInfo(p,true)).join("");
+  V("running").html = r + (projects?`<details class="more" data-review-key="overview:project-activity"><summary>Other project activity</summary>${projects}</details>`:"");
 }
+// BEGIN shared work search
+function workSearchIndex(s) {
+  const out=new Map(), main=s.issuePriority?.repo??s.watcher?.repo??"";
+  const normRepo=r=>String(r??"").includes("/")?String(r):s.reviewCatalog?.repos?.find(x=>x.split("/").pop()===r)??(main.split("/").pop()===r?main:String(r??main));
+  const add=(kind,r,scope,more={})=>{
+    const n=Number(r.n??r.issue), repo=normRepo(r.repo??more.repo??main);
+    if(!Number.isSafeInteger(n)||n<1||!repo)return;
+    const id=kind+":"+repo+"#"+n, prior=out.get(id);
+    const scopes=[...new Set([...(prior?.scopes??[]),scope])];
+    const row={...prior,...r,...more,id,kind,n,repo,scopes,title:r.title||prior?.title||kind+" "+n};
+    out.set(id,row);
+  };
+  for(const r of s.reviewCatalog?.open??[])add("pr",r,"reviews");
+  for(const r of s.reviewCatalog?.rows??[])add("pr",r,"reviews");
+  for(const r of s.upNext?.review??[]){add("pr",r,"reviews");add("pr",r,"picks");}
+  for(const r of s.modes?.reviews?.picks??[])if(r.state!=="done"){add("pr",r,"reviews");add("pr",r,"picks");}
+  for(const r of s.watcher?.prs??[]){add("pr",r,"reviews");if(r.priority||r.manualPriority)add("pr",r,"picks");}
+  for(const r of s.issuePriority?.items??[])add("issue",r,"issues");
+  for(const p of s.projects??[])for(const r of p.assigned??[])add("issue",r,"issues",{repo:p.repo});
+  for(const r of s.builderDetail?.skipped??[])add("issue",r,"issues",{repo:r.repo??main});
+  for(const r of s.buildQueue??[])if(r.kind==="build"){add("issue",r,"issues",{repo:r.repo??main});add("issue",r,"build",{repo:r.repo??main});}
+  for(const r of s.upNext?.build??[])if(r.n)add("issue",r,"build",{repo:r.repo??main});
+  for(const r of s.modes?.builder?.picks??[])if(r.kind!=="pr"&&r.state!=="done")add("issue",r,"build",{repo:r.repo??main});
+  for(const r of s.myPrs?.rows??s.prFollowUp?.rows??[])add("pr",r,"mine");
+  const history=(r,type,i)=>{const kind=type==="review"?"pr":r.kind==="build"?"issue":"pr",n=Number(r.n??r.issue??r.pr??r.target),repo=normRepo(r.repo??main);if(!Number.isSafeInteger(n)||n<1)return;const id="history:"+type+":"+repo+"#"+n+":"+(r.t??r.at??i);const current=out.get(kind+":"+repo+"#"+n);out.set(id,{id,kind:"history",refKind:kind,n,repo,title:r.title??current?.title??(type==="review"?"Review of PR ":"Builder job ")+n,status:r.event??r.outcome??r.status,when:r.t??r.at,url:r.url,scopes:["history"]});};
+  (s.extra?.verdicts??[]).forEach((r,i)=>history(r,"review",i));
+  (s.extra?.builds??[]).forEach((r,i)=>history(r,"build",i));
+  for(const [i,r] of (s.extra?.activity??[]).entries())out.set("activity:"+i,{id:"activity:"+i,kind:"activity",title:String(r.text??""),status:r.src,when:r.t,scopes:["activity"]});
+  for(const r of s.rules?.catalog??[])if(r.key)out.set("setting:"+r.key,{id:"setting:"+r.key,kind:"setting",title:r.label??r.title??r.key,status:r.group??r.section,setting:r.key,scopes:["settings"]});
+  return [...out.values()];
+}
+function workSearch(rows,query,scope="all") {
+  const q=String(query??"").trim().toLowerCase(),url=/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/([1-9]\d*)(?:[/?#].*)?$/i.exec(q);
+  const terms=q.split(/\s+/).filter(Boolean);
+  const number=t=>/^#?[1-9]\d*$/.test(t);
+  return rows.filter(r=>{
+    if(scope!=="all"&&!r.scopes.includes(scope))return false;
+    if(url)return r.repo?.toLowerCase()===url[1]&&r.n===Number(url[3])&&(url[2]==="pull"?"pr":"issue")===(r.refKind??r.kind);
+    const hay=[r.title,r.repo,r.author?.login??r.author,r.status,r.why,r.scopeWhy,r.held,r.line,r.what,r.setting,r.when,r.kind].filter(Boolean).join(" ").toLowerCase();
+    return terms.every(t=>number(t)?r.n===Number(t.replace("#",""))||(!r.n&&new RegExp("(^|[^0-9])"+t.replace("#","")+"([^0-9]|$)").test(hay)):hay.includes(t));
+  }).map((r,i)=>({r,i,rank:(q&&r.n===Number(q.replace("#",""))?0:1)+(r.kind==="history"||r.kind==="activity"?2:0)})).sort((a,b)=>scope==="build"?(Number(a.r.pos??1e9)-Number(b.r.pos??1e9)||a.i-b.i):a.rank-b.rank||a.i-b.i).map(x=>x.r);
+}
+function workSearchAction(s,r,stale) {
+  if(!r||stale||s.monitoring||s.setup)return null;
+  if(r.kind==="pr"&&r.scopes.includes("reviews")){
+    const now=(s.reviewCatalog?.rows??[]).find(p=>p.repo===r.repo&&+p.n===r.n);
+    if(!now||now.target!==r.target||now.target!==r.repo+"#"+r.n+"@"+now.head||!s.reviewCatalog?.repos?.includes(r.repo)||!(/^[a-f0-9]{40}$/.test(now.head))||!now.requested&&!now.assigned||now.handled||now.manualPriority||now.status==="active"||(s.watcher?.prs??[]).some(p=>p.repo===r.repo&&+p.n===r.n&&p.status==="active")||(s.reviewCatalog?.open??[]).some(p=>p.repo===r.repo&&+p.n===r.n&&p.handled))return null;
+    return {verb:"review",args:[now.target],label:"Review next"};
+  }
+  if(r.kind==="issue"&&r.repo===(s.issuePriority?.repo??s.watcher?.repo)){
+    const q=(s.buildQueue??[]).find(p=>p.kind==="build"&&+p.n===r.n&&(!p.repo||p.repo===r.repo));
+    const pri=(s.issuePriority?.items??[]).find(p=>p.repo===r.repo&&+p.n===r.n);
+    if(q?.status==="running"||(!q&&!pri?.canQueue))return null;
+    return {verb:"build",args:[String(r.n)],label:"Build next"};
+  }
+  return null;
+}
+// END shared work search
+
+
+
+// Shared search surface, opened globally or scoped to a long list. It cannot reorder rows or execute while typing.
+let workFindScope="all",workFindLimit=60,workFindBusy=false,workFindResults=[],workFindOpener=null; const workFindSent=new Map();
+const workFindLabels={all:"Search Pitwall",reviews:"Find a review",picks:"Search your review picks",build:"Search build queue",issues:"Find an issue",mine:"Search my PRs",history:"Search history",activity:"Search activity",settings:"Find settings"};
+function searchWorkOpen(scope="all",query=""){
+  if(!S||S.setup)return;
+  workFindScope=scope in workFindLabels?scope:"all";workFindLimit=60;
+  const dlg=$("workFind"),input=$("workFindInput");
+  if(!dlg.open){workFindOpener=document.activeElement;dlg.showModal();$("workFindNotice").textContent="";}
+  $("workFindTitle").textContent=workFindLabels[workFindScope];$("workFindScope").value=workFindScope;input.value=query;searchWorkRender();input.focus();input.select();
+}
+function searchWorkRender(){
+  const dlg=$("workFind");if(!dlg?.open||!S||workFindBusy)return;
+  const query=$("workFindInput").value;
+  const all=workSearch(workSearchIndex(S),query,workFindScope);
+  workFindResults=all.slice(0,workFindLimit);
+  $("workFindCount").textContent=all.length+(all.length===1?" result":" results")+(!notLive()?"":" · Last known data; actions disabled");
+  const words={pr:"PR",issue:"Issue",history:"History",activity:"Activity",setting:"Setting"};
+  const rows=workFindResults.map((r,i)=>{
+    const a=workSearchAction(S,r,notLive()),recent=a&&Date.now()-(workFindSent.get(a.verb+":"+a.args[0])??0)<15000,scope=r.scopes,kind=r.refKind??r.kind,repo=r.repo??"";
+    const ref=r.n?refText(kind,r.n,repo):"";
+    const title=r.kind==="activity"?r.title.slice(0,360):r.title;
+    const state=[r.label??r.status??r.state,r.pos!=null?"Queue position "+r.pos:"",r.manualPriority?"Manually selected":"",r.scopeWhy??r.what??r.held??r.line??r.why??"",r.when??""].filter(Boolean).join(" · ");
+    const url=r.n&&/^[\w.-]+\/[\w.-]+$/.test(repo)&&["pr","issue"].includes(kind)?"https://github.com/"+repo+"/"+(kind==="pr"?"pull":"issues")+"/"+r.n:"";
+    const href=r.kind==="history"&&url&&String(r.url??"").startsWith(url+"#")?r.url:url;
+    return '<div class="item work-find-row"><div><div class="small dim">'+esc([words[r.kind],ref,repo].filter(Boolean).join(" · "))+'</div><button type="button" class="work-find-name" data-work-jump="'+esc(r.id)+'">'+esc(title)+'</button><div class="sub">'+esc(state)+'</div></div><div class="work-find-actions">'+(a?'<button type="button" class="small go" data-work-action="'+esc(r.id)+'"'+(recent?' disabled':"")+'>'+esc(recent?"Requested":a.label)+'</button>':"")+(href?'<a class="small btn ghost" href="'+esc(href)+'" target="_blank" rel="noopener">GitHub</a>':"")+'</div></div>';
+  }).join("");
+  put($("workFindRows"),rows||'<div class="empty">No matching work in the current data. Try a number, title, repository or GitHub URL.</div>');
+  $("workFindMore").hidden=all.length<=workFindLimit;
+}
+function searchWorkJump(r){
+  if(!r)return;
+  $("workFind").close();
+  if(r.kind==="setting"){location.hash="#settings";setTimeout(()=>{const f=$("setFind");if(f){f.value=r.setting;f.dispatchEvent(new Event("input",{bubbles:true}));}},80);return;}
+  if(r.kind==="activity"){location.hash="#activity";return;}
+  if(r.kind==="history"){location.hash=r.refKind==="issue"?"#builder/history":"#reviews/history";return;}
+  const route=r.scopes.includes("mine")?"prs":r.kind==="pr"?"reviews":r.scopes.includes("build")?"builder/now":"builder/issues";location.hash="#"+route;
+  if(r.n&&/^[\w.-]+\/[\w.-]+$/.test(r.repo)){const href="https://github.com/"+r.repo+"/"+(r.kind==="pr"?"pull":"issues")+"/"+r.n;setTimeout(()=>{const page=document.querySelector("#p-"+route.split("/")[0]);const a=[...(page?.querySelectorAll("a[href]")??[])].find(a=>a.getAttribute("href")===href);if(a){for(let e=a.parentElement;e&&e!==page;e=e.parentElement)if(e.tagName==="DETAILS")e.open=true;a.scrollIntoView({block:"center",behavior:"instant"});a.focus({preventScroll:true});}},150);}
+}
+document.addEventListener("click",e=>{
+  const open=e.target.closest("[data-work-search]");
+  if(open){e.preventDefault();searchWorkOpen(open.dataset.workSearch);return;}
+  const jump=e.target.closest("[data-work-jump]");
+  if(jump){searchWorkJump(workFindResults.find(r=>r.id===jump.dataset.workJump));return;}
+  const btn=e.target.closest("[data-work-action]");
+  if(!btn||workFindBusy)return;
+  const r=workFindResults.find(r=>r.id===btn.dataset.workAction),a=workSearchAction(S,r,notLive());
+  if(!a){searchWorkRender();return toast("Work changed. Select the current result again.","bad");}
+  const key=a.verb+":"+a.args[0];if(Date.now()-(workFindSent.get(key)??0)<15000)return;workFindBusy=true;btn.disabled=true;
+  Promise.resolve(act(a.verb,a.args)).then(ok=>{if(ok)workFindSent.set(key,Date.now());$("workFindNotice").textContent=ok?"Request accepted. The queue will update on the next check.":"Request not accepted. Open the queue for the current reason.";}).finally(()=>{workFindBusy=false;searchWorkRender();});
+});
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!e.altKey){e.preventDefault();searchWorkOpen("all");}
+  if($("workFind").open&&e.key==="ArrowDown"&&document.activeElement===$("workFindInput")){e.preventDefault();$("workFindRows").querySelector("button")?.focus();}
+});
+$("workFindInput").addEventListener("input",()=>{workFindLimit=60;searchWorkRender();});
+$("workFindScope").addEventListener("change",e=>{workFindScope=e.target.value;$("workFindTitle").textContent=workFindLabels[workFindScope];workFindLimit=60;searchWorkRender();$("workFindInput").focus();});
+$("workFindMore").addEventListener("click",()=>{workFindLimit+=60;searchWorkRender();});
+$("workFindClose").addEventListener("click",()=>$("workFind").close());
+$("workFind").addEventListener("close",()=>workFindOpener?.isConnected&&workFindOpener.focus());
+
+
 // Which model on which account runs a job (2026-12-03).
 // A provider that is not one of the brain's accounts (a seat, a CLI) is named by its own label: "Team seat · big-model".
 const otherProvider = (k) => k && !(S.accounts ?? []).some((a) => a.key === k) ? [...(S.seats ?? []), ...(S.providerRouting?.providers ?? [])].find((p) => p.id === k) : null;
@@ -1733,7 +2047,7 @@ function reviewSelector() {
     if (repos.includes(prior)) select.value = prior;
     select.dataset.signature = signature;
   }
-  $("revPr").placeholder = catalog ? "PR number or GitHub URL" : "PR number";
+  $("revPr").placeholder = catalog ? "PR number, title or GitHub URL" : "PR number or title";
   $("revHint").textContent = S.control?.reviews && S.control.reviews.state !== "on" ? "Reviews are off now. This PR is kept first and starts after you turn them on." : isSel("reviews") ? "Starts a review of this PR as soon as there is room." : catalog ? "Puts this PR first among your picks. It starts when a review place is free." : "A PR number from the default repository. It goes first among your picks.";
 }
 // Prefer observed counts. Never present elapsed time as completed work.
@@ -1756,6 +2070,7 @@ function workMeter(t, elapsed, typical, bare = false) {
 }
 function jobMeter(j) {
   if (notLive()) return '<div class="sub">Waiting for fresh data.</div>';
+  if(j.workerStage)return "<div class=\"sub\">Progress is phase-based; no reliable overall completion percentage.</div>";
   const t = j.progress ?? {};
   const times = (S.extra?.builds ?? []).filter(b => b.kind === j.kind &&
     ["pr","fixed","merged","folded","success"].includes(b.outcome) && Number.isFinite(b.minutes) && b.minutes > 0)
@@ -1799,11 +2114,22 @@ function reviewTiming(p) {
   const model = p.model ?? GENERIC_WHY.exec(String(p.why ?? ""))?.[1] ?? "";
   const [who, m] = runWho(model, p.account ?? p.provider);
   const stage=({boot:"Preparing review",work:"Review work in progress",post:"Submitting review",finish:"Finalizing review"})[t.stage];
-  const step = realStep(t.lastStep) || stage, quiet = t.quietSec >= 300;
+  const step = realStep(t.lastStep) || stage || realStep(p.step), quiet = t.quietSec >= 300;
   const last=Number.isFinite(Date.parse(t.lastProgressAt))?"Last measured progress: "+when(t.lastProgressAt):"";
   return '<div class="reviewTiming"><div class="sub">' + esc(runLine(jobPurpose({kind:"review"}), p.reviewCandidate ? reviewRouteLabel(p) : who || p.providerLabel || "", p.reviewCandidate ? "" : m, t.elapsedSec, est)) + '</div>' +
-    (quiet ? '<div class="sub">No output for ' + Math.floor(t.quietSec / 60) + ' min. The review may still be running.</div>' : workMeter(t, t.elapsedSec, est, true)) +
+    reviewPhaseProgress(p) + (quiet ? '<div class="sub">No output for ' + Math.floor(t.quietSec / 60) + ' min. The review may still be running.</div>' : workMeter(t, t.elapsedSec, est, true) || '<div class="sub">ETA unavailable · phases, not percent complete.</div>') +
     (step ? '<div class="sub"><b>Now:</b> ' + esc(step) + '</div>' : "") + (last?'<div class="sub">'+esc(last)+'</div>':"") + '</div>';
+}
+function reviewPhaseProgress(p) {
+  const t=p.progress??{}, step=String(p.step??p.why??"");
+  // These are observed workflow phases, not a numerical completion estimate.
+  let phase=t.stage==="post"||t.stage==="finish"||/submitting|posting (the )?review|finalizing review/i.test(step)?3:
+    p.verifying||/checking the draft|independent (review|check|verif)/i.test(step)?2:
+    p.preparing||t.stage==="boot"||/prepar(ing|e).*(files|review)/i.test(step)?0:
+    /writing a draft|drafting|reading the PR|review work in progress/i.test(step)||t.stage==="work"?1:-1;
+  if(phase<0) return '<div class="reviewPhaseUnknown"><div class="prog" role="progressbar" aria-label="Review in progress, stage unknown"><i></i></div><div class="sub">Review running; precise stage not reported.</div></div>';
+  const labels=["Prepare","Draft","Verify","Post"];
+  return '<div class="reviewPhaseTrack" role="group" aria-label="Review workflow phase (not a percentage)">'+labels.map((label,i)=>'<span class="reviewPhase '+(i===phase?"now":i<phase?"done":"later")+'"'+(i===phase?' aria-current="step"':'')+'>'+label+'</span>').join("")+'</div>';
 }
 function reviewMeta(p) {
   const login=p.author?.login || (typeof p.author==="string" && p.author) || S.projects?.find(x=>x.repo===p.repo)?.authors?.[p.n];
@@ -1842,7 +2168,7 @@ function reviewRow(p) {
     const link=refLink("pr",p.n,p.repo,"https://github.com/"+p.repo+"/pull/"+p.n,false), heading=workHeading({titleHtml:link+reviewMeta(p)+" "+esc(p.title),refs:[{kind:"pr",repo:p.repo,n:p.n}]}), skip='<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Reviews again after the next push">Skip this version</button>';
     if(hd) return '<div class="item" style="flex-wrap:wrap"><span class="pill warn">'+(hd.reason==="capacity-reset"?"Waiting for quota reset":"Held")+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere">'+heading+holdBlock(hd,{kind:"review",target:p.target,n:p.n})+details+'</div><div class="meta">'+prioritize+skip+'</div></div>';
     const why=p.verifying&&p.why?.endsWith(' · reading the PR')?'Checking the draft with '+p.why.split(' · ').at(-2)+'. Nothing posted yet.':tidy(p.why);
-    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere">'+heading+(reviewerLine?'<div class="sub"><b>Reviewer:</b> '+esc(reviewerLine)+'</div>':"")+(p.reviewRouteWhy?'<div class="sub">'+esc(p.reviewRouteWhy)+' <span class="dim">(API-equivalent estimate, not an actual bill.)</span></div>':"")+(eligibleReason?'<div class="sub">'+esc(eligibleReason)+'</div>':'')+(active&&!p.verifying&&GENERIC_WHY.test(String(p.why??"").trim())||!why?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
+    return '<div class="item" style="flex-wrap:wrap"><span class="pill '+(active?'ok':p.blocked||held&&tr?.state!=="paused"?'warn':'mute')+'">'+esc(label)+'</span><div style="min-width:0;flex:1 1 220px;overflow-wrap:anywhere">'+heading+(reviewerLine?'<div class="sub"><b>Reviewer:</b> '+esc(reviewerLine)+'</div>':"")+(p.reviewRouteWhy?'<div class="sub">'+esc(p.reviewRouteWhy)+' <span class="dim">(API-equivalent estimate, not an actual bill.)</span></div>':"")+(eligibleReason?'<div class="sub">'+esc(eligibleReason)+'</div>':'')+(active&&!p.verifying&&(GENERIC_WHY.test(String(p.why??"").trim())||String(p.step??"").trim()===String(p.why??"").trim())||!why?"":'<div class="sub">'+esc(why)+'</div>')+reviewTiming(p)+details+'</div><div class="meta">'+prioritize+(active?'<button class="small ghost" data-do="review-stop:'+esc(p.target)+'" title="Stop this review now. A new push reviews it again.">Stop</button>':skip)+'</div></div>';
   }
   const rs = S.settings ?? {}, model = p.model ?? (/critical|design/.test(p.lane ?? "") ? rs["review.criticalModel"] : rs["review.model"]), w = runBy(model, p.account);
   const act = p.status === "active", tr = act || typeof teamRowOf !== "function" ? null : teamRowOf(p.repo, p.n), paused = tr?.state === "paused", hd = !act && !paused && holdFor(p);
@@ -1862,6 +2188,9 @@ function jobPurpose(j) {
 }
 function jobEta(j) {
   if(notLive())return "";
+  if(j.workerStage?.phase==="verification")return "ETA unavailable: verification still needs to finish; the next action is shown above.";
+  if(j.workerStage?.phase==="verification-wait")return "ETA unavailable: waiting for an eligible verifier.";
+  if(j.workerStage?.phase==="implementation")return "ETA unavailable: the draft and its independent verification are not complete.";
   const t=j.progress??{},elapsed=Number.isFinite(t.elapsedSec)?t.elapsedSec:Number.isFinite(j.elapsed)?j.elapsed*60:null;
   const samples=(S.extra?.builds??[]).filter(b=>b.kind===j.kind&&["pr","fixed","merged","folded","success"].includes(b.outcome)&&Number.isFinite(b.minutes)&&b.minutes>0).map(b=>b.minutes).sort((a,b)=>a-b);
   const known=t.samples>=5&&Number.isFinite(t.typicalMin)&&t.typicalMin>0,typical=known?t.typicalMin*60:samples.length>=5?(samples[Math.floor(samples.length/2)]+samples[Math.floor((samples.length-1)/2)])/2*60:null;
@@ -1873,17 +2202,25 @@ function jobRow(j) {
   const target = j.repo && /^[\w.-]+\/[\w.-]+$/.test(j.repo) ? refLink(prJob?"pr":"issue",j.target,j.repo,"https://github.com/"+j.repo+(prJob?"/pull/":"/issues/")+Number(j.target),false)+(j.author?" · by "+esc(j.author):"") : prJob ? prL(j.target,j.repo,undefined,false) : isL(j.target,j.repo,undefined,false);
   const gate = runBy(j.model ?? j.receipt?.model, j.account), c=j.writerCandidate;
   const jw=c?.model?"Codex "+c.model+(c.effort?" ("+c.effort+")":"")+" "+({selected:"candidate selected",running:"drafting",drafted:"draft saved",failed:"draft failed",skipped:"draft skipped"}[c.state]??"candidate")+" → "+(gate?gate+" verification":"independent verification"):gate;
-  const phase=j.phase, progressJob=phase??j;
+  const phase=j.phase, progressJob=phase??j, ws=j.workerStage;
   const phaseLabel=p=>p.kind==="precheck"?"Independent pre-check":p.kind==="feedback"?"Feedback verification":p.kind;
   const phaseStep=p=>realStep(p.step)||"Waiting for a specific step";
-  const current=phase?phaseLabel(phase)+": "+phaseStep(phase):realStep(j.step)&&!/^(starting|starting the fix)$/i.test(j.step)?j.step:"Preparing the job; no specific action reported yet.";
+  const current=phase?phaseLabel(phase)+": "+phaseStep(phase):ws?.step??(realStep(j.step)&&!/^(starting|starting the fix)$/i.test(j.step)?j.step:"Preparing the job; no specific action reported yet.");
   const events=[...(j.events??[]),...(phase?.events??[]).map(e=>phaseLabel(phase)+": "+e)];
   const other=(j.otherPhases??[]).map(p=>'<div class="sub"><b>'+esc(phaseLabel(p))+'</b> ('+esc(p.source==="external"?"other session":"separate activity")+'): '+esc(phaseStep(p))+'</div>').join("");
   const JOB_WORD = { build: "Building", fix: "Fixing", merge: "Merging", finish: "Finishing", held: "Held", later: "Checking", precheck: "Pre-check", feedback: "Checking feedback" };
   const given = j.receipt ? `Prompt: ${j.receipt.chars != null ? Math.round(j.receipt.chars / 1000) + "k characters" : "size unknown"}, ${j.receipt.lessons} saved lesson${j.receipt.lessons === 1 ? "" : "s"}` : "";
-  const origin=j.source==="external"?' <span class="pill mute">Other session</span>':j.source==="pitwall"?' <span class="pill info">Pitwall</span>':"";
+  const origin=j.source==="external"?' <span class="pill mute" title="Who is doing the work, not its stage">By other session</span>':j.source==="pitwall"?' <span class="pill mute" title="Who is doing the work, not its stage">By Pitwall</span>':"";
+  const stageLabel=phase?phaseLabel(phase):ws?.phase==="verification"?"Independent verification":ws?.phase==="verification-wait"?"Waiting for verifier":ws?.phase==="implementation"?"Implementing":JOB_WORD[j.kind]??j.kind;
+  const crossView=j.executionView&&prJob?`<div class="sub">${j.linkedIssue?refLink("issue",j.linkedIssue,j.repo,undefined,false)+" · ":""}<a href="#prs">Same job in My PRs</a></div>`:"";
+  const stageDetails=ws?`<div class="sub"><b>Writer:</b> Codex ${esc(ws.writer)} · ${esc(ws.writerStatus)}</div><div class="sub"><b>Next:</b> ${esc(ws.next)}</div>`:"";
   const lane = j.mergeLane || j.key === "mergeJob" ? ' <span class="pill ok" title="An approved PR in its own slot, so it never waits behind builds">Merge lane</span>' : "";
-  return `<div class="item"><span class="pills"><span class="pill info"${given ? ` title="${esc(given)}"` : ""}>${esc(JOB_WORD[j.kind] ?? j.kind)}</span>${lane}${origin}</span><div>${workHeading({titleHtml:target+" "+esc(j.title??""),refs:[{kind:prJob?"pr":"issue",repo:j.repo,n:j.target}],titleText:j.title})}<div class="sub"><b>${esc(jobPurpose(j))}</b></div>${j.reason?'<div class="sub"><b>Why:</b> '+esc(j.reason)+'</div>':""}<div class="sub"><b>Now:</b> ${esc(current)}</div><div class="sub">${jw ? esc(jw) : ""}${j.quietMin >= 20 ? ` · <span style="color:var(--warn)">quiet for ${j.quietMin} min, may be stuck</span>` : ""}${j.notes ? ` · ${j.notes} note${j.notes === 1 ? "" : "s"} sent` : ""}${j.runDir ? ` · <button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">log</button>` : ""}</div>${phase?'<div class="sub"><b>Verification phase progress</b> (not overall PR progress)</div>':""}${jobMeter(progressJob)}<div class="sub">${phase?esc(phaseLabel(phase)+": "):""}${esc(jobEta(progressJob))}</div>${other}${events.length?`<details class="more"><summary>Activity log</summary>${events.map(e=>`<div class="sub">${esc(e)}</div>`).join("")}</details>`:""}</div><div class="meta stamp">${Number.isFinite(j.elapsed) ? j.elapsed + " min" : ""}</div></div>`;
+  const more = `${j.reason?'<div class="sub"><b>Why:</b> '+esc(j.reason)+'</div>':""}${stageDetails}<div class="sub">${jw?esc(jw):""}${j.notes?" · "+esc(String(j.notes))+" notes sent":""}</div>${other}${events.length?events.map(e=>`<div class="sub">${esc(e)}</div>`).join(""):""}`;
+  const compactLog=j.runDir?`<button type="button" class="lnk" data-log="run:${esc(String(j.runDir).split(/[\\/]/).pop())}" data-who="${esc(jw)}">View log</button>`:"";
+  const quiet=j.quietMin>=20?`<span class="sub" style="color:var(--warn)">Quiet for ${j.quietMin} min; may be stuck</span>`:"";
+  const elapsed=Number.isFinite(j.elapsed)?j.elapsed+" min elapsed":"";
+  return `<div class="item job-compact"><span class="pills"><span class="pill info"${given?` title="${esc(given)}"`:""}>${esc(stageLabel)}</span>${lane}${origin}</span><div>${workHeading({titleHtml:target+" "+esc(j.title??""),refs:[{kind:prJob?"pr":"issue",repo:j.repo,n:j.target}],titleText:j.title})}<div class="sub"><b>${esc(jobPurpose(j))}</b> · <b>Now:</b> ${esc(current)}</div>${ws?.next?`<div class="sub"><b>Next:</b> ${esc(ws.next)}</div>`:""}${crossView}${quiet}${phase?'<div class="sub">Verification phase progress, not overall PR progress</div>':""}${jobMeter(progressJob)}<div class="sub">${esc(elapsed)}${elapsed?" · ":""}${phase?esc(phaseLabel(phase)+": "):""}${esc(jobEta(progressJob))}</div><div class="job-links">${compactLog}<details class="more" data-review-key="job:${esc(j.repo+":"+j.target+":"+j.kind)}"><summary>Job details</summary>${more}</details></div></div></div>`;
+
 }
 function reviewCapacity() {
   const q = S.reviews?.capacity;
@@ -1950,9 +2287,9 @@ function reviewsRunOn() { const a = S.providerRouting?.roles?.reviewer?.auto; if
 function laneHeadline() {
   const prs = S.watcher?.prs ?? [], run = prs.filter((p) => p.status === "active"); if (!prs.some((p) => "sharedLane" in p)) return "";
   const by = {}; for (const p of run) { const l = p.sharedLane || "code"; by[l] = (by[l] ?? 0) + 1; }
-  const set = S.reviews?.slots?.now ?? S.reviews?.slots?.set, free = Number.isFinite(set) ? Math.max(0, set - (by.code ?? 0)) : null, hand = isSel("reviews"), queued = hand ? byHand(S).asked.length : prs.filter((p) => p.status !== "active").length;
+  const set = S.reviews?.slots?.now ?? S.reviews?.slots?.set, free = Number.isFinite(set) ? Math.max(0, set - (by.code ?? 0)) : null, hand = isSel("reviews"), counts=reviewQueueCounts(prs);
   const lanes = Object.keys(by).some((l) => l !== "code"); // no one-at-a-time lane running: plain slots, no "code" label
-  return `${run.length} running${run.length && lanes ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null && S.control?.reviews?.state === "on" ? free ? ` · ${free} free slot${free===1?"":"s"}` : " · no free slots" : ""} · ${queued} ${hand ? `${queued === 1 ? "asks" : "ask"} for your review` : "waiting"}`;
+  return `${run.length} running${run.length && lanes ? " (" + Object.entries(by).map(([l, n]) => `${n} ${l}`).join(", ") + ")" : ""}${free != null && S.control?.reviews?.state === "on" ? free ? ` · ${free} free slot${free===1?"":"s"}` : " · no free slots" : ""} · ${counts.queued} ${hand?"eligible":"queued"} · ${counts.held} held${counts.notSelected? " · "+counts.notSelected+" outside scope":""}`;
 }
 function reviews(x) {
   reviewSelector();
@@ -1963,7 +2300,7 @@ function reviews(x) {
   const ptxt = held.length ? `${plural(held.length, "review")} waiting for today's allowance. ${holdReason(holdFor(held[0]) ?? { reason: "pace", ...held[0] })}. They start on their own then, or as soon as a provider has allowance; nothing failed.` : "";
   if (pn.textContent !== tidy(ptxt)) pn.textContent = tidy(ptxt);
   const c = S.control?.reviews ?? {};
-  V("revState").html = (c.state==="on"&&isSel("reviews")?'<span class="pill info">Manual</span>':statePill(c.state)) + (c.light && c.state === "on" ? ' <span class="pill warn">Some accounts full</span>' : "");
+  V("revState").html = (c.state==="on"?(isSel("reviews")?'<span class="pill info">Manual</span>':'<span class="pill ok">On</span>'):statePill(c.state)) + (c.light && c.state === "on" ? ' <span class="pill warn">Some accounts full</span>' : "");
   $("revHead").textContent = (laneHeadline() || (S.reviews?.headline ?? "").split(" | Codex preferences:")[0]) + (!S.reviewCatalog && S.reviews?.held ? `, ${S.reviews.held} waiting` : "") + (typeof teamFocus === "function" && teamFocus() ? ` · ${focusSummary()}` : "") + slotsCutText(S.reviews?.slots, " · ", "", false);
   const quota = reviewCapacity(), notice = $("revCapacity");
   notice.hidden = !quota;
@@ -1973,11 +2310,12 @@ function reviews(x) {
     ? (outNames.length ? outNames.join(". ") + ". " : "Every reviewer is at its limit. ") + "Next check after " + at + ". Queued reviews start again on their own then; Do next keeps your place in the queue."
     : (outNames.length ? outNames.join(". ") : "A reviewer is used up until " + at) + "." + (runsOn ? " Reviews run on " + runsOn + "." : " Reviews use the other reviewers meanwhile.");
   if (notice.textContent !== copy) notice.textContent = copy;
-  if (quota?.blocked) V("revState").html = (c.state==="on"&&isSel("reviews")?'<span class="pill info">Manual</span>':statePill(c.state)) + ' <span class="pill warn">Waiting for capacity</span>';
+  if (quota?.blocked) V("revState").html = (c.state==="on"?(isSel("reviews")?'<span class="pill info">Manual</span>':'<span class="pill ok">On</span>'):statePill(c.state)) + ' <span class="pill warn">Waiting for capacity</span>';
   V("revCtl").html = ctl("reviews") + modeBlock("reviews");
   const prs = S.watcher?.prs ?? [];
   const running = prs.filter(p=>p.status==="active");
   V("revRunning").html = running.map(reviewRow).join("");
+  const runningPanel=$("revRunning").closest?.(".review-running");if(runningPanel)runningPanel.hidden=!running.length;
   // A PR in Up next is listed there only (one home); the queue shows the rest.
   const inUp = (p) => isSel("reviews") ? pickedNow("reviews", `${p.repo ?? ""}#${p.n}`) : unList("review").some((u) => +u.n === +p.n && (!u.repo || !p.repo || repoOf(u.repo) === repoOf(p.repo)));
   const hand = isSel("reviews") ? byHand(S) : null;
@@ -1985,22 +2323,27 @@ function reviews(x) {
   const skippedFold=skippedHand.length?`<details class="more" data-review-key="rev:scope-skipped"><summary>${plural(skippedHand.length,"PR")} skipped or waiting on a dependency</summary>${skippedHand.map(handRow).join("")}</details>`:"";
   const rest = hand ? hand.asked.filter(p=>p.scopeEligible!==false) : prs.filter(p=>p.status!=="active" && (!S.reviewCatalog || !p.priority) && !inUp(p));
   // The first 6 waiting PRs show; the rest fold into one line.
-  $("revListH").textContent = hand ? "Waiting for your review" : "Waiting";
+  $("revListH").textContent = hand ? "Eligible but not selected ("+rest.length+")" : "Other requests (queued or held)";
   if (hand) V("revList").html = (rest.map(handRow).join("") || '<div class="empty">No eligible PR needs your review.</div>') + skippedFold + prs.filter((p) => p.approvalHeld && p.status !== "active").map(reviewRow).join("")
     + (hand.other.length ? `<details class="more" data-review-key="rev:other"><summary>${plural(hand.other.length, "other open PR")}: ${hand.other.length === 1 ? "it does" : "they do"} not ask for your review</summary>${hand.other.map(handRow).join("")}</details>` : "");
   else V("revList").html = rest.slice(0, 6).map(reviewRow).join("") + (rest.length > 6 ? `<details class="more" data-review-key="rev:waiting"><summary>${rest.length - 6} more waiting</summary>${rest.slice(6).map(reviewRow).join("")}</details>` : "") + skippedFold;
   upNext("review");
   // One list: running first, then your picks in order, then the rest. Empty parts take no room; all empty is one sentence.
-  const pickN = isSel("reviews") ? 0 : S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n && repoOf(r.repo)===repoOf(u.repo))).length : 0, picks = pickN > 0;
-  $("revUpBox").hidden = !picks; $("revListBox").hidden = !rest.length && !hand && !skippedHand.length; $("revListH").hidden = !hand && !running.length && !picks;
+  const selected=(modeOf("reviews")?.picks??[]).filter(p=>p.state!=="done"), pending=selected.filter(p=>p.state!=="running"&&!running.some(r=>+r.n===+p.n&&(!r.repo||!p.repo||r.repo===p.repo))),done=(modeOf("reviews")?.picks??[]).filter(p=>p.state==="done");
+  const pickN = hand ? pending.length : S.upNext && typeof unList === "function" ? unList("review").filter((u) => u.status !== "active" && !running.some((r) => +r.n === +u.n && repoOf(r.repo)===repoOf(u.repo))).length : 0, picks = pickN > 0;
+  if(hand){$("revUpH").textContent="Selected to run ("+pending.length+")";V("revUp").html=(pending.length?pending.map(p=>pickRow("reviews",p)).join(""):'<div class="sub">Nothing selected to start. Choose an eligible PR below.</div>')+selectionHistory("reviews",done,!!S.monitoring);}
+
+  $("revUpBox").hidden = !hand&&!picks; $("revListBox").hidden = !rest.length && !hand && !skippedHand.length; $("revListH").hidden = !hand && !running.length && !picks;
   $("revEmpty").hidden = !!(running.length || picks || rest.length || hand || skippedHand.length);
   { const tot = (S.team?.people ?? []).reduce((a, p) => ({ author: a.author + (+p.counts?.author || 0), approved: a.approved + (+p.counts?.approved || 0) }), { author: 0, approved: 0 });
     const parts = [tot.author ? `${plural(tot.author, "PR")} you reviewed ${tot.author === 1 ? "waits" : "wait"} on ${tot.author === 1 ? "its author" : "their authors"}` : "", tot.approved ? `${tot.approved} you approved` : ""].filter(Boolean);
     if (hand) parts.length = 0; // by hand, every open PR is in the list above
     $("revElsewhere").hidden = !parts.length;
     V("revElsewhere").html = parts.length ? `Not in this list: ${parts.join(", ")}. They come back here when the author pushes and asks you again. <a href="#reviews/team">See them in Team</a>` : ""; }
-  $("revRunningCount").textContent = [running.length ? `${running.length} running` : "", picks ? plural(pickN, "pick") : isSel("reviews") && modeOf("reviews").left ? `${plural(modeOf("reviews").left, "pick")} above` : "", rest.length ? hand ? `${rest.length} ${rest.length === 1 ? "asks" : "ask"} for your review` : `${rest.length} waiting` : ""].filter(Boolean).join(" · ");
-  const nowN = running.length + pickN + rest.length + (hand ? modeOf("reviews").left ?? 0 : 0);
+  const counts=reviewQueueCounts(prs);
+  $("revRunningCount").textContent = [`${running.length} running`,hand?`${pending.length} selected to start`:picks?`${pickN} picked (subset)`:"",`${counts.queued} ${hand?"eligible":"queued"}`,`${counts.held} held`,counts.notSelected?`${counts.notSelected} outside scope`:""].filter(Boolean).join(" · ");
+
+  const nowN = running.length + pickN + rest.length;
   tabMark("reviews", "now", nowN || "", running.length ? "info" : "", $("revRunningCount").textContent);
   // One verdict can arrive twice: once confirmed on GitHub and once as a local "not verified" record. Show it once.
   const all = x.verdicts ?? [], twin = (v) => v.publication === "unverified" && all.some((o) => o !== v && o.publication !== "unverified" && +o.n === +v.n && repoOf(o.repo) === repoOf(v.repo) && Math.abs(Date.parse(o.t) - Date.parse(v.t)) < 15 * 60_000);
@@ -2038,6 +2381,12 @@ const isAllowHold = (why) => /(^|; )(allowance|pace brake): /.test(String(why ??
 function paceWhy(why) { return String(why ?? "").split("; ").filter((x) => /^(allowance|pace brake): /.test(x)).map((x) => x.replace(/^(allowance|pace brake): /, "").replace(/; reviews wait, builds go first$/, "").replace(/, before its reset$/, "")).join("; "); }
 const isPrWork = j => ["merge", "fix", "finish", "held", "later", "precheck", "feedback"].includes(j?.kind);
 const builderJobs = (s,jobs) => s?.control?.prs ? jobs.filter(j=>!isPrWork(j)) : jobs;
+// An execution view, not a new scheduler lane: show the existing implementation workers here too.
+const builderExecutionJobs = (s,jobs) => s?.control?.prs ? jobs.filter(j=>!isPrWork(j)||["fix","finish"].includes(j.kind)) : jobs;
+const builderExecutionRow = j => {
+  const r=isPrWork(j)?(S.myPrs?.rows??[]).find(r=>+r.n===+j.target&&(!j.repo||r.repo===j.repo)):null;
+  return jobRow({...j,repo:j.repo??r?.repo,linkedIssue:r?.issue,executionView:true});
+};
 // ---- Held work: why a queued job waits, what happens next, and Run anyway -----------------------------------
 // A row's hold comes from the brain (row.hold, docs/state-schema.md) or, for brains that send only reviews.paceHeld,
 // from that list. The reason is worded here from fields (provider, state, nextAt), in the panel's time zone.
@@ -2225,6 +2574,42 @@ function progressNote(p, compact = false) {
     esc(meta.join(" · ")) + '</div>' + esc(x.detail) + (!old && ["analysis","repair"].includes(x.stage) ? workMeter(x) : "") + '</div>';
 }
 // One status and the one thing it waits for, as the brain worked it out (S.myPrs.rows). An older brain sends none: then the rows below.
+// Display-only facts: selection never means execution, and neither approval nor a green optional check proves readiness.
+function prDisplayFacts(r,m={}) {
+  const held=!!r.ownerHold||r.status==="Left alone";
+  const manual=m.focus?.mode==="manual";
+  const scope=held?"Explicit hold":manual?(r.workSelected===true?"Selected for work":r.workSelected===false?"Not selected":"Selection not reported"):m.focus?.on?"Release focus":"Automatic scope";
+  const approval=r.decision==="APPROVED"?"Approved":r.decision==="CHANGES_REQUESTED"?"Changes requested":r.decision==="REVIEW_REQUIRED"?"Review required":"Approval not reported";
+  const freshness=prReportAge(m.at,m.stale||failedPrScan(r,m));
+  const gate=held?"Held":r.draft?"Draft":r.status==="Ready to merge"&&r.decision==="APPROVED"?(freshness==="stale"?"Last report stale":freshness==="unknown"?"Last report not verified":"Ready at last check"):"Not verified ready";
+  return {scope,approval,gate,held,canSelect:manual&&!held&&r.status!=="Assigned to you"};
+}
+// The GitHub snapshot is a separate source from scheduling state. Only show exact-head evidence
+// when repository AND number, head AND base match; never derive a new merge permission here.
+function prReportAge(at,stale=false,now=Date.now()){
+  if(stale)return "stale";
+  const t=typeof at==="number"?at:typeof at==="string"&&/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/.test(at)?Date.parse(at):NaN;
+  return !Number.isFinite(t)||t>now?"unknown":now-t>180000?"stale":"current";
+}
+function failedPrScan(r,m){
+  return (m.failed??[]).some(x=>typeof x==="string"?x.includes(r.repo):x?.repo?x.repo===r.repo:true);
+}
+function prGateEvidence(r,snapshots,stale=false) {
+  const p=(snapshots??[]).find(x=>x.repo===r.repo&&Number(x.n)===Number(r.n));
+  const missing={checks:"Required checks not reported",approvals:"Exact-head approvals not reported",conflict:"Merge conflict status not reported",head:"Exact head not reported",at:null,checkDetails:[]};
+  if(!p)return missing;
+  if(prReportAge(p.checkedAt,stale||p.stale!==undefined&&p.stale!==false)!=="current"||!p.head||p.head!==p.checkedHead||!p.base||p.base!==p.checkedBase){
+    const age=prReportAge(p.checkedAt,stale||p.stale!==undefined&&p.stale!==false);const reason=age==="stale"?"Last report stale - refresh needed":age==="unknown"?"Last check not verified":"Previous head/base - refresh needed";
+    return {...missing,checks:reason,approvals:reason,conflict:reason,head:String(p.head??"").slice(0,9)||missing.head,at:p.checkedAt??null};
+  }
+  const checks=Array.isArray(p.requiredChecks)?p.requiredChecks:null,passes=checks?.filter(c=>c?.state==="pass").length;
+  const approvals=Number.isInteger(p.requiredApprovals)&&Array.isArray(p.approvedAtHead)?new Set(p.approvedAtHead.filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim().toLowerCase())).size+"/"+p.requiredApprovals+" approvals at checked head":missing.approvals;
+  const conflict=p.mergeable==="CONFLICTING"?"Merge conflict reported":p.mergeable==="MERGEABLE"?"No merge conflict reported":missing.conflict;
+  return {checks:checks?passes+"/"+checks.length+" required checks passed":missing.checks,approvals,conflict,head:String(p.head).slice(0,9),at:p.checkedAt??null,checkDetails:checks?.filter(c=>c&&typeof c.name==="string").map(c=>({name:c.name,state:typeof c.state==="string"?c.state:"unknown"}))??[]};
+}
+function taskFacts(items) {
+  return '<dl class="task-facts">'+items.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join("")+'</dl>';
+}
 function myPrGroups(m) {
   const g = { active: [], external: [], next: [], approved: [], you: [], queued: [], waiting: [], paused: [], drafts: [] };
   const now = new Set(m.now ?? []);
@@ -2233,13 +2618,16 @@ function myPrGroups(m) {
     if (now.has(key)) {
       // Older brains include externally claimed work in the same now list.
       g[r.source==="external"||/^The other session\b/i.test(r.waitsFor ?? "") ? "external" : "active"].push(r);
-    } else if (r.by === "later" || r.status === "Paused") g.paused.push(r);
+    } else if (r.ownerHold || r.status === "Left alone") g.paused.push(r);
+    else if (!r.draft && r.decision === "APPROVED" && r.status === "Ready to merge") g.approved.push(r);
+    else if (r.by === "later" || r.status === "Paused") g.paused.push(r);
     else if (key === m.next && r.by === "pitwall") g.next.push(r);
     else if (r.draft && r.by==="pitwall" && r.status==="Draft verification") g.queued.push(r);
+    else if (r.draft && r.by==="pitwall" && /^(Pre-check|New head pending check)/.test(r.status??"")) g.waiting.push(r);
     else if (r.draft && r.by==="you" && r.status && r.status!=="Draft") g.you.push(r);
     else if (r.draft) g.drafts.push(r);
-    else if (r.decision === "APPROVED") g.approved.push(r);
     else if (r.by === "you") g.you.push(r);
+    else if (r.decision === "APPROVED") g.approved.push(r);
     else if (r.by === "pitwall") g.queued.push(r);
     else g.waiting.push(r);
   }
@@ -2251,18 +2639,43 @@ function sharedTabButton({scope,key,label,id,panel,selected=false,count=null}) {
 }
 function myPrTabs(g) {
   return [
-    {id:"working",label:"Working",count:g.active.length+g.external.length},
+    {id:"working",label:"Working",count:g.active.length},
+    {id:"external",label:"Other sessions",count:g.external.length},
     {id:"next",label:"Up next",count:g.next.length+g.queued.length},
     {id:"you",label:"Needs you",count:g.you.length},
-    {id:"waiting",label:"Waiting",count:g.approved.length+g.waiting.length},
+    {id:"waiting",label:"Waiting",count:g.approved.filter(r=>r.status!=="Ready to merge").length+g.waiting.length},
+    {id:"merge",label:"Ready to merge",count:g.approved.filter(r=>r.status==="Ready to merge").length},
+    {id:"paused",label:"Not started",count:g.paused.length},
+    {id:"drafts",label:"Drafts",count:Object.values(g).flat().filter(r=>r?.draft).length||g.drafts.length},
+    {id:"open",label:"Open, not paused",count:Object.values(g).reduce((n,l)=>n+l.length,0)-g.paused.length-g.drafts.length},
     {id:"all",label:"All PRs",count:Object.values(g).reduce((n,l)=>n+l.length,0)}
   ];
 }
-let myPrTab="working", myPrWorkingFilter="all", myPrAllFilter="all";
+let myPrTab="all", myPrInspectKey="", myPrWorkingFilter="all", myPrAllFilter="all";
 function chooseMyPrTab(id,focus=false) {
   if(!S.myPrs?.at||!myPrTabs(myPrGroups(S.myPrs)).some(t=>t.id===id))return;
   myPrTab=id;myPrRows();if(focus)$("my-pr-tab-"+id)?.focus({preventScroll:true});
 }
+function inspectPr(m,key=myPrInspectKey) {
+  const itemKey=r=>r.repo+"#"+r.n;
+  const visible=new Set([...document.querySelectorAll("#followRows [data-pr-inspect]")].map(b=>b.dataset.prInspect));
+  const rows=(m.rows??[]).filter(r=>visible.has(itemKey(r))),selected=rows.find(r=>itemKey(r)===key);
+  const pane=$("prInspector");
+  pane.hidden=!selected;
+  if(!selected){myPrInspectKey="";V("prInspector").html="";return;}
+  myPrInspectKey=itemKey(selected);
+  const a=prDisplayFacts(selected,{...m,stale:notLive()}),jobs=prJobsFor(selected,m.jobs??[]),evidence=prGateEvidence(selected,S.prs,notLive()||failedPrScan(selected,m));
+  V("prInspector").html=`<button type="button" class="small ghost inspect-back" data-pr-inspect-back="1">Close details</button><div class="inspector-kicker">Selected PR</div><h3>${refLink("pr",selected.n,selected.repo,selected.url,false)}</h3><p class="inspect-title">${esc(selected.title??"")}</p><span class="pill ${["ok","warn","bad","info"].includes(selected.tone)?selected.tone:"mute"}">${esc(selected.status??"Status not reported")}</span>${taskFacts([["Permission",a.scope],["Review decision",a.approval],["Merge gate",a.gate]])}<h4>GitHub gate evidence</h4>${taskFacts([["Commit",evidence.head],["Required checks",evidence.checks],["Approvals",evidence.approvals],["Conflict",evidence.conflict]])}${evidence.checkDetails.length?`<details class="more" data-review-key="inspect-checks:${esc(itemKey(selected))}"><summary>Required checks</summary>${evidence.checkDetails.map(c=>`<div class="sub">${esc(c.name)}: <b>${esc(c.state)}</b></div>`).join("")}</details>`:""}${evidence.at?`<div class="sub">GitHub snapshot: ${esc(when(evidence.at))}</div>`:""}<h4>What happens next?</h4><p>${esc(selected.waitsFor||"No next action reported.")}</p>${jobs.length?`<h4>Current activity</h4>${jobs.map(j=>`<p><b>${esc(jobPurpose(j))}</b><br>${esc(realStep(j.step)||"No specific step reported")}</p>`).join("")}`:""}${lastPrCheck(selected)}${selected.note&&selected.note!==selected.waitsFor?`<details class="more" data-review-key="inspect-note:${esc(itemKey(selected))}"><summary>Last controller note</summary><p>${refsL(tidy(selected.note))}</p></details>`:""}<div class="sub">Last checked: ${esc(hm(m.at))}. GitHub remains the merge authority.</div>`;
+  document.querySelectorAll("[data-pr-inspect]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.prInspect===myPrInspectKey)));
+}
+document.addEventListener("change",e=>{if(e.target.id==="myPrMobileFilter")chooseMyPrTab(e.target.value);});
+document.addEventListener("click",e=>{
+  if(e.target.closest?.("[data-pr-inspect-back]")){const row=[...document.querySelectorAll("[data-pr-inspect]")].find(b=>b.dataset.prInspect===myPrInspectKey);(row??$("myPrMobileFilter")).scrollIntoView({block:"center"});(row??$("myPrMobileFilter")).focus({preventScroll:true});myPrInspectKey="";inspectPr(S.myPrs,"");return;}
+  const button=e.target.closest?.("[data-pr-inspect]");
+  if(!button||!S?.myPrs?.at)return;
+  inspectPr(S.myPrs,button.dataset.prInspect);
+  if(innerWidth<=900)$("prInspector").scrollIntoView({behavior:"instant",block:"nearest"});
+});
 function prJobsFor(row,jobs) {
   return (jobs??[]).filter(j=>j.repo===row.repo&&Number(j.target)===Number(row.n));
 }
@@ -2275,48 +2688,66 @@ function prLiveDetails(r) {
   const otherPhases=remaining.filter(j=>j!==phase);
   return jobRow({...root,title:r.title,target:r.n,repo:r.repo,phase,otherPhases,reason:root.reason??r.note??null});
 }
-function lastPrCheck(r){const c=r.lastCheck;if(!c)return "";const name=c.partial?"Pre-check incomplete":c.status==="clean"?"Pre-check clean":c.status==="findings"?"Pre-check findings":["error","limit"].includes(c.status)?"Pre-check not completed":"Pre-check finished";return `<div class="sub"><b>${esc(name)}${c.currentHead===false?" (previous commit)":""}</b>${Number.isFinite(c.minutes)?` · ${esc(String(c.minutes))} min`:""}${c.findings?` · ${plural(c.findings,"point to fix or decide","points to fix or decide")}`:""}${c.partial?" · not ready on this evidence alone":""}</div>`;}
+function lastPrCheck(r){const c=r.lastCheck;if(!c)return "";const name=c.partial?"Pre-check incomplete":c.status==="clean"?"Pre-check clean":c.status==="findings"?"Pre-check findings":["error","limit"].includes(c.status)?"Pre-check not completed":"Pre-check finished";const points=(c.points??[]).map(p=>`<div class="sub">${p.owner?"Decision may require review: ":"Finding: "}${esc(p.problem)}${p.link?` ${lk(p.link,esc(p.label??"source"))}`:""}</div>`).join("");return `<div class="sub"><b>${esc(name)}${c.currentHead===false?" (previous commit)":""}</b>${Number.isFinite(c.minutes)?` · ${esc(String(c.minutes))} min`:""}${c.findings?` · ${plural(c.findings,"point to fix or decide","points to fix or decide")}`:""}${c.partial?" · not ready on this evidence alone":""}</div>${c.why?`<div class="sub">${esc(c.why)}</div>`:""}${points?`<details class="more"><summary>Pre-check findings</summary>${points}</details>`:""}`;}
 function budgetWaitLabel(r) {
   return Number.isFinite(Date.parse(r.budgetUntil||""))?'<div class="sub"><b>Automatic retry:</b> '+esc(when(r.budgetUntil))+'</div>':"";
 }
 function myPrRows() {
   const m = S.myPrs, rows = m.rows, key = (r) => `${r.repo}#${r.n}`, still = (r) => r.stillMin >= 60 ? ` (for ${r.stillMin >= 2880 ? plural(Math.floor(r.stillMin / 1440), "day") : plural(Math.floor(r.stillMin / 60), "hour")})` : "";
   const g = myPrGroups(m), { active, external, next, approved, you, queued, waiting, paused, drafts } = g;
-  const TONES = ["ok", "warn", "bad", "info"], row = (r, kind = "") => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(kind === "external" ? "Other session" : r.status)}</span><div>${workHeading({titleHtml:refLink("pr",r.n,r.repo,r.url,false)+" "+esc(r.title??""),refs:[{kind:"pr",repo:r.repo,n:r.n}],headingClass:"title2 one"})}<div class="prnext"><span class="sub"><b>${kind === "active" ? "Doing" : "Waits for"}</b> ${esc(kind === "active" ? r.waitsFor || r.status : r.waitsFor)}${esc(still(r))}</span>${budgetWaitLabel(r)}${lastPrCheck(r)}${kind === "active" ? '<div class="sub">Live progress unavailable; last reported PR status shown above.</div>' : ""}${r.note && r.note !== r.waitsFor && kind !== "active" ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
-  const group = (t, l, kind = "", empty = "") => l.length || empty ? `<div class="skwho">${t}<span class="dim"> · ${l.length}</span></div>${l.length ? l.map(r => ["active","external"].includes(kind) ? prLiveDetails(r) || row(r,kind) : row(r,kind)).join("") : `<div class="sub">${esc(empty)}</div>`}` : "";
+  const selection=r=>{if(m.focus?.mode!=="manual")return "";const selected=r.workSelected===true,held=!prDisplayFacts(r,m).canSelect;return `<div class="row" style="margin:5px 0 9px 0"><span class="pill ${selected?"info":"mute"}">${esc(prDisplayFacts(r,m).scope==="Not selected"?"Not selected for future work":prDisplayFacts(r,m).scope)}</span>${r.issue?refLink("issue",r.issue,r.repo,undefined,false):""}${held||S.monitoring?"":selected?`<button class="small ghost" data-do="prs-focus:unpick:${esc(key(r))}" title="Pause future work on this PR; running work finishes and ready approved PRs may still merge">Unselect</button>`:`<button class="small go" data-do="prs-focus:pick:${esc(key(r))}" title="Select this PR for its fixes and verification">Select for work</button>`}</div>`;};
+  const facts=r=>{const a=prDisplayFacts(r,{...m,stale:notLive()});return `<div class="sub pr-gate-line">${esc(a.approval)} · ${esc(a.gate)}</div>`;};
+  const TONES = ["ok", "warn", "bad", "info"], row = (r, kind = "") => `<div class="item prrow"><span class="pill ${TONES.includes(r.tone) ? r.tone : "mute"}">${esc(kind === "external" ? "Other session" : r.status==="Ready to merge"&&prDisplayFacts(r,{...m,stale:notLive()}).gate!=="Ready at last check"?"Ready previously - recheck":r.status)}</span><div>${workHeading({titleHtml:refLink("pr",r.n,r.repo,r.url,false)+" "+esc(r.title??""),refs:[{kind:"pr",repo:r.repo,n:r.n}],headingClass:"title2 one"})}${facts(r)}<div class="prnext"><span class="sub"><b>${kind === "active" ? "Doing" : "Next / waiting for"}</b> ${esc(kind === "active" ? r.waitsFor || r.status : r.waitsFor)}${esc(still(r))}</span>${budgetWaitLabel(r)}${kind === "active" ? '<div class="sub">Live progress unavailable; last reported PR status shown above.</div>' : ""}${r.note && r.note !== r.waitsFor && kind !== "active" ? `<details class="more" data-review-key="pr:${esc(key(r))}"><summary>Details</summary><div class="sub">Pitwall's last note: ${refsL(tidy(r.note))}</div></details>` : ""}</div></div></div>`;
+  const group = (t, l, kind = "", empty = "") => l.length || empty ? `<div class="skwho">${t}<span class="dim"> · ${l.length}</span></div>${l.length ? l.map(r => {const live=(["active","external"].includes(kind)||kind==="draft"&&(m.now??[]).includes(key(r)))?prLiveDetails(r):"";return `<article class="task-card">${live?live+facts(r):row(r,kind==="draft"?"":kind)}${selection(r)}<div class="task-actions"><button type="button" class="small ghost" data-pr-inspect="${esc(key(r))}" aria-pressed="false">Inspect PR</button></div></article>`;}).join("") : `<div class="sub">${esc(empty)}</div>`}` : "";
   const fold = (t, l, id) => l.length ? `<details class="more" data-review-key="prs:${id}"><summary>${id === "later" ? l.length + " paused for now" : plural(l.length, t)}</summary>${l.map(r => row(r)).join("")}</details>` : "";
   const age = Math.max(0, Math.round((Date.now() - Date.parse(m.at)) / 60000)), off = m.off ?? [];
   $("prsCard").hidden = false;
-  $("followSummary").textContent = `${plural(rows.length, "open PR")} · ${active.length} running · ${external.length} other session · ${next.length} next${paused.length ? `, ${paused.length} paused` : ""} · checked ${ago(age)}${(m.failed ?? []).length ? " · GitHub did not answer for every repository" : ""}`;
+  $("followSummary").textContent = `${plural(rows.length, "open PR")} · ${active.length} running · ${external.length} other session · ${next.length+queued.length} queued${paused.length ? `, ${paused.length} not started` : ""} · checked ${ago(age)}${(m.failed ?? []).length ? " · GitHub did not answer for every repository" : ""}`;
   const fo = m.focus;
-  V("prsFocus").html = !fo ? "" : fo.on ? `<div class="row"><span><b>Only some PRs are worked on for now.</b> ${esc(fo.line ?? "")} ${plural(paused.length, "other PR")} ${paused.length === 1 ? "is" : "are"} paused: nothing is lost, and a finished one still merges.</span>${S.monitoring ? "" : '<button class="small" data-do="prs-focus:off">Work on all PRs again</button>'}</div>` : S.monitoring ? "" : `<div class="row"><button class="small ghost" data-do="prs-focus:on">${esc(fo.offer ?? "Pause the other PRs")}</button></div>`;
+  const am=m.autoMerge,mergeLine=am?`<div class="sub"><b>Auto-merge:</b> Code ${am.codeEnabled?"on":"off"}, Docs ${am.docsEnabled?"on":"off"}${am.lastAt?` · last check ${esc(when(am.lastAt))}`:""}. Approved and eligible own PRs can merge without being selected; explicit holds and GitHub requirements still apply.</div>`:"";
+  V("prsFocus").html = !fo ? mergeLine : `<div class="row"><span><b>${fo.mode==="manual"?"Only my picks: PR work":fo.on?"PR work paused by release focus":"Auto: PR work"}</b><br>${esc(fo.line??"")} ${paused.length?`${plural(paused.length,"PR")} not working now.`:""}</span>${S.monitoring?"":fo.on?'<button class="small" data-do="prs-focus:off">Auto work on all PRs</button>':'<button class="small ghost" data-do="prs-focus:on">Only my picks</button>'}</div>`+mergeLine;
   const tabs=myPrTabs(g), selected=tabs.find(t=>t.id===myPrTab)??tabs[0];
   const tabBox=$("myPrTabs"), panel=$("followRows"), focused=document.activeElement?.dataset?.prsTab;
-  tabBox.hidden=false;
+  tabBox.hidden=true; $("myPrMobileFilter").closest("label").hidden=false;
+  V("myPrMobileFilter").html=tabs.map(t=>`<option value="${esc(t.id)}"${t.id===selected.id?" selected":""}>${esc(t.label)} (${t.count})</option>`).join("");
   V("myPrTabs").html=tabs.map(t=>sharedTabButton({scope:"prs",key:t.id,label:t.label,id:"my-pr-tab-"+t.id,panel:"followRows",selected:t.id===selected.id,count:t.count})).join("");
-  panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby","my-pr-tab-"+selected.id);panel.tabIndex=0;
+  panel.setAttribute("role","region");panel.setAttribute("aria-label",selected.label);panel.removeAttribute("aria-labelledby");panel.tabIndex=0;
   if(focused&&document.activeElement===document.body)$("my-pr-tab-"+focused)?.focus({preventScroll:true});
   const panels={
     working:group("Working now",active,"active","No Pitwall PR work running"),
     external:group("Other sessions",external,"external","No other session working on your PRs"),
     next:group("Up next",next,"","No PR queued to start next")+group("Queued for Pitwall",queued),
     you:group("Needs you",you,"","Nothing needs your decision"),
-    waiting:group("Approved, not merged yet",approved)+group("Waiting for approval or blocked",waiting,"",approved.length?"":"No waiting PR"),
-    paused:group("Paused",paused,"","No paused PRs"),
-    drafts:group("Drafts",drafts,"","No drafts")
+    waiting:group("Approved but not ready",approved.filter(r=>r.status!=="Ready to merge"))+group("Waiting for approval or blocked",waiting,"",approved.length?"":"No waiting PR"),
+    merge:group("Reported ready for the independent merge lane",approved.filter(r=>r.status==="Ready to merge"),"","No currently ready PR. The lane rechecks GitHub even for unselected work."),
+    paused:group("Explicitly held",paused.filter(r=>prDisplayFacts(r,m).held))+group("Not selected / paused",paused.filter(r=>!prDisplayFacts(r,m).held),"","No paused PRs"),
+    drafts:group("All draft PRs",rows.filter(r=>r.draft),"draft","No drafts")
   };
-  const filter=(id,label,current,options)=>`<label class="sub" for="${id}">${label} <select id="${id}">${options.map(([v,t,n])=>`<option value="${v}"${current===v?" selected":""}>${esc(t)} (${n})</option>`).join("")}</select></label>`;
-  const working=filter("myPrWorkingFilter","Show work",myPrWorkingFilter,[["all","All",active.length+external.length],["pitwall","Pitwall",active.length],["external","Other sessions",external.length]])+(myPrWorkingFilter==="external"?panels.external:myPrWorkingFilter==="pitwall"?panels.working:panels.working+panels.external);
-  const activeCount=rows.length-paused.length-drafts.length;
-  const all=filter("myPrAllFilter","Show PRs",myPrAllFilter,[["all","All",rows.length],["active","Open, not paused",activeCount],["paused","Paused",paused.length],["drafts","Drafts",drafts.length]])+(myPrAllFilter==="paused"?panels.paused:myPrAllFilter==="drafts"?panels.drafts:panels.working+panels.external+panels.next+panels.you+panels.waiting+(myPrAllFilter==="all"?panels.paused+panels.drafts:""));
-  V("followRows").html=(off.length?`<div class="sub">Off in Settings: ${esc(off.join(", "))}.</div>`:"")+(selected.id==="all"?all:selected.id==="working"?working:panels[selected.id]);
+  const folded=(title,html,count,id)=>count?`<details class="more pr-fold" data-review-key="pr-fold:${id}"><summary>${esc(title)} (${count})</summary>${html}</details>`:"";
+  const current=(active.length?panels.working:"")+(external.length?panels.external:"")+(approved.some(r=>r.status==="Ready to merge")?panels.merge:"")+(you.length?panels.you:"")+(next.length||queued.length?panels.next:"")+(approved.some(r=>r.status!=="Ready to merge")||waiting.length?panels.waiting:"");
+  const all=current+folded("Not selected or held",panels.paused,paused.length,"paused")+folded("Drafts not running",group("Drafts not running",drafts),drafts.length,"drafts")+(rows.length?"":'<div class="empty">No open PRs reported.</div>');
+  V("followRows").html=(off.length?`<div class="sub">Off in Settings: ${esc(off.join(", "))}.</div>`:"")+(selected.id==="all"?all:selected.id==="open"?current:panels[selected.id]);
+  inspectPr(m);
+}
+function initPermissionFolds(){
+  for(const id of ["prPermissionFold","reviewPermissionFold","buildPermissionFold"]){
+    const fold=$(id);if(!fold||fold.dataset.ready)continue;
+    let saved=null;try{saved=localStorage.getItem("pw.permission."+id)}catch{}
+    fold.open=saved==="open"||(saved===null&&matchMedia("(min-width: 901px)").matches);
+    fold.dataset.ready="1";
+    // Native toggle can also be emitted by initial programming; persist only explicit user interaction.
+    let userToggle=false;
+    fold.querySelector("summary")?.addEventListener("click",e=>{if(!e.target.closest("a,button"))userToggle=true});
+    fold.addEventListener("toggle",()=>{if(userToggle){userToggle=false;try{localStorage.setItem("pw.permission."+id,fold.open?"open":"closed")}catch{}}});
+  }
 }
 function followUp() {
   const mine = S.control?.prs, v = mine && partSay("prs", S);
+  initPermissionFolds();
   $("prsCtl").closest(".card").hidden = !mine;
   if (mine) { V("prsState").html = `<span class="pill ${v.tone}">${esc(v.word)}</span>`; V("prsCtl").html = (S.monitoring ? "" : ctl("prs")); }
   if (S.myPrs?.at) return myPrRows();
-  $("myPrTabs").hidden=true; $("followRows").removeAttribute("role"); $("followRows").removeAttribute("aria-labelledby"); $("followRows").removeAttribute("tabindex");
+  $("prInspector").hidden=true; $("myPrMobileFilter").closest("label").hidden=true; $("myPrTabs").hidden=true; $("followRows").removeAttribute("role"); $("followRows").removeAttribute("aria-labelledby"); $("followRows").removeAttribute("tabindex");
   const f = S.prFollowUp ?? {}, stale = notLive();
   const rows = f.rows ?? [];
   const sts = rows.map(prStatus), moving = sts.filter((x) => x.rank <= 0).length, needs = sts.filter((x) => x.rank === 1).length;
@@ -2594,19 +3025,20 @@ function builder(x) {
   $("projectSum").textContent = S.projects?.length ? plural(S.projects.length, "repository", "repositories") : "";
   const c = S.control?.builder ?? {}, b = S.builder ?? {}, d = S.builderDetail ?? {};
   // The start switch and the active job are independent: pausing never means the current job ended.
-  const everyJob=allJobs(), jobs = builderJobs(S,everyJob), job = jobs[0] ?? null, local = localWork(S);
+  const everyJob=allJobs(), jobs = builderExecutionJobs(S,everyJob), job = jobs[0] ?? null, local = localWork(S);
   const noteJob=d.job&&jobs.some(j=>j===d.job||j.kind===d.job.kind&&j.target===d.job.target&&j.repo===d.job.repo)?d.job:null;
   const ownPrJobs=everyJob.length-jobs.length;
   const sameJob = !job || String(job.target) === String(d.localWork?.target);
-  const work = jobs.length > 1 ? `Working on ${jobs.length} jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : builderDead(S) ? "Nothing starts" : "Nothing running";
-  const badge = c.state === "on" && isSel("builder") && !builderDead(S) ? '<span class="pill info">Manual</span>' : c.state === "paused" ? `<span class="pill warn">${job ? "Paused: finishes the running job" : "Paused"}</span>` : builderDead(S) ? '<span class="pill bad">Not working</span>' : statePill(c.state);
+  const work = jobs.length > 1 ? `Working on ${jobs.length} implementation jobs at once` : job ? "Working" : c.state === "off" ? "Switched off" : c.state === "paused" ? `Paused${c.since ? " since " + when(c.since) : ""}` : local && sameJob && d.localWork?.state === "running" ? local : builderDead(S) ? "Nothing starts" : "Nothing running";
+  const badge = c.state === "on" && isSel("builder") && !builderDead(S) ? '<span class="pill info">Manual</span>' : c.state === "paused" ? `<span class="pill warn">${job ? "Paused: finishes the running job" : "Paused"}</span>` : builderDead(S) ? '<span class="pill bad">Not working</span>' : c.state==="on"?'<span class="pill ok">On</span>':statePill(c.state);
   V("bldState").html = badge + (c.light && c.state === "on" ? ' <span class="pill warn">' + (c.quotaLimited ? "Accounts nearly full" : "Some accounts full") + '</span>' : "") + (b.capped ? ' <span class="pill warn">daily limit</span>' : "");
   $("bldHead").textContent = `${work}${b.pausedUntil && !c.quotaLimited ? " · New jobs paused until " + b.pausedUntil + " " + UI.tzLabel : ""}${b.capped ? `, ${b.capped.starts} of ${b.capped.max} job starts used in 24 h: the next can start at ${b.capped.freesAt}` : ""} · ${b.eligible == null ? "Eligibility not checked" : plural(b.eligible, "issue") + " ready to build"}`;
   V("bldCtl").html = ctl("builder") + modeBlock("builder") + pausedMerges() + (local && d.localWork?.state !== "running" && !S.builderChecks?.length ? `<div class="sub" style="margin-top:8px">${esc(local)}</div>` : "");
+  $("bldNowCard").dataset.idle=String(!job&&d.localWork?.state!=="running");
   V("bldPatches").html = savedPatches(); // after the running job: what runs comes first
   if (!noteJob) builder.noteOpen = false; // the note box belongs to one running job
   $("bldNoteRow").hidden = !noteJob || !builder.noteOpen;
-  V("bldJob").html = job ? jobs.map(jobRow).join("") + (noteJob && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">${jobs.length > 1 ? `Tell the ${esc(d.job.kind)} of ${isPrWork(d.job) ? "PR" : "issue"} ${esc(d.job.target)} something` : "Tell this job something"}</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.${ownPrJobs?` <a href="#prs">${plural(ownPrJobs,"PR job")} in My PRs</a>.`:""}</div>`;
+  V("bldJob").html = job ? jobs.map(builderExecutionRow).join("") + (noteJob && !builder.noteOpen ? `<div class="row" style="margin-top:6px"><button type="button" class="small" data-noteopen="1">${jobs.length > 1 ? `Tell the ${esc(d.job.kind)} of ${isPrWork(d.job) ? "PR" : "issue"} ${esc(d.job.target)} something` : "Tell this job something"}</button></div>` : "") : local && (d.localWork.state === "running" || !S.builderChecks?.length) ? `<div class="empty">${esc(local)}${d.localWork.state==="running" ? jobMeter({...d.localWork,kind:"build"}) : ""}</div>` : c.state === "paused" ? `<div class="empty">Nothing running (paused${c.since ? " since " + when(c.since) : ""}). ${resumePreview()}</div>` : `<div class="empty">Nothing running right now.${ownPrJobs?` <a href="#prs">${plural(ownPrJobs,"PR job")} in My PRs</a>.`:""}</div>`;
   V("bldQueue").html = S.upNext ? "" : b.buildFirst?.length ? "Picked first: " + b.buildFirst.map((n) => isL(n)).join(", ") : "";
   // The builder's own order from its last check.
   const q = (d.queue ?? []).filter(j => !isPrWork(j)), first = (b.buildFirst ?? []).map(String);
@@ -2746,7 +3178,7 @@ function weekList(x) {
   // An account only the plan knows (a provider with its own meter) still gets its row.
   for (const p of planRows()) if (!rows.some((r) => String(r.id).toLowerCase() === String(p.id ?? "").toLowerCase() || r.name === p.label) && Number.isFinite(p.used))
     rows.push({ id: p.id ?? p.label, name: p.label ?? p.id, used: p.used, resets: p.resetsAt, rate: null, plan: planFor(p.id, p.label), doing: doingOf(p.id ?? "") });
-  return rows;
+  return rows.map(r=>({...r,currentRouting:!!S.providerRouting?.roles}));
 }
 // The verdict for one row: { tone, land, out, waste, text, short }. Pace stays plain: when the brain sends its plan it
 // steers the work itself, and the headline says what matters. Colour is kept for what needs the owner (rowState).
@@ -2784,12 +3216,17 @@ function rowState(r) {
   return null;
 }
 // One row. compact (Overview): one line that links to Accounts. Otherwise (Accounts) the row opens to its own controls.
+function capacityLabel(r,s,stale=false) {
+  if(s)return s[2];
+  if(Number.isFinite(r.used)&&r.used>=1)return "Weekly limit reached";
+  return r.plan?.available===true?(stale?"Last reported room":"Room confirmed"):r.noMeter?"No usage meter":"No capacity blocker reported";
+}
 function weekRow(r, compact = false) {
   const v = r.noMeter ? { tone: "mute", land: null, text: "No meter: this account does not report usage.", short: "no meter" } : weekVerdict(r), s = rowState(r);
   const tone = s && s[0] !== "mute" ? s[0] : v.tone, col = { warn: "var(--warn)", bad: "var(--bad)" }[tone];
   const reset = toMs(r.resets), used = r.used == null ? 0 : Math.min(100, Math.round(r.used * 100)), land = v.land == null ? used : Math.max(used, Math.min(100, Math.round(v.land * 100)));
   const oldWeek=Number.isFinite(reset)&&reset<=Date.now() || (!!r.seat && r.plan?.available===false);
-  const nums = r.noMeter ? "no meter" : r.used == null ? "not read" : `<b${col ? ` style="color:${col}"` : ""}>${used}%</b> ${oldWeek?"last reading/estimate":"now"}${r.cap < 100 ? ` <span class="dim">· cap ${r.cap}%</span>` : ""}`;
+  const nums = r.noMeter ? "no meter" : r.used == null ? "not read" : `<b${col ? ` style="color:${col}"` : ""}>${used}%</b> ${oldWeek?"last reading/estimate":"used"}${r.cap < 100 ? ` <span class="dim">· cap ${r.cap}%</span>` : ""}`;
   const capMark = r.cap < 100 ? `<u style="left:calc(${r.cap}% - 1px)" title="Weekly cap ${r.cap}%"></u>` : "", bc = col ?? (r.off || r.used >= 1 ? "var(--dim)" : "var(--accent)");
   const bar = r.noMeter ? '<div class="track none"></div>' : `<div class="track" role="img" aria-label="${esc(r.name)}: ${r.used == null ? "not read" : used + (oldWeek?"% last reading/estimate":"% used now") + (!oldWeek && land > used ? ", about " + land + "% at its reset" : "")}"><i style="width:${used}%;background:${bc}"></i>${!oldWeek && land > used ? `<i class="ahead" style="left:${used}%;width:${land - used}%;background:${bc}"></i>` : ""}${capMark}</div>`;
   const res = Number.isFinite(reset) ? `resets ${esc(when(reset))} <span class="dim">(${inText(reset - Date.now())})</span>` : "";
@@ -2803,15 +3240,15 @@ function weekRow(r, compact = false) {
   }
   const two = h5 ? " two" : "";
   if (compact) {
-    const words = (s?.[2] ?? v.short) + (r.doing?.length ? " · running " + r.doing.join(", ") : "");
+    const words = (s?.[2] ?? v.short) + (r.doing?.length ? " · running " + [...new Set(r.doing)].join(", ") : "");
     return `<a class="wkrow c${two}" href="#accounts" data-acct="${esc(r.id)}"><b class="wkn">${esc(r.name)}</b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wksay" style="color:${col ?? "var(--dim)"}">${esc(words)}</span><span class="wkres">${res}</span></a>`;
   }
   // One sentence: the brain's plan when it sends one, else the account's own state, else the page's pace verdict.
-  const said = s?.[1] && (r.off || s[0]==="warn" || s[0]==="bad") ? s[1] : (s && r.plan?.text ? s[1] + " " : "") + (r.plan?.text || s?.[1] || v.text); // the state first, once
-  const doing = r.doing?.length ? `Running ${r.doing.join(", ")}.` : "";
+  const said = s?.[1] && (r.off || s[0]==="warn" || s[0]==="bad") ? s[1] : (s && r.plan?.text ? s[1] + " " : "") + (r.currentRouting?v.text:r.plan?.text || s?.[1] || v.text); // the state first, once
+  const doing = r.doing?.length ? `Running ${[...new Set(r.doing)].join(", ")}.` : "";
   // Switched off by you: the way back on is on the row itself.
   const turnOn = r.off && r.acct && !hidesLimits() ? ` <button type="button" class="small" data-set2="route.${esc(r.id)}.mode:auto" aria-label="Turn ${esc(r.name)} on for jobs">Turn on</button>` : "";
-  return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow${two}"><b class="wkn">${esc(r.name)}</b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
+  return `<details class="wkd" data-review-key="acct:${esc(r.id)}" data-acct="${esc(r.id)}"><summary class="wkrow${two}"><b class="wkn">${esc(r.name)}<span class="capacity-label">${esc(capacityLabel(r,s,notLive()))}</span></b>${h5}${label}${bar}<span class="wknum">${nums}</span><span class="wkres">${res}</span>
     <div class="wksay"><span${col ? ` style="color:${col}"` : ""}>${esc(said)}</span> <span class="dim">${esc(doing)}</span>${turnOn}</div></summary><div class="wkbody">${acctBody(r)}</div></details>`;
 }
 // The answer to "will work keep going?", worked out from the rows: a gap, an account that would lose a lot, or all fine.
@@ -2839,7 +3276,7 @@ function weekHeadline(rows, now = Date.now()) {
   }
   // An account that is used up comes first: the others carry on until it is back.
   const used = xs.filter((x) => !x.r.off && !x.s && x.r.used >= 1), upText = used.length ? `${used.map((x) => x.r.name).join(" and ")} ${used.length === 1 ? "is" : "are"} used up${used.length === 1 && Number.isFinite(used[0].reset) ? ` until ${when(used[0].reset)}` : ""}; the others carry on. ` : "";
-  const lose = room.filter((x) => x.v.waste >= 0.3).sort((a, b) => b.v.waste - a.v.waste)[0], top = room.find((x) => x.r.plan?.rank === 1);
+  const lose = room.filter((x) => x.v.waste >= 0.3).sort((a, b) => b.v.waste - a.v.waste)[0], top = room.find((x) => !x.r.currentRouting && x.r.plan?.rank === 1);
   if (lose) return [`${upText}${lose.r.name} would lose about ${pc(lose.v.waste)} at its reset${top === lose ? ": it gets new work first." : "."}${tail}`, bad.length || used.length ? "warn" : ""];
   return [`${upText}Work goes on: every account with room lasts until its reset${top ? `, and new work goes to ${top.r.name} first` : ""}.${tail}`, bad.length || used.length ? "warn" : ""];
 }
@@ -2899,39 +3336,29 @@ function collapseRepeats(rows) {
 }
 function activityLinks(text, src, links = UI.links, repos = S.reviewCatalog?.repos ?? []) {
   const aliases = new Map();
-  for (const path of repos) {
-    const name = path.split("/").pop();
-    const key = name.startsWith(links.stripPrefix || "") ? name.slice((links.stripPrefix || "").length) : name;
-    aliases.set(key.toLowerCase(),key);
-    aliases.set(name.toLowerCase(),key);
-    aliases.set(path.toLowerCase(),key);
+  const aliasAdd=(key,path)=>{key=String(key??"").toLowerCase();if(!key)return;const set=aliases.get(key)??new Set();set.add(path);aliases.set(key,set);};
+  for(const path of repos){const name=path.split("/").pop(),prefix=links.stripPrefix||"";
+    aliasAdd(path,path);aliasAdd(name,path);aliasAdd(prefix&&name.startsWith(prefix)?name.slice(prefix.length):name,path);}
+  const unique=k=>{const v=aliases.get(String(k??"").toLowerCase());return v?.size===1?[...v][0]:null;};
+  let out="",at=0;
+  const pattern=/\b((?:[\w.-]+\/)?[\w.-]+)(?:\s+#?|#)([1-9]\d{0,8})(?![\w-]|\.\d)|#([1-9]\d{0,8})(?![\w-]|\.\d)/gi;
+  for(const m of String(text??"").matchAll(pattern)){
+    const key=m[1]?.toLowerCase(),n=m[2]||m[3];if(m.index&&/[\w/#-]/.test(text[m.index-1]))continue;
+    const alias=unique(key), before=text.slice(Math.max(0,m.index-90),m.index);
+    if(aliases.has(key)&&!alias)continue;
+    if(alias&&src!=="reviews"&&!m[0].includes("#"))continue;
+    const pr=key==="pr"||(alias&&(src==="reviews"||/\b(?:my PRs|PR|fix|merge|finish)\s*[: ]*$/i.test(before)))||(src==="builder"&&["fix","merge","finish"].includes(key));
+    const issue=key==="issue"||(src==="builder"&&(key==="build"||(key==="in"&&/\btracked\s*$/i.test(before))))||(alias&&/\b(?:issue|build)\s*[: ]*$/i.test(before));
+    if(!pr&&!issue)continue;
+    const prefixToken=/([\w./-]+)\s+$/.exec(before)?.[1];
+    const named=key==="pr"||key==="issue"?unique(prefixToken):null;
+    if((key==="pr"||key==="issue")&&aliases.has(String(prefixToken??"").toLowerCase())&&!named)continue;
+    const repo=alias||named||links.defaultRepo;
+    if(!repo&&(links.pr||links.issue||"").includes("{repo}"))continue;
+    const href=linkTo(pr?links.pr:links.issue,repo,n);
+    out+=esc(text.slice(at,m.index))+lk(href,esc(m[0]));at=m.index+m[0].length;
   }
-  if (links.defaultRepo) aliases.set(links.defaultRepo.toLowerCase(),links.defaultRepo);
-  let out = "", at = 0;
-  const pattern = /\b((?:[\w.-]+\/)?[\w.-]+)(?:\s+#?|#)([1-9]\d{0,8})(?![\w-]|\.\d)|#([1-9]\d{0,8})(?![\w-]|\.\d)/gi;
-  for (const m of text.matchAll(pattern)) {
-    const key = m[1]?.toLowerCase(), n = m[2] || m[3];
-    if (m.index && /[\w/#-]/.test(text[m.index-1])) continue;
-    const alias = aliases.get(key);
-    if (alias && src !== "reviews" && !m[0].includes("#")) continue;
-    const pr = key === "pr" || (alias && src === "reviews") ||
-      (src === "builder" && ["fix","merge","finish"].includes(key));
-    const issue = key === "issue" || (src === "builder" && key === "build");
-    const bare = !alias && !pr && !issue && m[0].includes("#");
-    if (!alias && !pr && !issue && !bare) continue;
-    if (bare && m[1] && !m[0].includes(" ")) continue;
-    // "docs PR 1334": the word before PR or issue names the repository.
-    const named = key === "pr" || key === "issue" ? aliases.get(/([\w.\/-]+)\s+$/.exec(text.slice(0,m.index))?.[1]?.toLowerCase()) : null;
-    const repo = alias || named || links.defaultRepo;
-    if (!repo && (links.pr || links.issue || "").includes("{repo}")) continue;
-    const tpl = pr ? links.pr : links.issue;
-    if (!tpl || (bare && !/^https:\/\/github\.com\//i.test(tpl))) continue;
-    const href = linkTo(tpl,repo,n);
-    const start = bare ? m.index + m[0].indexOf("#") : m.index;
-    out += esc(text.slice(at,start)) + lk(href,esc(text.slice(start,m.index+m[0].length)));
-    at = m.index + m[0].length;
-  }
-  return out + esc(text.slice(at));
+  return out+esc(text.slice(at));
 }
 // x1: Activity reads as events, not a log. A line is plain words, or "technical" (file paths, process ids, exit codes,
 // timings, raw commit lines, spawn errors): technical lines hide behind "Show technical lines". A brain may mark a row
@@ -2967,7 +3394,7 @@ const ACT_ROUTINE = [
 const END_RE = /^(?:build|fix|finish|merge) \S+ ended: ([a-z ]+?)(?: \(|:| after|$)/i;
 const RETRIED_RE = /\[retryable[:\]]|ETIMEDOUT|ECONNRESET|spawnSync \S+ ETIMEDOUT|follow-up deferred|read failed, skipped this tick|GitHub did not answer|tried again next/i;
 function actKind(e) {
-  if (e.src === "actions") return ["done"];
+  if (e.src === "actions") return ["event"];
   if (e.alert) return ["needs"];
   // 2026-12-22: a job that ended on a [retryable: ...] marker, and a review the step watchdog unstuck, fix themselves:
   // a muted "will retry" row that says why, not a red failure and not hidden among the routine lines.
@@ -2976,9 +3403,9 @@ function actKind(e) {
   if (RETRIED_RE.test(e.text)) return ["routine", "slow answers retried by itself"];
   if (/^lesson saved\b/i.test(e.text)) return ["routine", "lessons saved"];
   const end = END_RE.exec(e.text);
-  if (end) return /^(failed|timed out|error|crashed)$/i.test(end[1].trim()) ? ["wrong"] : ["done"];
+  if (end) return /^(failed|timed out|error|crashed)$/i.test(end[1].trim()) ? ["wrong"] : /^(fixed|merged|folded|pr|pr opened|success|done|completed)$/i.test(end[1].trim()) ? ["done"] : ["event"];
   if (FAIL_RE.test(e.text) || /\bnot handled\b/i.test(e.text)) return ["wrong"];
-  const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["done"];
+  const r = ACT_ROUTINE.find(([re]) => re.test(e.text)); return r ? ["routine", r[1]] : ["event"];
 }
 // Under a red or "will retry" row: what went wrong, whether you need to do anything, what Pitwall does next and whether a
 // lesson was saved, only from what the page already has (the line's own marker, the build queue, Needs you, later lines).
@@ -3098,11 +3525,11 @@ function activity(x) {
   rows = [...rows.filter(e=>!e.gone),...structured].sort((a,b)=>Date.parse(b.t)-Date.parse(a.t));
   // Per day: what got done, what went wrong, and the routine lines by kind (a repeated line counts each time).
   const day = {};
-  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, running: 0, needs: 0, wrong: 0, retry: 0, routine: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
+  for (const e of rows) { const d = day[dayKey(e.t)] ??= { done: 0, running: 0, needs: 0, wrong: 0, retry: 0, routine: 0, event: 0, groups: {} }; d[e.kind] += e.count; if (e.kind === "routine") d.groups[e.group] = (d.groups[e.group] ?? 0) + e.count; }
   for (const e of rows) {
     const k = dayKey(e.t), open = k === today || actOpenDays.has(k), d = day[k];
     if (k !== last) {
-      const sum = [d.running?plural(d.running,"review")+" running":"",d.done ? plural(d.done, "thing") + " done" : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : "", d.retry ? `${d.retry} will retry by itself` : ""].filter(Boolean).join(" · ");
+      const sum = [d.running?plural(d.running,"review")+" running":"",d.done ? plural(d.done, "confirmed completion") : "", d.event ? plural(d.event,"update") : "", d.needs ? `<span class="warn">${d.needs} need${d.needs === 1 ? "s" : ""} you</span>` : "", d.wrong ? `<span class="bad">${d.wrong} went wrong</span>` : "", d.retry ? `${d.retry} will retry by itself` : ""].filter(Boolean).join(" · ");
       t += `<tr class="dayrow"><td colspan="3">${dayName(k)}${sum ? ` <span class="dim small">· ${sum}</span>` : ""}${k === today ? "" : ` <button type="button" class="lnk small" data-actday="${k}" aria-expanded="${open}">${open ? "Hide" : "Show"}</button>`}</td></tr>`;
       const ro = actRoutineOpen.has(k), groups = Object.entries(d.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(" · ");
       if (open && d.routine) t += `<tr class="rtrow"><td colspan="3"><button type="button" class="lnk small" data-actrt="${k}" aria-expanded="${ro}">${ro ? "Hide the routine lines" : `${plural(d.routine, "routine line")}`}</button>${ro ? "" : ` <span class="dim small">${esc(groups)}</span>`}</td></tr>`;
@@ -3151,7 +3578,16 @@ const ruleVis = (r, depth = 0) => { const p = ruleParent(r); if (!p) return true
 const isDep = (r) => !!ruleParent(r);
 const ruleShow = (r, v) => r.type === "bool" ? (v ? "On" : "Off") : r.type === "choice" ? (r.choiceLabels?.[v] ?? v) : v === "" || v == null ? "none" : `${v}${r.unit ? " " + r.unit : ""}`;
 const isAdv = (r) => !isDep(r) && (r.advanced ?? r.type === "num"); // only numbers fold by default; switches, choices and text boxes show (docs/state-schema.md, Settings)
+function displayRule(r) {
+  const copy={
+    "review.twoWhenCodexOut":{label:"Review concurrency when Codex is unavailable",help:"Limit simultaneous reviews only when Codex is unavailable; other eligible providers may still review.",on:"Without Codex, at most two reviews run.",off:"Use the configured concurrency even without Codex."},
+    "scorecard.shadowEvery":{label:"Optional Qwen comparison sample",help:"For every N Qwen reviews, run a private Claude comparison for model evaluation. Optional; this is not required for ordinary review completion. 0 means never."},
+    "review.releaseOnly":{label:"Only selected Notion release",help:"When Economy is on, restrict automatic reviews to the selected Notion release and confirmed blockers. Manual picks bypass both filters."}
+  };
+  return copy[r.key]?{...r,...copy[r.key]}:r;
+}
 function ruleRow(r, pre = "") {
+  r=displayRule(r);
   const v = ruleVal(r), changed = ruleChanged(r), k = esc(r.key), id = pre + "r-" + k.replace(/\./g, "-");
   const dv = r.default === "" ? "none" : r.default;
   const reset = changed ? `<button class="rs" data-set2="rule.${k}:${esc(dv)}" title="Back to the default: ${esc(ruleShow(r, r.default))}" aria-label="Reset ${esc(r.label)} to ${esc(ruleShow(r, r.default))}">↺ Reset</button>` : "";
@@ -3217,7 +3653,7 @@ function rulesPage() {
   }).join("");
 }
 async function resetAll() {
-  const cat = (S.rules?.catalog ?? []).filter((r) => r.key), changed = cat.filter((r) => ruleChanged(r) || r.saved !== undefined);
+  const cat = (S.rules?.catalog ?? []).filter((r) => r.key).map(displayRule), changed = cat.filter((r) => ruleChanged(r) || r.saved !== undefined);
   if (!changed.length) return toast("Every setting is already at its default.");
   const ok = await ask({ title: `Put ${changed.length} setting${changed.length === 1 ? "" : "s"} back to default?`, body: "These change. A copy of your current settings is kept first, so nothing is lost.", yes: "Reset all", danger: true,
     list: changed.map((r) => `<li><b style="font-size:inherit">${esc(r.label)}</b>: ${r.saved !== undefined ? `${esc(ruleShow(r, r.saved))} in the file` : esc(ruleShow(r, ruleVal(r)))} → ${esc(ruleShow(r, r.default))}</li>`).join("") });
@@ -3391,6 +3827,7 @@ function settings() {
 
 function render() {
   if (!S) return;
+  initPermissionFolds();
   $("loadErr").hidden = true;
   if (S.ui) { UI = S.ui; $("brandName").textContent = UI.title; $("verdictsNote").textContent = "by PR, last reviewed first · " + (UI.tzName ?? UI.tzLabel); show(true); }
   $("demoPill").hidden = !S.demo && !S.monitoring;
@@ -3433,6 +3870,7 @@ function render() {
   };
   for (const f of views[route().p] ?? []) { try { f(x); } catch (e) { console.error(f.name, e); } }
   try { tabsSync(route().p); } catch (e) { console.error("tabsSync", e); }
+  try { searchWorkRender(); } catch(e) { console.error("work search",e); }
 }
 // The tab title carries how many things need you: "(2) Pitwall".
 function setTitle() {
@@ -3454,6 +3892,7 @@ function mdToHtml(md) {
   const flush = () => { if (para.length) out.push(`<p>${mdInline(para.join(" "))}</p>`); if (list.length) out.push(`<ul>${list.map((i) => `<li>${mdInline(i)}</li>`).join("")}</ul>`); para = []; list = []; };
   for (const raw of String(md).replace(/\r/g, "").split("\n")) {
     const l = raw.trimEnd(), h = /^(#{1,3}) (.+)$/.exec(l), li = /^- (.+)$/.exec(l);
+    if (/^<!--\s*pitwall-ui-guide:(?:start|end)\s*-->$/.test(l.trim())) continue;
     if (/^!\[/.test(l)) continue; // pictures are for GitHub readers; the panel draws its own
     if (h) {
       flush(); const n = h[1].length, id = slug(h[2]);
@@ -3526,7 +3965,10 @@ function tabsSync(page) {
   const all = tabPanels(page), strip = tabStrip(page);
   if (!strip || !all.length) return;
   const st = tabSt(page), search = tabPage(page).dataset.search === "1";
-  if (search) { // Settings search: every match, from every tab
+  let mobile=tabPage(page).querySelector(":scope>.route-section-picker");
+  if(!mobile){mobile=document.createElement("label");mobile.className="route-section-picker";mobile.innerHTML='<span>Section</span><select aria-label="Choose section"></select>';strip.after(mobile);mobile.querySelector("select").addEventListener("change",e=>tabGo(page,e.target.value));}
+  if (search) {
+    mobile.hidden=true; // Settings search: every match, from every tab
     strip.hidden = true;
     for (const pn of all) { pn.hidden = tabEmpty(pn); pn.removeAttribute("role"); }
     return;
@@ -3539,6 +3981,7 @@ function tabsSync(page) {
     if (!route().sec && !st.flat) history.replaceState(null, "", `#${page}/${st.cur}`);
   }
   if (st.flat) {
+    mobile.hidden=true;
     strip.hidden = true;
     for (const pn of all) { const none = ![...pn.children].some((c) => !c.hidden); if (pn.hidden !== none) pn.hidden = none; pn.removeAttribute("role"); pn.removeAttribute("aria-labelledby"); } // empty lines stay; a section with no card takes no room
     return;
@@ -3553,6 +3996,7 @@ function tabsSync(page) {
     if (had) strip.querySelector(`[data-t="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
   }
   strip.hidden = false;
+  mobile.hidden=false;const picker=mobile.querySelector("select");const pickLabel=pn=>pn.dataset.label+(st.marks[pn.dataset.tab]?.text?" ("+st.marks[pn.dataset.tab].text+")":"");const signature=JSON.stringify(shown.map(pn=>[pn.dataset.tab,pickLabel(pn)]));if(picker.dataset.signature!==signature){picker.innerHTML=shown.map(pn=>`<option value="${esc(pn.dataset.tab)}">${esc(pickLabel(pn))}</option>`).join("");picker.dataset.signature=signature;}picker.value=st.cur;
   for (const pn of all) {
     const on = pn.dataset.tab === st.cur;
     pn.id ||= `tp-${page}-${pn.dataset.tab}`; // a panel with its own id keeps it; the tab points at whichever it has
@@ -4762,10 +5206,11 @@ document.addEventListener("click", async (ev) => {
   if (t.dataset.act==="review") {
     ev.preventDefault();
     const input=$("revPr");
+    if(input.value.trim()&&!/^#?[1-9]\d{0,8}$/.test(input.value.trim())&&!/^https:\/\/github\.com\//i.test(input.value.trim()))return searchWorkOpen("reviews",input.value.trim());
     try { const target=reviewTarget(input.value,$("revRepo").value,S.reviewCatalog); return submitInput(input,"review",[target]); }
     catch(err){input.focus();return toast(err.message,"bad");}
   }
-  if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if (!/^[1-9]\d*$/.test(n) || !Number.isSafeInteger(Number(n))) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } return submitInput(inp, t.dataset.act, [n]); }
+  if (t.dataset.act) { const inp = $(t.dataset.act === "review" ? "revPr" : "bldIssue"), n = inp.value.trim(); if(t.dataset.act==="build"&&n&&!/^[1-9]\d*$/.test(n))return searchWorkOpen("issues",n); if (!/^[1-9]\d*$/.test(n) || !Number.isSafeInteger(Number(n))) { inp.focus(); return toast(`Type ${t.dataset.act === "review" ? "a PR" : "an issue"} number first.`); } return submitInput(inp, t.dataset.act, [n]); }
   t.closest(".ctlmore")?.removeAttribute("open");
   const cut = t.dataset.do.indexOf(":"), verb = cut < 0 ? t.dataset.do : t.dataset.do.slice(0, cut), part = cut < 0 ? "" : t.dataset.do.slice(cut + 1); // only the first ":" splits: a target may hold one
   if (verb === "proc-stop" && !(await ask({ title: "Stop this program?", danger: true, yes: "Stop it", no: "Keep it", body: "It ends at once and anything it was doing is lost. Windows parts are never stopped from here." }))) return;
@@ -5155,7 +5600,7 @@ function loadLadderView(d) {
   const usageCard = (S?.needsYou ?? []).some((n) => n.key === "usage-runout" || /^Usage: at this rate/.test(String(n.text ?? "")));
   // The sentence over This week already says when work would stop, from one forecast; a second warning here could disagree with it.
   const weekTold = weekList(S?.extra ?? {}).length > 0;
-  V("limitLine").html = (usageCard || weekTold ? "" : warnLines()) + allowLines(false) + (ov.length ? ov.slice(0, 3).join("") + extra : "");
+  V("limitLine").html = (usageCard || weekTold ? "" : warnLines()) + allowLines(false) + (S.providerRouting?.roles ? authoritativeRouteSummary(S) : ov.length ? ov.slice(0, 3).join("") + extra : "");
   $("limitLine").hidden = false;
 
   // Accounts: pace first, then the five steps with the jobs that sit on each.
